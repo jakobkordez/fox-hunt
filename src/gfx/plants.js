@@ -411,17 +411,10 @@ lap('plants: trees');
 // ───────────────────────── Under the trees ─────────────────────────
 // What fills a forest at eye level: seedlings and saplings of whatever grows around them, low
 // bushes, fallen trunks, stumps and stones. None of it is in your way. It is only drawn near you
-// and shrinks into the ground towards the edge of that range, so nothing pops in.
+// and dissolves away towards the edge of that range, at its full size: it does not pop in, and it
+// does not rise out of the ground as you come closer either.
 {
-  const REACH = 80, small = leafy();
-  small.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
-      #include <begin_vertex>
-      #ifdef USE_INSTANCING
-        transformed *= 1.0 - smoothstep(${(REACH * 0.65).toFixed(1)}, ${REACH.toFixed(1)}, distance(instanceMatrix[3].xyz, cameraPosition));
-      #endif`);
-  };
-  dress(small, { volume: true, canopy: 'full', key: 'small' });
+  const REACH = 80, small = dress(leafy(), { volume: true, canopy: 'full', fadeOut: [REACH * 0.82, REACH * 0.3], key: 'small' });
   const wood = plain(0x7a6a58), cut = plain(0xc9ad82);
   const disc = (radius, turn, at) => { const c = new THREE.CircleGeometry(radius, 7); turn(c); c.translate(...at); return paint(atlasTile(c, 2), cut); };
   const fallen = (length, r) => mergeGeometries([               // lying along x, sawn or snapped at both ends
@@ -530,8 +523,10 @@ const tuftGeo = (() => {
 })();
 // Tufts thin out with distance instead of all shrinking together: each one sinks into the ground
 // at a distance of its own between `from` and `to`. They lean in the wind, harder as a gust front
-// passes over. `patchy` tufts drift between lush and dry with the ground they stand on.
-function tuftMaterial(map, from, to, patchy = false) {
+// passes over. `patchy` tufts drift between lush and dry with the ground they stand on. Anything
+// tall would be seen growing as you came near, so it is given `dissolve` ([distance, band]) and
+// fades away at its full height instead.
+function tuftMaterial(map, from, to, patchy = false, dissolve = undefined) {
   const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide });
   m.onBeforeCompile = shader => {
     shader.uniforms.uClock = clock;
@@ -540,14 +535,14 @@ function tuftMaterial(map, from, to, patchy = false) {
       #ifdef USE_INSTANCING
         vec3 root = instanceMatrix[3].xyz;
         float last = mix(${from.toFixed(1)}, ${to.toFixed(1)}, fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453));
-        transformed.y *= 1.0 - smoothstep(last - 7.0, last, distance(root, cameraPosition));
+        ${dissolve ? '' : 'transformed.y *= 1.0 - smoothstep(last - 7.0, last, distance(root, cameraPosition));'}
         float front = 0.5 + 0.5 * sin(uClock * 0.9 - root.x * 0.09 - root.z * 0.06);
         float gust = (sin(uClock * 1.6 + root.x * 0.31 + root.z * 0.23) * 0.06 + sin(uClock * 3.3 + root.x * 1.1 - root.z * 0.7) * 0.025) * (0.5 + front) + front * 0.05;
         transformed.x += gust * position.y;
         transformed.z += gust * 0.6 * position.y;
       #endif`);
   };
-  return dress(m, { canopy: 'full', patchy, key: 'tuft' + from + '-' + to });
+  return dress(m, { canopy: 'full', patchy, fadeOut: dissolve, key: 'tuft' + from + '-' + to });
 }
 
 // Sedge stands in the marshes all the time; there is not much of it.
@@ -562,7 +557,7 @@ instances(tuftGeo, tuftMaterial(sedgeTuft, 150, 170), reeds, (r, d, tint) => {
 // thicket slow: head-high and too close together to run between, it has to be pushed through.
 const SQUARE = 24, REACH = 50, STEP = 0.38, UNDER_TREES = 0.68;   // a planting point every STEP metres; under trees only this share of them is used
 const grassMaterial = tuftMaterial(grassTuft, 13, 50, true), hayMaterial = tuftMaterial(hayTuft, 28, 50, true), flowerMaterial = tuftMaterial(flowerTuft, 24, 48);
-const herbMaterial = tuftMaterial(herbTuft, 26, 50), brushMaterial = tuftMaterial(brushTuft, 52, 62);
+const herbMaterial = tuftMaterial(herbTuft, 26, 50), brushMaterial = tuftMaterial(brushTuft, 0, 0, false, [45, 11]);
 // Grass is the colour of the ground under it, a little darker at the foot and lighter at the tip.
 const GRASS = MEADOW.clone().multiplyScalar(1.5), SHADE_GRASS = MEADOW.clone().lerp(col(0x5a5236), 0.35).multiplyScalar(1.2), MARSH_GRASS = MEADOW.clone().lerp(col(0x3f4a33), 0.45).multiplyScalar(1.3);
 const HAY = col(0xa3a862), FLOWERS = [col(0xf4f4ee), col(0xffd21f), col(0xb690ff)];
