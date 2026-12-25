@@ -107,6 +107,10 @@ class PointIndex {
     const k = this.at(Math.floor(x / this.cell), Math.floor(z / this.cell));
     if (k >= 0) (this.cells[k] ??= []).push({ x, z, data });
   }
+  remove(x, z, data) {
+    const k = this.at(Math.floor(x / this.cell), Math.floor(z / this.cell));
+    if (k >= 0) this.cells[k] = this.cells[k]?.filter(p => p.data !== data) ?? null;
+  }
   each(x, z, reach, fn) {
     const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
     for (let dx = -reach; dx <= reach; dx++) for (let dz = -reach; dz <= reach; dz++) {
@@ -662,10 +666,18 @@ const poolIndex = new PointIndex(10);
     return pool;
   };
   for (const pts of streams) if (pts.endsInMarsh) {
-    const e = pts[pts.length - 1], rx = 3.6 + roll() * 1.2, rz = 2.8 + roll() * 0.8, turn = roll() * 3.14;
-    const room = Math.min(1, (Math.min(trailEdge(e.x, e.z), 30) - 1.5) / (rx * POOL.shore));        // it stops short of a trail
+    const rx = 3.6 + roll() * 1.2, rz = 2.8 + roll() * 0.8, turn = roll() * 3.14, last = pts.length - 1;
     pts.pool = null;
-    for (const [k, tilt] of [[1, 0.3], [1, 0.6], [0.7, 0.6], [0.45, 0.6]]) if (!pts.pool && k <= room && !inBlock(e.x, e.z, rx * k * POOL.shore)) pts.pool = add(e.x, e.z, rx * k, rz * k, turn, tilt);
+    // Where there is no room at its very end, for a trail or a slope, the stream ends in a pool a
+    // little sooner; but not on the other side of a trail, and still in its marsh.
+    for (let j = last; j > last - 14 && !pts.pool; j--) {
+      const e = pts[j], edge = trailEdge(e.x, e.z);
+      if (edge < 1.5 || !marshAt(e.x, e.z)) break;                                                 // a ford or a drain
+      const room = Math.min(1, (Math.min(edge, 30) - 1.5) / (rx * POOL.shore));                     // it stops short of a trail
+      for (const [k, tilt] of [[1, 0.3], [1, 0.6], [0.7, 0.6], [0.45, 0.6]]) if (!pts.pool && k <= room && !inBlock(e.x, e.z, rx * k * POOL.shore)
+        && pools.every(p => dist(p, e) > (p.rx + rx * k) * POOL.shore)) pts.pool = add(e.x, e.z, rx * k, rz * k, turn, tilt);
+      if (pts.pool) for (const p of pts.splice(j + 1)) streamIndex.remove(p.x, p.z, p);
+    }
   }
   for (const m of marshes) for (let n = Math.round(m.r * 0.8), i = 0; i < n; i++) {
     const a = roll() * 6.283, d = Math.sqrt(roll()) * m.r * 1.1, x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
@@ -755,11 +767,13 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
   for (const pts of streams) {
     const n = pts.length;
     let bed = Infinity;
+    const banks = [];                              // the lower of the two banks at each point, as the land lies
     pts.forEach((p, i) => {
       const ramp = Math.min(1, i / 6, pts.pool ? 1 : (n - 1 - i) / 6), over = trailOver(p.x, p.z);        // a stream starts without a channel, and ends without one unless it runs into a pool
       // The bed is cut below the lower of its two banks, so that on a hillside the water still lies between them.
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l * (CHANNEL.flat + CHANNEL.bank), sz = (b.x - a.x) / l * (CHANNEL.flat + CHANNEL.bank);
-      let natural = Math.min(baseAt(p.x, p.z), baseAt(p.x + sx, p.z + sz), baseAt(p.x - sx, p.z - sz)) - CHANNEL.depth * ramp;
+      banks.push(Math.min(baseAt(p.x + sx, p.z + sz), baseAt(p.x - sx, p.z - sz)));
+      let natural = Math.min(baseAt(p.x, p.z), banks[i]) - CHANNEL.depth * ramp;
       p.under = p.ford = false; p.out = over ? over.out : Infinity; p.trail = null;
       if (over && over.out < over.line.bank) {
         p.trail = over;
@@ -768,9 +782,18 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       }
       bed = Math.max(Math.min(bed, natural), natural - 1.2);          // always downhill; but never a gorge, so if the ground climbs the bed does too
       p.bed = bed; p.y = bed + CHANNEL.water * ramp;
-      if (pts.pool && p.y < pts.pool.level) p.y = pts.pool.level;        // the pool backs up into the end of the channel
-      if (pts.pool && i === n - 1) pts.pool.depth = Math.max(POOL.depth, pts.pool.level - 0.03 - bed);      // and is as deep in its middle as the bed that runs into it
     });
+    if (pts.pool) {
+      // The pool backs up into the end of the channel, so its water can be no higher than the
+      // banks there, or it would stand above the ground beside the stream.
+      const pool = pts.pool, inPool = p => poolReach(p.x, p.z) < POOL.shore * POOL.shore && poolHere === pool;
+      for (let i = n - 1; i >= 0 && (inPool(pts[i]) || pts[i].y < pool.level); i--) if (!inPool(pts[i])) pool.level = Math.min(pool.level, Math.max(banks[i] - POOL.under, pts[i].y));
+      for (const p of pts) {
+        if (inPool(p)) { p.bed = Math.min(p.bed, pool.level - CHANNEL.water); p.y = pool.level; }
+        else if (p.y < pool.level) p.y = pool.level;
+      }
+      pool.depth = Math.max(POOL.depth, pool.level - 0.03 - pts[n - 1].bed);      // as deep in its middle as the bed that runs into it
+    }
     // A stream that winds under a trail and straight back is under it all the way.
     for (const flag of ['under', 'ford']) pts.forEach((p, i) => {
       if (!p[flag] && pts.slice(Math.max(0, i - 3), i).some(q => q[flag]) && pts.slice(i + 1, i + 4).some(q => q[flag] === true)) p[flag] = 'between';
