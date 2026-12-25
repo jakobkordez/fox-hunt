@@ -1,7 +1,7 @@
 // The runner's body: movement over the terrain, collisions, footsteps, stamina and breathing.
 
 import { CFG, HALF, GAIT_SPEED, GAIT_EFFORT, GAIT_STRIDE } from './config.js';
-import { groundAt, vegClass, trailTypeAt, marshAt, fernAt, streamDist, fenceDist, obstacles, blocks, eachTreeNear } from './world.js';
+import { groundAt, vegClass, trailTypeAt, marshAt, fernAt, waterAt, fenceDist, obstacles, blocks, eachTreeNear } from './world.js';
 import { S, player, keys, forward } from './state.js';
 import { footstep } from './audio.js';
 
@@ -10,9 +10,9 @@ const clamp01 = v => Math.max(0, Math.min(1, v));
 
 // What is under your feet: how fast it runs, what it costs, and how it sounds.
 export function surfaceAt(x, z) {
+  if (waterAt(x, z)) return { name: 'water', speed: 0.7, effort: 0.05 };      // a ford is water too; a drain under a trail is not
   const trail = trailTypeAt(x, z);
   if (trail) return { name: trail.half > 1 ? 'gravel' : 'dirt', speed: trail.speed, effort: 0 };
-  if (streamDist(x, z) < 0.9) return { name: 'water', speed: 0.7, effort: 0.05 };
   if (marshAt(x, z)) return { name: 'marsh', speed: 0.6, effort: 0.12 };
   const cls = vegClass(x, z);
   if (cls === 2) return { name: 'thicket', speed: 0.6, effort: 0.12 };

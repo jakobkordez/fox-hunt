@@ -43,6 +43,7 @@ dependencies. Vite is the dev server and bundler.
 | `src/gfx/terrain.js` | ground, the land beyond the map, trails, streams, marsh pools |
 | `src/gfx/shading.js` | canopy shade, crown lighting, smooth leaf edges, wind sway and the near/far tree change, added to materials with `dress()` |
 | `src/gfx/horizon.js` | hills and mountains on the horizon, drawn around the camera |
+| `src/gfx/crossings.js` | stones along the streams; where a stream meets a trail, the pipe or stone drain it runs through, or a ford's stepping stones |
 | `src/gfx/finish.js` | the last touches on the finished picture: sun shafts and glare, glow round bright light, colour grading |
 | `src/gfx/contact.js` | soft dark patches on the ground under trees and buildings |
 | `src/gfx/plants.js` | trees (detailed up close; far away, pictures of those same shapes on crossed cards), ferns, sedge, grass |

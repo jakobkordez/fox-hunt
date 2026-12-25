@@ -152,7 +152,8 @@ lap('world: start, finish, cabins');
 // ───────────────────────── Streams and marshes ─────────────────────────
 // A stream starts high and follows the fall line, with a little meander, until it leaves the map,
 // joins another stream, or pools in a hollow. Where it pools there is a marsh.
-export const streams = [];       // each: points about 1.5 m apart, running downhill
+export const streams = [];       // each: points about 1.5 m apart, running downhill. Once the channels are cut (at the end of this file) every point also has
+                                 // `bed` and `y` (the heights of the bed and of the water), `under` (it runs under a trail there) and `ford`
 export const marshes = [];       // blobs { x, z, r }
 const streamIndex = new PointIndex(10);
 function traceStream(src, id) {
@@ -181,7 +182,7 @@ for (let tries = 0; streams.length < CFG.streamCount && tries < 40; tries++) {
   if (pts.length < 50) continue;                                     // under 75 m: not worth a line on the map
   if (pts.some(p => !clearOf(p, 25) || cabins.some(c => dist(p, c) < 10))) continue;
   streams.push(pts);
-  for (const p of pts) streamIndex.add(p.x, p.z, null);
+  for (const p of pts) streamIndex.add(p.x, p.z, p);
   const e = pts[pts.length - 1];
   if (pooled && clearOf(e, 45) && cabins.every(c => dist(e, c) > 45))
     marshes.push({ x: e.x, z: e.z, r: 14 + rng() * 16 });
@@ -193,6 +194,8 @@ for (let i = 0; i < CFG.extraMarshes; i++) {                         // plus a f
   marshes.push(m);
 }
 export const streamDist = (x, z) => streamIndex.dist(x, z);
+// Is there open water here to step in? Not where the stream runs under a trail.
+export const waterAt = (x, z) => streamIndex.dist(x, z) < 1.15 && !streamIndex.last.under;
 export function marshAt(x, z) {
   for (const m of marshes) {
     const d = Math.hypot(x - m.x, z - m.z);
@@ -624,22 +627,105 @@ lap('world: the course as set');
 }
 
 lap('world: stream channels');
-// ───────────────────────── Trail benches ─────────────────────────
+// ───────────────────────── Trail benches, stream beds and crossings ─────────────────────────
 // A trail across a hillside is cut level into it: flat from side to side, with a bank up on one
-// side and down on the other. Along its length it still climbs and falls with the ground. Done
-// last, like the stream channels: groundAt() and the ground mesh pick it up.
+// side and down on the other. Along its length it still climbs and falls with the ground.
+//
+// Inside its shallow valley a stream runs in a channel of its own: a level bed between earth
+// banks, falling steadily downstream, with the water lying in it.
+//
+// Where the two meet, a road or a path keeps its level and crosses on a bank of earth, and the
+// stream goes under it: through a pipe under a road, through a drain roofed with stone slabs under
+// a path. A small path gives way instead and goes down through the water: a ford.
+//
+// All of it is done last, like the stream valleys: groundAt() and the ground mesh pick it up.
 export const BENCH = { margin: 0.5, bank: 1.7 };    // metres of level ground beside a trail, and the width of each bank
-export const benchCells = new Uint8Array(GN * GN);  // 1 for every cell of the ground grid that a bench reaches into
+export const CHANNEL = { flat: 0.7, bank: 1.4, depth: 0.45, water: 0.16 };   // half the bed's width, the width of each bank, how deep it is cut, how deep the water lies in it
+export const benchCells = new Uint8Array(GN * GN);  // 1 for every cell of the ground grid that a bench or a channel reaches into
+export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a, b (where the stream goes in and comes out, for a drain), dir (downstream), along (the trail's direction), level (the trail's height) }
 {
-  const lines = trails.map(t => ({ pts: t.pts, flat: t.type.half + BENCH.margin, h: t.pts.map(p => baseAt(p.x, p.z)) }));
+  const TRAIL = 0, SMALL = 1, STREAM = 2;
+  const lines = trails.map(t => ({ kind: t.type.half < 0.5 ? SMALL : TRAIL, type: t.type, pts: t.pts, flat: t.type.half + BENCH.margin, bank: BENCH.bank, h: t.pts.map(p => baseAt(p.x, p.z)) }));
   const index = new PointIndex(4);
-  lines.forEach((line, t) => line.pts.forEach((p, i) => {
+  const enter = (line, t) => line.pts.forEach((p, i) => {
     index.add(p.x, p.z, { t, i });
-    const reach = line.flat + BENCH.bank + 0.2, cell = v => Math.floor((v + EXT) / GRID);
+    const reach = line.flat + line.bank * (line.wide ? 2 : 1) + 0.2, cell = v => Math.floor((v + EXT) / GRID);
     for (let iz = cell(p.z - reach); iz <= cell(p.z + reach); iz++) for (let ix = cell(p.x - reach); ix <= cell(p.x + reach); ix++)
       if (ix >= 0 && iz >= 0 && ix < GN && iz < GN) benchCells[ix + GN * iz] = 1;
-  }));
-  const seenT = [], seenI = [], seenD = [];         // the nearest point of each trail close by
+  });
+  lines.forEach(enter);
+  // The point of a line nearest to (x, z), looking at the two stretches that meet at its point i.
+  const near = { d: 0, level: 0, at: 0 };
+  const nearest = (line, i, x, z) => {
+    const { pts, h } = line;
+    near.d = Infinity;
+    for (let j = Math.max(0, i - 1); j <= i && j < pts.length - 1; j++) {
+      const a = pts[j], b = pts[j + 1], dx = b.x - a.x, dz = b.z - a.z;
+      const f = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      const dd = Math.hypot(x - a.x - dx * f, z - a.z - dz * f);
+      if (dd < near.d) { near.d = dd; near.level = h[j] + (h[j + 1] - h[j]) * f; near.at = j + f; }
+    }
+    return near;
+  };
+
+  // ── each stream's bed, and where it meets a trail ──
+  const COVER = { road: 0.85, path: 0.66 };         // how far a trail's surface is above the bed of the drain under it
+  const trailOver = (x, z) => {                    // the trail whose bench is nearest: how far outside its level top (x, z) is
+    let best = null;
+    index.each(x, z, 2, q => {
+      const line = lines[q.data.t], n = nearest(line, q.data.i, x, z), out = n.d - line.flat;
+      if (!best || out < best.out) best = { out, line, level: n.level, at: n.at };
+    });
+    return best;
+  };
+  for (const pts of streams) {
+    const n = pts.length;
+    let bed = Infinity;
+    pts.forEach((p, i) => {
+      const ramp = Math.min(1, i / 6, (n - 1 - i) / 6), over = trailOver(p.x, p.z);        // a stream starts and ends without a channel
+      // The bed is cut below the lower of its two banks, so that on a hillside the water still lies between them.
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l * (CHANNEL.flat + CHANNEL.bank), sz = (b.x - a.x) / l * (CHANNEL.flat + CHANNEL.bank);
+      let natural = Math.min(baseAt(p.x, p.z), baseAt(p.x + sx, p.z + sz), baseAt(p.x - sx, p.z - sz)) - CHANNEL.depth * ramp;
+      p.under = p.ford = false; p.out = over ? over.out : Infinity; p.trail = null;
+      if (over && over.out < over.line.bank) {
+        p.trail = over;
+        if (over.line.kind === TRAIL) { natural = Math.min(natural, over.level - COVER[over.line.type.name]); p.under = over.out < over.line.bank / 2; }
+        else p.ford = over.out < 0.6;
+      }
+      bed = Math.max(Math.min(bed, natural), natural - 1.2);          // always downhill; but never a gorge, so if the ground climbs the bed does too
+      p.bed = bed; p.y = bed + CHANNEL.water * ramp;
+    });
+    // A stream that winds under a trail and straight back is under it all the way.
+    for (const flag of ['under', 'ford']) pts.forEach((p, i) => {
+      if (!p[flag] && pts.slice(Math.max(0, i - 3), i).some(q => q[flag]) && pts.slice(i + 1, i + 4).some(q => q[flag] === true)) p[flag] = 'between';
+    });
+    for (let i = 0; i < n; i++) {
+      const flag = pts[i].under ? 'under' : pts[i].ford ? 'ford' : null;
+      if (!flag) continue;
+      let last = i;
+      while (last + 1 < n && pts[last + 1][flag]) last++;
+      const run = pts.slice(i, last + 1), middle = run.reduce((best, p) => p.out < best.out ? p : best), from = pts[Math.max(0, i - 1)], to = pts[Math.min(n - 1, last + 1)];
+      const flow = Math.hypot(to.x - from.x, to.z - from.z) || 1, line = middle.trail.line, at = Math.min(line.pts.length - 2, Math.floor(middle.trail.at));
+      const t0 = line.pts[at], t1 = line.pts[at + 1], tl = Math.hypot(t1.x - t0.x, t1.z - t0.z) || 1;
+      const record = { x: middle.x, y: middle.bed, z: middle.z, dir: [(to.x - from.x) / flow, (to.z - from.z) / flow], along: [(t1.x - t0.x) / tl, (t1.z - t0.z) / tl], level: middle.trail.level, half: line.type.half };
+      if (flag === 'ford') crossings.push({ kind: 'ford', ...record });
+      else if (i > 0 && last < n - 1) {
+        // The drain's two mouths: where the stream passes half-way up the trail's bank, going in and coming out.
+        const mouth = (inside, outside) => {
+          const half = line.bank / 2, f = inside.out >= half || outside.out === inside.out ? 0 : Math.max(0, Math.min(1, (half - inside.out) / (outside.out - inside.out)));
+          return { x: inside.x + (outside.x - inside.x) * f, y: inside.bed + (outside.bed - inside.bed) * f, z: inside.z + (outside.z - inside.z) * f };
+        };
+        crossings.push({ kind: line.type.name === 'road' ? 'pipe' : 'slab', ...record, a: mouth(pts[i], pts[i - 1]), b: mouth(pts[last], pts[last + 1]) });
+      }
+      i = last;
+    }
+    // At a ford the banks are trodden down: twice as wide, so the path can get down them.
+    const wide = pts.map((p, i) => 1 + Math.max(0, ...pts.slice(Math.max(0, i - 4), i + 5).map((q, k) => q.ford ? 1 - Math.abs(Math.max(0, i - 4) + k - i) / 5 : 0)));
+    lines.push({ kind: STREAM, pts, flat: CHANNEL.flat, bank: CHANNEL.bank, wide, h: pts.map(p => p.bed) });
+    enter(lines[lines.length - 1], lines.length - 1);
+  }
+
+  const seenT = [], seenI = [], seenD = [], seenW = [], seenH = [];         // the nearest point of each line close by
   bench = (x, z, base) => {
     const cx = Math.floor((x + EXT) / GRID), cz = Math.floor((z + EXT) / GRID);
     if (cx < 0 || cz < 0 || cx >= GN || cz >= GN || !benchCells[cx + GN * cz]) return base;
@@ -651,20 +737,24 @@ export const benchCells = new Uint8Array(GN * GN);  // 1 for every cell of the g
       if (k === n) { seenT[n] = t; seenD[n] = Infinity; n++; }
       if (d < seenD[k]) { seenD[k] = d; seenI[k] = p.data.i; }
     });
-    // Each trail pulls the ground to its own height; where two meet, they share it by how close they are.
+    // How strongly each line pulls the ground to its own height here: fully on its level part,
+    // less and less across its bank.
+    let trail = 0, stream = 0;
+    for (let k = 0; k < n; k++) {
+      const line = lines[seenT[k]], { d, level, at } = nearest(line, seenI[k], x, z);
+      let bank = line.bank, w = 0;
+      if (line.wide) { const j = Math.min(line.wide.length - 2, Math.floor(at)); bank *= line.wide[j] + (line.wide[j + 1] - line.wide[j]) * (at - j); }
+      if (d < line.flat + bank) { const s = d <= line.flat ? 1 : 1 - (d - line.flat) / bank; w = s * s * (3 - 2 * s); }
+      seenW[k] = w; seenH[k] = level;
+      if (line.kind === TRAIL && w > trail) trail = w; else if (line.kind === STREAM && w > stream) stream = w;
+    }
+    // Where a stream meets a road or a path, the upper half of the trail's bank is the trail's and
+    // the stream keeps its channel through the lower half. A small path has no say against a stream.
+    const s = Math.max(0, Math.min(1, trail * 2 - 1)), closed = s * s * (3 - 2 * s), open = stream * (1 - closed);
     let sumW = 0, sumH = 0, top = 0;
     for (let k = 0; k < n; k++) {
-      const { pts, h, flat } = lines[seenT[k]], i = seenI[k];
-      let d = Infinity, level = 0;
-      for (let j = Math.max(0, i - 1); j <= i && j < pts.length - 1; j++) {
-        const a = pts[j], b = pts[j + 1], dx = b.x - a.x, dz = b.z - a.z;
-        const f = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-        const dd = Math.hypot(x - a.x - dx * f, z - a.z - dz * f);
-        if (dd < d) { d = dd; level = h[j] + (h[j + 1] - h[j]) * f; }
-      }
-      if (d >= flat + BENCH.bank) continue;
-      const s = d <= flat ? 1 : 1 - (d - flat) / BENCH.bank, w = s * s * (3 - 2 * s);
-      sumW += w; sumH += w * level;
+      const w = seenW[k] * (lines[seenT[k]].kind === STREAM ? 1 - closed : 1 - open);
+      sumW += w; sumH += w * seenH[k];
       if (w > top) top = w;
     }
     return sumW ? base + (sumH / sumW - base) * top : base;

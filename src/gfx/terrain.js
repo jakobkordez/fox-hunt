@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { rng, noise } from '../config.js';
-import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, slopeAt, vegClass, marshAt, fernAt, fernNoise, trails, streams, marshes } from '../world.js';
+import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, slopeAt, vegClass, marshAt, fernAt, fernNoise, trails, streams, streamDist, marshes, CHANNEL } from '../world.js';
 import { scene } from './stage.js';
 import { dress, MEADOW } from './shading.js';
 import { groundDetail, groundNormal, turfDetail, waterNormal } from './textures.js';
@@ -36,7 +36,7 @@ dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
   const FINE = 4, FN = GN * FINE + 1, pos = [], colr = [], uv = [], nrm = [], extra = new Map();
   const tint = [MEADOW, new THREE.Color(0x5a5236), new THREE.Color(0x454a2c)];   // meadow, forest floor, thicket
   const marsh = new THREE.Color(0x3f4a33), fern = new THREE.Color(0x44592b), scree = new THREE.Color(0x7c705c), c = new THREE.Color();
-  const moss = new THREE.Color(0x4b5e2a), litter = new THREE.Color(0x4a3f2c), earth = new THREE.Color(0x6f5d45);
+  const moss = new THREE.Color(0x4b5e2a), litter = new THREE.Color(0x4a3f2c), earth = new THREE.Color(0x6f5d45), gravel = new THREE.Color(0x77705f);
   const cut = (x, z) => groundAt(x, z) - baseAt(x, z);       // how far a bench has moved the ground
   // One vertex: its height, which way it faces, and its colour. `light` is its own lightness.
   function vertex(x, z, light, benched) {
@@ -56,6 +56,10 @@ dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
     }
     c.lerp(scree, Math.max(0, Math.min(0.7, (steep - 0.48) * 3)));
     c.lerp(earth, Math.max(0, Math.min(0.8, (bank - 0.15) * 2)));          // the cut and the fill of a bench are bare earth
+    if (benched) {                                   // a stream's bed is gravel, and dark where it is wet
+      const wet = streamDist(x, z);
+      if (wet < 2.2) c.lerp(gravel, Math.min(0.85, (2.2 - wet) / 0.9)).multiplyScalar(0.62 + 0.38 * Math.max(0, Math.min(1, (wet - 0.9) / 0.8)));
+    }
     c.multiplyScalar(light);
     pos.push(x, y, z); nrm.push(-sx / l, 1 / l, -sz / l); uv.push(x / TILE, z / TILE); colr.push(c.r, c.g, c.b);
     return pos.length / 3 - 1;
@@ -182,7 +186,67 @@ export const waterMaterial = new THREE.MeshStandardMaterial({
   ...flat, color: 0xffffff, roughness: 0.12, metalness: 0, normalMap: waterNormal, normalScale: new THREE.Vector2(0.5, 0.5),
   polygonOffsetFactor: -1, polygonOffsetUnits: -1,
 });
-ribbons(streams.map(pts => ({ pts, half: 0.8, color: 0x2c4238 })), waterMaterial, 0.05, 0.25).renderOrder = 1;
+
+// Streams. The water is a strip that is level from side to side and lies in the stream's channel
+// at the height the world gives it; the strip is as wide as the channel, and the banks cut it off
+// where they rise through it. Where the stream runs under a trail there is none. Ripples run
+// downstream in two layers; from above you see into the water, at a low angle it mirrors the sky;
+// where the stream falls faster, and where it comes out of a drain, it breaks white.
+const flow = { value: 0 };
+export const streamMaterial = new THREE.MeshStandardMaterial({
+  vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: 0xffffff, roughness: 0.07, metalness: 0,
+  normalMap: waterNormal, normalScale: new THREE.Vector2(0.55, 0.55),
+});
+streamMaterial.onBeforeCompile = shader => {
+  shader.uniforms.uFlow = flow;
+  shader.vertexShader = 'attribute float foam;\nvarying float vFoam;\nvarying vec2 vWater;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFoam = foam; vWater = uv;');
+  shader.fragmentShader = 'uniform float uFlow;\nvarying float vFoam;\nvarying vec2 vWater;\n' + shader.fragmentShader
+    .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', /* glsl */`
+      vec3 mapN = texture2D(normalMap, vWater * vec2(1.0, 0.55) + vec2(0.0, -uFlow * 0.3)).xyz + texture2D(normalMap, vWater * vec2(2.3, 1.2) + vec2(0.37, -uFlow * 0.52)).xyz - 1.0;`) + /* glsl */`
+      {
+        float down = abs(dot(normalize(vViewPosition), normal));            // 1 looking straight down into it
+        float churn = texture2D(normalMap, vWater * vec2(3.1, 2.3) + vec2(0.0, -uFlow * 0.9)).r * 0.6 + texture2D(normalMap, vWater * vec2(1.3, 0.9) + vec2(0.4, -uFlow * 0.5)).g * 0.4;
+        float white = min(1.0, vFoam * 1.3) * smoothstep(0.6 - 0.12 * vFoam, 0.72 - 0.12 * vFoam, churn) * 0.75;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.9), white);
+        diffuseColor.a *= mix(mix(0.97, 0.5, down * down), 1.0, white);
+      }`);
+  if (!shader.fragmentShader.includes('uFlow * 0.52')) console.warn('stream water: the shader has changed, the ripples will not run');
+};
+{
+  const pos = [], colr = [], uv = [], foam = [], idx = [], c = new THREE.Color(0x2a3a2c), W = CHANNEL.flat + CHANNEL.bank;
+  for (const pts of streams) {
+    let run = 0, before = -1;
+    pts.forEach((p, i) => {
+      if (i) run += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
+      // one point inside each end of a drain is kept, so the water runs in at its mouth
+      if (p.under && (pts[i - 1]?.under ?? true) && (pts[i + 1]?.under ?? true)) { before = -1; return; }
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
+      const ends = Math.min(1, i / 4, (pts.length - 1 - i) / 4);
+      const fall = (pts[Math.max(0, i - 2)].y - pts[Math.min(pts.length - 1, i + 2)].y) / 6;
+      const below = p.under ? 0 : [1, 2, 3].find(k => pts[i - k]?.under) ?? 0;                 // how many points below a drain
+      const white = Math.max(below ? 0.95 - below * 0.25 : 0, p.ford ? 0.3 : 0, Math.max(0, Math.min(0.6, (fall - 0.17) / 0.3)));
+      const row = pos.length / 3;
+      const narrow = p.under ? 0.22 : 1;             // at the mouth of a drain the water is no wider than the drain
+      for (const [s, alpha] of [[W * narrow, 0], [W * 0.62 * narrow, 1], [0, 1], [-W * 0.62 * narrow, 1], [-W * narrow, 0]]) {
+        pos.push(p.x + nx * s, p.y, p.z + nz * s); colr.push(c.r, c.g, c.b, alpha * ends); uv.push(s / 3, run / 3); foam.push(white * ends);
+      }
+      if (before >= 0) for (let j = 0; j < 4; j++) idx.push(before + j, before + j + 1, row + j, before + j + 1, row + j + 1, row + j);
+      before = row;
+    });
+  }
+  if (idx.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('foam', new THREE.Float32BufferAttribute(foam, 1));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const water = new THREE.Mesh(g, streamMaterial);
+    water.receiveShadow = true; water.renderOrder = 3;      // after the trails, which a ford's water lies over
+    scene.add(water);
+  }
+}
 
 // Trails: packed earth and gravel, worn into the ground cover.
 const trailMaterial = dress(grainAtThreeScales(new THREE.MeshLambertMaterial({
@@ -221,6 +285,7 @@ ribbons(trails.map(t => ({ pts: t.pts, half: t.type.half, color: t.type.color })
 
 export function animateTerrain(seconds) {
   waterNormal.offset.set(seconds * 0.03, seconds * 0.11);
+  flow.value = seconds;
 }
 
 import { lap } from '../config.js';

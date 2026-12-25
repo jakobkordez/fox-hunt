@@ -9,6 +9,7 @@ import { updateGrass } from './gfx/plants.js';
 import './gfx/props.js';
 import './gfx/horizon.js';
 import './gfx/contact.js';
+import './gfx/crossings.js';
 import { poseReceiver } from './gfx/receiverModel.js';
 import { cull } from './gfx/instancing.js';
 import { finishFrame } from './gfx/finish.js';

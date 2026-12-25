@@ -21,6 +21,9 @@ See README.md for the file map.
   the player before judging a screenshot. Hide `#hud`, `#map`, `#compass` for a clear view.
 - Shadows fall to the north-west (the sun is low in the south-east); look that way to check them.
   Facing the sun is `player.yaw = 3.79`: that is where the sun shafts and the warm haze show.
+- Streams run in a channel cut by the same code that benches the trails (end of `src/world.js`).
+  Each stream point has `bed`, `y` (water level), `under` and `ford`; `world.crossings` lists where
+  a stream meets a trail (`pipe` under a road, `slab` drain under a path, `ford` on a small path).
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
