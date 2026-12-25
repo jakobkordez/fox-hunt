@@ -11,7 +11,9 @@ const patches = [], dummy = new THREE.Object3D(), tint = new THREE.Color();
 // its centre is between `near` and `far` away, each stretched by the same margin for the patch's
 // own size, so a detailed layer ending at X and a simple layer starting at X never overlap.
 // `at` gives an item's position when it is not the item itself. `shadow` makes the copies cast shadows.
-export function instances(geo, mat, items, set, { near = 0, far = 400, size = 160, at = it => it, shadow = false, receive = true } = {}) {
+// `exact` drops the margin: the patch is drawn exactly while its centre is between `near` and `far`,
+// for a pair of layers that dissolve into each other across a band they both cover.
+export function instances(geo, mat, items, set, { near = 0, far = 400, size = 160, at = it => it, shadow = false, receive = true, exact = false } = {}) {
   const buckets = new Map();
   for (const it of items) {
     const p = at(it), key = Math.floor(p.x / size) + ',' + Math.floor(p.z / size);
@@ -30,7 +32,8 @@ export function instances(geo, mat, items, set, { near = 0, far = 400, size = 16
     mesh.castShadow = shadow; mesh.receiveShadow = receive;
     mesh.visible = false;
     const [cx, cz] = key.split(',').map(Number);
-    patches.push({ mesh, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near: near ? near + size * 0.75 : 0, far: far + size * 0.75 });
+    const margin = exact ? 0 : size * 0.75;
+    patches.push({ mesh, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near: near ? near + margin : 0, far: far + margin });
     scene.add(mesh);
   }
 }

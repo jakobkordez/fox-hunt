@@ -1,7 +1,7 @@
 // The world as data: terrain, the course, and everything on the map. No rendering here.
 // Generation runs once, top to bottom, drawing from the seeded rng, so a seed fixes the course.
 
-import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise } from './config.js';
+import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, lap } from './config.js';
 
 // ───────────────────────── Terrain ─────────────────────────
 // The ground is gentle: it rolls, but nowhere does it make you climb. The few real hills are
@@ -78,6 +78,7 @@ export function groundAt(x, z) {
   return bench ? bench(x, z, base) : base;
 }
 
+lap('world: terrain');
 // ───────────────────────── Helpers ─────────────────────────
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const inside = (v, margin = 15) => Math.max(-HALF + margin, Math.min(HALF - margin, v));
@@ -121,6 +122,7 @@ class PointIndex {
   }
 }
 
+lap('world: helpers');
 // ───────────────────────── Start, finish, cabins ─────────────────────────
 // The start and the finish line both stand on a trail. The taped corridors, and the beacon at the
 // mouth of the finish corridor, are laid out along those trails once the trails exist (below).
@@ -146,6 +148,7 @@ for (let i = 0; i < CFG.cabinCount; i++) {
   cabins.push(c);
 }
 
+lap('world: start, finish, cabins');
 // ───────────────────────── Streams and marshes ─────────────────────────
 // A stream starts high and follows the fall line, with a little meander, until it leaves the map,
 // joins another stream, or pools in a hollow. Where it pools there is a marsh.
@@ -198,6 +201,7 @@ export function marshAt(x, z) {
   return false;
 }
 
+lap('world: streams and marshes');
 // ───────────────────────── Trails ─────────────────────────
 // A minimum spanning tree over the nodes, extra links for loops, and dead-end spurs.
 // Three sizes, as on an orienteering map: forest road, path and small path.
@@ -363,6 +367,7 @@ export const trailEdge = (x, z, reach = 1) => trailIndex.dist(x, z, reach, halfW
 // The trail you are standing on, or null.
 export const trailTypeAt = (x, z) => trailIndex.dist(x, z, 1, halfWidth) < 0.45 ? trailIndex.last : null;
 
+lap('world: trails');
 // ───────────────────────── Corridors and the beacon ─────────────────────────
 // You leave the start along a taped corridor and come in to the finish along another. Both follow
 // a trail. The finish beacon stands beside the trail where the finish corridor begins; the
@@ -402,6 +407,7 @@ export const beacon = (() => {                   // beside the trail, on whichev
 })();
 courseMarks.push(beacon);
 
+lap('world: corridors and the beacon');
 // ───────────────────────── Vegetation ─────────────────────────
 // 0 = open land, 1 = forest, 2 = thicket
 export function vegClass(x, z) {
@@ -415,6 +421,7 @@ export function vegClass(x, z) {
 export const fernNoise = (x, z) => noise(x / 60 + 700, z / 60 + 800) > 0.7;
 export const fernAt = (x, z) => fernNoise(x, z) && vegClass(x, z) === 1 && !marshAt(x, z);
 
+lap('world: vegetation');
 // ───────────────────────── Buildings ─────────────────────────
 // What stands around each building, and the footprints you cannot walk through. A footprint is a
 // box: { x, z, rot, cos, sin, hw, hd } with half-sizes hw across and hd deep, and r reaching its corners.
@@ -445,6 +452,7 @@ cabins.forEach((c, i) => {
   }
 });
 
+lap('world: buildings');
 // ───────────────────────── Fences ─────────────────────────
 // Field fences are straight runs with one corner; a yard fence goes round a building. They break
 // where a trail or stream passes (which is also the yard's gate), and you can climb them.
@@ -492,6 +500,7 @@ for (let i = 0; i < CFG.fenceCount; i++) {
 }
 export const fenceDist = (x, z) => fenceIndex.dist(x, z);
 
+lap('world: fences');
 // ───────────────────────── Hunting stands and log stacks ─────────────────────────
 // Small things that are on the map and tell you where you are.
 export const stands = [];        // { x, z, rot }: a hide on stilts just inside the forest, looking out over open ground
@@ -524,6 +533,7 @@ for (let tries = 0; logStacks.length < FORMAT.logStacks && tries < 900; tries++)
   addBlock(p, rot, big ? 2.3 : 1.9, 4.6);
 }
 
+lap('world: hunting stands and log stacks');
 // ───────────────────────── Foxes and boulders ─────────────────────────
 const offTrail = (q, k) => { const d = trailEdge(q.x, q.z, 2); return d > CFG.foxOffTrail[0] && d < CFG.foxOffTrail[1] / k; };
 export const foxes = [];
@@ -546,6 +556,7 @@ for (let i = 0; i < CFG.boulderCount; i++) {
 // round things you cannot run through (buildings are `blocks`; trees are handled by their own index)
 export const obstacles = boulders.map(b => ({ x: b.x, z: b.z, r: b.r * 0.95 }));
 
+lap('world: foxes and boulders');
 // ───────────────────────── Plants ─────────────────────────
 // Forest is open under the canopy; thickets are dense young growth that only slows you.
 export const trees = [];         // { x, z, k (size), cls, rot, hue, sat, lit }
@@ -564,6 +575,7 @@ for (let i = 0, ext = EXT - 20, n = Math.round(CFG.treeDensity * 4 * ext * ext);
 // Calls fn({ x, z, data: radius }) for every full-grown tree close to (x, z).
 export const eachTreeNear = (x, z, fn) => treeIndex.each(x, z, 1, fn);
 
+lap('world: trees');
 export const ferns = [];         // { x, z, k, rot }, on a jittered grid so a patch reads as a patch
 for (let gz = -HALF - 40; gz < HALF + 40; gz += 1.7) for (let gx = -HALF - 40; gx < HALF + 40; gx += 1.7) {
   if (!fernNoise(gx, gz)) continue;
@@ -571,12 +583,14 @@ for (let gz = -HALF - 40; gz < HALF + 40; gz += 1.7) for (let gx = -HALF - 40; g
   if (!fernAt(x, z) || trailEdge(x, z) < 0.6 || streamDist(x, z) < 1 || inBlock(x, z, 0.3)) continue;
   ferns.push({ x, z, k: 0.7 + rng() * 0.8, rot: rng() * 6.283 });
 }
+lap('world: ferns');
 export const reeds = [];         // { x, z, k } tufts standing in the marshes
 for (const m of marshes) for (let i = 0, n = Math.round(m.r * m.r * 0.6); i < n; i++) {
   const a = rng() * 6.283, d = Math.sqrt(rng()) * m.r * 1.3, x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
   if (marshAt(x, z) && trailEdge(x, z) > 0.5) reeds.push({ x, z, k: 0.6 + rng() * 0.8 });
 }
 
+lap('world: plants');
 // ───────────────────────── The course as set ─────────────────────────
 // The shortest way round: out of the start corridor, every fox in the best order, the beacon, and
 // down the finish corridor. The time limit follows from it.
@@ -591,6 +605,7 @@ export const course = (() => {
   return { length, limitMin: Math.max(15, Math.ceil(length / CFG.limitPace / 300) * 5) };
 })();
 
+lap('world: the course as set');
 // ───────────────────────── Stream channels ─────────────────────────
 // Streams run in a shallow channel: lower the ground grid near them. Done last, so nothing above
 // (which all works from heightAt) is affected; groundAt() and the mesh pick the channel up.
@@ -608,6 +623,7 @@ export const course = (() => {
   for (let i = 0; i < GH.length; i++) GH[i] -= cut[i];
 }
 
+lap('world: stream channels');
 // ───────────────────────── Trail benches ─────────────────────────
 // A trail across a hillside is cut level into it: flat from side to side, with a bank up on one
 // side and down on the other. Along its length it still climbs and falls with the ground. Done
@@ -654,3 +670,4 @@ export const benchCells = new Uint8Array(GN * GN);  // 1 for every cell of the g
     return sumW ? base + (sumH / sumW - base) * top : base;
   };
 }
+lap('world: trail benches');

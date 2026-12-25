@@ -3,7 +3,7 @@
 
 import { CFG, HALF, COURSE_COLOR } from './config.js';
 import {
-  heightAt, vegClass, marshAt, fernNoise, trails, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors,
+  baseAt, vegClass, marshAt, fernNoise, trails, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors,
 } from './world.js';
 import { S, player, bearings } from './state.js';
 
@@ -25,10 +25,14 @@ mapBase.width = mapBase.height = MS;
 {
   const b = mapBase.getContext('2d');
   const img = b.createImageData(MS, MS), band = new Int16Array(MS * MS), kind = new Uint8Array(MS * MS);
+  // Heights come off the ground grid, and what grows is worked out for every other pixel each
+  // way: doing both afresh for every pixel took a second and a half on the big map.
   for (let py = 0; py < MS; py++) for (let px = 0; px < MS; px++) {
-    const x = (px / MS - 0.5) * CFG.worldSize, z = (py / MS - 0.5) * CFG.worldSize, veg = vegClass(x, z), marsh = marshAt(x, z);
-    band[py * MS + px] = Math.floor(heightAt(x, z) / 5);              // 5 m contour interval
-    kind[py * MS + px] = veg | (marsh ? 4 : 0) | (veg === 1 && !marsh && fernNoise(x, z) ? 8 : 0);
+    const x = (px / MS - 0.5) * CFG.worldSize, z = (py / MS - 0.5) * CFG.worldSize, i = py * MS + px;
+    band[i] = Math.floor(baseAt(x, z) / 5);                           // 5 m contour interval
+    if ((px | py) & 1) continue;
+    const veg = vegClass(x, z), marsh = marshAt(x, z);
+    kind[i] = kind[i + 1] = kind[i + MS] = kind[i + MS + 1] = veg | (marsh ? 4 : 0) | (veg === 1 && !marsh && fernNoise(x, z) ? 8 : 0);
   }
   const fill = [[255, 214, 120], [251, 249, 240], [157, 208, 138]];   // open, forest, thicket
   const FERN = [128, 196, 112], MARSH = [44, 132, 214], CONTOUR = [196, 124, 62], INDEX = [140, 74, 22];
@@ -118,18 +122,26 @@ export function drawMap() {
     mctx.fillStyle = '#fff'; mctx.font = `${22 * U}px system-ui, sans-serif`;
     mctx.fillText('Click where you are to draw the bearing · right-click, Tab or Esc cancels', 14 * U, 30 * U);
   }
-  if (S.mode !== 'arcade') return;
-  // Arcade assists: found foxes and your own position
+  const arcade = S.mode === 'arcade';
+  if (!arcade && !S.test) return;
+  // Arcade assists: found foxes and your own position. Test mode shows every fox, in either
+  // mode: the ones still to find with a broken circle, and each with its code.
   mctx.font = `bold ${30 * U}px system-ui, sans-serif`; mctx.lineWidth = 4 * U;
   foxes.forEach((f, i) => {
-    if (!f.found) return;
+    if (!f.found && !S.test) return;
     const [x, y] = toMap(f.x, f.z);
+    mctx.setLineDash(f.found ? [] : [9 * U, 7 * U]);
     mctx.strokeStyle = COURSE_COLOR; mctx.beginPath(); mctx.arc(x, y, 18 * U, 0, 7); mctx.stroke();
-    mctx.fillStyle = COURSE_COLOR; mctx.fillText(String(i + 1), x + 22 * U, y - 12 * U);
+    mctx.setLineDash([]);
+    mctx.fillStyle = COURSE_COLOR; mctx.fillText(S.test ? `${i + 1} ${f.code}` : String(i + 1), x + 22 * U, y - 12 * U);
   });
+  if (!arcade) return;
   const [px, py] = toMap(player.x, player.z);
   mctx.save(); mctx.translate(px, py); mctx.rotate(-player.yaw); mctx.scale(U, U);
   mctx.fillStyle = '#111'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 3;
   mctx.beginPath(); mctx.moveTo(0, -20); mctx.lineTo(13, 15); mctx.lineTo(0, 7); mctx.lineTo(-13, 15); mctx.closePath();
   mctx.stroke(); mctx.fill(); mctx.restore();
 }
+
+import { lap } from './config.js';
+lap('map');

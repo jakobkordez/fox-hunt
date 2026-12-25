@@ -333,3 +333,6 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
     scene.add(g);
   });
 }
+
+import { lap } from '../config.js';
+lap('props');

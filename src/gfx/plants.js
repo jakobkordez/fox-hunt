@@ -6,8 +6,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock } from '../world.js';
 import { scene, clock } from './stage.js';
-import { treeAtlas, atlasTile, grassTuft, sedgeTuft, herbTuft, fernFrond } from './textures.js';
+import { treeAtlas, atlasTile, grassTuft, sedgeTuft, herbTuft, brushTuft, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
+import { dress } from './shading.js';
 
 const rnd = mulberry32(4711);                    // shapes only; nothing here affects the course
 const col = hex => new THREE.Color(hex);
@@ -37,7 +38,21 @@ function stem(from, to, r0, r1, shade, { tile = 2, span = 2, sides = 7 } = {}) {
   g.translate(a.x, a.y, a.z);
   return paint(atlasTile(g, tile), shade);
 }
-const trunk = (height, rBase, rTop, shade, tile = 2, span = 2) => stem([0, 0, 0], [0, height, 0], rBase, rTop, shade, { tile, span });
+// A trunk widens into the ground, and a thick one shows a few roots.
+function trunk(height, rBase, rTop, shade, tile = 2, span = 2, rooted = rBase >= 0.19) {
+  if (!rooted) return stem([0, 0, 0], [0, height, 0], rBase, rTop, shade, { tile, span });
+  const waist = rBase + (rTop - rBase) * 0.95 / height, parts = [];        // the foot curves out below a metre, in two steps
+  {
+    parts.push(stem([0, 0.95, 0], [0, height, 0], waist, rTop, shade, { tile, span }),
+      stem([0, 0.25, 0], [0, 0.95, 0], rBase * 1.2, waist, shade, { tile, span: 99 }),
+      stem([0, -0.1, 0], [0, 0.25, 0], rBase * 1.6, rBase * 1.2, shade, { tile, span: 99 }));
+    for (let i = 0; i < 3 && rBase >= 0.24; i++) {
+      const a = (i + rnd() * 0.7) / 3 * 6.283, c = Math.cos(a), s = Math.sin(a), reach = rBase * (3.2 + rnd() * 1.4);
+      parts.push(stem([c * rBase * 0.9, 0.3, s * rBase * 0.9], [c * reach, -0.14, s * reach], rBase * 0.4, rBase * 0.1, shade, { tile, span: 99, sides: 5 }));
+    }
+  }
+  return mergeGeometries(parts);
+}
 const limb = (from, to, r0, r1, shade) => stem(from, to, r0, r1, shade, { span: 99, sides: 5 });
 const plain = hex => { const k = col(hex); return out => out.copy(k); };
 
@@ -46,9 +61,9 @@ const plain = hex => { const k = col(hex); return out => out.copy(k); };
 // how late the narrowing starts; `skirt` is how far a tier hangs down, at the bottom and the top;
 // `stubs` is how many dead branch ends stick out of the bare trunk below the first tier.
 function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, power = 1, skirt = [2.7, 1.6], ragged = [0.42, 0.45],
-  bark = 0x6a5645, girth = 0.2, tint = [1, 1, 1], shadeLow = 0.62, barkSpan = 3.3, stubs = 0 }) {
+  bark = 0x6a5645, girth = 0.2, tint = [1, 1, 1], shadeLow = 0.62, barkSpan = 3.3, stubs = 0, boughs = 5.5, droop = 0.42, boughTile = 8 }) {
   const barkColour = col(bark), dead = out => out.copy(barkColour).multiplyScalar(0.8);
-  const parts = [trunk(top - 0.4, girth, 0.04, out => out.copy(barkColour), 2, barkSpan)];
+  const parts = [trunk(top - 0.4, girth, 0.04, out => out.copy(barkColour), 2, barkSpan, barkSpan < 99 && girth >= 0.19)];
   for (let i = 0; i < stubs; i++) {
     const y = 1.5 + (firstY - 1.9) * (i + rnd()) / stubs, a = rnd() * 6.283, l = 0.5 + rnd() * 0.8;
     parts.push(limb([0, y, 0], [Math.cos(a) * l, y - 0.1 - rnd() * 0.3, Math.sin(a) * l], 0.03, 0.012, dead));
@@ -72,6 +87,25 @@ function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, po
       const k = shadeOf * (0.6 + 0.4 * Math.min(1, Math.hypot(x, z) / r));
       out.setRGB(k * tint[0], k * tint[1], k * tint[2]);
     }));
+    // Boughs: flat sprays that leave the trunk inside the tier and reach out past its rim,
+    // drooping, so the tree's outline is branches and not a stack of cones.
+    for (let b = 0, n = boughs && Math.max(2, Math.round(boughs * (0.45 + 0.55 * r / spread))); b < n; b++) {
+      const len = r * (1.05 + rnd() * 0.3) + 0.3, card = new THREE.PlaneGeometry(Math.min(2.3, len * 0.85), len);
+      card.translate(0, -len / 2, 0);                      // the top of the tile is at the trunk
+      card.rotateY((rnd() - 0.5) * 1.1);
+      card.rotateX(-(Math.PI / 2 - droop * (0.7 + rnd() * 0.6)));
+      card.rotateY((b + rnd() * 0.8) / n * 6.283);
+      card.translate(0, y0 + h * (0.5 + rnd() * 0.25), 0);
+      const cp = card.attributes.position, cn = card.attributes.normal;
+      for (let v = 0; v < cp.count; v++) {
+        const l = Math.hypot(cp.getX(v), cp.getZ(v)) || 1, nx = cp.getX(v) / l * 0.55, nz = cp.getZ(v) / l * 0.55, nl = Math.hypot(nx, 1, nz);
+        cn.setXYZ(v, nx / nl, 1 / nl, nz / nl);
+      }
+      parts.push(paint(atlasTile(card, boughTile), (out, x, y, z) => {
+        const k = shadeOf * (0.75 + 0.5 * Math.min(1, Math.hypot(x, z) / r));
+        out.setRGB(k * tint[0], k * tint[1], k * tint[2]);
+      }));
+    }
   }
   return mergeGeometries(parts);
 }
@@ -82,11 +116,14 @@ function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, po
 // they sit (0 to 1).
 function crownCards(tile, count, size, centre, radii, light, { hang = false, depth = [0.3, 0.9], tint = [1, 1, 1] } = {}) {
   const parts = [];
+  count = Math.round(count * (hang ? 3 : 2)); size *= 0.7;   // many small sprays read as leaves; a few big ones read as cards
   for (let i = 0; i < count; i++) {
-    const g = new THREE.PlaneGeometry(size * (0.8 + rnd() * 0.4), size * (0.8 + rnd() * 0.4));
+    const g = hang ? new THREE.PlaneGeometry(size * (0.45 + rnd() * 0.3), size * (0.9 + rnd() * 0.6))     // hanging twigs: narrow and long
+      : new THREE.PlaneGeometry(size * (0.8 + rnd() * 0.4), size * (0.8 + rnd() * 0.4));
     if (hang) { g.rotateZ((rnd() - 0.5) * 0.4); g.rotateX((rnd() - 0.5) * 0.6); } else { g.rotateZ(rnd() * 6.283); g.rotateX((rnd() - 0.5) * 2.2); }
     g.rotateY(rnd() * 6.283);
-    const a = rnd() * 6.283, u = rnd() * 2 - 1, s = Math.sqrt(1 - u * u), d = depth[0] + rnd() * (depth[1] - depth[0]);
+    const a = rnd() * 6.283, u = rnd() * 2 - 1, d = depth[0] + rnd() * (depth[1] - depth[0]);
+    const s = Math.sqrt(1 - u * u) * (hang ? 1 - 0.45 * Math.abs(u) : 1);       // a hanging crown narrows to its top and its foot
     g.translate(centre[0] + Math.cos(a) * s * radii[0] * d, centre[1] + u * radii[1] * d, centre[2] + Math.sin(a) * s * radii[2] * d);
     const p = g.attributes.position, n = g.attributes.normal;
     for (let v = 0; v < p.count; v++) {
@@ -111,17 +148,17 @@ const spruce = {
 };
 // Young spruce of the thickets.
 const young = {
-  full: () => conifer({ tiers: 5, firstY: 0.35, top: 10.4, barkSpan: 99 }),
-  slim: () => conifer({ tiers: 6, firstY: 0.6, top: 10.4, spread: 1.65, skirt: [2.2, 1.4], barkSpan: 99 }),
+  full: () => conifer({ tiers: 5, firstY: 0.35, top: 10.4, barkSpan: 99, boughs: 3 }),
+  slim: () => conifer({ tiers: 6, firstY: 0.6, top: 10.4, spread: 1.65, skirt: [2.2, 1.4], barkSpan: 99, boughs: 3 }),
 };
 // Silver fir: flat, close-set tiers in a dark blue-green column with a blunt top, on a pale trunk.
-const firLook = { spread: 1.9, taper: 0.7, power: 1.8, skirt: [1.15, 0.9], ragged: [0.3, 0.2], bark: 0x8f8a80, girth: 0.22, tint: [0.72, 0.95, 1.05], shadeLow: 0.5 };
+const firLook = { spread: 1.9, taper: 0.7, power: 1.8, skirt: [1.15, 0.9], ragged: [0.3, 0.2], bark: 0x8f8a80, girth: 0.22, tint: [0.72, 0.95, 1.05], shadeLow: 0.5, boughs: 4, droop: 0.14 };
 const fir = {
   full:   () => conifer({ ...firLook, tiers: 11, firstY: 2.4, top: 10.3 }),
   forest: () => conifer({ ...firLook, tiers: 8, firstY: 5.0, top: 10.6, spread: 1.75, stubs: 4 }),
 };
 // Larch: a conifer you can see through, with short tiers of light, soft needles.
-const larchLook = { tile: 6, taper: 0.9, skirt: [1.7, 1.0], ragged: [0.7, 0.5], bark: 0x7a5e4c, girth: 0.19, shadeLow: 0.8 };
+const larchLook = { tile: 6, taper: 0.9, skirt: [1.7, 1.0], ragged: [0.7, 0.5], bark: 0x7a5e4c, girth: 0.19, shadeLow: 0.8, boughs: 0 };            // its twigs hang; they do not make sprays
 const larch = {
   full: () => conifer({ ...larchLook, tiers: 9, firstY: 2.9, top: 10.6, spread: 2.05 }),
   open: () => conifer({ ...larchLook, tiers: 6, firstY: 4.5, top: 10.9, spread: 2.35, taper: 0.84, ragged: [0.85, 0.7], stubs: 4 }),
@@ -332,25 +369,34 @@ const standFor = spec => (t, d, tint) => {
 };
 // Trees are detailed inside `near` and simple from there out to FAR, in patches of `size` metres.
 // Thicket growth is far too dense to draw in detail at any distance, so it turns simple sooner.
-const FAR = 460, FOREST = { near: 130, size: 100 }, THICKET = { near: 85, size: 80 };
-const foliage = new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
-const distant = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+// Between the two, across `fade` (a distance and a band round it), one dissolves into the other,
+// a whole patch at a time.
+const FAR = 460, FOREST = { size: 100, fade: [185, 40] }, THICKET = { size: 80, fade: [130, 30] };
+for (const lod of [FOREST, THICKET]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
+const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
+const growing = { volume: true, sway: true, canopy: 'low' };
+const foliage = dress(leafy(), growing);         // for the few with no simple version: drawn as they are until they are gone
+for (const lod of [FOREST, THICKET]) {
+  lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size });
+  lod.simple = dress(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { fadeIn: lod.fade, patch: lod.size });
+}
 const nearLists = new Map(), farLists = new Map();
 export const treeCount = {};
 for (const t of trees) {
-  const [kind, shape] = shapeOf(t), spec = SPECIES[kind], lod = t.cls === 2 ? THICKET : FOREST, key = shape + lod.near;
+  const [kind, shape] = shapeOf(t), spec = SPECIES[kind], lod = t.cls === 2 ? THICKET : FOREST, key = shape + lod.size;
   if (!nearLists.has(kind + key)) nearLists.set(kind + key, { spec, shape, lod, list: [] });
   nearLists.get(kind + key).list.push(t);
   if (spec.far) {
-    if (!farLists.has(spec.far + lod.near)) farLists.set(spec.far + lod.near, { shape: spec.far, lod, list: [] });
-    farLists.get(spec.far + lod.near).list.push({ t, spec });
+    if (!farLists.has(spec.far + lod.size)) farLists.set(spec.far + lod.size, { shape: spec.far, lod, list: [] });
+    farLists.get(spec.far + lod.size).list.push({ t, spec });
   }
   treeCount[kind + ' ' + shape] = (treeCount[kind + ' ' + shape] || 0) + 1;
 }
 for (const { spec, shape, lod, list } of nearLists.values()) {
   spec.stand ??= standFor(spec);
   spec.built ??= {};
-  instances(spec.built[shape] ??= spec.shapes[shape](), foliage, list, spec.stand, { far: spec.far ? lod.near : lod.near + 80, size: lod.size, shadow: true });
+  instances(spec.built[shape] ??= spec.shapes[shape](), spec.far ? lod.detailed : foliage, list, spec.stand,
+    spec.far ? { far: lod.to, exact: true, size: lod.size, shadow: true } : { far: lod.to + 80, size: lod.size, shadow: true });
 }
 const standFar = ({ t, spec }, d, tint) => {
   spec.stand(t, d, tint);
@@ -359,14 +405,15 @@ const standFar = ({ t, spec }, d, tint) => {
   return true;
 };
 for (const { shape, lod, list } of farLists.values())
-  instances(FAR_SHAPES[shape], distant, list, standFar, { near: lod.near, far: FAR, size: lod.size, at: it => it.t, receive: false });
+  instances(FAR_SHAPES[shape], lod.simple, list, standFar, { near: lod.from, far: FAR + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false });   // always there: it hides itself where the detailed one shows
 
+lap('plants: trees');
 // ───────────────────────── Under the trees ─────────────────────────
 // What fills a forest at eye level: seedlings and saplings of whatever grows around them, low
 // bushes, fallen trunks, stumps and stones. None of it is in your way. It is only drawn near you
 // and shrinks into the ground towards the edge of that range, so nothing pops in.
 {
-  const REACH = 80, small = foliage.clone();
+  const REACH = 80, small = leafy();
   small.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
       #include <begin_vertex>
@@ -374,6 +421,7 @@ for (const { shape, lod, list } of farLists.values())
         transformed *= 1.0 - smoothstep(${(REACH * 0.65).toFixed(1)}, ${REACH.toFixed(1)}, distance(instanceMatrix[3].xyz, cameraPosition));
       #endif`);
   };
+  dress(small, { volume: true, canopy: 'full', key: 'small' });
   const wood = plain(0x7a6a58), cut = plain(0xc9ad82);
   const disc = (radius, turn, at) => { const c = new THREE.CircleGeometry(radius, 7); turn(c); c.translate(...at); return paint(atlasTile(c, 2), cut); };
   const fallen = (length, r) => mergeGeometries([               // lying along x, sawn or snapped at both ends
@@ -383,7 +431,7 @@ for (const { shape, lod, list } of farLists.values())
   ]);
   const shapes = {
     // drawn at a fifth of the size or less: a spruce up to your chest, a beech pole twice your height
-    seedling: conifer({ tiers: 3, firstY: 0.6, top: 10.4, spread: 2.7, skirt: [3.7, 2.6], barkSpan: 99 }),
+    seedling: conifer({ tiers: 3, firstY: 0.6, top: 10.4, spread: 2.7, skirt: [3.7, 2.6], barkSpan: 99, boughs: 3 }),
     sapling: mergeGeometries([limb([0, 0, 0], [0.3, 9.6, 0.1], 0.12, 0.03, beechBark), ...crownCards(1, 9, 3.4, [0.2, 6.6, 0], [2.2, 3.0, 2.2], 1.2)]),
     bush: mergeGeometries([
       ...[[1.6, 3.6, 0.3], [-1.2, 3.9, 1.1], [-0.3, 3.4, -1.7]].map(to => limb([0, 0, 0], to, 0.09, 0.03, plain(0x6a5d4c))),
@@ -440,6 +488,7 @@ for (const { shape, lod, list } of farLists.values())
   for (const [kind, list] of Object.entries(lists)) instances(shapes[kind], small, list, how[kind], { far: REACH, size: 60 });
 }
 
+lap('plants: under the trees');
 // ferns: a knee-high rosette of arching fronds, each a bent strip carrying the frond texture
 {
   const pos = [], uv = [], shade = [], idx = [];
@@ -457,7 +506,7 @@ for (const { shape, lod, list } of farLists.values())
   g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, k) => k % 3 === 1 ? 1 : 0), 3));   // lit like the ground
   g.setIndex(idx);
-  instances(g, new THREE.MeshLambertMaterial({ map: fernFrond, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }), ferns, (f, d, tint) => {
+  instances(g, dress(new THREE.MeshLambertMaterial({ map: fernFrond, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }), { canopy: 'full', key: 'fern' }), ferns, (f, d, tint) => {
     d.position.set(f.x, groundAt(f.x, f.z), f.z); d.rotation.y = f.rot; d.scale.setScalar(f.k * 0.95);
     tint.setHSL(0.24 + (f.k % 0.1) * 0.4, 0.3, 0.62 + (f.rot % 1) * 0.25);
     return true;
@@ -488,7 +537,7 @@ function tuftMaterial(map, fadeFrom, fadeTo) {
         transformed.z += gust * 0.6 * position.y;
       #endif`);
   };
-  return m;
+  return dress(m, { canopy: 'full', key: 'tuft' + fadeFrom + '-' + fadeTo });
 }
 
 // Sedge stands in the marshes all the time; there is not much of it.
@@ -498,18 +547,23 @@ instances(tuftGeo, tuftMaterial(sedgeTuft, 120, 170), reeds, (r, d, tint) => {
   return true;
 }, { far: 170, size: 80 });
 
-// Grass, and the leafy plants of the forest floor, are planted square by square as you come near
-// and removed when you have left.
+// Grass, the leafy plants of the forest floor, and the brush that fills a thicket are planted
+// square by square as you come near and removed when you have left. The brush is what makes a
+// thicket slow: head-high and too close together to run between, it has to be pushed through.
 const SQUARE = 24, REACH = 50, STEP = 0.46;
-const grassMaterial = tuftMaterial(grassTuft, 40, 60), herbMaterial = tuftMaterial(herbTuft, 40, 60);
+const grassMaterial = tuftMaterial(grassTuft, 40, 60), herbMaterial = tuftMaterial(herbTuft, 40, 60), brushMaterial = tuftMaterial(brushTuft, 42, 62);
+const BRUSH = 0.06;             // the share of planting points in a thicket that grow a bush: about one every two metres
 const squares = new Map(), dummy = new THREE.Object3D(), tint = new THREE.Color();
 function plantSquare(cx, cz) {
-  const r = mulberry32((seed ^ Math.imul(cx + 4096, 73856093) ^ Math.imul(cz + 4096, 19349663)) >>> 0), grass = [], herbs = [];
+  const r = mulberry32((seed ^ Math.imul(cx + 4096, 73856093) ^ Math.imul(cz + 4096, 19349663)) >>> 0), grass = [], herbs = [], brush = [];
   for (let z = cz * SQUARE; z < (cz + 1) * SQUARE; z += STEP) for (let x = cx * SQUARE; x < (cx + 1) * SQUARE; x += STEP) {
     const px = x + r() * STEP, pz = z + r() * STEP, roll = r(), size = r(), hue = r();
     if (Math.abs(px) > HALF + 60 || Math.abs(pz) > HALF + 60) continue;
     const cls = vegClass(px, pz);
-    if (cls === 2) continue;
+    if (cls === 2) {
+      if (roll < BRUSH && trailEdge(px, pz) > 0.9 && streamDist(px, pz) > 1.2 && !inBlock(px, pz, 0.8)) brush.push({ px, pz, size, hue });
+      continue;
+    }
     let herb = false;
     if (cls === 1 && roll > (fernNoise(px, pz) ? 0.08 : 0.3)) {                            // grass is thin on the forest floor;
       const carpet = Math.max(0.05, Math.min(0.5, (noise(px / 22 + 60, pz / 22 + 90) - 0.36) * 1.7));
@@ -520,16 +574,17 @@ function plantSquare(cx, cz) {
     (herb ? herbs : grass).push({ px, pz, size, hue, tall: marshAt(px, pz), shade: cls === 1 });
   }
   const meshes = [];
-  for (const [list, material] of [[grass, grassMaterial], [herbs, herbMaterial]]) {
+  for (const [list, material] of [[grass, grassMaterial], [herbs, herbMaterial], [brush, brushMaterial]]) {
     if (!list.length) continue;
-    const mesh = new THREE.InstancedMesh(tuftGeo, material, list.length), herb = list === herbs;
+    const mesh = new THREE.InstancedMesh(tuftGeo, material, list.length), herb = list === herbs, bush = list === brush;
     list.forEach((t, n) => {
-      const w = herb ? 0.38 + t.size * 0.36 : (t.shade ? 0.35 : 0.5) + t.size * 0.35;
-      const h = herb ? 0.15 + t.size * 0.17 : (t.tall ? 0.5 : t.shade ? 0.12 : 0.2) + t.size * (t.tall ? 0.5 : t.shade ? 0.14 : 0.24);
+      const w = bush ? 1.3 + t.size * 1.1 : herb ? 0.38 + t.size * 0.36 : (t.shade ? 0.35 : 0.5) + t.size * 0.35;
+      const h = bush ? 1.3 + t.hue * 1.4 : herb ? 0.15 + t.size * 0.17 : (t.tall ? 0.5 : t.shade ? 0.12 : 0.2) + t.size * (t.tall ? 0.5 : t.shade ? 0.14 : 0.24);
       dummy.position.set(t.px, groundAt(t.px, t.pz) - 0.02, t.pz); dummy.rotation.set(0, t.hue * 6.283, 0); dummy.scale.set(w, h, w);
       dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix);
-      if (herb) tint.setHSL(0.19 + t.hue * 0.1, 0.2, 0.62 + t.size * 0.33);
-      else tint.setHSL(0.17 + t.hue * 0.09 - (t.tall ? 0.04 : 0), t.shade ? 0.12 : 0.25, (t.shade ? 0.3 : 0.66) + t.size * 0.2);
+      if (bush) tint.setHSL(0.2 + t.size * 0.09, 0.22, 0.74 + t.hue * 0.24);
+      else if (herb) tint.setHSL(0.19 + t.hue * 0.1, 0.2, 0.62 + t.size * 0.33);
+      else tint.setHSL(0.17 + t.hue * 0.09 - (t.tall ? 0.04 : 0), t.shade ? 0.14 : 0.25, (t.shade ? 0.42 : 0.66) + t.size * 0.2);     // the canopy's shade does the rest
       mesh.setColorAt(n, tint);
     });
     mesh.computeBoundingSphere();
@@ -555,3 +610,6 @@ export function updateGrass(x, z) {
     squares.delete(key);
   }
 }
+
+import { lap } from '../config.js';
+lap('plants');

@@ -2,6 +2,7 @@
 
 import { CFG, FORMAT, FOX_COLORS, COURSE_COLOR, PENCIL, MUTED, seed, formatName, query } from './config.js';
 import * as world from './world.js';
+import * as plants from './gfx/plants.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
@@ -199,11 +200,16 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (S.state === 'running') update(dt);
+  const drawn = frameCount ? 0 : performance.now();
   render();
+  if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); }
   if (S.placing || ++frameCount % 3 === 0) drawMap();   // the map is a big canvas; 20 Hz is plenty
   drawCompass();
 }
 requestAnimationFrame(frame);
 
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, world, player, keys, bearings, begin, update, render, renderStats, stage, receiverLevel, activeFox, surfaceAt };
+window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, plants, receiverLevel, activeFox, surfaceAt };
+
+import { lap, laps } from './config.js';
+lap('start');

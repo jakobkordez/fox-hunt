@@ -113,10 +113,11 @@ export const roofMap = finish(fromHeights(256, shingleGrain, (v, x, y) => {
   return [k * 150, k * 130, k * 115];
 }));
 
-// ── tree atlas: eight tiles in one texture, so a whole tree is one draw call ──
-// [0] spruce boughs  [1] beech leaves  [2] bark  [3] pine needles
+// ── tree atlas: nine tiles in one texture, so a whole tree is one draw call ──
+// [0] spruce, as a tier of boughs seen from outside  [1] beech leaves  [2] bark  [3] pine needles
 // [4] birch bark     [5] hanging strands of small leaves (birch, willow)  [6] larch sprays  [7] oak leaves
-const COLS = 4, ROWS = 2, T = 512;
+// [8] one spruce bough seen from above, the trunk at the top of the tile
+const COLS = 4, ROWS = 3, T = 512;
 const strokeColour = (h, s, l) => `hsl(${h}, ${s}%, ${l}%)`;
 const treeCanvas = document.createElement('canvas');
 treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
@@ -147,6 +148,30 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
       ctx.lineWidth = 3 + rnd() * 9; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + (rnd() - 0.5) * 16, y + len * 0.5, x + (rnd() - 0.5) * 26, Math.min(T - 5, y + len)); ctx.stroke();
     }
+  });
+  // [8] a bough: a stem down the middle, side twigs raking forward and shorter towards the tip,
+  // every twig thick with needles, and air between the twigs
+  tile(8, () => {
+    ctx.lineCap = 'round';
+    const twig = (x0, y0, x1, y1, wide, light) => {
+      for (let i = 0; i < 9; i++) {                  // needles: several strokes laid over each other, lighter on top
+        ctx.strokeStyle = strokeColour(98 + rnd() * 30, 26 + rnd() * 16, light + i * 1.1 + rnd() * 6);
+        ctx.lineWidth = wide * (1 - i / 14) * (0.7 + rnd() * 0.5);
+        const j = () => (rnd() - 0.5) * wide * 0.7;
+        ctx.beginPath(); ctx.moveTo(x0 + j(), y0 + j()); ctx.lineTo(x1 + j(), y1 + j()); ctx.stroke();
+      }
+    };
+    for (let y = 6; y < T - 30; y += 15 + rnd() * 9) for (const side of [-1, 1]) {
+      const t = y / T, reach = T * 0.44 * (1 - Math.pow(t, 1.6)) * (0.72 + rnd() * 0.28) + 14, rake = 0.5 + rnd() * 0.35 + t * 0.3;
+      const x1 = T / 2 + side * reach * Math.cos(rake), y1 = Math.min(T - 6, y + reach * Math.sin(rake) + 8);
+      twig(T / 2, y, x1, y1, 19 - t * 7, 11);
+      for (let k = 0.35; k < 1; k += 0.22 + rnd() * 0.1) {             // and the small twigs off each one
+        const bx = T / 2 + (x1 - T / 2) * k, by = y + (y1 - y) * k, l = reach * 0.3 * (1 - k * 0.5);
+        twig(bx, by, bx + side * l * 0.35, Math.min(T - 4, by + l), 11, 13);
+        twig(bx, by, bx + side * l, Math.min(T - 4, by + l * 0.25), 11, 13);
+      }
+    }
+    twig(T / 2, 0, T / 2, T - 12, 17, 12);
   });
   // [1] beech: mid-green, fairly open
   tile(1, () => leafClumps(17, 0.31, [0.08, 0.17], [6, 3], [76, 106], [[13, 24, 70], [24, 44, 46]]));
@@ -265,6 +290,24 @@ export const herbTuft = finish(makeCanvas(256, (ctx, size) => {
   }
 }), { repeat: false });
 
+// ── thicket brush: woody stems from the foot to the top of the card, leafy all the way up ──
+export const brushTuft = finish(makeCanvas(512, (ctx, size) => {
+  ctx.lineCap = 'round';
+  for (let s = 0; s < 11; s++) {
+    const x0 = size * (0.4 + rnd() * 0.2), x1 = size * (0.06 + rnd() * 0.88), top = size * (0.03 + rnd() * 0.3), bow = (rnd() - 0.5) * size * 0.3;
+    const at = f => [(1 - f) * (1 - f) * x0 + 2 * f * (1 - f) * ((x0 + x1) / 2 + bow) + f * f * x1, size + (top - size) * f];
+    ctx.strokeStyle = strokeColour(28, 24, 17 + rnd() * 8); ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(x0, size);
+    for (let f = 0.1; f <= 1.001; f += 0.1) ctx.lineTo(...at(f));
+    ctx.stroke();
+    for (const [lo, hi, n] of [[13, 21, 70], [21, 35, 60]]) for (let i = 0; i < n; i++) {         // dark leaves under, lit ones on top
+      const [x, y] = at(0.1 + rnd() * 0.9);
+      ctx.fillStyle = strokeColour(84 + rnd() * 30, 34 + rnd() * 18, lo + rnd() * (hi - lo));
+      ctx.beginPath(); ctx.ellipse(x + (rnd() - 0.5) * 76, y + (rnd() - 0.5) * 50, 8 + rnd() * 6, 4 + rnd() * 3.5, rnd() * 3.14, 0, 6.283); ctx.fill();
+    }
+  }
+}), { repeat: false });
+
 // ── a fern frond: a rib with rows of leaflets that shorten towards the tip (the top edge) ──
 export const fernFrond = finish(makeCanvas(256, (ctx, size) => {
   const mid = size / 2;
@@ -287,3 +330,6 @@ export const flagMap = finish(makeCanvas(64, (ctx, size) => {
   ctx.fillStyle = '#ff6a00'; ctx.fillRect(0, 0, size, size);
   ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(size, 0); ctx.lineTo(0, size); ctx.fill();
 }), { repeat: false });
+
+import { lap } from '../config.js';
+lap('textures');

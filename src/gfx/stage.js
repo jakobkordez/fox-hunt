@@ -45,6 +45,15 @@ sun.shadow.radius = 1.6;
 const lightRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIR).normalize();
 const lightUp = new THREE.Vector3().crossVectors(SUN_DIR, lightRight).normalize();
 const texel = 2 * SHADOW_HALF / SHADOW_MAP, snap = v => Math.round(v / texel) * texel;
+// Where the shadows are: the middle of the square and its two axes, for shaders that need to know
+// where the shadows stop. They fade out towards the square's edge instead of ending at a line.
+export const shadowBox = { centre: sun.target.position, right: lightRight, up: lightUp, half: SHADOW_HALF };
+{
+  const chunk = THREE.ShaderChunk.lights_fragment_begin, call = /getShadow\( directionalShadowMap\[ i \][^;]*?vDirectionalShadowCoord\[ i \] \)/;
+  if (!call.test(chunk)) console.warn('shadow fade: the shader has changed, shadows will end at a line');
+  THREE.ShaderChunk.lights_fragment_begin = chunk.replace(call, m =>
+    `mix( ${m}, 1.0, smoothstep( 0.8, 0.98, 2.0 * max( abs( vDirectionalShadowCoord[ i ].x - 0.5 ), abs( vDirectionalShadowCoord[ i ].y - 0.5 ) ) ) )`);
+}
 function aimSun(p) {
   sun.target.position.set(0, 0, 0)
     .addScaledVector(lightRight, snap(p.dot(lightRight)))

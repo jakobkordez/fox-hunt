@@ -4,6 +4,7 @@ import { CFG, FOX_CODES, FOX_COLORS, seed, formatName, query } from './config.js
 import { foxes, course } from './world.js';
 import { S, player } from './state.js';
 import { activeFox, antennaPattern, clock } from './receiver.js';
+import { surfaceAt } from './body.js';
 
 export const $ = id => document.getElementById(id);
 export const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -63,6 +64,7 @@ export function drawCompass() {
   cctx.restore();
 }
 
+const GROUND = { gravel: 'Road', dirt: 'Path', grass: 'Open ground', forest: 'Forest', fern: 'Ferns', thicket: 'Thicket', marsh: 'Marsh', water: 'Stream' };
 export function updateHud(rx) {
   const on = activeFox(), deg = Math.round((((-player.yaw * 180 / Math.PI) % 360) + 360) % 360) % 360;
   $('time').textContent = fmt(clock() - S.raceStart);
@@ -78,4 +80,8 @@ export function updateHud(rx) {
   $('meter').style.width = Math.max(0, Math.min(100, (db + 40) / 40 * 100)) + '%';
   $('stamina').style.width = S.stamina * 100 + '%';
   $('stamina').style.background = S.exhausted ? '#e0573d' : '#7fd67f';
+  // what is underfoot and how fast it runs, against open forest
+  const ground = surfaceAt(player.x, player.z), pace = Math.round(ground.speed * 100);
+  $('ground').textContent = `${GROUND[ground.name]} · ${pace}% pace`;
+  $('ground').style.color = pace < 75 ? '#ff9a6b' : pace < 100 ? '#ffd34d' : '';
 }

@@ -12,13 +12,17 @@ See README.md for the file map.
   loop. Step the simulation yourself: `window.ardf.update(1 / 60)` in a loop.
 - `window.ardf` exposes `CFG`, `S` (live state), `world`, `player`, `keys`, `begin(mode)`,
   `update(dt)`, `render()`, `renderStats()` (triangles and draw calls of the last frame), `stage`
-  (scene, camera, renderer, sun), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`.
+  (scene, camera, renderer, sun), `plants` (`treeCount`, `speciesOf(tree)`, `shapeOf(tree)`),
+  `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`.
+- `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
+- Do not `import()` a source module from the page yourself: after an edit the dev server hands
+  out a second copy, and everything it builds (every tree, for one) is then in the scene twice.
 - Grass is planted a couple of squares per frame, so call `render()` about 40 times after moving
   the player before judging a screenshot. Hide `#hud`, `#map`, `#compass` for a clear view.
 - Shadows fall to the north-west (the sun is in the south-east); look that way to check them.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
-- Test mode (`?test=1`, or the X key in game): endless stamina and a 14 m/s sprint; such a run is
-  not saved as a best.
+- Test mode (`?test=1`, or the X key in game): endless stamina, a 14 m/s sprint and every fox
+  shown on the map; such a run is not saved as a best.
 - A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`.
 
 ## Conventions

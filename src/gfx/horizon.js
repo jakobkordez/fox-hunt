@@ -45,3 +45,6 @@ function range(order, { low, high, wave, rough, sharp, colour, fade, foot }) {
 range(0, { low: 2.5, high: 11, wave: 2.2, rough: 0, sharp: true, colour: 0x4f6d8f, fade: 0.52, foot: 0.5 });       // mountains
 range(1, { low: 1.6, high: 6.5, wave: 3.1, rough: 0.12, sharp: false, colour: 0x38565a, fade: 0.4, foot: 0.55 });   // wooded ridges
 range(2, { low: 0.8, high: 3.6, wave: 4.3, rough: 0.3, sharp: false, colour: 0x2a432e, fade: 0.26, foot: HAZE_MAX });   // the next hills over
+
+import { lap } from '../config.js';
+lap('horizon');

@@ -5,6 +5,11 @@ const params = new URLSearchParams(location.search);
 export const seed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : ((Math.random() * 1e9) >>> 0);
 export const initialMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 export const MUTED = params.has('mute');
+
+// How long each stage of loading took: laps[i] = [what had just finished, milliseconds since the page opened].
+export const laps = [];
+export const lap = name => laps.push([name, Math.round(performance.now())]);
+lap('page and libraries');
 export const TEST = params.has('test');          // ?test=1 starts in test mode (the X key switches it in game)
 
 // The two race formats. Both have five foxes taking turns on one frequency. The distances are the

@@ -79,5 +79,6 @@ export function moveBody(dt) {
   if (S.test) { S.stamina = 1; S.exhausted = false; S.tested = true; }
   const breathTarget = Math.min(1, effort * 0.55 + (1 - S.stamina) * 0.75);
   S.breath += (breathTarget - S.breath) * Math.min(1, dt / (breathTarget > S.breath ? 1.5 : 4));
-  S.bobAmp += ((moving ? (gait === 3 ? 1.5 : 1) : 0) - S.bobAmp) * Math.min(1, dt * 8);
+  const rough = moving && (ground.name === 'thicket' || ground.name === 'marsh') ? 1.7 : 1;      // you lurch when you push through brush or wade
+  S.bobAmp += ((moving ? (gait === 3 ? 1.5 : 1) * rough : 0) - S.bobAmp) * Math.min(1, dt * 8);
 }

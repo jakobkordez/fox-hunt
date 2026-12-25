@@ -2,8 +2,9 @@
 
 import * as THREE from 'three';
 import { rng, noise } from '../config.js';
-import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, slopeAt, vegClass, marshAt, fernAt, trails, streams, marshes } from '../world.js';
+import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, slopeAt, vegClass, marshAt, fernAt, fernNoise, trails, streams, marshes } from '../world.js';
 import { scene } from './stage.js';
+import { dress } from './shading.js';
 import { groundDetail, groundNormal, waterNormal } from './textures.js';
 
 const TILE = 5;                                  // metres per repeat of the ground grain
@@ -19,9 +20,9 @@ function grainAtThreeScales(material) {
   return material;
 }
 
-const groundMaterial = grainAtThreeScales(new THREE.MeshLambertMaterial({
+const groundMaterial = dress(grainAtThreeScales(new THREE.MeshLambertMaterial({
   vertexColors: true, map: groundDetail, normalMap: groundNormal, normalScale: new THREE.Vector2(0.9, 0.9),
-}));
+})), { canopy: 'full', key: 'ground' });
 
 // ── ground: coloured by what grows there; steep faces show bare earth, marshes are dark and wet.
 // Where a trail is benched into a slope the cells are cut finer, so the bench and its banks show.
@@ -35,21 +36,23 @@ const groundMaterial = grainAtThreeScales(new THREE.MeshLambertMaterial({
   // One vertex: its height, which way it faces, and its colour. `light` is its own lightness.
   function vertex(x, z, light, benched) {
     let sx = (baseAt(x + GRID, z) - baseAt(x - GRID, z)) / (2 * GRID), sz = (baseAt(x, z + GRID) - baseAt(x, z - GRID)) / (2 * GRID), bank = 0;
-    if (benched) {
-      const bx = cut(x + 0.5, z) - cut(x - 0.5, z), bz = cut(x, z + 0.5) - cut(x, z - 0.5);
+    const steep = Math.hypot(sx, sz);                // of the hillside itself, before any bench is cut into it
+    const y = benched ? groundAt(x, z) : baseAt(x, z);
+    if (benched) {                                   // how the bench tilts the ground here, from two points beside this one
+      const here = y - baseAt(x, z), bx = (cut(x + 0.5, z) - here) * 2, bz = (cut(x, z + 0.5) - here) * 2;
       sx += bx; sz += bz; bank = Math.hypot(bx, bz);
     }
     const cls = vegClass(x, z), l = Math.hypot(sx, 1, sz);
-    c.copy(marshAt(x, z) ? marsh : fernAt(x, z) ? fern : tint[cls]);
+    c.copy(marshAt(x, z) ? marsh : cls === 1 && fernNoise(x, z) ? fern : tint[cls]);
     if (cls === 1) {                                 // the forest floor is a patchwork: moss here, old needles and leaves there
       const patch = noise(x / 22 + 60, z / 22 + 90), speck = noise(x / 7 + 13, z / 7 + 29);
       c.lerp(moss, Math.max(0, Math.min(0.75, (patch - 0.4) * 2.6)));
       c.lerp(litter, Math.max(0, Math.min(0.6, (speck - 0.52) * 2.4)));
     }
-    c.lerp(scree, Math.max(0, Math.min(0.7, (slopeAt(x, z) - 0.48) * 3)));
+    c.lerp(scree, Math.max(0, Math.min(0.7, (steep - 0.48) * 3)));
     c.lerp(earth, Math.max(0, Math.min(0.8, (bank - 0.15) * 2)));          // the cut and the fill of a bench are bare earth
     c.multiplyScalar(light);
-    pos.push(x, groundAt(x, z), z); nrm.push(-sx / l, 1 / l, -sz / l); uv.push(x / TILE, z / TILE); colr.push(c.r, c.g, c.b);
+    pos.push(x, y, z); nrm.push(-sx / l, 1 / l, -sz / l); uv.push(x / TILE, z / TILE); colr.push(c.r, c.g, c.b);
     return pos.length / 3 - 1;
   }
   const benchedCell = (ix, iz) => ix >= 0 && iz >= 0 && ix < GN && iz < GN && benchCells[ix + GN * iz] === 1;
@@ -106,6 +109,7 @@ const groundMaterial = grainAtThreeScales(new THREE.MeshLambertMaterial({
   }
 }
 
+lap('terrain: ground');
 // ── the land beyond: a coarse ring of the same hills, running out until the haze has taken it.
 // Nobody gets near it, so it is coloured as forest seen from far away: canopy, not forest floor. ──
 {
@@ -134,6 +138,7 @@ const groundMaterial = grainAtThreeScales(new THREE.MeshLambertMaterial({
   scene.add(new THREE.Mesh(g, groundMaterial));
 }
 
+lap('terrain: land beyond');
 // ── ribbons draped on the ground, fading out at both edges ──
 // lines: { pts, half, color }. `soft` is the width of the fade outside the nominal edge.
 function ribbons(lines, material, lift, soft) {
@@ -175,9 +180,9 @@ export const waterMaterial = new THREE.MeshStandardMaterial({
 ribbons(streams.map(pts => ({ pts, half: 0.8, color: 0x2c4238 })), waterMaterial, 0.05, 0.25).renderOrder = 1;
 
 // Trails: packed earth and gravel, worn into the ground cover.
-const trailMaterial = grainAtThreeScales(new THREE.MeshLambertMaterial({
+const trailMaterial = dress(grainAtThreeScales(new THREE.MeshLambertMaterial({
   ...flat, map: groundDetail, normalMap: groundNormal, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-}));
+})), { canopy: 'full', key: 'trail' });
 ribbons(trails.map(t => ({ pts: t.pts, half: t.type.half, color: t.type.color })), trailMaterial, 0.07, 0.45).renderOrder = 2;
 
 // Marsh pools: patches of standing water where the marsh ground is level.
@@ -212,3 +217,6 @@ ribbons(trails.map(t => ({ pts: t.pts, half: t.type.half, color: t.type.color })
 export function animateTerrain(seconds) {
   waterNormal.offset.set(seconds * 0.03, seconds * 0.11);
 }
+
+import { lap } from '../config.js';
+lap('terrain');

@@ -80,13 +80,14 @@
   <div class="row arcadeOnly"><span class="label">On air</span><span id="onair">–</span></div>
   <div class="row arcadeOnly"><span class="label">Signal</span><span class="bar"><i id="meter"></i></span></div>
   <div class="row arcadeOnly"><span class="label">Stamina</span><span class="bar"><i id="stamina" style="background:#7fd67f"></i></span></div>
+  <div class="row arcadeOnly"><span class="label">Ground</span><span id="ground">–</span></div>
 </div>
 <div id="crosshair"></div>
 <div id="toast"></div>
 <canvas id="map" width="1024" height="1024"></canvas>
 <canvas id="compass" width="248" height="248"></canvas>
 <div id="keysHint">WASD run · Shift sprint · mouse / ←→ turn · LMB / F sense left (loud ahead) · RMB / G sense right (loud behind) · wheel / Q E gain · B foxes ⇄ finish beacon · Space / MMB plot bearing · Z undo · Tab map · T assists · R new course · X test mode · − / + volume</div>
-<div id="testTag">TEST MODE · endless stamina · Shift sprints at 14 m/s · X to turn off</div>
+<div id="testTag">TEST MODE · endless stamina · Shift sprints at 14 m/s · all foxes on the map · X to turn off</div>
 
 <div id="overlay">
   <div class="card">
@@ -116,7 +117,7 @@
       <tr><td>Space, middle mouse</td><td>plot a bearing on the map, along where you are looking</td></tr>
       <tr><td>Tab · Esc</td><td>open and close the big map · close the map, or pause when it is closed</td></tr>
       <tr><td>Z · T · R · − +</td><td>undo bearing · toggle assists · new course · volume</td></tr>
-      <tr><td>X</td><td>test mode: endless stamina and a much faster sprint (the run is not kept as a best)</td></tr>
+      <tr><td>X</td><td>test mode: endless stamina, a much faster sprint and every fox shown on the map (the run is not kept as a best)</td></tr>
     </table>
     <div class="btns">
       <button data-mode="arcade" id="btnA">Start · Arcade</button>
