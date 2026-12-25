@@ -8,8 +8,10 @@ import { animateTerrain } from './gfx/terrain.js';
 import { updateGrass } from './gfx/plants.js';
 import './gfx/props.js';
 import './gfx/horizon.js';
+import './gfx/contact.js';
 import { poseReceiver } from './gfx/receiverModel.js';
 import { cull } from './gfx/instancing.js';
+import { drawShafts } from './gfx/shafts.js';
 
 export { canvas, resize };
 
@@ -22,8 +24,11 @@ export function render() {
   animateTerrain(seconds);
   poseReceiver();
   drawFrame(seconds);
+  cost = { triangles: renderer.info.render.triangles, calls: renderer.info.render.calls };
+  drawShafts();
 }
 
 // For checks: what the last frame cost in triangles and draw calls, and the stage itself.
-export const renderStats = () => ({ triangles: renderer.info.render.triangles, calls: renderer.info.render.calls });
+let cost = { triangles: 0, calls: 0 };
+export const renderStats = () => cost;
 export const stage = { scene, camera, renderer, sun };

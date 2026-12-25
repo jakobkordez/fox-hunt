@@ -19,7 +19,10 @@ See README.md for the file map.
   out a second copy, and everything it builds (every tree, for one) is then in the scene twice.
 - Grass is planted a couple of squares per frame, so call `render()` about 40 times after moving
   the player before judging a screenshot. Hide `#hud`, `#map`, `#compass` for a clear view.
-- Shadows fall to the north-west (the sun is in the south-east); look that way to check them.
+- Shadows fall to the north-west (the sun is low in the south-east); look that way to check them.
+  Facing the sun is `player.yaw = 3.79`: that is where the sun shafts and the warm haze show.
+- Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
+  the canvas keeps an alpha channel that `src/gfx/shafts.js` reads and then fills in.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
 - Test mode (`?test=1`, or the X key in game): endless stamina, a 14 m/s sprint and every fox
   shown on the map; such a run is not saved as a best.

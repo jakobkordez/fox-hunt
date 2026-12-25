@@ -1,9 +1,12 @@
-// The stage everything is drawn on: renderer, camera, sky, sun with shadows, and haze.
+// The stage everything is drawn on: renderer, camera, sky, sun with shadows, haze and mist.
 
 import * as THREE from 'three';
+import { heightRange } from '../world.js';
 
 export const canvas = document.getElementById('view');
-export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// The picture keeps an alpha channel: the sky is drawn with none, which tells the sun shafts what
+// stands in front of it (see shafts.js, which also makes the finished picture solid again).
+export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.9;
@@ -17,20 +20,74 @@ scene.add(camera);
 export const clock = { value: 0 };               // seconds, shared by every animated shader
 export const place = (mesh, x, y, z) => { mesh.position.set(x, y, z); return mesh; };
 
-// ── light: a mid-morning sun from the south-east, sky light from above, bounce from the ground ──
-export const SUN_DIR = new THREE.Vector3(0.5, 0.56, 0.66).normalize();   // from the ground towards the sun
-export const HAZE = new THREE.Color(0xbfd0d6);
-const ZENITH = new THREE.Color(0x3d74b8), SUN_COLOR = new THREE.Color(0xfff0d8);
-scene.fog = new THREE.FogExp2(HAZE, 0.0041);     // about a fifth of a tree's colour is left at 300 m
-// Haze never swallows the land whole: however far away, it keeps a little of its own colour, so
-// far country reads as country and not as a bank of fog. The horizon ranges are painted to match.
-export const HAZE_MAX = 0.86;
-THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(
-  'mix( gl_FragColor.rgb, fogColor, fogFactor )', `mix( gl_FragColor.rgb, fogColor, fogFactor * ${HAZE_MAX} )`);
+// ── light: an early-morning sun, 26° up in the south-east: long shadows, warm light, cool shade.
+// Sky light comes from above and a little bounces back off the ground. ──
+export const SUN_DIR = new THREE.Vector3(0.543, 0.438, 0.717).normalize();   // from the ground towards the sun
+const ZENITH = new THREE.Color(0x3a6fb5), SUN_COLOR = new THREE.Color(0xffdfb4);
 // Outdoors the sun is several times stronger than the sky, which is what makes shade read as shade.
-scene.add(new THREE.HemisphereLight(0xbcd3f5, 0x5c553c, 0.85));
-export const sun = new THREE.DirectionalLight(SUN_COLOR, 4.2);
+scene.add(new THREE.HemisphereLight(0xb4cdf6, 0x5c553c, 0.85));
+export const sun = new THREE.DirectionalLight(SUN_COLOR, 5.0);
 scene.add(sun, sun.target);
+
+// ── haze and mist. Haze thickens with distance and takes its colour from where you look: warm and
+// bright towards the sun, cool and blue away from it. It never swallows the land whole: however
+// far away, the land keeps a little of its own colour, so far country reads as country and not as
+// a bank of fog (the horizon ranges are painted to match). Mist is extra haze that lies in the low
+// ground and thins out with height, so hollows are soft and white while the hilltops stand clear. ──
+export const HAZE = new THREE.Color(0xbfd0d6);   // the middle of the range: across the sun
+export const HAZE_MAX = 0.86;
+const HAZE_COOL = new THREE.Color(0xa9c2d8), HAZE_WARM = new THREE.Color(0xf6dfbd), MIST_WHITE = new THREE.Color(0xe9eef0);
+const SUN_BEARING = new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize();
+const MIST = { floor: heightRange.min + (heightRange.max - heightRange.min) * 0.1, fall: 1 / 8, thick: 0.0052 };
+// The haze colour towards (x, z), which need not be a unit vector. The shaders do the same sum.
+export function hazeTowards(x, z, out = new THREE.Color()) {
+  const s = 0.5 + 0.5 * (x * SUN_BEARING.x + z * SUN_BEARING.y) / Math.max(Math.hypot(x, z), 1e-4);
+  return out.copy(HAZE_COOL).lerp(HAZE_WARM, s * s * s);
+}
+const vec3 = c => `vec3( ${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)} )`;
+const HAZE_GLSL = /* glsl */`
+  vec3 hazeTowards( vec3 dir ) {
+    float s = 0.5 + 0.5 * dot( dir.xz / max( length( dir.xz ), 0.0001 ), vec2( ${SUN_BEARING.x.toFixed(4)}, ${SUN_BEARING.y.toFixed(4)} ) );
+    return mix( ${vec3(HAZE_COOL)}, ${vec3(HAZE_WARM)}, s * s * s );
+  }`;
+scene.fog = new THREE.FogExp2(HAZE, 0.0041);     // about a fifth of a tree's colour is left at 300 m
+{
+  // Every material's fog becomes this. It needs to know where each point is, not only how deep
+  // into the picture, so the vertex shader passes on the way from the camera to the point.
+  const C = THREE.ShaderChunk;
+  if (!C.fog_vertex.includes('vFogDepth = - mvPosition.z') || !C.fog_fragment.includes('fogDensity * fogDensity * vFogDepth * vFogDepth')) console.warn('haze: the fog shader has changed');
+  C.fog_pars_vertex = /* glsl */`
+    #ifdef USE_FOG
+      varying float vFogDepth;
+      varying vec3 vFogRay;
+    #endif`;
+  C.fog_vertex = /* glsl */`
+    #ifdef USE_FOG
+      vFogDepth = - mvPosition.z;
+      vFogRay = mvPosition.xyz * mat3( viewMatrix );
+    #endif`;
+  C.fog_pars_fragment = /* glsl */`
+    #ifdef USE_FOG
+      uniform vec3 fogColor;
+      uniform float fogDensity;
+      varying float vFogDepth;
+      varying vec3 vFogRay;
+      ${HAZE_GLSL}
+    #endif`;
+  C.fog_fragment = /* glsl */`
+    #ifdef USE_FOG
+      float fogLength = length( vFogRay );
+      vec3 fogDir = vFogRay / max( fogLength, 0.001 );
+      float fogHaze = fogDensity * fogDensity * vFogDepth * vFogDepth;
+      // mist along the ray: thickest at the valley floor, and the ray climbs out of it or sinks into it
+      float fogClimb = fogDir.y * fogLength * ${MIST.fall.toFixed(4)};
+      float fogMist = ${MIST.thick.toFixed(4)} * exp( - max( cameraPosition.y - ${MIST.floor.toFixed(2)}, 0.0 ) * ${MIST.fall.toFixed(4)} ) * fogLength
+        * ( abs( fogClimb ) < 0.01 ? 1.0 : ( 1.0 - exp( - fogClimb ) ) / fogClimb );
+      float fogFactor = 1.0 - exp( - fogHaze - fogMist );
+      vec3 fogTint = mix( hazeTowards( fogDir ), ${vec3(MIST_WHITE)}, 0.45 * fogMist / ( fogHaze + fogMist + 0.0001 ) );
+      gl_FragColor.rgb = mix( gl_FragColor.rgb, fogTint, fogFactor * ${HAZE_MAX} );
+    #endif`;
+}
 
 // Shadows cover a square around you. The square moves in whole shadow-map texels, so the shadows
 // do not shimmer as you run.
@@ -65,7 +122,7 @@ function aimSun(p) {
 // ── sky: a gradient from haze at the horizon to blue overhead, the sun, and drifting clouds ──
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { haze: { value: HAZE }, zenith: { value: ZENITH }, sunDir: { value: SUN_DIR }, sunColor: { value: SUN_COLOR }, time: clock },
+  uniforms: { zenith: { value: ZENITH }, sunDir: { value: SUN_DIR }, sunColor: { value: SUN_COLOR }, time: clock },
   vertexShader: /* glsl */`
     varying vec3 vDir;
     void main() {
@@ -73,9 +130,10 @@ const skyMat = new THREE.ShaderMaterial({
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }`,
   fragmentShader: /* glsl */`
-    uniform vec3 haze, zenith, sunDir, sunColor;
+    uniform vec3 zenith, sunDir, sunColor;
     uniform float time;
     varying vec3 vDir;
+    ${HAZE_GLSL}
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float vnoise(vec2 p) {
       vec2 i = floor(p), f = fract(p);
@@ -89,17 +147,21 @@ const skyMat = new THREE.ShaderMaterial({
     }
     void main() {
       vec3 d = normalize(vDir);
-      float up = max(d.y, 0.0);
-      vec3 col = mix(haze, zenith, pow(up, 0.55));
-      float s = max(dot(d, sunDir), 0.0);
-      col += sunColor * (pow(s, 900.0) * 6.0 + pow(s, 40.0) * 0.22 + pow(s, 6.0) * 0.1);
+      float up = max(d.y, 0.0), s = max(dot(d, sunDir), 0.0);
+      vec3 haze = hazeTowards(d);
+      // overhead the sky is deep blue, paler on the sun's side; the haze colour holds only near the horizon
+      vec3 col = mix(haze, mix(zenith, vec3(0.36, 0.56, 0.86), s * s), pow(up, 0.4));
+      // the sun: its disc, the glare round it, and a warm glow that reaches down into the haze
+      col += sunColor * (pow(s, 1100.0) * 8.0 + pow(s, 70.0) * 0.3 + pow(s, 9.0) * 0.1);
+      col += vec3(1.0, 0.7, 0.4) * pow(s, 3.0) * 0.1 * (1.0 - up) * (1.0 - up);
       // clouds: noise on a flat layer overhead, thinning into the haze towards the horizon
       vec2 uv = d.xz / (d.y + 0.12) * 1.3 + vec2(time * 0.004, time * 0.0015);
-      float c = smoothstep(0.5, 0.78, fbm(uv)) * smoothstep(0.02, 0.22, d.y);
-      float lit = 0.72 + 0.28 * smoothstep(0.45, 0.9, fbm(uv + sunDir.xz * 0.08));
-      col = mix(col, mix(haze, vec3(1.0), 0.75) * lit, c * 0.85);
+      float c = smoothstep(0.52, 0.8, fbm(uv)) * smoothstep(0.02, 0.22, d.y);
+      float lit = 0.7 + 0.3 * smoothstep(0.45, 0.9, fbm(uv + sunDir.xz * 0.08));
+      vec3 cloud = mix(haze, vec3(1.0, 0.97, 0.92), 0.72) * lit + sunColor * pow(s, 5.0) * 0.25;   // brighter and warmer near the sun
+      col = mix(col, cloud, c * 0.85);
       if (d.y < 0.0) col = haze;
-      gl_FragColor = vec4(col, 1.0);
+      gl_FragColor = vec4(col, d.y < 0.0 ? 1.0 : c * 0.75);   // alpha: how much stands between you and the open sky
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,

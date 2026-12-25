@@ -458,4 +458,18 @@ export const hammerMap = finish(makeCanvas(128, (ctx, size) => {
   }
 }));
 
+// ── contact shade: how dark the ground is under a thing, white where darkest. A round one for the
+// foot of a tree, and a box with soft edges for under a building. ──
+const shadeMap = fall => finish(makeCanvas(64, (ctx, size) => {
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const v = Math.round(255 * fall((x + 0.5) / size * 2 - 1, (y + 0.5) / size * 2 - 1)), o = (y * size + x) * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = v; img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}), { srgb: false, repeat: false });
+const ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+export const roundShade = shadeMap((x, y) => Math.pow(ease(1 - Math.hypot(x, y)), 1.6));
+export const boxShade = shadeMap((x, y) => ease((1 - Math.abs(x)) / 0.26) * ease((1 - Math.abs(y)) / 0.26));
+
 lap('textures');

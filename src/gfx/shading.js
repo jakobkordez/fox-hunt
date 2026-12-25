@@ -132,7 +132,7 @@ export function dress(material, o = {}) {
       {
         vec2 at = vCanopyPos.xz * uCanopyScale + 0.5;
         float cover = texture2D(uCanopy, at).r * step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5);
-        ${o.canopy === 'low' ? 'cover *= 1.0 - smoothstep(1.5, 7.0, vCanopyH);' : ''}
+        ${o.canopy === 'low' ? 'cover *= 1.0 - smoothstep(1.5, 7.0, vCanopyH);\n        gl_FragColor.rgb *= 0.6 + 0.4 * smoothstep(-0.1, 1.1, vCanopyH);   // and its foot is dark, where it meets the ground' : ''}
         // Past the reach of the real shadows, shade stands in for them, broken by patches of sun.
         vec3 rel = vCanopyPos - uShadowCentre;
         float beyond = smoothstep(0.8, 0.98, max(abs(dot(rel, uShadowRight)), abs(dot(rel, uShadowUp))) / ${f(shadowBox.half)});

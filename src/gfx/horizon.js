@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { noise } from '../config.js';
-import { scene, HAZE, HAZE_MAX, SUN_DIR, aroundCamera } from './stage.js';
+import { scene, HAZE_MAX, SUN_DIR, hazeTowards, aroundCamera } from './stage.js';
 
 const R = 1000, STEPS = 900, DEG = Math.PI / 180;
 
@@ -14,7 +14,7 @@ const R = 1000, STEPS = 900, DEG = Math.PI / 180;
 // `foot` how far the range sinks into the haze at the horizon (the nearest one must match the
 // farthest real ground there).
 function range(order, { low, high, wave, rough, sharp, colour, fade, foot }) {
-  const pos = [], colr = [], idx = [], top = new THREE.Color(colour).lerp(HAZE, fade), c = new THREE.Color();
+  const pos = [], colr = [], idx = [], base = new THREE.Color(colour), top = new THREE.Color(), haze = new THREE.Color(), c = new THREE.Color();
   const ring = (f, salt) => (cx, sz) => noise(cx * f + 31.7 * salt, sz * f + 17.3 * salt);   // noise read round a circle joins up with itself
   const broad = ring(wave, order + 1), mid = ring(wave * 2.9, order + 5), fine = ring(wave * 9, order + 9), trees = ring(140, order + 13);
   for (let i = 0; i <= STEPS; i++) {
@@ -23,10 +23,12 @@ function range(order, { low, high, wave, rough, sharp, colour, fade, foot }) {
     if (sharp) n = Math.pow(1 - Math.abs(2 * n - 1), 1.6);
     const skyline = (low + (high - low) * n + rough * (trees(x, z) - 0.5)) * DEG;
     const lit = 0.9 + 0.16 * Math.max(0, x * SUN_DIR.x + z * SUN_DIR.z);       // the side under the sun is a little brighter
+    hazeTowards(x, z, haze);                         // and the haze in front of it is the colour of the haze that way
+    top.copy(base).lerp(haze, fade);
     // four rows: far below the horizon, the horizon, part of the way up, and the skyline
-    for (const [height, haze] of [[-0.3, foot], [0, foot], [Math.tan(skyline) * 0.45, foot * 0.4], [Math.tan(skyline), 0]]) {
+    for (const [height, sunk] of [[-0.3, foot], [0, foot], [Math.tan(skyline) * 0.45, foot * 0.4], [Math.tan(skyline), 0]]) {
       pos.push(x * R, height * R, z * R);
-      c.copy(top).multiplyScalar(lit).lerp(HAZE, haze);
+      c.copy(top).multiplyScalar(lit).lerp(haze, sunk);
       colr.push(c.r, c.g, c.b);
     }
     if (i) for (let o = i * 4, r = 0; r < 3; r++) idx.push(o - 4 + r, o + r, o - 3 + r, o - 3 + r, o + r, o + 1 + r);
