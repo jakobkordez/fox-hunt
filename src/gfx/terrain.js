@@ -298,19 +298,25 @@ const trailMaterial = dress(grainAtThreeScales(new THREE.MeshLambertMaterial({
 ribbons(trails.map(t => ({ pts: t.pts, half: t.type.half, color: t.type.color })), trailMaterial, 0.07, 0.45).renderOrder = 2;
 
 // Marsh pools: level water lying in the hollows the world has made for it. Each sheet reaches as
-// far as a pool's shore can be; the ground cuts it off where it rises through the water.
+// far as a pool's shore can be. The ground, whose finest cells are over a metre wide, would cut it
+// off along straight edges, so the water thins out to nothing over its last few centimetres of
+// depth, and what you see as the shore is that smooth line and not the cut.
 if (pools.length) {
-  const pos = [], colr = [], uv = [], idx = [], deep = new THREE.Color(0x26342c), shallow = new THREE.Color(0x3b4631), AROUND = 16;
+  const pos = [], colr = [], uv = [], idx = [], deep = new THREE.Color(0x26342c), shallow = new THREE.Color(0x3b4631), c = new THREE.Color(), AROUND = 24;
+  const RINGS = [0.7, 0.85, 0.94, 1.0, 1.06, 1.12, 1.18, 1.24, POOL.shore];        // closest together where the shore can be
   for (const p of pools) {
     const base = pos.length / 3, y = p.level;
     pos.push(p.x, y, p.z); colr.push(deep.r, deep.g, deep.b, 0.93); uv.push(p.x / 3, p.z / 3);
-    for (const [k, c, alpha] of [[0.7, deep, 0.9], [POOL.shore, shallow, 0.62]]) for (let s = 0; s < AROUND; s++) {
+    for (const k of RINGS) for (let s = 0; s < AROUND; s++) {
       const t = s / AROUND * 6.283, ex = Math.cos(t) * p.rx * k, ez = Math.sin(t) * p.rz * k, x = p.x + ex * p.cos - ez * p.sin, z = p.z + ex * p.sin + ez * p.cos;
-      pos.push(x, y, z); colr.push(c.r, c.g, c.b, alpha); uv.push(x / 3, z / 3);
+      const out = Math.max(0, (k - 0.7) / (POOL.shore - 0.7)), wet = Math.max(0, Math.min(1, (y - groundAt(x, z) - 0.005) / 0.05));
+      c.copy(deep).lerp(shallow, out);
+      pos.push(x, y, z); colr.push(c.r, c.g, c.b, (0.9 - 0.28 * out) * wet * wet * (3 - 2 * wet)); uv.push(x / 3, z / 3);
     }
     for (let s = 0; s < AROUND; s++) {
-      const n = (s + 1) % AROUND, a = base + 1 + s, b = base + 1 + n, c = a + AROUND, d = b + AROUND;
-      idx.push(base, b, a, a, b, d, a, d, c);
+      const n = (s + 1) % AROUND;
+      idx.push(base, base + 1 + n, base + 1 + s);
+      for (let r = 1; r < RINGS.length; r++) { const a = base + 1 + s + (r - 1) * AROUND, b = base + 1 + n + (r - 1) * AROUND; idx.push(a, b, b + AROUND, a, b + AROUND, a + AROUND); }
     }
   }
   const g = new THREE.BufferGeometry();
