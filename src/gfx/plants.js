@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock } from '../world.js';
-import { scene, clock, renderer } from './stage.js';
+import { scene, clock, renderer, warmUp } from './stage.js';
 import { treeAtlas, atlasTile, grassTuft, hayTuft, flowerTuft, sedgeTuft, herbTop, brushTuft, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
 import { dress, MEADOW } from './shading.js';
@@ -574,11 +574,12 @@ function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low =
   const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide });
   m.onBeforeCompile = shader => {
     shader.uniforms.uClock = clock;
-    shader.vertexShader = 'uniform float uClock;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
+    shader.uniforms.uFrom = { value: from }; shader.uniforms.uTo = { value: to };      // numbers, not text: tufts that differ only in these share a shader
+    shader.vertexShader = 'uniform float uClock, uFrom, uTo;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
       #include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 root = instanceMatrix[3].xyz;
-        float last = mix(${from.toFixed(1)}, ${to.toFixed(1)}, fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453));
+        float last = mix(uFrom, uTo, fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453));
         ${dissolve ? '' : `transformed${low ? '' : '.y'} *= 1.0 - smoothstep(last - 7.0, last, distance(root, cameraPosition));`}
         float front = 0.5 + 0.5 * sin(uClock * 0.9 - root.x * 0.09 - root.z * 0.06);
         float gust = (sin(uClock * 1.6 + root.x * 0.31 + root.z * 0.23) * 0.06 + sin(uClock * 3.3 + root.x * 1.1 - root.z * 0.7) * 0.025) * (0.5 + front) + front * 0.05;
@@ -586,7 +587,7 @@ function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low =
         transformed.z += gust * 0.6 * position.y;
       #endif`);
   };
-  return dress(m, { canopy: 'full', patchy, fadeOut: dissolve, leaves: low, smooth: true, key: 'tuft' + from + '-' + to + low });
+  return dress(m, { canopy: 'full', patchy, fadeOut: dissolve, leaves: low, smooth: true, key: 'tuft' + low });
 }
 
 // Sedge stands in the marshes all the time; there is not much of it.
@@ -678,6 +679,13 @@ export function updateGrass(x, z) {
     squares.delete(key);
   }
 }
+
+// The grass is only planted once the game is running: ask for its shaders now.
+warmUp([[tuftGeo, grassMaterial], [tuftGeo, hayMaterial], [tuftGeo, flowerMaterial], [moundGeo, herbMaterial], [tuftGeo, brushMaterial]].map(([geo, material]) => {
+  const one = new THREE.InstancedMesh(geo, material, 1);
+  one.setColorAt(0, tint);
+  return one;
+}));
 
 import { lap } from '../config.js';
 lap('plants');

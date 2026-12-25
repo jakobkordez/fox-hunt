@@ -30,23 +30,45 @@ groundMaterial.onBeforeCompile = shader => {
 dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
 
 // ── ground: coloured by what grows there; steep faces show bare earth, marshes are dark and wet.
-// Where a trail is benched into a slope the cells are cut finer, so the bench and its banks show.
-// A finer cell's edge towards a plain one stays a straight line, so the two meet without a gap. ──
+// Where a trail's bench or a stream's channel has really moved the ground, the cells are cut finer,
+// so the bench and its banks show. Most of a trail on easy ground moves it by less than the width
+// of a hand, and is drawn as plainly as the land beside it. A finer cell's edge towards a plain
+// one is kept a straight line, so the two meet without a gap. ──
 {
   const FINE = 4, FN = GN * FINE + 1, pos = [], colr = [], uv = [], nrm = [], extra = new Map();
   const tint = [MEADOW, new THREE.Color(0x5a5236), new THREE.Color(0x454a2c)];   // meadow, forest floor, thicket
   const marsh = new THREE.Color(0x3f4a33), fern = new THREE.Color(0x44592b), scree = new THREE.Color(0x7c705c), c = new THREE.Color();
   const moss = new THREE.Color(0x4b5e2a), litter = new THREE.Color(0x4a3f2c), earth = new THREE.Color(0x6f5d45), gravel = new THREE.Color(0x77705f);
-  const cut = (x, z) => groundAt(x, z) - baseAt(x, z);       // how far a bench has moved the ground
-  // One vertex: its height, which way it faces, and its colour. `light` is its own lightness.
-  function vertex(x, z, light, benched) {
-    let sx = (baseAt(x + GRID, z) - baseAt(x - GRID, z)) / (2 * GRID), sz = (baseAt(x, z + GRID) - baseAt(x, z - GRID)) / (2 * GRID), bank = 0;
-    const steep = Math.hypot(sx, sz);                // of the hillside itself, before any bench is cut into it
-    const y = benched ? groundAt(x, z) : baseAt(x, z);
-    if (benched) {                                   // how the bench tilts the ground here, from two points beside this one
-      const here = y - baseAt(x, z), bx = (cut(x + 0.5, z) - here) * 2, bz = (cut(x, z + 0.5) - here) * 2;
-      sx += bx; sz += bz; bank = Math.hypot(bx, bz);
+  // How far the benches and channels have moved the ground, at every point a finer cell could
+  // have a corner. Each is worked out once: the slope they give the ground is read off its neighbours.
+  const STEP = GRID / FINE, moved = new Map();
+  const marked = (ix, iz) => ix >= 0 && iz >= 0 && ix < GN && iz < GN && benchCells[ix + GN * iz] === 1;
+  const split = new Uint8Array(GN * GN);
+  for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) {
+    if (!benchCells[ix + GN * iz]) continue;
+    let most = 0;
+    for (let j = 0; j <= FINE; j++) for (let i = 0; i <= FINE; i++) {
+      const fx = ix * FINE + i, fz = iz * FINE + j, key = fx + FN * fz;
+      let v = moved.get(key);
+      if (v === undefined) { const x = -EXT + fx * STEP, z = -EXT + fz * STEP; moved.set(key, v = groundAt(x, z) - baseAt(x, z)); }
+      if (v > most) most = v; else if (-v > most) most = -v;
     }
+    if (most > 0.035) split[ix + GN * iz] = 1;
+  }
+  const isSplit = (ix, iz) => ix >= 0 && iz >= 0 && ix < GN && iz < GN && split[ix + GN * iz] === 1;
+  let tiltX = 0, tiltZ = 0;
+  const tilt = (fx, fz, here) => {                 // which way the moved ground slopes at one of those points
+    const e = moved.get(fx + 1 + FN * fz), w = moved.get(fx - 1 + FN * fz), s = moved.get(fx + FN * (fz + 1)), n = moved.get(fx + FN * (fz - 1));
+    tiltX = e !== undefined && w !== undefined ? (e - w) / (2 * STEP) : e !== undefined ? (e - here) / STEP : w !== undefined ? (here - w) / STEP : 0;
+    tiltZ = s !== undefined && n !== undefined ? (s - n) / (2 * STEP) : s !== undefined ? (s - here) / STEP : n !== undefined ? (here - n) / STEP : 0;
+  };
+  // One vertex: its height, which way it faces, and its colour. `light` is its own lightness.
+  // `here` is how far the ground has been moved at this point (null where nothing has touched it).
+  function vertex(x, z, light, here, bx = 0, bz = 0) {
+    let sx = (baseAt(x + GRID, z) - baseAt(x - GRID, z)) / (2 * GRID), sz = (baseAt(x, z + GRID) - baseAt(x, z - GRID)) / (2 * GRID), bank = 0;
+    const steep = Math.sqrt(sx * sx + sz * sz);      // of the hillside itself, before any bench is cut into it
+    const benched = here !== null, y = baseAt(x, z) + (here ?? 0);
+    if (benched) { sx += bx; sz += bz; bank = Math.sqrt(bx * bx + bz * bz); }      // how the bench tilts the ground here
     const cls = vegClass(x, z), l = Math.hypot(sx, 1, sz);
     c.copy(marshAt(x, z) ? marsh : cls === 1 && fernNoise(x, z) ? fern : tint[cls]);
     if (cls === 1) {                                 // the forest floor is a patchwork: moss here, old needles and leaves there
@@ -64,11 +86,12 @@ dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
     pos.push(x, y, z); nrm.push(-sx / l, 1 / l, -sz / l); uv.push(x / TILE, z / TILE); colr.push(c.r, c.g, c.b);
     return pos.length / 3 - 1;
   }
-  const benchedCell = (ix, iz) => ix >= 0 && iz >= 0 && ix < GN && iz < GN && benchCells[ix + GN * iz] === 1;
   const grain = new Float32Array(GN1 * GN1);       // each grid corner's own lightness, so the ground is not one flat colour
   for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) {
     const light = grain[ix + GN1 * iz] = 0.9 + rng() * 0.2;
-    vertex(-EXT + ix * GRID, -EXT + iz * GRID, light, benchedCell(ix, iz) || benchedCell(ix - 1, iz) || benchedCell(ix, iz - 1) || benchedCell(ix - 1, iz - 1));
+    const here = marked(ix, iz) || marked(ix - 1, iz) || marked(ix, iz - 1) || marked(ix - 1, iz - 1) ? moved.get(ix * FINE + FN * iz * FINE) : null;
+    if (here === null) vertex(-EXT + ix * GRID, -EXT + iz * GRID, light, null);
+    else { tilt(ix * FINE, iz * FINE, here); vertex(-EXT + ix * GRID, -EXT + iz * GRID, light, here, tiltX, tiltZ); }
   }
   // A vertex inside a finer cell, counted in steps of a FINE-th of a cell. Corners are the grid's own.
   const fine = (fx, fz) => {
@@ -78,7 +101,17 @@ dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
     if (v === undefined) {
       const ix = Math.min(GN - 1, Math.floor(fx / FINE)), iz = Math.min(GN - 1, Math.floor(fz / FINE)), u = fx / FINE - ix, w = fz / FINE - iz, i = ix + GN1 * iz;
       const light = (grain[i] * (1 - u) + grain[i + 1] * u) * (1 - w) + (grain[i + GN1] * (1 - u) + grain[i + GN1 + 1] * u) * w;
-      extra.set(key, v = vertex(-EXT + fx / FINE * GRID, -EXT + fz / FINE * GRID, light, true));
+      // On an edge shared with a cell that is not cut finer, stay on the straight line between its corners.
+      let here = moved.get(key);
+      if (fx % FINE === 0) {
+        const cx = fx / FINE;
+        if (!isSplit(cx - 1, iz) || !isSplit(cx, iz)) here = moved.get(fx + FN * iz * FINE) * (1 - w) + moved.get(fx + FN * (iz + 1) * FINE) * w;
+      } else if (fz % FINE === 0) {
+        const cz = fz / FINE;
+        if (!isSplit(ix, cz - 1) || !isSplit(ix, cz)) here = moved.get(ix * FINE + FN * fz) * (1 - u) + moved.get((ix + 1) * FINE + FN * fz) * u;
+      }
+      tilt(fx, fz, here);
+      extra.set(key, v = vertex(-EXT + fx * STEP, -EXT + fz * STEP, light, here, tiltX, tiltZ));
     }
     return v;
   };
@@ -92,7 +125,7 @@ dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
     const tx = Math.floor(ix / TILE_CELLS), tz = Math.floor(iz / TILE_CELLS), key = tx + 1000 * tz;
     if (!tiles.has(key)) tiles.set(key, { tx, tz, idx: [], lo: Infinity, hi: -Infinity });
     const tile = tiles.get(key);
-    if (!benchedCell(ix, iz)) {
+    if (!split[ix + GN * iz]) {
       const a = ix + GN1 * iz;
       quad(tile, a, a + GN1, a + 1, a + GN1 + 1);
       continue;

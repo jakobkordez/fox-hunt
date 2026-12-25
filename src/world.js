@@ -115,7 +115,7 @@ class PointIndex {
     let best = Infinity;
     this.last = null;
     this.each(x, z, reach, p => {
-      const d = Math.hypot(p.x - x, p.z - z) - (pad ? pad(p.data) : 0);
+      const d = Math.sqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)) - (pad ? pad(p.data) : 0);
       if (d < best) { best = d; this.last = p.data; }
     });
     return best;
@@ -198,8 +198,8 @@ export const streamDist = (x, z) => streamIndex.dist(x, z);
 export const waterAt = (x, z) => streamIndex.dist(x, z) < 1.15 && !streamIndex.last.under;
 export function marshAt(x, z) {
   for (const m of marshes) {
-    const d = Math.hypot(x - m.x, z - m.z);
-    if (d < m.r * 1.3 && d < m.r * (0.7 + 0.6 * noise(x / 16 + 7, z / 16 + 3))) return true;   // ragged edge
+    const dd = (x - m.x) * (x - m.x) + (z - m.z) * (z - m.z);
+    if (dd < m.r * m.r * 1.69 && Math.sqrt(dd) < m.r * (0.7 + 0.6 * noise(x / 16 + 7, z / 16 + 3))) return true;   // ragged edge
   }
   return false;
 }
@@ -413,10 +413,11 @@ courseMarks.push(beacon);
 lap('world: corridors and the beacon');
 // ───────────────────────── Vegetation ─────────────────────────
 // 0 = open land, 1 = forest, 2 = thicket
+const within = (x, z, p, r) => (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z) < r * r;
 export function vegClass(x, z) {
-  if (Math.hypot(x - start.x, z - start.z) < 12 || Math.hypot(x - finish.x, z - finish.z) < 12) return 0;
-  if (corridorDist(x, z) < 4 || Math.hypot(x - beacon.x, z - beacon.z) < 8) return 0;   // corridors are mown strips
-  for (const c of cabins) if (Math.hypot(x - c.x, z - c.z) < 17) return 0;
+  if (within(x, z, start, 12) || within(x, z, finish, 12)) return 0;
+  if (corridorDist(x, z) < 4 || within(x, z, beacon, 8)) return 0;   // corridors are mown strips
+  for (const c of cabins) if (within(x, z, c, 17)) return 0;
   const v = noise(x / 120 + 200, z / 120 + 300) * 0.75 + noise(x / 45 + 400, z / 45 + 500) * 0.25;
   return v < 0.33 ? 0 : v > 0.67 ? 2 : 1;
 }

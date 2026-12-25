@@ -20,9 +20,13 @@ export const mapToWorld = e => {
 export const mapIsLarge = () => mapEl.classList.contains('large');
 export const setMapLarge = on => mapEl.classList.toggle('large', on);
 
+// The base is painted the first time the map is drawn, which is just after the first frame is on
+// the screen: it takes a few tenths of a second, and the world can be looked at meanwhile.
 const mapBase = document.createElement('canvas');
 mapBase.width = mapBase.height = MS;
-{
+let painted = false;
+function paintBase() {
+  painted = true;
   const b = mapBase.getContext('2d');
   const img = b.createImageData(MS, MS), band = new Int16Array(MS * MS), kind = new Uint8Array(MS * MS);
   // Heights come off the ground grid, and what grows is worked out for every other pixel each
@@ -104,6 +108,7 @@ mapBase.width = mapBase.height = MS;
   b.fillStyle = 'rgba(255,255,255,.8)'; b.fillRect(0, MS - 34 * U, 700 * U, 34 * U);
   b.fillStyle = '#222'; b.font = `${20 * U}px system-ui, sans-serif`;
   b.fillText('N ↑ · north lines 100 m · contours 5 m · △ start · ○ B beacon · ◎ finish', 10 * U, MS - 10 * U);
+  lap('map: base painted');
 }
 
 function drawBearing(x, z, yaw, color) {
@@ -114,6 +119,7 @@ function drawBearing(x, z, yaw, color) {
 }
 
 export function drawMap() {
+  if (!painted) paintBase();
   mctx.drawImage(mapBase, 0, 0);
   for (const b of bearings) drawBearing(b.x, b.z, b.yaw, b.color);
   if (S.placing) {

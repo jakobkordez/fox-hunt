@@ -15,6 +15,9 @@ See README.md for the file map.
   (scene, camera, renderer, sun), `plants` (`treeCount`, `speciesOf(tree)`, `shapeOf(tree)`),
   `finish` (`glow`, `grade`), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
+  Loading ends at `first frame: drawing`; the map's base is painted after that, on first use
+  (`map: base painted`). Shader compiling is the slowest single part: anything new that is only
+  made once the game runs should be handed to `warmUp()` (`src/gfx/stage.js`) at load.
 - Do not `import()` a source module from the page yourself: after an edit the dev server hands
   out a second copy, and everything it builds (every tree, for one) is then in the scene twice.
 - Grass is planted a couple of squares per frame, so call `render()` about 40 times after moving

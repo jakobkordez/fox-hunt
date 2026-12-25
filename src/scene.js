@@ -3,7 +3,7 @@
 
 import { groundAt } from './world.js';
 import { player } from './state.js';
-import { canvas, camera, renderer, scene, sun, resize, drawFrame } from './gfx/stage.js';
+import { canvas, camera, renderer, scene, sun, resize, drawFrame, warmUp } from './gfx/stage.js';
 import { animateTerrain } from './gfx/terrain.js';
 import { updateGrass } from './gfx/plants.js';
 import './gfx/props.js';
@@ -12,7 +12,13 @@ import './gfx/contact.js';
 import './gfx/crossings.js';
 import { poseReceiver } from './gfx/receiverModel.js';
 import { cull } from './gfx/instancing.js';
-import { finishFrame } from './gfx/finish.js';
+import { finishFrame, warmFinish } from './gfx/finish.js';
+import { lap } from './config.js';
+
+// Everything is in the scene now: ask for whatever shaders have not been asked for yet.
+warmUp();
+warmFinish();
+lap(`scene: ${renderer.info.programs.length} shaders asked for`);
 
 export { canvas, resize };
 

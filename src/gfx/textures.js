@@ -7,29 +7,34 @@ import { renderer } from './stage.js';
 const rnd = mulberry32(90210);                   // looks only; nothing here affects the course
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-// Smooth noise that repeats every `px` × `py` cells, so textures made from it tile without seams.
-function periodicNoise(salt) {
-  const h = (ix, iy, px, py) => {
-    let n = Math.imul(((ix % px) + px) % px, 374761393) ^ Math.imul(((iy % py) + py) % py, 668265263) ^ Math.imul(salt + px * 31 + py, 1274126177);
-    n = Math.imul(n ^ (n >>> 13), 1274126177);
-    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-  };
-  const sm = t => t * t * (3 - 2 * t);
-  return (x, y, px, py) => {
-    const ix = Math.floor(x), iy = Math.floor(y), fx = sm(x - ix), fy = sm(y - iy);
-    const a = h(ix, iy, px, py), b = h(ix + 1, iy, px, py), c = h(ix, iy + 1, px, py), d = h(ix + 1, iy + 1, px, py);
-    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-  };
-}
-// Several octaves of it over a size × size tile; `sx`, `sy` stretch the pattern (bark runs up the
-// trunk), and a `gain` of 1 or more makes the fine detail as strong as the coarse.
+// Smooth noise over a size × size tile that repeats at its edges, so textures made from it tile
+// without seams: several octaves, each a grid of `p` × `p` random values blended smoothly. `sx`,
+// `sy` stretch the pattern (bark runs up the trunk), and a `gain` of 1 or more makes the fine
+// detail as strong as the coarse. Each octave's values are drawn once into a table: working them
+// out afresh for every pixel of every octave was a tenth of the loading time.
 function fbmTile(size, salt, octaves, sx = 1, sy = 1, gain = 0.6) {
-  const n = periodicNoise(salt), out = new Float32Array(size * size);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    let v = 0, amp = 0.5, total = 0;
-    for (const p of octaves) { v += amp * n(x / size * p * sx, y / size * p * sy, p * sx, p * sy); total += amp; amp *= gain; }
-    out[y * size + x] = v / total;
+  const sum = new Float64Array(size * size), sm = t => t * t * (3 - 2 * t);
+  const at = new Int32Array(size), at1 = new Int32Array(size), blend = new Float64Array(size);
+  let amp = 0.5, total = 0;
+  for (const p of octaves) {
+    const px = p * sx, py = p * sy, grid = new Float64Array(px * py);
+    for (let iy = 0; iy < py; iy++) for (let ix = 0; ix < px; ix++) {
+      let n = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(salt + px * 31 + py, 1274126177);
+      n = Math.imul(n ^ (n >>> 13), 1274126177);
+      grid[iy * px + ix] = ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+    }
+    for (let x = 0; x < size; x++) { const g = x / size * px, i = Math.floor(g); at[x] = i; at1[x] = (i + 1) % px; blend[x] = sm(g - i); }
+    for (let y = 0; y < size; y++) {
+      const g = y / size * py, iy = Math.floor(g), fy = sm(g - iy), row = iy * px, row1 = ((iy + 1) % py) * px;
+      for (let x = 0; x < size; x++) {
+        const a = grid[row + at[x]], b = grid[row + at1[x]], c = grid[row1 + at[x]], d = grid[row1 + at1[x]], fx = blend[x];
+        sum[y * size + x] += amp * (a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy);
+      }
+    }
+    total += amp; amp *= gain;
   }
+  const out = new Float32Array(size * size);
+  for (let i = 0; i < out.length; i++) out[i] = sum[i] / total;
   return out;
 }
 
@@ -60,7 +65,7 @@ function normalsFrom(size, heights, strength) {
   return finish(makeCanvas(size, ctx => {
     const img = ctx.createImageData(size, size), at = (x, y) => heights[((y + size) % size) * size + ((x + size) % size)];
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const dx = (at(x + 1, y) - at(x - 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength, l = Math.hypot(dx, dy, 1), o = (y * size + x) * 4;
+      const dx = (at(x + 1, y) - at(x - 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength, l = Math.sqrt(dx * dx + dy * dy + 1), o = (y * size + x) * 4;
       img.data[o] = (-dx / l * 0.5 + 0.5) * 255; img.data[o + 1] = (dy / l * 0.5 + 0.5) * 255; img.data[o + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[o + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);

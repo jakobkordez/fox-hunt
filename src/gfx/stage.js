@@ -181,6 +181,26 @@ export const aroundCamera = [sky];           // things so far away that they mov
   pmrem.dispose();
 }
 
+// Shaders are built by the graphics driver, and that is the slowest single part of loading: a
+// quarter of a second for the fifty or so the game uses. The driver can build them in the
+// background, so each is asked for as soon as something that needs it exists, and they are built
+// while the rest of the world is still being made instead of all holding up the first frame.
+// One example of each kind of thing is enough; `more` is for kinds that are only made later.
+const asked = new Set();
+export function warmUp(more = []) {
+  const examples = [];
+  const see = o => {
+    if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+    const g = o.geometry, key = o.material.uuid + (o.isInstancedMesh ? 'i' : '') + (o.instanceColor ? 'c' : '') + Object.keys(g.attributes) + (g.attributes.color?.itemSize ?? '');
+    if (!asked.has(key)) { asked.add(key); examples.push(o); }
+  };
+  scene.traverse(see);
+  more.forEach(see);
+  if (!examples.length) return;
+  renderer.compile({ traverse: fn => examples.forEach(fn), traverseVisible() {} }, camera, scene);
+  renderer.getContext().flush();                 // hand the work to the driver now, not at the first frame
+}
+
 export function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;

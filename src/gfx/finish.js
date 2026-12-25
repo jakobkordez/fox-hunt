@@ -110,6 +110,18 @@ function draw(material, target) {
   renderer.render(stage, flat);
 }
 
+// Ask for these passes' shaders ahead of the first frame (see warmUp in stage.js). A shader is
+// built for where its picture goes, so each is asked for with its own target set.
+export function warmFinish() {
+  fit();
+  const keep = renderer.getRenderTarget(), one = material => { const mesh = new THREE.Mesh(quad.geometry, material); return { traverse: fn => fn(mesh), traverseVisible() {} }; };
+  renderer.setRenderTarget(a);
+  for (const material of [openSky, smear, bright, blur]) renderer.compile(one(material), flat, stage);
+  renderer.setRenderTarget(null);
+  renderer.compile(one(develop), flat, stage);
+  renderer.setRenderTarget(keep);
+}
+
 // Call after the world has been drawn to the screen.
 export function finishFrame() {
   fit();
