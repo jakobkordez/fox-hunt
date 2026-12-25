@@ -38,6 +38,8 @@
     transform: translate(-50%, -50%); }
   body.placing #map { cursor: crosshair; }
   #compass { position: fixed; right: 304px; bottom: 16px; width: 124px; height: 124px; pointer-events: none; z-index: 2; }
+  #testTag { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); display: none; padding: 3px 10px; border-radius: 4px;
+    background: #e0573d; color: #fff; font-size: 12px; font-weight: 600; letter-spacing: .04em; pointer-events: none; }
   #keysHint { position: fixed; left: 16px; bottom: 14px; font-size: 12px; opacity: .7; pointer-events: none;
     text-shadow: 0 1px 2px #000; max-width: calc(100vw - 460px); }
 
@@ -83,7 +85,8 @@
 <div id="toast"></div>
 <canvas id="map" width="1024" height="1024"></canvas>
 <canvas id="compass" width="248" height="248"></canvas>
-<div id="keysHint">WASD run · Shift sprint · mouse / ←→ turn · LMB / F sense left (loud ahead) · RMB / G sense right (loud behind) · wheel / Q E gain · B foxes ⇄ finish beacon · Space / MMB plot bearing · Z undo · Tab map · T assists · R new course · − / + volume</div>
+<div id="keysHint">WASD run · Shift sprint · mouse / ←→ turn · LMB / F sense left (loud ahead) · RMB / G sense right (loud behind) · wheel / Q E gain · B foxes ⇄ finish beacon · Space / MMB plot bearing · Z undo · Tab map · T assists · R new course · X test mode · − / + volume</div>
+<div id="testTag">TEST MODE · endless stamina · Shift sprints at 14 m/s · X to turn off</div>
 
 <div id="overlay">
   <div class="card">
@@ -113,6 +116,7 @@
       <tr><td>Space, middle mouse</td><td>plot a bearing on the map, along where you are looking</td></tr>
       <tr><td>Tab · Esc</td><td>open and close the big map · close the map, or pause when it is closed</td></tr>
       <tr><td>Z · T · R · − +</td><td>undo bearing · toggle assists · new course · volume</td></tr>
+      <tr><td>X</td><td>test mode: endless stamina and a much faster sprint (the run is not kept as a best)</td></tr>
     </table>
     <div class="btns">
       <button data-mode="arcade" id="btnA">Start · Arcade</button>
@@ -120,6 +124,7 @@
     </div>
     <p class="note"><b>Map</b>: yellow is open land, white is forest, green is thicket, green stripes are fern patches.
       Blue lines are streams, blue hatching is marsh. Black lines are a road (solid), paths (dashed) and fences (ticked).
+      Black shapes are buildings (grey with an outline: an open hay barn), T is a hunting stand, × a log stack.
       Brown contours every 5 m.</p>
     <p class="note"><b>Arcade</b>: signal and stamina meters, antenna pattern on the compass, on-air display, found foxes and your position on the map.
       <b>Simulation</b>: a clock, a compass and your ears. No position on the map — to plot a bearing you click

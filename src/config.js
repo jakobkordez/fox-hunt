@@ -5,6 +5,7 @@ const params = new URLSearchParams(location.search);
 export const seed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : ((Math.random() * 1e9) >>> 0);
 export const initialMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 export const MUTED = params.has('mute');
+export const TEST = params.has('test');          // ?test=1 starts in test mode (the X key switches it in game)
 
 // The two race formats. Both have five foxes taking turns on one frequency. The distances are the
 // course-setting rules: how far a fox must be from the start, from the other foxes and from the
@@ -12,16 +13,16 @@ export const MUTED = params.has('mute');
 export const FORMATS = {
   sprint: {
     label: 'Sprint', worldSize: 800, slotSeconds: 12, foxFromStart: 150, foxApart: 130, foxFromBeacon: 130,
-    cabins: 3, boulders: 16, junctions: 8, links: 8, spurs: 6, streams: 3, marshes: 2, fences: 3, hills: 2, gullies: 1,
+    cabins: 3, boulders: 16, junctions: 8, links: 8, spurs: 6, streams: 3, marshes: 2, fences: 3, hills: 2, gullies: 1, stands: 3, logStacks: 4,
   },
   classic: {
     label: 'Classic', worldSize: 1600, slotSeconds: 60, foxFromStart: 500, foxApart: 280, foxFromBeacon: 280,
-    cabins: 6, boulders: 60, junctions: 30, links: 28, spurs: 22, streams: 9, marshes: 6, fences: 10, hills: 6, gullies: 3,
+    cabins: 6, boulders: 60, junctions: 30, links: 28, spurs: 22, streams: 9, marshes: 6, fences: 10, hills: 6, gullies: 3, stands: 8, logStacks: 12,
   },
 };
 export const formatName = params.get('course') === 'classic' ? 'classic' : 'sprint';
 export const FORMAT = FORMATS[formatName];
-export const query = (s, m, c = formatName) => `?seed=${s}&mode=${m}&course=${c}${MUTED ? '&mute=1' : ''}`;
+export const query = (s, m, c = formatName) => `?seed=${s}&mode=${m}&course=${c}${MUTED ? '&mute=1' : ''}${TEST ? '&test=1' : ''}`;
 
 export const CFG = {
   worldSize: FORMAT.worldSize,       // metres, square
@@ -39,6 +40,7 @@ export const CFG = {
   worldVolume: 0.8,      // footsteps, wind, birds and breathing, relative to the receiver
   runSpeed: 3.8,         // m/s, steady run in open forest on the flat
   sprintSpeed: 5.6,      // m/s with Shift held
+  testSprint: 14,        // m/s with Shift held in test mode, for getting round the map quickly
   walkSpeed: 2.0,        // m/s when exhausted
   keyTurnRate: 0.45,     // rad/s for arrow keys
   mouseSens: 0.0018,     // rad per pixel

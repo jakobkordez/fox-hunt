@@ -1,7 +1,7 @@
 // The runner's body: movement over the terrain, collisions, footsteps, stamina and breathing.
 
 import { CFG, HALF, GAIT_SPEED, GAIT_EFFORT, GAIT_STRIDE } from './config.js';
-import { groundAt, vegClass, trailTypeAt, marshAt, fernAt, streamDist, fenceDist, obstacles, eachTreeNear } from './world.js';
+import { groundAt, vegClass, trailTypeAt, marshAt, fernAt, streamDist, fenceDist, obstacles, blocks, eachTreeNear } from './world.js';
 import { S, player, keys, forward } from './state.js';
 import { footstep } from './audio.js';
 
@@ -25,6 +25,23 @@ function pushOut(ox, oz, r) {
   if (d < r && d > 1e-6) { player.x = ox + (player.x - ox) / d * r; player.z = oz + (player.z - oz) / d * r; }
 }
 
+// The same for a building's footprint: you slide along its walls and round its corners.
+const REACH = 0.3;             // how close your middle gets to a wall
+function pushOutBox(b) {
+  const dx = player.x - b.x, dz = player.z - b.z;
+  if (Math.abs(dx) > b.r + REACH || Math.abs(dz) > b.r + REACH) return;
+  let lx = dx * b.cos - dz * b.sin, lz = dx * b.sin + dz * b.cos;
+  const ox = Math.abs(lx) - b.hw, oz = Math.abs(lz) - b.hd;          // how far outside each pair of walls
+  if (ox >= REACH || oz >= REACH) return;
+  if (ox > 0 && oz > 0) {                                             // off a corner: keep clear of its point
+    const d = Math.hypot(ox, oz);
+    if (d >= REACH) return;
+    lx = Math.sign(lx) * (b.hw + ox / d * REACH); lz = Math.sign(lz) * (b.hd + oz / d * REACH);
+  } else if (ox > oz) lx = (lx < 0 ? -1 : 1) * (b.hw + REACH);        // out through the nearest wall
+  else lz = (lz < 0 ? -1 : 1) * (b.hd + REACH);
+  player.x = b.x + lx * b.cos + lz * b.sin; player.z = b.z - lx * b.sin + lz * b.cos;
+}
+
 export function moveBody(dt) {
   const [fx, fz] = forward();
   let mx = 0, mz = 0;
@@ -43,21 +60,23 @@ export function moveBody(dt) {
     // climbs slow you, gentle descents help, steep descents have to be taken carefully
     const slope = grade < -0.3 ? Math.max(0.6, 1.12 + (grade + 0.3) * 2) : Math.max(0.45, Math.min(1.12, 1 - 1.8 * grade));
     const climbing = fenceDist(player.x, player.z) < 0.7 ? 0.3 : 1;         // getting over a fence
-    const speed = GAIT_SPEED[gait] * ground.speed * slope * climbing;
+    const speed = (S.test && gait === 3 ? CFG.testSprint : GAIT_SPEED[gait]) * ground.speed * slope * climbing;
     const ox = player.x, oz = player.z;
     player.x = Math.max(-HALF, Math.min(HALF, player.x + mx * speed * dt));
     player.z = Math.max(-HALF, Math.min(HALF, player.z + mz * speed * dt));
     for (const o of obstacles) pushOut(o.x, o.z, o.r);
+    for (const b of blocks) pushOutBox(b);
     eachTreeNear(player.x, player.z, t => pushOut(t.x, t.z, t.data));
     const moved = Math.hypot(player.x - ox, player.z - oz);
     S.stepDist += moved; S.bobT += moved * 2.7;
-    if (S.stepDist > GAIT_STRIDE[gait]) { S.stepDist = 0; footstep(ground.name, gait === 3); }
+    if (S.stepDist > GAIT_STRIDE[gait] * (S.test && gait === 3 ? CFG.testSprint / CFG.sprintSpeed : 1)) { S.stepDist = 0; footstep(ground.name, gait === 3); }
   }
   // Effort drives stamina and breathing. A steady run on the flat recovers slowly; sprinting,
   // climbing and rough ground cost; standing, walking and descending recover.
   const effort = !moving ? 0 : Math.max(0.15, GAIT_EFFORT[gait] + CFG.climbEffort * Math.max(0, grade) * GAIT_SPEED[gait] / CFG.runSpeed
     - 0.8 * Math.max(0, -grade) + ground.effort);
   S.stamina = clamp01(S.stamina + (BREAK_EVEN - effort) * (effort < BREAK_EVEN ? CFG.staminaRecover : CFG.staminaDrain) * dt);
+  if (S.test) { S.stamina = 1; S.exhausted = false; S.tested = true; }
   const breathTarget = Math.min(1, effort * 0.55 + (1 - S.stamina) * 0.75);
   S.breath += (breathTarget - S.breath) * Math.min(1, dt / (breathTarget > S.breath ? 1.5 : 4));
   S.bobAmp += ((moving ? (gait === 3 ? 1.5 : 1) : 0) - S.bobAmp) * Math.min(1, dt * 8);

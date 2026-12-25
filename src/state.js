@@ -1,6 +1,6 @@
 // Everything that changes while you play. Modules share it through these objects.
 
-import { initialMode } from './config.js';
+import { initialMode, TEST } from './config.js';
 import { start, startHeading } from './world.js';
 
 export const S = {
@@ -14,6 +14,8 @@ export const S = {
   rxAngle: 0,            // how far the receiver is turned right now, -90° … +90° in radians
   // body
   stamina: 1, exhausted: false, breath: 0, breathPhase: 0,
+  test: TEST,            // test mode: endless stamina and a much faster sprint
+  tested: false,         // it was on at some point in this run, so the result does not count
   stepDist: 0, bobT: 0, bobAmp: 0,
   // race
   raceStart: 0, finalTime: 0,

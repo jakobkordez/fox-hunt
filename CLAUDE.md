@@ -17,6 +17,8 @@ See README.md for the file map.
   the player before judging a screenshot. Hide `#hud`, `#map`, `#compass` for a clear view.
 - Shadows fall to the north-west (the sun is in the south-east); look that way to check them.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
+- Test mode (`?test=1`, or the X key in game): endless stamina and a 14 m/s sprint; such a run is
+  not saved as a best.
 - A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`.
 
 ## Conventions

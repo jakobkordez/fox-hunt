@@ -89,6 +89,22 @@ export const logMap = finish(fromHeights(256, logGrain, (v, x, y) => {
 }));
 export const logNormal = normalsFrom(256, logGrain.map((v, i) => v * 0.15 + Math.sin((Math.floor(i / 256) % 32) / 32 * Math.PI)), 3);
 
+// ── sawn boards: upright planks, weathered, with dark joints between them ──
+const plankGrain = fbmTile(256, 9, [2, 4, 16, 32], 8, 1);
+export const plankMap = finish(fromHeights(256, plankGrain, (v, x) => {
+  const board = Math.floor(x / 32), edge = Math.min(x % 32, 31 - x % 32);
+  const k = (0.48 + v * 0.42) * (edge < 1 ? 0.4 : edge < 2 ? 0.8 : 1) * (0.86 + 0.14 * ((board * 5) % 4) / 3);
+  return [k * 176, k * 150, k * 118];
+}));
+
+// ── the sawn end of a log: pale wood with growth rings ──
+export const logEndMap = finish(makeCanvas(64, (ctx, size) => {
+  ctx.fillStyle = '#c9a36c'; ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = 'rgba(110, 72, 34, .5)'; ctx.lineWidth = 1.2;
+  for (let r = 4; r < 34; r += 4.5) { ctx.beginPath(); ctx.ellipse(size / 2 + 1, size / 2 - 1, r, r * 0.94, 0.4, 0, 7); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(96, 60, 30, .8)'; ctx.beginPath(); ctx.arc(size / 2 + 1, size / 2 - 1, 2, 0, 7); ctx.fill();
+}), { repeat: false });
+
 // ── cabin roof: rows of wooden shingles ──
 const shingleGrain = fbmTile(256, 5, [8, 16, 32, 64], 6, 1);
 export const roofMap = finish(fromHeights(256, shingleGrain, (v, x, y) => {

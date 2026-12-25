@@ -72,6 +72,7 @@ addEventListener('keydown', e => {
       break;
     case 'KeyT': setMode(S.mode === 'arcade' ? 'sim' : 'arcade'); break;
     case 'KeyR': newCourse(); break;
+    case 'KeyX': S.test = !S.test; showTest(); break;
   }
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -115,6 +116,8 @@ function setMode(m) {
 }
 setMode(S.mode);
 
+function showTest() { $('testTag').style.display = S.test ? 'block' : 'none'; }
+showTest();
 function begin(m) {
   if (S.state === 'finished') { newCourse(); return; }
   setMode(m);
@@ -142,14 +145,14 @@ function finishRace() {
   const found = S.punches.length, over = S.finalTime > course.limitMin * 60;
   $('title').textContent = over ? 'Over the time limit' : found === CFG.foxCount ? 'Clean run' : 'Finished';
   $('result').textContent = `${found} of ${CFG.foxCount} foxes · ${fmt(S.finalTime)}${over ? ` (limit ${course.limitMin}:00, not classified)` : ''}`
-    + ` · ${FORMAT.label} · ${S.mode === 'sim' ? 'Simulation' : 'Arcade'}`;
+    + ` · ${FORMAT.label} · ${S.mode === 'sim' ? 'Simulation' : 'Arcade'}${S.tested ? ' · test run' : ''}`;
   $('splits').textContent = [...S.punches.map(p => `${p.code} ${fmt(p.t)}`), `finish ${fmt(S.finalTime)}`].join(' · ');
   // Classification as in a real race: more foxes first, then the faster time; over the limit does
   // not count. With nobody else on the course yet, the result to beat is your own best on it.
   const key = `foxhunt:${formatName}:${seed}:${S.mode}`, read = () => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
-  const best = read(), better = !over && (!best || found > best.found || (found === best.found && S.finalTime < best.time));
+  const best = read(), better = !over && !S.tested && (!best || found > best.found || (found === best.found && S.finalTime < best.time));
   if (better) try { localStorage.setItem(key, JSON.stringify({ found, time: S.finalTime })); } catch { /* storage off */ }
-  $('best').textContent = over ? '' : !best ? 'First classified run on this course.'
+  $('best').textContent = over ? '' : S.tested ? 'Test mode was on, so this run is not kept as a best.' : !best ? 'First classified run on this course.'
     : better ? `New best on this course (was ${best.found} foxes · ${fmt(best.time)}).`
     : `Your best on this course: ${best.found} foxes · ${fmt(best.time)}.`;
   $('btnA').textContent = 'New course'; $('btnS').style.display = 'none';

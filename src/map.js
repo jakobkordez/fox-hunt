@@ -3,7 +3,7 @@
 
 import { CFG, HALF, COURSE_COLOR } from './config.js';
 import {
-  heightAt, vegClass, marshAt, fernNoise, trails, streams, fenceLines, boulders, cabins, foxes, start, finish, beacon, corridors,
+  heightAt, vegClass, marshAt, fernNoise, trails, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors,
 } from './world.js';
 import { S, player, bearings } from './state.js';
 
@@ -62,9 +62,28 @@ mapBase.width = mapBase.height = MS;
   }
   b.fillStyle = '#111';
   for (const s of boulders) { const [x, y] = toMap(s.x, s.z); b.beginPath(); b.arc(x, y, 4.5 * U, 0, 7); b.fill(); }
-  for (const c of cabins) {                                           // buildings, drawn oversize as on real maps
-    const [x, y] = toMap(c.x, c.z);
-    b.save(); b.translate(x, y); b.rotate(-c.rot); b.fillRect(-9 * U, -7 * U, 18 * U, 14 * U); b.restore();
+  const K = 3 * U;                                                    // buildings are drawn oversize, as on real maps
+  for (const c of cabins) {
+    const [x, y] = toMap(c.x, c.z), { w, d } = BUILDINGS[c.kind], deep = c.kind === 'lodge' ? d + 2 : d;
+    b.save(); b.translate(x, y); b.rotate(-c.rot);
+    if (c.kind === 'barn') {                                          // open-sided: grey with a black outline
+      b.fillStyle = '#b9b9b9'; b.fillRect(-w / 2 * K, -d / 2 * K, w * K, d * K);
+      b.lineWidth = 1.6 * U; b.strokeRect(-w / 2 * K, -d / 2 * K, w * K, d * K); b.fillStyle = '#111';
+    } else b.fillRect(-w / 2 * K, -d / 2 * K, w * K, deep * K);
+    b.restore();
+  }
+  for (const o of outbuildings) if (o.kind !== 'woodpile') {
+    const [x, y] = toMap(o.x, o.z), w = o.kind === 'woodshed' ? 9 * U : 6 * U;
+    b.save(); b.translate(x, y); b.rotate(-o.rot); b.fillRect(-w / 2, -3 * U, w, 6 * U); b.restore();
+  }
+  b.lineWidth = 2.8 * U; b.lineCap = 'butt';
+  for (const s of stands) {                                           // hunting stand: a T
+    const [x, y] = toMap(s.x, s.z), r = 6.5 * U;
+    b.beginPath(); b.moveTo(x - r, y - r); b.lineTo(x + r, y - r); b.moveTo(x, y - r); b.lineTo(x, y + r); b.stroke();
+  }
+  for (const s of logStacks) {                                        // log stack: a cross
+    const [x, y] = toMap(s.x, s.z), r = 4.6 * U;
+    b.beginPath(); b.moveTo(x - r, y - r); b.lineTo(x + r, y + r); b.moveTo(x + r, y - r); b.lineTo(x - r, y + r); b.stroke();
   }
   // course overprint: start triangle, the two taped corridors, the beacon and the finish double circle
   b.strokeStyle = COURSE_COLOR; b.lineWidth = 4 * U;

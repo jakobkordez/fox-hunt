@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
-import { groundAt, heightRange, vegClass, marshAt, fernNoise, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds } from '../world.js';
+import { groundAt, heightRange, vegClass, marshAt, fernNoise, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock } from '../world.js';
 import { scene, clock } from './stage.js';
 import { treeAtlas, atlasTile, grassTuft, sedgeTuft, herbTuft, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
@@ -407,7 +407,7 @@ for (const { shape, lod, list } of farLists.values())
     const it = { x: x + r() * CELL, z: z + r() * CELL, size: r(), turn: r() * 6.283 }, roll = r();
     if (roll > 0.2 || vegClass(it.x, it.z) !== 1 || marshAt(it.x, it.z)) continue;
     const trail = trailEdge(it.x, it.z);
-    if (trail < 1.2 || streamDist(it.x, it.z) < 1.5 || foxes.some(f => Math.hypot(f.x - it.x, f.z - it.z) < 2.5)) continue;
+    if (trail < 1.2 || streamDist(it.x, it.z) < 1.5 || foxes.some(f => Math.hypot(f.x - it.x, f.z - it.z) < 2.5) || inBlock(it.x, it.z, 1.2)) continue;
     let room = true;
     eachTreeNear(it.x, it.z, t => { if (Math.hypot(t.x - it.x, t.z - it.z) < 0.9) room = false; });
     if (!room) continue;
@@ -516,7 +516,7 @@ function plantSquare(cx, cz) {
       if (roll > 0.3 + carpet) continue;                                                   // leafy plants grow there in carpets
       herb = true;
     }
-    if (trailEdge(px, pz) < 0.15 || streamDist(px, pz) < 0.9) continue;
+    if (trailEdge(px, pz) < 0.15 || streamDist(px, pz) < 0.9 || inBlock(px, pz, 0.1)) continue;
     (herb ? herbs : grass).push({ px, pz, size, hue, tall: marshAt(px, pz), shade: cls === 1 });
   }
   const meshes = [];

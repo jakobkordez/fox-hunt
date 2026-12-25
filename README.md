@@ -43,7 +43,7 @@ dependencies. Vite is the dev server and bundler.
 | `src/gfx/terrain.js` | ground, the land beyond the map, trails, streams, marsh pools |
 | `src/gfx/horizon.js` | hills and mountains on the horizon, drawn around the camera |
 | `src/gfx/plants.js` | trees (detailed and simple versions), ferns, sedge, grass |
-| `src/gfx/props.js` | cabins, boulders, fences, tapes, gates, control flags |
+| `src/gfx/props.js` | buildings and outbuildings, hunting stands, log stacks, boulders, fences, tapes, gates, control flags |
 | `src/gfx/receiverModel.js` | the receiver at the side of the view |
 | `src/gfx/instancing.js` | patches of repeated shapes, hidden when out of range |
 | `src/receiver.js` | antenna patterns and signal strength |
