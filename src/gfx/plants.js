@@ -5,10 +5,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
-import { scene, clock, renderer, warmUp } from './stage.js';
+import { scene, clock, renderer, warmUp, warmShadows } from './stage.js';
 import { treeAtlas, atlasTile, grassTuft, hayTuft, flowerTuft, sedgeTuft, herbTop, brushTuft, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
-import { dress, MEADOW } from './shading.js';
+import { dress, fadingShadow, MEADOW } from './shading.js';
 
 const rnd = mulberry32(4711);                    // shapes only; nothing here affects the course
 const col = hex => new THREE.Color(hex);
@@ -449,7 +449,8 @@ lap('plants: trees');
 // and dissolves away towards the edge of that range, at its full size: it does not pop in, and it
 // does not rise out of the ground as you come closer either.
 {
-  const REACH = 80, small = dress(leafy(), { volume: true, canopy: 'full', leaves: true, fadeOut: [REACH * 0.82, REACH * 0.3], key: 'small' });
+  const REACH = 80, fade = [REACH * 0.82, REACH * 0.3];
+  const small = dress(leafy(), { volume: true, canopy: 'full', leaves: true, fadeOut: fade, key: 'small' }), shadow = fadingShadow(treeAtlas, 0.5, fade);
   const wood = plain(0x7a6a58), cut = plain(0xc9ad82);
   const disc = (radius, turn, at) => { const c = new THREE.CircleGeometry(radius, 7); turn(c); c.translate(...at); return paint(atlasTile(c, 2), cut); };
   const fallen = (length, r) => mergeGeometries([               // lying along x, sawn or snapped at both ends
@@ -513,7 +514,7 @@ lap('plants: trees');
     seedling: upright(0.1, 0.3, 0.05), sapling: upright(0.18, 0.4, 0.05), bush: upright(0.2, 0.42, 0.05),
     stump: upright(0.7, 1.5, 0.08), stone: upright(0.2, 0.65, 0, 0.22), longLog: lying(6.5), shortLog: lying(3.4),
   };
-  for (const [kind, list] of Object.entries(lists)) instances(shapes[kind], small, list, how[kind], { far: REACH, size: 60, shadow: true });
+  for (const [kind, list] of Object.entries(lists)) instances(shapes[kind], small, list, how[kind], { far: REACH, size: 60, shadow });
 }
 
 lap('plants: under the trees');
@@ -601,8 +602,9 @@ instances(tuftGeo, tuftMaterial(sedgeTuft, 150, 170), reeds, (r, d, tint) => {
 // square by square as you come near and removed when you have left. The brush is what makes a
 // thicket slow: head-high and too close together to run between, it has to be pushed through.
 const SQUARE = 24, REACH = 50, STEP = 0.38, UNDER_TREES = 0.68;   // a planting point every STEP metres; under trees only this share of them is used
+const BRUSH_FADE = [45, 11];     // the distance at which brush dissolves, and the width of the band it does so in
 const grassMaterial = tuftMaterial(grassTuft, 13, 50, true), hayMaterial = tuftMaterial(hayTuft, 28, 50, true), flowerMaterial = tuftMaterial(flowerTuft, 24, 48);
-const herbMaterial = tuftMaterial(herbTop, 26, 50, false, undefined, true), brushMaterial = tuftMaterial(brushTuft, 0, 0, false, [45, 11]);
+const herbMaterial = tuftMaterial(herbTop, 26, 50, false, undefined, true), brushMaterial = tuftMaterial(brushTuft, 0, 0, false, BRUSH_FADE), brushShadow = fadingShadow(brushTuft, 0.5, BRUSH_FADE);
 // Grass is the colour of the ground under it, a little darker at the foot and lighter at the tip.
 const GRASS = MEADOW.clone().multiplyScalar(1.5), SHADE_GRASS = MEADOW.clone().lerp(col(0x5a5236), 0.35).multiplyScalar(1.2), MARSH_GRASS = MEADOW.clone().lerp(col(0x3f4a33), 0.45).multiplyScalar(1.3);
 const HAY = col(0xa3a862), FLOWERS = [col(0xf4f4ee), col(0xffd21f), col(0xb690ff)];
@@ -658,7 +660,7 @@ function plantSquare(cx, cz) {
     });
     mesh.computeBoundingSphere();
     mesh.receiveShadow = true;
-    mesh.castShadow = list === brush;                // head-high, so it shades the ground and its neighbours
+    if (list === brush) { mesh.castShadow = true; mesh.customDepthMaterial = brushShadow; }      // head-high, so it shades the ground and its neighbours
     scene.add(mesh);
     meshes.push(mesh);
   }
@@ -682,11 +684,16 @@ export function updateGrass(x, z) {
 }
 
 // The grass is only planted once the game is running: ask for its shaders now.
-warmUp([[tuftGeo, grassMaterial], [tuftGeo, hayMaterial], [tuftGeo, flowerMaterial], [moundGeo, herbMaterial], [tuftGeo, brushMaterial]].map(([geo, material]) => {
-  const one = new THREE.InstancedMesh(geo, material, 1);
-  one.setColorAt(0, tint);
-  return one;
-}));
+{
+  const planted = [[tuftGeo, grassMaterial], [tuftGeo, hayMaterial], [tuftGeo, flowerMaterial], [moundGeo, herbMaterial], [tuftGeo, brushMaterial]].map(([geo, material]) => {
+    const one = new THREE.InstancedMesh(geo, material, 1);
+    one.setColorAt(0, tint);
+    if (material === brushMaterial) { one.castShadow = true; one.customDepthMaterial = brushShadow; }
+    return one;
+  });
+  warmUp(planted);
+  warmShadows(planted);
+}
 
 import { lap } from '../config.js';
 lap('plants');

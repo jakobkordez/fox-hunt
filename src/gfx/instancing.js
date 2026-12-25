@@ -14,7 +14,7 @@ const patches = [], dummy = new THREE.Object3D(), tint = new THREE.Color(), midd
 // as tight, but takes as long over it as over everything else here.)
 function ballRound(mesh, balls) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < balls.length; i += 4) for (let k = 0; k < 3; k++) { const v = balls[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+  for (let i = 0; i < balls.length; i += 4) for (let k = 0; k < 3; k++) { const v = balls[i + k], r = balls[i + 3]; if (v - r < lo[k]) lo[k] = v - r; if (v + r > hi[k]) hi[k] = v + r; }
   const x = (lo[0] + hi[0]) / 2, y = (lo[1] + hi[1]) / 2, z = (lo[2] + hi[2]) / 2;
   let radius = 0;
   for (let i = 0; i < balls.length; i += 4) {
@@ -29,7 +29,8 @@ function ballRound(mesh, balls) {
 // A patch is drawn while its centre is between `near` and `far` away, each stretched by the same
 // margin for the patch's own size, so a detailed layer ending at X and a simple layer starting at
 // X never overlap.
-// `at` gives an item's position when it is not the item itself. `shadow` makes the copies cast shadows.
+// `at` gives an item's position when it is not the item itself. `shadow` makes the copies cast shadows,
+// and can be the material to draw those with.
 // `exact` drops the margin: the patch is drawn exactly while its centre is between `near` and `far`,
 // for a pair of layers that dissolve into each other across a band they both cover.
 // `each(mesh, list)` is called for every patch once it is filled, to give it something of its own.
@@ -55,7 +56,8 @@ export function instances(geo, mat, items, set, { near = 0, far = 400, size = 16
     });
     ballRound(mesh, balls);
     each?.(mesh, list);
-    mesh.castShadow = shadow; mesh.receiveShadow = receive;
+    mesh.castShadow = !!shadow; mesh.receiveShadow = receive;
+    if (shadow.isMaterial) mesh.customDepthMaterial = shadow;
     mesh.matrixAutoUpdate = false;                 // it never moves: the copies carry their own places
     const [cx, cz] = key.split(',').map(Number);
     const margin = exact ? 0 : size * 0.75;

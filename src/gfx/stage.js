@@ -218,11 +218,11 @@ const cast = new Set(), elsewhere = new THREE.WebGLRenderTarget(1, 1);
 export function warmShadows(more = []) {
   const examples = [], see = o => {
     const m = o.material;
-    if (!o.isMesh || !o.castShadow || o.customDepthMaterial) return;
-    const key = [m.side, !!m.map, m.alphaTest > 0, !!o.isInstancedMesh, !!o.instanceColor, !!o.geometry.attributes.normal].join();
+    if (!o.isMesh || !o.castShadow) return;
+    const key = [o.customDepthMaterial?.uuid, m.side, !!m.map, m.alphaTest > 0, !!o.isInstancedMesh, !!o.instanceColor, !!o.geometry.attributes.normal].join();
     if (cast.has(key)) return;
     cast.add(key);
-    const depth = new THREE.MeshDepthMaterial({ side: SHADOW_SIDE[m.side], map: m.map, alphaTest: m.alphaToCoverage ? 0.5 : m.alphaTest });
+    const depth = o.customDepthMaterial ?? new THREE.MeshDepthMaterial({ side: SHADOW_SIDE[m.side], map: m.map, alphaTest: m.alphaToCoverage ? 0.5 : m.alphaTest });
     examples.push(Object.create(o, { material: { value: depth } }));
   };
   scene.traverse(see);
