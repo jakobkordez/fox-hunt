@@ -6,9 +6,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock } from '../world.js';
 import { scene, clock } from './stage.js';
-import { treeAtlas, atlasTile, grassTuft, sedgeTuft, herbTuft, brushTuft, fernFrond } from './textures.js';
+import { treeAtlas, atlasTile, grassTuft, hayTuft, flowerTuft, sedgeTuft, herbTuft, brushTuft, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
-import { dress } from './shading.js';
+import { dress, MEADOW } from './shading.js';
 
 const rnd = mulberry32(4711);                    // shapes only; nothing here affects the course
 const col = hex => new THREE.Color(hex);
@@ -518,30 +518,40 @@ lap('plants: under the trees');
 // sink into the ground, so there is no line where the grass stops.
 const tuftGeo = (() => {
   const a = new THREE.PlaneGeometry(1, 1), b = new THREE.PlaneGeometry(1, 1);
-  a.translate(0, 0.5, 0); b.translate(0, 0.5, 0); b.rotateY(Math.PI / 2);
+  for (const [card, lean] of [[a, 0.2], [b, -0.26]]) {           // each card leans a little, so a tuft is not two upright walls
+    const p = card.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setZ(i, lean);
+    card.translate(0, 0.5, 0);
+  }
+  b.rotateY(Math.PI / 2);
   const g = mergeGeometries([a, b]), n = g.attributes.normal;
   for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
   return g;
 })();
-function tuftMaterial(map, fadeFrom, fadeTo) {
-  const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide });
+// Tufts thin out with distance instead of all shrinking together: each one sinks into the ground
+// at a distance of its own between `from` and `to`. They lean in the wind, harder as a gust front
+// passes over. `patchy` tufts drift between lush and dry with the ground they stand on.
+function tuftMaterial(map, from, to, patchy = false) {
+  const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide });
   m.onBeforeCompile = shader => {
     shader.uniforms.uClock = clock;
     shader.vertexShader = 'uniform float uClock;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
       #include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 root = instanceMatrix[3].xyz;
-        transformed.y *= 1.0 - smoothstep(${fadeFrom.toFixed(1)}, ${fadeTo.toFixed(1)}, distance(root, cameraPosition));
-        float gust = sin(uClock * 1.6 + root.x * 0.31 + root.z * 0.23) * 0.07 + sin(uClock * 3.3 + root.x * 1.1 - root.z * 0.7) * 0.025;
+        float last = mix(${from.toFixed(1)}, ${to.toFixed(1)}, fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453));
+        transformed.y *= 1.0 - smoothstep(last - 7.0, last, distance(root, cameraPosition));
+        float front = 0.5 + 0.5 * sin(uClock * 0.9 - root.x * 0.09 - root.z * 0.06);
+        float gust = (sin(uClock * 1.6 + root.x * 0.31 + root.z * 0.23) * 0.06 + sin(uClock * 3.3 + root.x * 1.1 - root.z * 0.7) * 0.025) * (0.5 + front) + front * 0.05;
         transformed.x += gust * position.y;
         transformed.z += gust * 0.6 * position.y;
       #endif`);
   };
-  return dress(m, { canopy: 'full', key: 'tuft' + fadeFrom + '-' + fadeTo });
+  return dress(m, { canopy: 'full', patchy, key: 'tuft' + from + '-' + to });
 }
 
 // Sedge stands in the marshes all the time; there is not much of it.
-instances(tuftGeo, tuftMaterial(sedgeTuft, 120, 170), reeds, (r, d, tint) => {
+instances(tuftGeo, tuftMaterial(sedgeTuft, 150, 170), reeds, (r, d, tint) => {
   d.position.set(r.x, groundAt(r.x, r.z) - 0.03, r.z); d.rotation.y = r.x * 7.1; d.scale.set(0.8 + r.k * 0.5, 0.7 + r.k * 0.6, 0.8 + r.k * 0.5);
   tint.setHSL(0.17 + (r.k % 0.1) * 0.5, 0.3, 0.62 + (r.x % 1 + 1) % 1 * 0.2);
   return true;
@@ -550,16 +560,22 @@ instances(tuftGeo, tuftMaterial(sedgeTuft, 120, 170), reeds, (r, d, tint) => {
 // Grass, the leafy plants of the forest floor, and the brush that fills a thicket are planted
 // square by square as you come near and removed when you have left. The brush is what makes a
 // thicket slow: head-high and too close together to run between, it has to be pushed through.
-const SQUARE = 24, REACH = 50, STEP = 0.46;
-const grassMaterial = tuftMaterial(grassTuft, 40, 60), herbMaterial = tuftMaterial(herbTuft, 40, 60), brushMaterial = tuftMaterial(brushTuft, 42, 62);
+const SQUARE = 24, REACH = 50, STEP = 0.38, UNDER_TREES = 0.68;   // a planting point every STEP metres; under trees only this share of them is used
+const grassMaterial = tuftMaterial(grassTuft, 13, 50, true), hayMaterial = tuftMaterial(hayTuft, 28, 50, true), flowerMaterial = tuftMaterial(flowerTuft, 24, 48);
+const herbMaterial = tuftMaterial(herbTuft, 26, 50), brushMaterial = tuftMaterial(brushTuft, 52, 62);
+// Grass is the colour of the ground under it, a little darker at the foot and lighter at the tip.
+const GRASS = MEADOW.clone().multiplyScalar(1.5), SHADE_GRASS = MEADOW.clone().lerp(col(0x5a5236), 0.35).multiplyScalar(1.2), MARSH_GRASS = MEADOW.clone().lerp(col(0x3f4a33), 0.45).multiplyScalar(1.3);
+const HAY = col(0xa3a862), FLOWERS = [col(0xf4f4ee), col(0xffd21f), col(0xb690ff)];
+const drift = v => Math.max(0, Math.min(1, v));
 const BRUSH = 0.06;             // the share of planting points in a thicket that grow a bush: about one every two metres
 const squares = new Map(), dummy = new THREE.Object3D(), tint = new THREE.Color();
 function plantSquare(cx, cz) {
-  const r = mulberry32((seed ^ Math.imul(cx + 4096, 73856093) ^ Math.imul(cz + 4096, 19349663)) >>> 0), grass = [], herbs = [], brush = [];
+  const r = mulberry32((seed ^ Math.imul(cx + 4096, 73856093) ^ Math.imul(cz + 4096, 19349663)) >>> 0), grass = [], hay = [], flowers = [], herbs = [], brush = [];
   for (let z = cz * SQUARE; z < (cz + 1) * SQUARE; z += STEP) for (let x = cx * SQUARE; x < (cx + 1) * SQUARE; x += STEP) {
-    const px = x + r() * STEP, pz = z + r() * STEP, roll = r(), size = r(), hue = r();
+    const px = x + r() * STEP, pz = z + r() * STEP, roll = r(), size = r(), hue = r(), keep = r();
     if (Math.abs(px) > HALF + 60 || Math.abs(pz) > HALF + 60) continue;
     const cls = vegClass(px, pz);
+    if (cls !== 0 && keep > UNDER_TREES) continue;
     if (cls === 2) {
       if (roll < BRUSH && trailEdge(px, pz) > 0.9 && streamDist(px, pz) > 1.2 && !inBlock(px, pz, 0.8)) brush.push({ px, pz, size, hue });
       continue;
@@ -571,20 +587,32 @@ function plantSquare(cx, cz) {
       herb = true;
     }
     if (trailEdge(px, pz) < 0.15 || streamDist(px, pz) < 0.9 || inBlock(px, pz, 0.1)) continue;
-    (herb ? herbs : grass).push({ px, pz, size, hue, tall: marshAt(px, pz), shade: cls === 1 });
+    const t = { px, pz, size, hue, tall: marshAt(px, pz), shade: cls === 1, long: 0 };
+    if (herb) { herbs.push(t); continue; }
+    if (cls === 0 && !t.tall) {                      // a meadow is cropped short here and grows long there, and flowers in drifts
+      t.long = drift((noise(px / 19 + 3, pz / 19 + 8) - 0.44) * 4.5);
+      if (noise(px / 8 + 40, pz / 8 + 12) > 0.6 && roll < 0.13) flowers.push({ ...t, kind: Math.min(2, Math.floor(noise(px / 47 + 7, pz / 47 + 3) * 3.6)) });
+      if (roll > 1 - t.long * 0.4) { hay.push(t); continue; }
+    }
+    grass.push(t);
   }
   const meshes = [];
-  for (const [list, material] of [[grass, grassMaterial], [herbs, herbMaterial], [brush, brushMaterial]]) {
+  for (const [list, material] of [[grass, grassMaterial], [hay, hayMaterial], [flowers, flowerMaterial], [herbs, herbMaterial], [brush, brushMaterial]]) {
     if (!list.length) continue;
-    const mesh = new THREE.InstancedMesh(tuftGeo, material, list.length), herb = list === herbs, bush = list === brush;
+    const mesh = new THREE.InstancedMesh(tuftGeo, material, list.length);
     list.forEach((t, n) => {
-      const w = bush ? 1.3 + t.size * 1.1 : herb ? 0.38 + t.size * 0.36 : (t.shade ? 0.35 : 0.5) + t.size * 0.35;
-      const h = bush ? 1.3 + t.hue * 1.4 : herb ? 0.15 + t.size * 0.17 : (t.tall ? 0.5 : t.shade ? 0.12 : 0.2) + t.size * (t.tall ? 0.5 : t.shade ? 0.14 : 0.24);
+      let w, h;
+      if (list === brush) { w = 1.3 + t.size * 1.1; h = 1.3 + t.hue * 1.4; tint.setHSL(0.2 + t.size * 0.09, 0.22, 0.74 + t.hue * 0.24); }
+      else if (list === herbs) { w = 0.38 + t.size * 0.36; h = 0.15 + t.size * 0.17; tint.setHSL(0.19 + t.hue * 0.1, 0.2, 0.62 + t.size * 0.33); }
+      else if (list === flowers) { w = 0.34 + t.size * 0.22; h = 0.24 + t.hue * 0.24 + t.long * 0.14; tint.copy(FLOWERS[t.kind]).multiplyScalar(0.86 + t.size * 0.14); }
+      else if (list === hay) { w = 0.42 + t.size * 0.3; h = 0.42 + t.hue * 0.26 + t.long * 0.14; tint.copy(HAY).multiplyScalar(0.86 + t.size * 0.26); }
+      else {
+        w = (t.shade ? 0.4 : 0.72) + t.size * 0.4;
+        h = (t.tall ? 0.5 : t.shade ? 0.12 : 0.17 + t.long * 0.14) + t.size * (t.tall ? 0.5 : t.shade ? 0.14 : 0.22);
+        tint.copy(t.tall ? MARSH_GRASS : t.shade ? SHADE_GRASS : GRASS).multiplyScalar(0.88 + t.hue * 0.24);        // the canopy's shade does the rest
+      }
       dummy.position.set(t.px, groundAt(t.px, t.pz) - 0.02, t.pz); dummy.rotation.set(0, t.hue * 6.283, 0); dummy.scale.set(w, h, w);
       dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix);
-      if (bush) tint.setHSL(0.2 + t.size * 0.09, 0.22, 0.74 + t.hue * 0.24);
-      else if (herb) tint.setHSL(0.19 + t.hue * 0.1, 0.2, 0.62 + t.size * 0.33);
-      else tint.setHSL(0.17 + t.hue * 0.09 - (t.tall ? 0.04 : 0), t.shade ? 0.14 : 0.25, (t.shade ? 0.42 : 0.66) + t.size * 0.2);     // the canopy's shade does the rest
       mesh.setColorAt(n, tint);
     });
     mesh.computeBoundingSphere();

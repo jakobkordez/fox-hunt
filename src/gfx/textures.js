@@ -71,6 +71,33 @@ function normalsFrom(size, heights, strength) {
 const grain = fbmTile(256, 1, [4, 8, 16, 32, 64, 128], 1, 1, 1.15);
 export const groundDetail = finish(fromHeights(256, grain, v => grey(0.5 + (v - 0.5) * 1.9)), { srgb: false });
 export const groundNormal = normalsFrom(256, grain, 5);
+// ── turf and litter: short fibres lying every way, pale and dark, over a faint mottle. It
+// multiplies the ground's colour, and reads as thatch under grass and as needles under trees. ──
+export const turfDetail = finish(makeCanvas(1024, (ctx, size) => {
+  ctx.fillStyle = 'rgb(128,128,128)'; ctx.fillRect(0, 0, size, size);
+  ctx.globalAlpha = 0.3; ctx.drawImage(groundDetail.image, 0, 0, size, size); ctx.globalAlpha = 1;
+  ctx.lineCap = 'round';
+  const EDGE = 56, wraps = v => v < EDGE ? [0, size] : v > size - EDGE ? [0, -size] : [0];
+  const grey = () => Math.round(rnd() < 0.3 ? 44 + rnd() * 50 : 170 + rnd() * 85);       // mostly paler than what it lies on
+  for (let i = 0; i < 9000; i++) {                   // needles, stalks and twigs
+    const x = rnd() * size, y = rnd() * size, a = rnd() * 6.283, len = 8 + rnd() * rnd() * 50, bend = (rnd() - 0.5) * 0.7, v = grey();
+    ctx.strokeStyle = `rgba(${v},${v},${v},${0.4 + rnd() * 0.45})`; ctx.lineWidth = 1.4 + rnd() * 2.4;
+    for (const ox of wraps(x)) for (const oy of wraps(y)) {      // one that crosses an edge comes back in on the far side
+      ctx.beginPath(); ctx.moveTo(x + ox, y + oy);
+      ctx.quadraticCurveTo(x + ox + Math.cos(a + bend) * len / 2, y + oy + Math.sin(a + bend) * len / 2, x + ox + Math.cos(a) * len, y + oy + Math.sin(a) * len);
+      ctx.stroke();
+    }
+  }
+  for (let i = 0; i < 1500; i++) {                   // fallen leaves, each a clear shape with a midrib, warmer than the ground
+    const x = rnd() * size, y = rnd() * size, v = grey(), warm = 0.1 + rnd() * 0.35, rx = 7 + rnd() * 9, ry = rx * (0.4 + rnd() * 0.25), turn = rnd() * 6.283;
+    for (const ox of wraps(x)) for (const oy of wraps(y)) {
+      ctx.fillStyle = `rgba(${v},${Math.round(v * (1 - warm * 0.45))},${Math.round(v * (1 - warm))},${0.7 + rnd() * 0.25})`;
+      ctx.beginPath(); ctx.ellipse(x + ox, y + oy, rx, ry, turn, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = 'rgba(40,36,30,0.5)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(x + ox - Math.cos(turn) * rx, y + oy - Math.sin(turn) * rx); ctx.lineTo(x + ox + Math.cos(turn) * rx, y + oy + Math.sin(turn) * rx); ctx.stroke();
+    }
+  }
+}), { srgb: false });
 
 // ── water ripples ──
 export const waterNormal = normalsFrom(256, fbmTile(256, 2, [4, 8, 16, 32]), 9);
@@ -272,7 +299,50 @@ function tuft(blades, hue, light, wide) {
     }
   }), { repeat: false });
 }
-export const grassTuft = tuft(80, 78, 38, 4.5);
+// Grass is painted pale, and takes its green from the ground it grows on (see plantSquare), so a
+// tuft and the turf under it are one colour. Blades fan out from the middle and are tallest
+// there; the ones painted first stand behind and are darker. `head` is the share of blades that
+// carry a seed head.
+function blades(count, width, head = 0) {
+  return finish(makeCanvas(512, (ctx, size) => {
+    for (let i = 0; i < count; i++) {
+      const u = rnd(), bell = 1 - 0.3 * (2 * u - 1) * (2 * u - 1), depth = 0.86 + 0.14 * i / count;
+      const x0 = size * (0.04 + u * 0.92), h = size * 0.98 * bell * (0.35 + rnd() * 0.65), w = width * (0.6 + rnd() * 0.8);
+      const tip = Math.max(6, Math.min(size - 6, x0 + (rnd() - 0.5) * size * 0.26)), lean = tip - x0, hue = 58 + rnd() * 44, sat = 8 + rnd() * 18;
+      const g = ctx.createLinearGradient(0, size, 0, size - h);
+      g.addColorStop(0, strokeColour(hue, sat, (68 + rnd() * 8) * depth));
+      g.addColorStop(0.7, strokeColour(hue, sat, (93 + rnd() * 6) * depth));
+      g.addColorStop(1, strokeColour(hue, sat, (95 + rnd() * 5) * depth));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(x0 - w, size);
+      ctx.quadraticCurveTo(x0 - w * 0.4 + lean * 0.35, size - h * 0.6, tip, size - h);
+      ctx.quadraticCurveTo(x0 + w * 0.4 + lean * 0.35, size - h * 0.6, x0 + w, size);
+      ctx.fill();
+      if (rnd() < head) {                            // a seed head, nodding the way the stalk leans
+        ctx.fillStyle = strokeColour(44 + rnd() * 10, 40, (80 + rnd() * 14) * depth);
+        ctx.beginPath(); ctx.ellipse(x0 + lean * 0.97, size - h * 0.93, 7, 26 + rnd() * 16, Math.atan2(lean, h) * 0.9, 0, 6.283); ctx.fill();
+      }
+    }
+  }), { repeat: false });
+}
+export const grassTuft = blades(130, 5), hayTuft = blades(54, 3.2, 0.7);
+// ── meadow flowers: thin stems with a ring of white petals round a yellow eye. The tuft's colour turns them yellow or violet. ──
+export const flowerTuft = finish(makeCanvas(256, (ctx, size) => {
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 9; i++) {
+    const x0 = size * (0.34 + rnd() * 0.32), x1 = size * (0.1 + rnd() * 0.8), top = size * (0.1 + rnd() * 0.5), bow = (rnd() - 0.5) * 30;
+    ctx.strokeStyle = strokeColour(92 + rnd() * 14, 34, 34 + rnd() * 8); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x0, size); ctx.quadraticCurveTo((x0 + x1) / 2 + bow, (size + top) / 2, x1, top); ctx.stroke();
+    const r = 9 + rnd() * 4, petals = 7 + Math.floor(rnd() * 3), squash = 0.55 + rnd() * 0.4;      // seen more or less from the side
+    for (let p = 0; p < petals; p++) {
+      const a = p / petals * 6.283;
+      ctx.fillStyle = strokeColour(0, 0, 90 + rnd() * 10);
+      ctx.beginPath(); ctx.ellipse(x1 + Math.cos(a) * r, top + Math.sin(a) * r * squash, r * 0.8, r * 0.42 * squash + 1, a, 0, 6.283); ctx.fill();
+    }
+    ctx.fillStyle = strokeColour(44, 92, 56);
+    ctx.beginPath(); ctx.ellipse(x1, top, r * 0.5, r * 0.5 * squash, 0, 0, 6.283); ctx.fill();
+  }
+}), { repeat: false });
 export const sedgeTuft = tuft(34, 58, 46, 4.5);
 // ── forest-floor plants: wiry stems fanning up from the bottom edge, set with pairs of small leaves ──
 export const herbTuft = finish(makeCanvas(256, (ctx, size) => {

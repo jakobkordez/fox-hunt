@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { rng, noise } from '../config.js';
 import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, slopeAt, vegClass, marshAt, fernAt, fernNoise, trails, streams, marshes } from '../world.js';
 import { scene } from './stage.js';
-import { dress } from './shading.js';
-import { groundDetail, groundNormal, waterNormal } from './textures.js';
+import { dress, MEADOW } from './shading.js';
+import { groundDetail, groundNormal, turfDetail, waterNormal } from './textures.js';
 
 const TILE = 5;                                  // metres per repeat of the ground grain
 
@@ -20,16 +20,21 @@ function grainAtThreeScales(material) {
   return material;
 }
 
-const groundMaterial = dress(grainAtThreeScales(new THREE.MeshLambertMaterial({
-  vertexColors: true, map: groundDetail, normalMap: groundNormal, normalScale: new THREE.Vector2(0.9, 0.9),
-})), { canopy: 'full', key: 'ground' });
+// The ground cover is fibrous close to (thatch, needles), and drifts between lush and dry far off.
+const groundMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, map: turfDetail, normalMap: groundNormal, normalScale: new THREE.Vector2(0.5, 0.5) });
+groundMaterial.onBeforeCompile = shader => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
+    diffuseColor.rgb *= 0.34 + texture2D(map, vMapUv).rgb * 0.92 + texture2D(map, vMapUv * 0.31 + 0.47).rgb * 0.26;
+    diffuseColor.rgb *= 0.86 + 0.2 * smoothstep(14.0, 50.0, distance(vCanopyPos.xz, cameraPosition.xz));   // far off it stands in for the grass, whose tips are lighter`);
+};
+dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
 
 // ── ground: coloured by what grows there; steep faces show bare earth, marshes are dark and wet.
 // Where a trail is benched into a slope the cells are cut finer, so the bench and its banks show.
 // A finer cell's edge towards a plain one stays a straight line, so the two meet without a gap. ──
 {
   const FINE = 4, FN = GN * FINE + 1, pos = [], colr = [], uv = [], nrm = [], extra = new Map();
-  const tint = [new THREE.Color(0x60762f), new THREE.Color(0x5a5236), new THREE.Color(0x454a2c)];   // meadow, forest floor, thicket
+  const tint = [MEADOW, new THREE.Color(0x5a5236), new THREE.Color(0x454a2c)];   // meadow, forest floor, thicket
   const marsh = new THREE.Color(0x3f4a33), fern = new THREE.Color(0x44592b), scree = new THREE.Color(0x7c705c), c = new THREE.Color();
   const moss = new THREE.Color(0x4b5e2a), litter = new THREE.Color(0x4a3f2c), earth = new THREE.Color(0x6f5d45);
   const cut = (x, z) => groundAt(x, z) - baseAt(x, z);       // how far a bench has moved the ground

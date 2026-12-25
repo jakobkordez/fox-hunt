@@ -42,6 +42,8 @@ const shared = {
 };
 const f = v => v.toFixed(2);
 
+export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass on it
+
 // Add any of these to a material:
 //   canopy  'full': darker wherever trees stand over it. 'low': the same, but only its lowest few
 //           metres (a tree's own trunk and lower boughs; its top is in the sun).
@@ -52,6 +54,7 @@ const f = v => v.toFixed(2);
 //           `distance` from the camera. A pair of these swaps two versions of a thing unseen.
 //           The distance is to the middle of the `patch`-metre square the thing stands in (the
 //           same squares instances() draws by), so a whole patch changes over together.
+//   patchy  drifts between lush and dry over tens of metres, the same way on everything that has it.
 // `key` tells apart materials whose own shader changes differ only in their numbers.
 export function dress(material, o = {}) {
   const before = material.onBeforeCompile;
@@ -97,6 +100,12 @@ export function dress(material, o = {}) {
         w = w * w * (3.0 - 2.0 * w);
         return mix(mix(dressHash(i), dressHash(i + vec2(1, 0)), w.x), mix(dressHash(i + vec2(0, 1)), dressHash(i + vec2(1, 1)), w.x), w.y);
       }
+      // The same for the ground and for what grows on it, so that a meadow drifts between lush
+      // and dry in patches tens of metres across, with a finer mottle over that.
+      vec3 dressPatch(vec2 p) {
+        float dry = smoothstep(0.38, 0.74, dressNoise(p * 0.043) * 0.62 + dressNoise(p * 0.15 + 17.0) * 0.38);
+        return mix(vec3(0.9, 1.0, 0.88), vec3(1.2, 1.07, 0.72), dry) * (0.88 + 0.24 * dressNoise(p * 0.55 + 5.0));
+      }
       ${shader.fragmentShader}`;
     if (fade) fs = fs.replace('#include <clipping_planes_fragment>', /* glsl */`
       #include <clipping_planes_fragment>
@@ -105,6 +114,9 @@ export function dress(material, o = {}) {
         float gone = (vFadeD - ${f(from)}) / ${f(to - from)};
         if (${o.fadeOut ? 'gone > dither' : 'gone <= dither'}) discard;
       }`);
+    if (o.patchy) fs = fs.replace('#include <color_fragment>', /* glsl */`
+      #include <color_fragment>
+      diffuseColor.rgb *= dressPatch(vCanopyPos.xz);`);
     if (o.volume) fs = fs
       .replace('#include <normal_fragment_begin>', /* glsl */`
         #include <normal_fragment_begin>
