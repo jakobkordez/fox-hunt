@@ -75,7 +75,7 @@ export function drawCompass() {
 const GROUND = { gravel: 'Road', dirt: 'Path', grass: 'Open ground', forest: 'Forest', fern: 'Ferns', thicket: 'Thicket', marsh: 'Marsh', water: 'Stream' };
 export function updateHud(rx) {
   const on = activeFox(), deg = Math.round((((-player.yaw * 180 / Math.PI) % 360) + 360) % 360) % 360;
-  $('time').textContent = fmt(clock() - S.raceStart);
+  $('time').textContent = fmt(Math.max(0, clock() - S.raceStart));      // the race starts a moment after the button is pressed
   $('heading').textContent = `${String(deg).padStart(3, '0')}° ${CARDINALS[Math.round(deg / 45) % 8]}`;
   $('gain').textContent = `${S.gainDb > 0 ? '+' : ''}${S.gainDb} dB`;
   $('freq').textContent = S.channel === 'foxes' ? '3.550 MHz · foxes' : '3.600 MHz · finish beacon';
