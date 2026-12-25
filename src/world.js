@@ -1,7 +1,7 @@
 // The world as data: terrain, the course, and everything on the map. No rendering here.
 // Generation runs once, top to bottom, drawing from the seeded rng, so a seed fixes the course.
 
-import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, lap } from './config.js';
+import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, lap, seed, mulberry32 } from './config.js';
 
 // ───────────────────────── Terrain ─────────────────────────
 // The ground is gentle: it rolls, but nowhere does it make you climb. The few real hills are
@@ -184,8 +184,10 @@ for (let tries = 0; streams.length < CFG.streamCount && tries < 40; tries++) {
   streams.push(pts);
   for (const p of pts) streamIndex.add(p.x, p.z, p);
   const e = pts[pts.length - 1];
-  if (pooled && clearOf(e, 45) && cabins.every(c => dist(e, c) > 45))
+  if (pooled && clearOf(e, 45) && cabins.every(c => dist(e, c) > 45)) {
     marshes.push({ x: e.x, z: e.z, r: 14 + rng() * 16 });
+    pts.endsInMarsh = true;
+  }
 }
 for (let i = 0; i < CFG.extraMarshes; i++) {                         // plus a few on flat, low ground
   const m = pick((p, k) => slopeAt(p.x, p.z) < 0.06 / k && heightAt(p.x, p.z) < hMin + (hMax - hMin) * (1 - 0.6 * k)
@@ -628,6 +630,63 @@ lap('world: the course as set');
 }
 
 lap('world: stream channels');
+// ───────────────────────── Marsh pools ─────────────────────────
+// Standing water in the marshes: hollows a few strides across. Each has a level of its own, just
+// under the lowest ground around it, so it lies level however the marsh slopes, and its shore is
+// wherever the ground rises through that level. Where a stream ends in a marsh it runs into one.
+// They are made after the course is set and draw from a source of their own, so nothing else
+// about a seed's world depends on them.
+export const pools = [];         // { x, z, rx, rz, cos, sin, level, depth }: an ellipse, the height of its water, and how deep its middle is
+export const POOL = { depth: 0.24, under: 0.04, shore: 1.3 };     // how deep the hollow is in its middle, how far the water lies under the lowest ground around, and how far out the shore can be
+const poolIndex = new PointIndex(10);
+{
+  const roll = mulberry32((seed ^ 0x51ed270b) >>> 0);
+  // Null where the ground around tilts too much to hold water.
+  const add = (x, z, rx, rz, turn, tilt = 0.3) => {
+    const cos = Math.cos(turn), sin = Math.sin(turn);
+    let low = Infinity, high = -Infinity;
+    for (let s = 0; s < 12; s++) {
+      const t = s / 12 * 6.283, px = Math.cos(t) * rx * POOL.shore, pz = Math.sin(t) * rz * POOL.shore, h = baseAt(x + px * cos - pz * sin, z + px * sin + pz * cos);
+      low = Math.min(low, h); high = Math.max(high, h);
+    }
+    if (high - low > tilt) return null;
+    const pool = { x, z, rx, rz, cos, sin, level: low - POOL.under, depth: POOL.depth };
+    pools.push(pool); poolIndex.add(x, z, pool);
+    return pool;
+  };
+  for (const pts of streams) if (pts.endsInMarsh) {
+    const e = pts[pts.length - 1], rx = 3.6 + roll() * 1.2, rz = 2.8 + roll() * 0.8, turn = roll() * 3.14;
+    const room = Math.min(1, (Math.min(trailEdge(e.x, e.z), 30) - 1.5) / (rx * POOL.shore));        // it stops short of a trail
+    pts.pool = null;
+    for (const [k, tilt] of [[1, 0.3], [1, 0.6], [0.7, 0.6], [0.45, 0.6]]) if (!pts.pool && k <= room && !inBlock(e.x, e.z, rx * k * POOL.shore)) pts.pool = add(e.x, e.z, rx * k, rz * k, turn, tilt);
+  }
+  for (const m of marshes) for (let n = Math.round(m.r * 0.8), i = 0; i < n; i++) {
+    const a = roll() * 6.283, d = Math.sqrt(roll()) * m.r * 1.1, x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
+    const rx = 1.9 + roll() * 2.4, rz = 1.5 + roll() * 1.5, turn = roll() * 3.14, reach = rx * POOL.shore;
+    if (!marshAt(x, z) || trailEdge(x, z) < reach + 1.5 || streamDist(x, z) < reach + 2.2 || inBlock(x, z, reach + 0.5)) continue;
+    if (pools.some(p => (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < (p.rx + rx) * (p.rx + rx) * 1.7)) continue;      // no two run into each other: their levels differ
+    add(x, z, rx, rz, turn);
+  }
+}
+// How far inside a pool (x, z) is: under 1 in the water, 0 at its middle; 9 where there is none.
+let poolHere = null;
+function poolReach(x, z) {
+  let best = 9;
+  poolHere = null;
+  poolIndex.each(x, z, 1, q => {
+    const p = q.data, dx = x - p.x, dz = z - p.z, u = (dx * p.cos + dz * p.sin) / p.rx, v = (dz * p.cos - dx * p.sin) / p.rz, qq = u * u + v * v;
+    if (qq < best) { best = qq; poolHere = p; }
+  });
+  return best;
+}
+// Whether (x, z) is under a pool's water: the shore is where the ground comes up through its level.
+export function poolAt(x, z) {
+  if (poolReach(x, z) >= POOL.shore * POOL.shore) return false;
+  const pool = poolHere;
+  return groundAt(x, z) < pool.level - 0.02;
+}
+
+lap('world: marsh pools');
 // ───────────────────────── Trail benches, stream beds and crossings ─────────────────────────
 // A trail across a hillside is cut level into it: flat from side to side, with a bank up on one
 // side and down on the other. Along its length it still climbs and falls with the ground.
@@ -639,7 +698,8 @@ lap('world: stream channels');
 // stream goes under it: through a pipe under a road, through a drain roofed with stone slabs under
 // a path. A small path gives way instead and goes down through the water: a ford.
 //
-// All of it is done last, like the stream valleys: groundAt() and the ground mesh pick it up.
+// The marsh pools are hollowed out here too. All of it is done last, like the stream valleys:
+// groundAt() and the ground mesh pick it up.
 export const BENCH = { margin: 0.5, bank: 1.7 };    // metres of level ground beside a trail, and the width of each bank
 export const CHANNEL = { flat: 0.7, bank: 1.4, depth: 0.45, water: 0.16 };   // half the bed's width, the width of each bank, how deep it is cut, how deep the water lies in it
 export const benchCells = new Uint8Array(GN * GN);  // 1 for every cell of the ground grid that a bench or a channel reaches into
@@ -655,6 +715,12 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       if (ix >= 0 && iz >= 0 && ix < GN && iz < GN) benchCells[ix + GN * iz] = 1;
   });
   lines.forEach(enter);
+  const poolCells = new Uint8Array(GN * GN);       // the cells a pool reaches into: the only ones where one is looked for
+  for (const p of pools) {
+    const reach = Math.max(p.rx, p.rz) * POOL.shore + 0.3, cell = v => Math.floor((v + EXT) / GRID);
+    for (let iz = cell(p.z - reach); iz <= cell(p.z + reach); iz++) for (let ix = cell(p.x - reach); ix <= cell(p.x + reach); ix++)
+      if (ix >= 0 && iz >= 0 && ix < GN && iz < GN) benchCells[ix + GN * iz] = poolCells[ix + GN * iz] = 1;
+  }
   // The point of a line nearest to (x, z), looking at the two stretches that meet at its point i.
   const near = { d: 0, level: 0, at: 0 };
   const nearest = (line, i, x, z) => {
@@ -683,7 +749,7 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     const n = pts.length;
     let bed = Infinity;
     pts.forEach((p, i) => {
-      const ramp = Math.min(1, i / 6, (n - 1 - i) / 6), over = trailOver(p.x, p.z);        // a stream starts and ends without a channel
+      const ramp = Math.min(1, i / 6, pts.pool ? 1 : (n - 1 - i) / 6), over = trailOver(p.x, p.z);        // a stream starts without a channel, and ends without one unless it runs into a pool
       // The bed is cut below the lower of its two banks, so that on a hillside the water still lies between them.
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l * (CHANNEL.flat + CHANNEL.bank), sz = (b.x - a.x) / l * (CHANNEL.flat + CHANNEL.bank);
       let natural = Math.min(baseAt(p.x, p.z), baseAt(p.x + sx, p.z + sz), baseAt(p.x - sx, p.z - sz)) - CHANNEL.depth * ramp;
@@ -695,6 +761,8 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       }
       bed = Math.max(Math.min(bed, natural), natural - 1.2);          // always downhill; but never a gorge, so if the ground climbs the bed does too
       p.bed = bed; p.y = bed + CHANNEL.water * ramp;
+      if (pts.pool && p.y < pts.pool.level) p.y = pts.pool.level;        // the pool backs up into the end of the channel
+      if (pts.pool && i === n - 1) pts.pool.depth = Math.max(POOL.depth, pts.pool.level - 0.03 - bed);      // and is as deep in its middle as the bed that runs into it
     });
     // A stream that winds under a trail and straight back is under it all the way.
     for (const flag of ['under', 'ford']) pts.forEach((p, i) => {
@@ -727,6 +795,7 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
   }
 
   const seenT = [], seenI = [], seenD = [], seenW = [], seenH = [];         // the nearest point of each line close by
+  const OUT = POOL.shore * POOL.shore;             // poolReach() counts in squares
   bench = (x, z, base) => {
     const cx = Math.floor((x + EXT) / GRID), cz = Math.floor((z + EXT) / GRID);
     if (cx < 0 || cz < 0 || cx >= GN || cz >= GN || !benchCells[cx + GN * cz]) return base;
@@ -758,7 +827,14 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       sumW += w; sumH += w * seenH[k];
       if (w > top) top = w;
     }
-    return sumW ? base + (sumH / sumW - base) * top : base;
+    const ground = sumW ? base + (sumH / sumW - base) * top : base;
+    if (!poolCells[cx + GN * cz]) return ground;
+    const in1 = poolReach(x, z);                   // a pool is a hollow: deepest in its middle, and all of it under its water
+    if (in1 >= OUT) return ground;
+    const floor = poolHere.level - 0.03 - poolHere.depth * Math.max(0, 1 - in1);
+    if (in1 <= 1) return Math.min(ground, floor);
+    const t = (in1 - 1) / (OUT - 1);               // outside it the hollow runs out into the land as it lies
+    return Math.min(ground, floor + (ground - floor) * t * t * (3 - 2 * t));
   };
 }
 lap('world: trail benches');

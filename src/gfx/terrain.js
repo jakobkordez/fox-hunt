@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { rng, noise } from '../config.js';
-import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, slopeAt, vegClass, marshAt, fernAt, fernNoise, trails, streams, streamDist, marshes, CHANNEL } from '../world.js';
+import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
 import { scene } from './stage.js';
 import { dress, MEADOW } from './shading.js';
 import { groundDetail, groundNormal, turfDetail, waterNormal } from './textures.js';
@@ -37,7 +37,7 @@ dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
 {
   const FINE = 4, FN = GN * FINE + 1, pos = [], colr = [], uv = [], nrm = [], extra = new Map();
   const tint = [MEADOW, new THREE.Color(0x5a5236), new THREE.Color(0x454a2c)];   // meadow, forest floor, thicket
-  const marsh = new THREE.Color(0x3f4a33), fern = new THREE.Color(0x44592b), scree = new THREE.Color(0x7c705c), c = new THREE.Color();
+  const mud = new THREE.Color(0x24231a), marsh = new THREE.Color(0x3f4a33), fern = new THREE.Color(0x44592b), scree = new THREE.Color(0x7c705c), c = new THREE.Color();
   const moss = new THREE.Color(0x4b5e2a), litter = new THREE.Color(0x4a3f2c), earth = new THREE.Color(0x6f5d45), gravel = new THREE.Color(0x77705f);
   // How far the benches and channels have moved the ground, at every point a finer cell could
   // have a corner. Each is worked out once: the slope they give the ground is read off its neighbours.
@@ -70,7 +70,8 @@ dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
     const benched = here !== null, y = baseAt(x, z) + (here ?? 0);
     if (benched) { sx += bx; sz += bz; bank = Math.sqrt(bx * bx + bz * bz); }      // how the bench tilts the ground here
     const cls = vegClass(x, z), l = Math.hypot(sx, 1, sz);
-    c.copy(marshAt(x, z) ? marsh : cls === 1 && fernNoise(x, z) ? fern : tint[cls]);
+    const wetland = marshAt(x, z);
+    c.copy(wetland ? marsh : cls === 1 && fernNoise(x, z) ? fern : tint[cls]);
     if (cls === 1) {                                 // the forest floor is a patchwork: moss here, old needles and leaves there
       const patch = noise(x / 22 + 60, z / 22 + 90), speck = noise(x / 7 + 13, z / 7 + 29);
       c.lerp(moss, Math.max(0, Math.min(0.75, (patch - 0.4) * 2.6)));
@@ -78,7 +79,8 @@ dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
     }
     c.lerp(scree, Math.max(0, Math.min(0.7, (steep - 0.48) * 3)));
     c.lerp(earth, Math.max(0, Math.min(0.8, (bank - 0.15) * 2)));          // the cut and the fill of a bench are bare earth
-    if (benched) {                                   // a stream's bed is gravel, and dark where it is wet
+    if (benched) {                                   // a stream's bed is gravel, and dark where it is wet; a pool's is black mud
+      if (wetland && here < -0.04) c.lerp(mud, Math.min(0.85, -here * 5));
       const wet = streamDist(x, z);
       if (wet < 2.2) c.lerp(gravel, Math.min(0.85, (2.2 - wet) / 0.9)).multiplyScalar(0.62 + 0.38 * Math.max(0, Math.min(1, (wet - 0.9) / 0.8)));
     }
@@ -254,7 +256,7 @@ streamMaterial.onBeforeCompile = shader => {
       // one point inside each end of a drain is kept, so the water runs in at its mouth
       if (p.under && (pts[i - 1]?.under ?? true) && (pts[i + 1]?.under ?? true)) { before = -1; return; }
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
-      const ends = Math.min(1, i / 4, (pts.length - 1 - i) / 4);
+      const ends = Math.min(1, i / 4, pts.pool ? 1 : (pts.length - 1 - i) / 4);      // a stream fades out where it ends, unless that is in a pool
       const fall = (pts[Math.max(0, i - 2)].y - pts[Math.min(pts.length - 1, i + 2)].y) / 6;
       const below = p.under ? 0 : [1, 2, 3].find(k => pts[i - k]?.under) ?? 0;                 // how many points below a drain
       const white = Math.max(below ? 0.95 - below * 0.25 : 0, p.ford ? 0.3 : 0, Math.max(0, Math.min(0.6, (fall - 0.17) / 0.3)));
@@ -287,33 +289,31 @@ const trailMaterial = dress(grainAtThreeScales(new THREE.MeshLambertMaterial({
 })), { canopy: 'full', key: 'trail' });
 ribbons(trails.map(t => ({ pts: t.pts, half: t.type.half, color: t.type.color })), trailMaterial, 0.07, 0.45).renderOrder = 2;
 
-// Marsh pools: patches of standing water where the marsh ground is level.
-{
-  const pos = [], colr = [], uv = [], idx = [], c = new THREE.Color(0x2a3a30);
-  for (const m of marshes) for (let n = Math.round(m.r * 0.9), i = 0; i < n; i++) {
-    const a = rng() * 6.283, d = Math.sqrt(rng()) * m.r * 1.1, x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
-    if (!marshAt(x, z) || slopeAt(x, z) > 0.09) continue;
-    const rx = 1.2 + rng() * 2.6, rz = 0.8 + rng() * 1.8, turn = rng() * 3.14, y = groundAt(x, z) + 0.04, base = pos.length / 3;
-    pos.push(x, y, z); colr.push(c.r, c.g, c.b, 0.9); uv.push(x / 3, z / 3);
-    for (let s = 0; s < 10; s++) {
-      const t = s / 10 * 6.283, wob = 0.8 + rng() * 0.4;
-      const px = x + (Math.cos(t) * rx * Math.cos(turn) - Math.sin(t) * rz * Math.sin(turn)) * wob;
-      const pz = z + (Math.cos(t) * rx * Math.sin(turn) + Math.sin(t) * rz * Math.cos(turn)) * wob;
-      pos.push(px, y, pz); colr.push(c.r, c.g, c.b, 0); uv.push(px / 3, pz / 3);
-      idx.push(base, base + 1 + s, base + 1 + (s + 1) % 10);
+// Marsh pools: level water lying in the hollows the world has made for it. Each sheet reaches as
+// far as a pool's shore can be; the ground cuts it off where it rises through the water.
+if (pools.length) {
+  const pos = [], colr = [], uv = [], idx = [], deep = new THREE.Color(0x26342c), shallow = new THREE.Color(0x3b4631), AROUND = 16;
+  for (const p of pools) {
+    const base = pos.length / 3, y = p.level;
+    pos.push(p.x, y, p.z); colr.push(deep.r, deep.g, deep.b, 0.93); uv.push(p.x / 3, p.z / 3);
+    for (const [k, c, alpha] of [[0.7, deep, 0.9], [POOL.shore, shallow, 0.62]]) for (let s = 0; s < AROUND; s++) {
+      const t = s / AROUND * 6.283, ex = Math.cos(t) * p.rx * k, ez = Math.sin(t) * p.rz * k, x = p.x + ex * p.cos - ez * p.sin, z = p.z + ex * p.sin + ez * p.cos;
+      pos.push(x, y, z); colr.push(c.r, c.g, c.b, alpha); uv.push(x / 3, z / 3);
+    }
+    for (let s = 0; s < AROUND; s++) {
+      const n = (s + 1) % AROUND, a = base + 1 + s, b = base + 1 + n, c = a + AROUND, d = b + AROUND;
+      idx.push(base, b, a, a, b, d, a, d, c);
     }
   }
-  if (idx.length) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    const pools = new THREE.Mesh(g, waterMaterial);
-    pools.receiveShadow = true; pools.renderOrder = 1;
-    scene.add(pools);
-  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const sheet = new THREE.Mesh(g, waterMaterial);
+  sheet.receiveShadow = true; sheet.renderOrder = 1;
+  scene.add(sheet);
 }
 
 export function animateTerrain(seconds) {

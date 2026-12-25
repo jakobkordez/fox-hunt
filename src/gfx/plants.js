@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
-import { groundAt, heightRange, vegClass, marshAt, fernNoise, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock } from '../world.js';
+import { groundAt, heightRange, vegClass, marshAt, fernNoise, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
 import { scene, clock, renderer, warmUp } from './stage.js';
 import { treeAtlas, atlasTile, grassTuft, hayTuft, flowerTuft, sedgeTuft, herbTop, brushTuft, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
@@ -628,6 +628,7 @@ function plantSquare(cx, cz) {
     }
     if (trailEdge(px, pz) < 0.15 || streamDist(px, pz) < 1.5 || inBlock(px, pz, 0.1)) continue;      // nothing grows in the water
     const t = { px, pz, size, hue, tall: marshAt(px, pz), shade: cls === 1, long: 0 };
+    if (t.tall && roll > 0.12 && poolAt(px, pz)) continue;                               // a pool is open water with a few sedges standing in it
     if (herb) { herbs.push(t); continue; }
     if (cls === 0 && !t.tall) {                      // a meadow is cropped short here and grows long there, and flowers in drifts
       t.long = drift((noise(px / 19 + 3, pz / 19 + 8) - 0.44) * 4.5);

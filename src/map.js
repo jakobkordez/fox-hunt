@@ -3,7 +3,7 @@
 
 import { CFG, HALF, COURSE_COLOR } from './config.js';
 import {
-  baseAt, vegClass, marshAt, fernNoise, trails, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors,
+  baseAt, vegClass, marshAt, fernNoise, trails, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors, crossings, pools,
 } from './world.js';
 import { S, player, bearings } from './state.js';
 
@@ -55,12 +55,31 @@ function paintBase() {
   b.lineJoin = b.lineCap = 'round';
   b.strokeStyle = '#1f7fd6'; b.lineWidth = 3.5 * U;                   // streams
   streams.forEach(line);
+  b.fillStyle = '#1f7fd6';                                            // marsh pools: small open water
+  for (const p of pools) { const [x, y] = toMap(p.x, p.z), k = MS / CFG.worldSize; b.beginPath(); b.ellipse(x, y, Math.max(2.2 * U, p.rx * k), Math.max(1.8 * U, p.rz * k), Math.atan2(p.sin, p.cos), 0, 7); b.fill(); }
   b.lineCap = 'butt';
   b.strokeStyle = 'rgba(40,90,200,.4)'; b.lineWidth = 1.5 * U;        // north lines every 100 m
   for (let x = -HALF; x <= HALF; x += 100) { const [mx] = toMap(x, 0); b.beginPath(); b.moveTo(mx, 0); b.lineTo(mx, MS); b.stroke(); }
   b.strokeStyle = '#111';                                             // trails: solid road, dashed paths
   for (const { pts, type } of trails) { b.lineWidth = type.line * U; b.setLineDash(type.dash.map(d => d * U)); line(pts); }
-  b.setLineDash([]); b.lineWidth = 2 * U;                             // fences: a line with ticks on one side
+  b.setLineDash([]);
+  // Where a stream goes under a trail the trail is drawn over it, as above. At a ford the water
+  // is drawn over the trail: there you get wet feet. A drain under a road gets the two small
+  // strokes of a culvert, one on each side of the road.
+  for (const c of crossings) {
+    const [x, y] = toMap(c.x, c.z), [dx, dz] = c.dir, [ax, az] = c.along;
+    if (c.kind === 'ford') {
+      b.strokeStyle = '#1f7fd6'; b.lineWidth = 3.5 * U;
+      b.beginPath(); b.moveTo(x - dx * 7 * U, y - dz * 7 * U); b.lineTo(x + dx * 7 * U, y + dz * 7 * U); b.stroke();
+    } else if (c.kind === 'pipe') {
+      b.strokeStyle = '#111'; b.lineWidth = 2 * U;
+      for (const side of [-1, 1]) {
+        const ox = -az * side * 6.5 * U, oy = ax * side * 6.5 * U;
+        b.beginPath(); b.moveTo(x + ox - ax * 5 * U, y + oy - az * 5 * U); b.lineTo(x + ox + ax * 5 * U, y + oy + az * 5 * U); b.stroke();
+      }
+    }
+  }
+  b.strokeStyle = '#111'; b.lineWidth = 2 * U;                        // fences: a line with ticks on one side
   for (const run of fenceLines) {
     line(run);
     for (let i = 5; i < run.length - 1; i += 10) {
