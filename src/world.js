@@ -95,29 +95,38 @@ function pick(ok, span = HALF - 60) {
 }
 
 // Points in a grid of cells, for "how far is the nearest trail / stream / fence / tree" queries.
+// The cells are a plain table over the whole ground: these questions are asked some hundred
+// thousand times while the world is made, and most of the answers are "nothing here".
 class PointIndex {
-  constructor(cell = 10) { this.cell = cell; this.cells = new Map(); this.last = null; }
-  key(cx, cz) { return (cx + 500) * 1000 + (cz + 500); }
+  constructor(cell = 10) {
+    this.cell = cell; this.half = Math.ceil((EXT + 50) / cell); this.n = 2 * this.half;
+    this.cells = new Array(this.n * this.n).fill(null); this.last = null;
+  }
+  at(cx, cz) { return cx >= -this.half && cz >= -this.half && cx < this.half && cz < this.half ? (cx + this.half) * this.n + cz + this.half : -1; }
   add(x, z, data) {
-    const k = this.key(Math.floor(x / this.cell), Math.floor(z / this.cell));
-    let c = this.cells.get(k);
-    if (!c) this.cells.set(k, c = []);
-    c.push({ x, z, data });
+    const k = this.at(Math.floor(x / this.cell), Math.floor(z / this.cell));
+    if (k >= 0) (this.cells[k] ??= []).push({ x, z, data });
   }
   each(x, z, reach, fn) {
     const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
-    for (let dx = -reach; dx <= reach; dx++) for (let dz = -reach; dz <= reach; dz++)
-      this.cells.get(this.key(cx + dx, cz + dz))?.forEach(fn);
+    for (let dx = -reach; dx <= reach; dx++) for (let dz = -reach; dz <= reach; dz++) {
+      const k = this.at(cx + dx, cz + dz);
+      if (k >= 0) this.cells[k]?.forEach(fn);
+    }
   }
   // Distance to the nearest point, exact up to reach × cell (Infinity beyond). `pad(data)` is
   // subtracted, e.g. a trail's half-width. The winner's data is left in `last`.
   dist(x, z, reach = 1, pad = null) {
+    const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
     let best = Infinity;
     this.last = null;
-    this.each(x, z, reach, p => {
-      const d = Math.sqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)) - (pad ? pad(p.data) : 0);
-      if (d < best) { best = d; this.last = p.data; }
-    });
+    for (let dx = -reach; dx <= reach; dx++) for (let dz = -reach; dz <= reach; dz++) {
+      const k = this.at(cx + dx, cz + dz), cell = k >= 0 ? this.cells[k] : null;
+      if (cell) for (const p of cell) {
+        const d = Math.sqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)) - (pad ? pad(p.data) : 0);
+        if (d < best) { best = d; this.last = p.data; }
+      }
+    }
     return best;
   }
 }
@@ -260,10 +269,7 @@ const trailEdges = [];
     best[from] = 0;
     while (open.length) {
       const n = open.pop();
-      for (const e of trailEdges) {
-        const m = e.a === n ? e.b : e.b === n ? e.a : -1;
-        if (m >= 0 && best[n] + e.d < best[m]) { best[m] = best[n] + e.d; open.push(m); }
-      }
+      for (const [m, e] of adj[n]) if (best[n] + e.d < best[m]) { best[m] = best[n] + e.d; open.push(m); }
     }
     return best[to];
   };
@@ -271,6 +277,7 @@ const trailEdges = [];
     const e = extra[i];
     if (e.d > 0.45 * CFG.worldSize || wayRound(e.a, e.b) < 1.5 * e.d) continue;
     trailEdges.push(e); added++;
+    adj[e.a].push([e.b, e]); adj[e.b].push([e.a, e]);
   }
 }
 // Each building turns its back on the widest gap between the trails that reach it, so none of them
@@ -572,8 +579,8 @@ for (let i = 0, ext = EXT - 20, n = Math.round(CFG.treeDensity * 4 * ext * ext);
   if (cls === 0 || (cls === 1 && roll > CFG.forestFill)) continue;
   if (cls === 1 && treeIndex.dist(x, z) < 1.4) continue;             // trunks leave room to pass between them
   if (marshAt(x, z) && rng() > 0.1) continue;
-  if (trailEdge(x, z) < 1.6 || streamDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || foxes.some(f => Math.hypot(x - f.x, z - f.z) < 3)) continue;
-  if (obstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + 1.5) || inBlock(x, z, 1.3)) continue;
+  if (trailEdge(x, z) < 1.6 || streamDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || foxes.some(f => within(x, z, f, 3))) continue;
+  if (obstacles.some(o => within(x, z, o, o.r + 1.5)) || inBlock(x, z, 1.3)) continue;
   const k = cls === 2 ? 0.38 + rng() * 0.34 : 0.75 + rng() * 0.8;
   trees.push({ x, z, k, cls, rot: rng() * 6.283, hue: rng(), sat: rng(), lit: rng() });
   if (cls === 1) treeIndex.add(x, z, 0.24 * k + 0.3);                // full-grown trunks block; radius includes you
