@@ -303,7 +303,7 @@ ribbons(trails.map(t => ({ pts: t.pts, half: t.type.half, color: t.type.color })
 // depth, and what you see as the shore is that smooth line and not the cut.
 if (pools.length) {
   const pos = [], colr = [], uv = [], idx = [], deep = new THREE.Color(0x26342c), shallow = new THREE.Color(0x3b4631), c = new THREE.Color(), AROUND = 24;
-  const RINGS = [0.7, 0.85, 0.94, 1.0, 1.06, 1.12, 1.18, 1.24, POOL.shore];        // closest together where the shore can be
+  const RINGS = [0.7, 0.9, 1.0, 1.08, 1.16, 1.23, POOL.shore];        // closest together where the shore can be
   for (const p of pools) {
     const base = pos.length / 3, y = p.level;
     pos.push(p.x, y, p.z); colr.push(deep.r, deep.g, deep.b, 0.93); uv.push(p.x / 3, p.z / 3);
