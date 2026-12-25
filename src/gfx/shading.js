@@ -52,6 +52,7 @@ export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass
 //           side, for a whole tree drawn on a card.
 //   leaves  for cut-out leaf cards: their cut edges are smoothed (with the antialiasing the
 //           canvas already has), and a card seen edge-on fades out instead of showing as a line.
+//   smooth  only the smoothed cut edges of `leaves`, for blades that are looked down on.
 //   sway    bends with the wind, more the higher up it is.
 //   fadeOut / fadeIn  [distance, band]: dissolves away, or in, across `band` metres centred on
 //           `distance` from the camera. A pair of these swaps two versions of a thing unseen.
@@ -61,7 +62,7 @@ export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass
 // `key` tells apart materials whose own shader changes differ only in their numbers.
 export function dress(material, o = {}) {
   const before = material.onBeforeCompile;
-  if (o.leaves) material.alphaToCoverage = true;
+  if (o.leaves || o.smooth) material.alphaToCoverage = true;
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
     Object.assign(shader.uniforms, shared);

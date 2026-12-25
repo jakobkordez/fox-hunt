@@ -513,7 +513,7 @@ lap('plants: trees');
     seedling: upright(0.1, 0.3, 0.05), sapling: upright(0.18, 0.4, 0.05), bush: upright(0.2, 0.42, 0.05),
     stump: upright(0.7, 1.5, 0.08), stone: upright(0.2, 0.65, 0, 0.22), longLog: lying(6.5), shortLog: lying(3.4),
   };
-  for (const [kind, list] of Object.entries(lists)) instances(shapes[kind], small, list, how[kind], { far: REACH, size: 60 });
+  for (const [kind, list] of Object.entries(lists)) instances(shapes[kind], small, list, how[kind], { far: REACH, size: 60, shadow: true });
 }
 
 lap('plants: under the trees');
@@ -586,7 +586,7 @@ function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low =
         transformed.z += gust * 0.6 * position.y;
       #endif`);
   };
-  return dress(m, { canopy: 'full', patchy, fadeOut: dissolve, leaves: low, key: 'tuft' + from + '-' + to + low });
+  return dress(m, { canopy: 'full', patchy, fadeOut: dissolve, leaves: low, smooth: true, key: 'tuft' + from + '-' + to + low });
 }
 
 // Sedge stands in the marshes all the time; there is not much of it.
@@ -656,6 +656,7 @@ function plantSquare(cx, cz) {
     });
     mesh.computeBoundingSphere();
     mesh.receiveShadow = true;
+    mesh.castShadow = list === brush;                // head-high, so it shades the ground and its neighbours
     scene.add(mesh);
     meshes.push(mesh);
   }

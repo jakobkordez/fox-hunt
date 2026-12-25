@@ -3,6 +3,7 @@
 import { CFG, FORMAT, FOX_COLORS, COURSE_COLOR, PENCIL, MUTED, seed, formatName, query } from './config.js';
 import * as world from './world.js';
 import * as plants from './gfx/plants.js';
+import { FINISH } from './gfx/finish.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
@@ -210,7 +211,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, plants, receiverLevel, activeFox, surfaceAt };
+window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, plants, finish: FINISH, receiverLevel, activeFox, surfaceAt };
 
 import { lap, laps } from './config.js';
 lap('start');

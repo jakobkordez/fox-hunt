@@ -5,7 +5,7 @@ import { heightRange } from '../world.js';
 
 export const canvas = document.getElementById('view');
 // The picture keeps an alpha channel: the sky is drawn with none, which tells the sun shafts what
-// stands in front of it (see shafts.js, which also makes the finished picture solid again).
+// stands in front of it (see finish.js, which also makes the finished picture solid again).
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;

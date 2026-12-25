@@ -13,7 +13,7 @@ See README.md for the file map.
 - `window.ardf` exposes `CFG`, `S` (live state), `world`, `player`, `keys`, `begin(mode)`,
   `update(dt)`, `render()`, `renderStats()` (triangles and draw calls of the last frame), `stage`
   (scene, camera, renderer, sun), `plants` (`treeCount`, `speciesOf(tree)`, `shapeOf(tree)`),
-  `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`.
+  `finish` (`glow`, `grade`), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
 - Do not `import()` a source module from the page yourself: after an edit the dev server hands
   out a second copy, and everything it builds (every tree, for one) is then in the scene twice.
@@ -24,7 +24,9 @@ See README.md for the file map.
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
-  the canvas keeps an alpha channel that `src/gfx/shafts.js` reads and then fills in.
+  the canvas keeps an alpha channel that `src/gfx/finish.js` reads and then fills in.
+- `window.ardf.finish` holds `glow` and `grade` (0 turns either off): set them and `render()` to
+  compare a view with and without the last touches.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
 - Test mode (`?test=1`, or the X key in game): endless stamina, a 14 m/s sprint and every fox
   shown on the map; such a run is not saved as a best.

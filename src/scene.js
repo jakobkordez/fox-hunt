@@ -11,7 +11,7 @@ import './gfx/horizon.js';
 import './gfx/contact.js';
 import { poseReceiver } from './gfx/receiverModel.js';
 import { cull } from './gfx/instancing.js';
-import { drawShafts } from './gfx/shafts.js';
+import { finishFrame } from './gfx/finish.js';
 
 export { canvas, resize };
 
@@ -25,7 +25,7 @@ export function render() {
   poseReceiver();
   drawFrame(seconds);
   cost = { triangles: renderer.info.render.triangles, calls: renderer.info.render.calls };
-  drawShafts();
+  finishFrame();
 }
 
 // For checks: what the last frame cost in triangles and draw calls, and the stage itself.
