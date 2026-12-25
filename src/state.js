@@ -1,12 +1,13 @@
 // Everything that changes while you play. Modules share it through these objects.
 
-import { initialMode, TEST } from './config.js';
+import { initialMode, initialReceiver, TEST } from './config.js';
 import { start, startHeading } from './world.js';
 
 export const S = {
   state: 'menu',         // menu | running | paused | finished
   mode: initialMode,     // arcade | sim
   // receiver
+  rx: initialReceiver,   // rod | loop: which one you carry, a look only
   gainDb: 0,
   channel: 'foxes',      // foxes | beacon
   sense: false,

@@ -5,6 +5,11 @@ const params = new URLSearchParams(location.search);
 export const seed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : ((Math.random() * 1e9) >>> 0);
 export const initialMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 export const MUTED = params.has('mute');
+// Which receiver you carry, which is a look only: ?rx=rod|loop picks one, and the last choice is remembered.
+const RX_KEY = 'foxhunt:receiver';
+const storedReceiver = () => { try { return localStorage.getItem(RX_KEY); } catch { return null; } };
+export const keepReceiver = rx => { try { localStorage.setItem(RX_KEY, rx); } catch { /* storage off */ } };
+export const initialReceiver = ['rod', 'loop'].includes(params.get('rx')) ? params.get('rx') : storedReceiver() === 'loop' ? 'loop' : 'rod';
 
 // How long each stage of loading took: laps[i] = [what had just finished, milliseconds since the page opened].
 export const laps = [];

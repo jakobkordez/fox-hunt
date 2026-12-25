@@ -86,7 +86,7 @@
 <div id="toast"></div>
 <canvas id="map" width="1024" height="1024"></canvas>
 <canvas id="compass" width="248" height="248"></canvas>
-<div id="keysHint">WASD run · Shift sprint · mouse / ←→ turn · LMB / F sense left (loud ahead) · RMB / G sense right (loud behind) · wheel / Q E gain · B foxes ⇄ finish beacon · Space / MMB plot bearing · Z undo · Tab map · T assists · R new course · X test mode · − / + volume</div>
+<div id="keysHint">WASD run · Shift sprint · mouse / ←→ turn · LMB / F sense left (loud ahead) · RMB / G sense right (loud behind) · wheel / Q E gain · B foxes ⇄ finish beacon · Space / MMB plot bearing · Z undo · Tab map · T assists · R new course · V swap receiver · X test mode · − / + volume</div>
 <div id="testTag">TEST MODE · endless stamina · Shift sprints at 14 m/s · all foxes on the map · X to turn off</div>
 
 <div id="overlay">
@@ -101,8 +101,14 @@
       <button data-course="sprint">Sprint · 12 s turns · 800 m map</button>
       <button data-course="classic">Classic · 60 s turns · 1600 m map</button>
     </div>
+    <div class="formats" id="receivers">
+      <span>Receiver</span>
+      <button data-rx="rod">Ferrite rod</button>
+      <button data-rx="loop">Loop</button>
+      <span style="opacity:.6">they work the same · V swaps</span>
+    </div>
     <p>Five hidden foxes take turns on one frequency, <b id="slotLabel">12</b> seconds each, round and round:
-      MOE, MOI, MOS, MOH, MO5 (one to five dits at the end). With the receiver's rod pointing forward,
+      MOE, MOI, MOS, MOH, MO5 (one to five dits at the end). With the receiver's rod pointing forward (or its loop facing you),
       turn until the tone <b>fades to a null</b>: the fox is straight ahead or straight behind. To tell which,
       use the two <b>sense</b> buttons: the left one is loud if the fox is ahead, the right one if it is behind.</p>
     <p>Leave along the start corridor, find the foxes in any order, then tune to the <b>finish beacon</b> (B on the map),
@@ -117,6 +123,7 @@
       <tr><td>Space, middle mouse</td><td>plot a bearing on the map, along where you are looking</td></tr>
       <tr><td>Tab · Esc</td><td>open and close the big map · close the map, or pause when it is closed</td></tr>
       <tr><td>Z · T · R · − +</td><td>undo bearing · toggle assists · new course · volume</td></tr>
+      <tr><td>V</td><td>swap receiver: ferrite rod ⇄ loop (they look different and work the same)</td></tr>
       <tr><td>X</td><td>test mode: endless stamina, a much faster sprint and every fox shown on the map (the run is not kept as a best)</td></tr>
     </table>
     <div class="btns">

@@ -23,6 +23,7 @@ See README.md for the file map.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
 - Test mode (`?test=1`, or the X key in game): endless stamina, a 14 m/s sprint and every fox
   shown on the map; such a run is not saved as a best.
+- `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
 - A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`.
 
 ## Conventions

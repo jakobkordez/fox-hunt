@@ -332,4 +332,60 @@ export const flagMap = finish(makeCanvas(64, (ctx, size) => {
 }), { repeat: false });
 
 import { lap } from '../config.js';
+// ── the receivers' printed faces: the rear panel with its gain scale, and the name plates on the sides ──
+function plate(w, h, paint) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  paint(c.getContext('2d'), w, h);
+  return finish(c, { repeat: false });
+}
+function brushed(ctx, w, h, tone) {
+  ctx.fillStyle = tone; ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < h * 1.5; i++) { ctx.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '0,0,0'},${0.02 + rnd() * 0.05})`; ctx.fillRect(0, rnd() * h, w, 1); }
+}
+function screw(ctx, x, y, r) {
+  ctx.fillStyle = '#b9bdc0'; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#3a3d40'; ctx.lineWidth = r * 0.35;
+  const a = rnd() * 3.14; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * r, y - Math.sin(a) * r); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.stroke();
+}
+// Where the knob, the switch, the socket and the lamp sit is given as fractions of the panel from
+// its top left, so the print lines up with the parts. `sweep` is how far the knob turns each way.
+export const receiverPanel = ({ tone, ink, knob, toggle, socket, lamp, sweep, controls = true }) => plate(416, 304, (ctx, w, h) => {
+  brushed(ctx, w, h, tone);
+  ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineWidth = 3; ctx.strokeRect(9, 9, w - 18, h - 18);
+  for (const [x, y] of [[22, 22], [w - 22, 22], [22, h - 22], [w - 22, h - 22]]) screw(ctx, x, y, 8);
+  if (!controls) {                                 // the front: a serial plate
+    ctx.fillRect(w * 0.2, h * 0.4, w * 0.6, 5); ctx.fillRect(w * 0.2, h * 0.52, w * 0.38, 5);
+    ctx.font = 'bold 44px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('3.5 MHz', w / 2, h * 0.32);
+    return;
+  }
+  const kx = knob[0] * w, ky = knob[1] * h, kr = knob[2] * w;
+  for (let i = 0; i <= 10; i++) {                  // the gain scale
+    const a = sweep * (1 - i / 5), long = i % 5 === 0, sx = -Math.sin(a), sy = -Math.cos(a);
+    ctx.lineWidth = long ? 7 : 4;
+    ctx.beginPath(); ctx.moveTo(kx + sx * kr * 1.1, ky + sy * kr * 1.1); ctx.lineTo(kx + sx * kr * (long ? 1.36 : 1.25), ky + sy * kr * (long ? 1.36 : 1.25)); ctx.stroke();
+  }
+  ctx.font = 'bold 24px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('FOX', toggle[0] * w - 44, toggle[1] * h - 20); ctx.fillText('FIN', toggle[0] * w + 44, toggle[1] * h - 20);
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(socket[0] * w, socket[1] * h, 23, 0, 6.283); ctx.stroke();
+  ctx.beginPath(); ctx.arc(lamp[0] * w, lamp[1] * h, 15, 0, 6.283); ctx.stroke();
+});
+export const receiverName = ({ band, ink, name, note }) => plate(640, 128, (ctx, w, h) => {
+  brushed(ctx, w, h, band);
+  ctx.fillStyle = ink; ctx.textBaseline = 'middle';
+  ctx.font = 'bold 86px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(name, 26, h * 0.54);
+  ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'right';
+  note.forEach((line, i) => ctx.fillText(line, w - 24, h * (0.34 + 0.36 * i)));
+  ctx.fillRect(0, 0, w, 7); ctx.fillRect(0, h - 7, w, 7);
+});
+// a hammered paint finish: a fine mottle of lighter and darker dimples
+export const hammerMap = finish(makeCanvas(128, (ctx, size) => {
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${0.05 + rnd() * 0.12})`;
+    ctx.beginPath(); ctx.arc(rnd() * size, rnd() * size, 1.5 + rnd() * 3.5, 0, 6.283); ctx.fill();
+  }
+}));
+
 lap('textures');

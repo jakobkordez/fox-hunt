@@ -1,6 +1,6 @@
 // The on-screen instruments: clock, compass, receiver readouts, and the Arcade-only meters.
 
-import { CFG, FOX_CODES, FOX_COLORS, seed, formatName, query } from './config.js';
+import { CFG, FOX_CODES, FOX_COLORS, seed, formatName, query, keepReceiver } from './config.js';
 import { foxes, course } from './world.js';
 import { S, player } from './state.js';
 import { activeFox, antennaPattern, clock } from './receiver.js';
@@ -19,6 +19,14 @@ for (const b of document.querySelectorAll('#formats button')) {   // switching f
   b.addEventListener('click', () => { if (b.dataset.course !== formatName) location.href = location.pathname + query(seed, S.mode, b.dataset.course); });
 }
 $('foxDots').innerHTML = foxes.map((f, i) => `<span class="dot" id="dot${i}" style="color:${f.color}"></span>`).join('');
+
+// Which receiver you carry changes nothing but what you see, so it can be swapped at any time.
+export function setReceiver(rx) {
+  S.rx = rx; keepReceiver(rx);
+  for (const b of document.querySelectorAll('#receivers button')) b.classList.toggle('on', b.dataset.rx === rx);
+}
+for (const b of document.querySelectorAll('#receivers button')) b.addEventListener('click', () => setReceiver(b.dataset.rx));
+setReceiver(S.rx);
 
 let toastTimer = 0;
 export function showToast(text) {
