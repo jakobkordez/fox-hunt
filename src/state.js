@@ -1,7 +1,7 @@
 // Everything that changes while you play. Modules share it through these objects.
 
 import { initialMode } from './config.js';
-import { start } from './world.js';
+import { start, startHeading } from './world.js';
 
 export const S = {
   state: 'menu',         // menu | running | paused | finished
@@ -24,7 +24,7 @@ export const S = {
   audio: null, nextBird: 3,
 };
 
-export const player = { x: start.x, z: start.z, yaw: 0, pitch: 0 };
+export const player = { x: start.x, z: start.z, yaw: startHeading, pitch: 0 };
 export const keys = new Set();
 export const bearings = [];      // { x, z, yaw, color }
 

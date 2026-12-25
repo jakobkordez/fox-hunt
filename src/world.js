@@ -4,21 +4,58 @@
 import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise } from './config.js';
 
 // ───────────────────────── Terrain ─────────────────────────
+// The ground is gentle: it rolls, but nowhere does it make you climb. The few real hills are
+// separate things set down on it, steep enough that it pays to run round them (and the trails
+// do); gullies are the same, cut into it. Bigger hills stand beyond the map as a backdrop.
 const smooth = t => t * t * (3 - 2 * t);
+export const hills = [];         // { x, z, r, h, wide, cos, sin }: a dome h metres high, about r metres from top to foot
+export const gullies = [];       // { ax, az, bx, bz, w, depth }: a trench from a to b, w metres from its bed to its rim
+{
+  const hill = (x, z, r, turn = rng() * Math.PI) => ({ x, z, r, h: r * (0.28 + rng() * 0.16), wide: 0.78 + rng() * 0.44, cos: Math.cos(turn), sin: Math.sin(turn) });
+  const apart = (p, gap) => hills.every(o => Math.hypot(p.x - o.x, p.z - o.z) > p.r + o.r + gap);
+  for (let i = 0; i < CFG.hillCount; i++) for (let tries = 0; tries < 80; tries++) {          // on the map, clear of the start
+    const p = hill((rng() * 2 - 1) * (HALF - 90), (rng() * 2 - 1) * (HALF - 90), (60 + rng() * 55) * (HALF < 500 ? 0.75 : 1));   // smaller on a small map
+    if (Math.hypot(p.x, p.z - (HALF - 100)) < p.r + 110 || !apart(p, 60)) continue;
+    hills.push(p);
+    break;
+  }
+  for (let i = 0; i < 7; i++) for (let tries = 0; tries < 80; tries++) {                       // beyond it
+    const p = hill((rng() * 2 - 1) * (HALF + 600), (rng() * 2 - 1) * (HALF + 600), 130 + rng() * 110);
+    if (Math.max(Math.abs(p.x), Math.abs(p.z)) < HALF + p.r * 1.2 + 30 || !apart(p, 20)) continue;
+    hills.push(p);
+    break;
+  }
+  for (let i = 0; i < CFG.gullyCount; i++) {
+    const x = (rng() * 2 - 1) * (HALF - 140), z = (rng() * 2 - 1) * (HALF - 220), a = rng() * 6.283, l = 150 + rng() * 170;
+    gullies.push({ ax: x, az: z, bx: x + Math.cos(a) * l, bz: z + Math.sin(a) * l, w: 20 + rng() * 10, depth: 5 + rng() * 5 });
+  }
+}
+// Is this point on a hill? `margin` widens (or narrows) the hills.
+export const onHill = (p, margin = 1) => hills.some(k => Math.hypot(p.x - k.x, p.z - k.z) < k.r * margin);
 export function heightAt(x, z) {
-  const base = smooth(noise(x / 340 + 10, z / 340 + 10));            // big landforms: flat floors and tops, steep flanks
-  const mid = noise(x / 110 + 50, z / 110 + 50);                     // spurs and re-entrants
-  const rough = noise(x / 420 + 300, z / 420 + 310);                 // where the ground is rugged
-  const ridge = 1 - Math.abs(2 * noise(x / 150 + 70, z / 150 + 75) - 1);   // sharp crests, only in rugged parts
-  return CFG.relief * (0.68 * base + 0.16 * mid + 0.22 * rough * rough * ridge * ridge)
-    + 3 * noise(x / 28 + 90, z / 28 + 90);
+  let h = CFG.landRise * smooth(noise(x / 800 + 10, z / 800 + 10))  // the lie of the land
+    + 9 * noise(x / 230 + 50, z / 230 + 50)                          // rolling ground
+    + 1.1 * noise(x / 36 + 90, z / 36 + 90);                         // bumps and hollows underfoot
+  for (const k of hills) {
+    const dx = x - k.x, dz = z - k.z;
+    if (dx * dx + dz * dz > k.r * k.r * 2.3) continue;
+    const u = (dx * k.cos + dz * k.sin) / k.wide, v = (dz * k.cos - dx * k.sin) * k.wide;
+    const t = Math.hypot(u, v) / (k.r * (0.88 + 0.24 * noise(x / 45 + k.x, z / 45 + k.z)));      // the foot is not a neat oval
+    if (t < 1) h += k.h * (1 - t * t) * (1 - t * t);
+  }
+  for (const g of gullies) {
+    const dx = g.bx - g.ax, dz = g.bz - g.az, f = Math.max(0, Math.min(1, ((x - g.ax) * dx + (z - g.az) * dz) / (dx * dx + dz * dz)));
+    const t = Math.hypot(x - g.ax - dx * f, z - g.az - dz * f) / (g.w * (0.85 + 0.3 * noise(x / 50 + g.ax, z / 50 + g.az)));
+    if (t < 1) h -= g.depth * (1 - t * t) * (1 - t * t) * Math.sin(Math.PI * Math.min(1, 0.08 + f * 0.92));   // shallow where it begins and ends
+  }
+  return h;
 }
 export const slopeAt = (x, z) =>
   Math.hypot(heightAt(x + 3, z) - heightAt(x - 3, z), heightAt(x, z + 3) - heightAt(x, z - 3)) / 6;
 
 // The ground mesh is a 5 m grid. groundAt() returns the exact height of that mesh, so the runner,
 // trails and objects sit on it without floating or sinking.
-export const GRID = 5, EXT = HALF + 150, GN = Math.round(2 * EXT / GRID), GN1 = GN + 1;
+export const GRID = 5, EXT = HALF + 250, GN = Math.round(2 * EXT / GRID), GN1 = GN + 1;
 export const GH = new Float32Array(GN1 * GN1);
 let hMin = Infinity, hMax = -Infinity;
 for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) {
@@ -27,11 +64,18 @@ for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) {
   if (Math.abs(x) <= HALF && Math.abs(z) <= HALF) { hMin = Math.min(hMin, h); hMax = Math.max(hMax, h); }
 }
 export const heightRange = { min: hMin, max: hMax };
-export function groundAt(x, z) {
+// The ground as the grid has it, before the trails are benched into it.
+export function baseAt(x, z) {
   const gx = Math.max(0, Math.min(GN - 1e-6, (x + EXT) / GRID)), gz = Math.max(0, Math.min(GN - 1e-6, (z + EXT) / GRID));
   const ix = Math.floor(gx), iz = Math.floor(gz), u = gx - ix, v = gz - iz, i = ix + GN1 * iz;
   const ha = GH[i], hd = GH[i + 1], hb = GH[i + GN1], hc = GH[i + GN1 + 1];
   return u + v <= 1 ? ha + (hd - ha) * u + (hb - ha) * v : hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v);
+}
+// The ground you stand on: the same, with the trails cut level into it (see the end of this file).
+let bench = null;
+export function groundAt(x, z) {
+  const base = baseAt(x, z);
+  return bench ? bench(x, z, base) : base;
 }
 
 // ───────────────────────── Helpers ─────────────────────────
@@ -78,35 +122,15 @@ class PointIndex {
 }
 
 // ───────────────────────── Start, finish, cabins ─────────────────────────
-// You leave the start line along a taped corridor heading north. The finish beacon stands where
-// the finish corridor begins; the corridor leads from it to the finish line, where time is taken.
+// The start and the finish line both stand on a trail. The taped corridors, and the beacon at the
+// mouth of the finish corridor, are laid out along those trails once the trails exist (below).
 export const start = { x: 0, z: HALF - 100 };
-export const finish = pick((p, k) => dist(p, start) > 0.55 * CFG.worldSize * k && slopeAt(p.x, p.z) < 0.22 / k);
-export const beacon = (() => {                   // on the side of the finish that faces the forest, on gentle ground
-  const inward = Math.atan2(-finish.x, -finish.z);
-  let best = null;
-  for (let i = 0; i < 12; i++) {
-    const a = inward + (rng() - 0.5) * 1.6;
-    const p = { x: finish.x + Math.sin(a) * CFG.finishCorridor, z: finish.z + Math.cos(a) * CFG.finishCorridor };
-    const cost = slopeAt(p.x, p.z) + (Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF - 30 ? 9 : 0);
-    if (!best || cost < best.cost) best = { ...p, cost };
-  }
-  return { x: best.x, z: best.z };
-})();
-export const corridors = [[start, { x: start.x, z: start.z - CFG.startCorridor }], [beacon, finish]];
-export function corridorDist(x, z) {             // distance to the centre line of the nearer corridor
-  let best = Infinity;
-  for (const [a, b] of corridors) {
-    const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
-    best = Math.min(best, Math.hypot(x - a.x - dx * t, z - a.z - dz * t));
-  }
-  return best;
-}
-const courseMarks = [start, finish, beacon];
+export const finish = pick((p, k) => dist(p, start) > 0.55 * CFG.worldSize * k && slopeAt(p.x, p.z) < 0.22 / k && !onHill(p, 1.15));
+const courseMarks = [start, finish];             // the beacon joins them when it has a place
 const clearOf = (p, d) => courseMarks.every(m => dist(p, m) > d);
 export const cabins = [];
 for (let i = 0; i < CFG.cabinCount; i++) {
-  const c = pick((p, k) => clearOf(p, 120 * k) && corridorDist(p.x, p.z) > 30
+  const c = pick((p, k) => clearOf(p, 120 * k) && !onHill(p, 1.2)
     && cabins.every(o => dist(p, o) > 170 * k) && slopeAt(p.x, p.z) < 0.1 / k);
   c.rot = rng() * Math.PI * 2;
   c.door = { x: c.x + Math.sin(c.rot) * 7, z: c.z + Math.cos(c.rot) * 7 };
@@ -176,7 +200,7 @@ export const TRAIL_TYPES = [
 const majorCount = 2 + cabins.length;            // start, finish and the cabin doors
 const trailNodes = [start, finish, ...cabins.map(c => c.door)];
 for (let i = 0; i < CFG.junctionCount; i++)
-  trailNodes.push(pick((p, k) => trailNodes.every(n => dist(p, n) > 110 * k)));
+  trailNodes.push(pick((p, k) => trailNodes.every(n => dist(p, n) > 110 * k) && !onHill(p, 1.15)));
 const trailEdges = [];
 {
   const inTree = new Set([0]);
@@ -210,8 +234,26 @@ const trailEdges = [];
     if (trailEdges.some(e => (e.a === a && e.b === b) || (e.a === b && e.b === a))) continue;
     extra.push({ a, b, d: dist(trailNodes[a], trailNodes[b]), type: rng() < 0.4 ? 1 : 2 });
   }
+  // Extra links tie the tree into loops. Shortest candidates first, but a link is only worth
+  // cutting where the way round by existing trails is at least half as long again.
   extra.sort((p, q) => p.d - q.d);
-  trailEdges.push(...extra.slice(0, CFG.extraLinks));
+  const wayRound = (from, to) => {                 // shortest distance along the trails so far
+    const best = trailNodes.map(() => Infinity), open = [from];
+    best[from] = 0;
+    while (open.length) {
+      const n = open.pop();
+      for (const e of trailEdges) {
+        const m = e.a === n ? e.b : e.b === n ? e.a : -1;
+        if (m >= 0 && best[n] + e.d < best[m]) { best[m] = best[n] + e.d; open.push(m); }
+      }
+    }
+    return best[to];
+  };
+  for (let added = 0, i = 0; added < CFG.extraLinks && i < extra.length; i++) {
+    const e = extra[i];
+    if (e.d > 0.45 * CFG.worldSize || wayRound(e.a, e.b) < 1.5 * e.d) continue;
+    trailEdges.push(e); added++;
+  }
 }
 function wobblyPath(a, b, id) {                  // points every metre, bending away from the straight line
   const len = Math.max(1, dist(a, b)), n = Math.max(2, Math.round(len));
@@ -223,11 +265,49 @@ function wobblyPath(a, b, id) {                  // points every metre, bending 
   }
   return pts;
 }
-export const trails = trailEdges.map((e, id) => ({ type: TRAIL_TYPES[e.type], pts: wobblyPath(trailNodes[e.a], trailNodes[e.b], id) }));
+// A path that would cross a hill bends round its foot instead, on the side it was already nearer.
+// Then the corners are eased and the points spaced a metre apart again.
+function skirtHills(pts) {
+  const a = pts[0], b = pts[pts.length - 1], len = dist(a, b) || 1, ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+  let bent = false;
+  for (const k of hills) {
+    const R = k.r * 0.92, cu = (k.x - a.x) * ux + (k.z - a.z) * uz, cv = (k.z - a.z) * ux - (k.x - a.x) * uz;     // the hill, along and across the path
+    if (Math.abs(cv) > R + 45 || cu < -R || cu > len + R) continue;
+    const side = cv > 0 ? -1 : 1;
+    for (const p of pts) {
+      const pu = (p.x - a.x) * ux + (p.z - a.z) * uz, pv = (p.z - a.z) * ux - (p.x - a.x) * uz, du = pu - cu;
+      if (Math.abs(du) >= R) continue;
+      const clear = cv + side * Math.sqrt(R * R - du * du), nv = side > 0 ? Math.max(pv, clear) : Math.min(pv, clear);
+      if (nv !== pv) { p.x = a.x + ux * pu - uz * nv; p.z = a.z + uz * pu + ux * nv; bent = true; }
+    }
+  }
+  if (!bent) return pts;
+  for (let pass = 0; pass < 3; pass++) {
+    const was = pts.map(p => ({ x: p.x, z: p.z }));
+    for (let i = 1; i < pts.length - 1; i++) {
+      const w = Math.min(7, i, pts.length - 1 - i);
+      let x = 0, z = 0;
+      for (let j = i - w; j <= i + w; j++) { x += was[j].x; z += was[j].z; }
+      pts[i].x = x / (2 * w + 1); pts[i].z = z / (2 * w + 1);
+    }
+  }
+  const out = [pts[0]];
+  for (let i = 1, need = 1; i < pts.length; i++) {
+    let p = pts[i - 1], seg = dist(p, pts[i]);
+    while (seg >= need) {
+      p = { x: p.x + (pts[i].x - p.x) * need / seg, z: p.z + (pts[i].z - p.z) * need / seg };
+      out.push(p); seg -= need; need = 1;
+    }
+    need -= seg;
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+export const trails = trailEdges.map((e, id) => ({ type: TRAIL_TYPES[e.type], pts: skirtHills(wobblyPath(trailNodes[e.a], trailNodes[e.b], id)) }));
 for (let i = 0; i < CFG.spurCount; i++) {        // dead-end small paths branching off the network
   const from = trails[Math.floor(rng() * trails.length)].pts;
   const a = from[Math.floor(rng() * from.length)], ang = rng() * Math.PI * 2, len = 50 + rng() * 110;
-  trails.push({ type: TRAIL_TYPES[2], pts: wobblyPath(a, { x: inside(a.x + Math.cos(ang) * len), z: inside(a.z + Math.sin(ang) * len) }, 100 + i) });
+  trails.push({ type: TRAIL_TYPES[2], pts: skirtHills(wobblyPath(a, { x: inside(a.x + Math.cos(ang) * len), z: inside(a.z + Math.sin(ang) * len) }, 100 + i)) });
 }
 const trailIndex = new PointIndex(10);
 for (const { pts, type } of trails) for (const p of pts) trailIndex.add(p.x, p.z, type);
@@ -236,6 +316,45 @@ const halfWidth = type => type.half;
 export const trailEdge = (x, z, reach = 1) => trailIndex.dist(x, z, reach, halfWidth);
 // The trail you are standing on, or null.
 export const trailTypeAt = (x, z) => trailIndex.dist(x, z, 1, halfWidth) < 0.45 ? trailIndex.last : null;
+
+// ───────────────────────── Corridors and the beacon ─────────────────────────
+// You leave the start along a taped corridor and come in to the finish along another. Both follow
+// a trail. The finish beacon stands beside the trail where the finish corridor begins; the
+// corridor leads from it to the finish line, where time is taken.
+function alongTrail(node, metres) {              // the widest trail out of a node, as far as `metres` along it
+  let best = null;
+  trailEdges.forEach((e, id) => { if ((e.a === node || e.b === node) && (!best || e.type < best.e.type)) best = { e, id }; });
+  const all = best.e.a === node ? trails[best.id].pts : [...trails[best.id].pts].reverse(), pts = [all[0]];
+  for (let i = 1, len = 0; i < all.length - 1 && len < metres; i++) { len += dist(all[i - 1], all[i]); pts.push(all[i]); }
+  return { pts, half: trails[best.id].type.half };
+}
+// Each corridor: `pts` every metre in the direction you run it, and `half`, the trail's half-width.
+export const corridors = [alongTrail(0, CFG.startCorridor), alongTrail(1, CFG.finishCorridor)];
+corridors[1].pts.reverse();
+for (const c of corridors) {
+  const xs = c.pts.map(p => p.x), zs = c.pts.map(p => p.z);
+  c.box = [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
+}
+// Distance to the centre line of the nearer corridor; Infinity when it is more than 40 m away.
+export function corridorDist(x, z) {
+  let best = Infinity;
+  for (const { pts, box } of corridors) {
+    if (x < box[0] || x > box[1] || z < box[2] || z > box[3]) continue;
+    for (const p of pts) best = Math.min(best, (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z));
+  }
+  return Math.sqrt(best);
+}
+// Which way you face on the start line: along the corridor (see `forward` in state.js).
+export const startHeading = (() => {
+  const ahead = corridors[0].pts[Math.min(8, corridors[0].pts.length - 1)];
+  return Math.atan2(start.x - ahead.x, start.z - ahead.z);
+})();
+export const beacon = (() => {                   // beside the trail, on whichever side is dry
+  const { pts: [a, b], half } = corridors[1], len = dist(a, b) || 1, off = half + 1.1;
+  const sides = [1, -1].map(s => ({ x: a.x - (b.z - a.z) / len * off * s, z: a.z + (b.x - a.x) / len * off * s }));
+  return sides.find(p => streamDist(p.x, p.z) > 3 && !marshAt(p.x, p.z)) ?? sides[0];
+})();
+courseMarks.push(beacon);
 
 // ───────────────────────── Vegetation ─────────────────────────
 // 0 = open land, 1 = forest, 2 = thicket
@@ -290,13 +409,14 @@ for (let i = 0; i < CFG.fenceCount; i++) {
 export const fenceDist = (x, z) => fenceIndex.dist(x, z);
 
 // ───────────────────────── Foxes and boulders ─────────────────────────
+const offTrail = (q, k) => { const d = trailEdge(q.x, q.z, 2); return d > CFG.foxOffTrail[0] && d < CFG.foxOffTrail[1] / k; };
 export const foxes = [];
 while (foxes.length < CFG.foxCount) {
-  // course-setting rules: far enough from the start, the beacon, the finish and each other; and
-  // hidden, so not beside a trail or a cabin, and not standing in water
-  const p = pick((q, k) => dist(q, start) > FORMAT.foxFromStart * k && dist(q, beacon) > FORMAT.foxFromBeacon * k
+  // course-setting rules: far enough from the start, the beacon, the finish and each other; a few
+  // metres off a trail, as they are usually set; not beside a cabin and not standing in water
+  const p = pick((q, k) => !onHill(q) && dist(q, start) > FORMAT.foxFromStart * k && dist(q, beacon) > FORMAT.foxFromBeacon * k
     && dist(q, finish) > FORMAT.foxFromBeacon * k && foxes.every(f => dist(q, f) > FORMAT.foxApart * k)
-    && trailEdge(q.x, q.z, 2) > 15 * k && cabins.every(c => dist(q, c) > 40 * k)
+    && offTrail(q, k) && cabins.every(c => dist(q, c) > 40 * k)
     && streamDist(q.x, q.z) > 5 && fenceDist(q.x, q.z) > 5 && !marshAt(q.x, q.z));
   foxes.push({ ...p, found: false, code: FOX_CODES[foxes.length], color: FOX_COLORS[foxes.length] });
 }
@@ -314,9 +434,10 @@ export const obstacles = [...cabins.map(c => ({ x: c.x, z: c.z, r: 4.4 })), ...b
 // Forest is open under the canopy; thickets are dense young growth that only slows you.
 export const trees = [];         // { x, z, k (size), cls, rot, hue, sat, lit }
 const treeIndex = new PointIndex(4);
-for (let i = 0, ext = HALF + 130, n = Math.round(CFG.treeDensity * 4 * ext * ext); i < n; i++) {
+for (let i = 0, ext = EXT - 20, n = Math.round(CFG.treeDensity * 4 * ext * ext); i < n; i++) {   // the forest runs on past the map
   const x = (rng() * 2 - 1) * ext, z = (rng() * 2 - 1) * ext, cls = vegClass(x, z), roll = rng();
-  if (cls === 0 || (cls === 1 && roll > 0.32)) continue;
+  if (cls === 0 || (cls === 1 && roll > CFG.forestFill)) continue;
+  if (cls === 1 && treeIndex.dist(x, z) < 1.4) continue;             // trunks leave room to pass between them
   if (marshAt(x, z) && rng() > 0.1) continue;
   if (trailEdge(x, z) < 1.6 || streamDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || foxes.some(f => Math.hypot(x - f.x, z - f.z) < 3)) continue;
   if (obstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + 1.5)) continue;
@@ -349,7 +470,7 @@ export const course = (() => {
     if (!left.length) { best = Math.min(best, len + dist(at, beacon)); return; }
     left.forEach((f, i) => visit(f, left.filter((_, j) => j !== i), len + dist(at, f)));
   };
-  visit(corridors[0][1], foxes, CFG.startCorridor);
+  visit(corridors[0].pts.at(-1), foxes, CFG.startCorridor);
   const length = best + CFG.finishCorridor;
   return { length, limitMin: Math.max(15, Math.ceil(length / CFG.limitPace / 300) * 5) };
 })();
@@ -369,4 +490,51 @@ export const course = (() => {
     }
   }
   for (let i = 0; i < GH.length; i++) GH[i] -= cut[i];
+}
+
+// ───────────────────────── Trail benches ─────────────────────────
+// A trail across a hillside is cut level into it: flat from side to side, with a bank up on one
+// side and down on the other. Along its length it still climbs and falls with the ground. Done
+// last, like the stream channels: groundAt() and the ground mesh pick it up.
+export const BENCH = { margin: 0.5, bank: 1.7 };    // metres of level ground beside a trail, and the width of each bank
+export const benchCells = new Uint8Array(GN * GN);  // 1 for every cell of the ground grid that a bench reaches into
+{
+  const lines = trails.map(t => ({ pts: t.pts, flat: t.type.half + BENCH.margin, h: t.pts.map(p => baseAt(p.x, p.z)) }));
+  const index = new PointIndex(4);
+  lines.forEach((line, t) => line.pts.forEach((p, i) => {
+    index.add(p.x, p.z, { t, i });
+    const reach = line.flat + BENCH.bank + 0.2, cell = v => Math.floor((v + EXT) / GRID);
+    for (let iz = cell(p.z - reach); iz <= cell(p.z + reach); iz++) for (let ix = cell(p.x - reach); ix <= cell(p.x + reach); ix++)
+      if (ix >= 0 && iz >= 0 && ix < GN && iz < GN) benchCells[ix + GN * iz] = 1;
+  }));
+  const seenT = [], seenI = [], seenD = [];         // the nearest point of each trail close by
+  bench = (x, z, base) => {
+    const cx = Math.floor((x + EXT) / GRID), cz = Math.floor((z + EXT) / GRID);
+    if (cx < 0 || cz < 0 || cx >= GN || cz >= GN || !benchCells[cx + GN * cz]) return base;
+    let n = 0;
+    index.each(x, z, 1, p => {
+      const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z), t = p.data.t;
+      let k = 0;
+      while (k < n && seenT[k] !== t) k++;
+      if (k === n) { seenT[n] = t; seenD[n] = Infinity; n++; }
+      if (d < seenD[k]) { seenD[k] = d; seenI[k] = p.data.i; }
+    });
+    // Each trail pulls the ground to its own height; where two meet, they share it by how close they are.
+    let sumW = 0, sumH = 0, top = 0;
+    for (let k = 0; k < n; k++) {
+      const { pts, h, flat } = lines[seenT[k]], i = seenI[k];
+      let d = Infinity, level = 0;
+      for (let j = Math.max(0, i - 1); j <= i && j < pts.length - 1; j++) {
+        const a = pts[j], b = pts[j + 1], dx = b.x - a.x, dz = b.z - a.z;
+        const f = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+        const dd = Math.hypot(x - a.x - dx * f, z - a.z - dz * f);
+        if (dd < d) { d = dd; level = h[j] + (h[j + 1] - h[j]) * f; }
+      }
+      if (d >= flat + BENCH.bank) continue;
+      const s = d <= flat ? 1 : 1 - (d - flat) / BENCH.bank, w = s * s * (3 - 2 * s);
+      sumW += w; sumH += w * level;
+      if (w > top) top = w;
+    }
+    return sumW ? base + (sumH / sumW - base) * top : base;
+  };
 }

@@ -69,7 +69,7 @@ mapBase.width = mapBase.height = MS;
   // course overprint: start triangle, the two taped corridors, the beacon and the finish double circle
   b.strokeStyle = COURSE_COLOR; b.lineWidth = 4 * U;
   b.setLineDash([10 * U, 7 * U]);
-  for (const c of corridors) line(c);
+  for (const c of corridors) line(c.pts);
   b.setLineDash([]);
   const [sx, sy] = toMap(start.x, start.z);
   b.beginPath(); b.moveTo(sx, sy - 20 * U); b.lineTo(sx + 18 * U, sy + 12 * U); b.lineTo(sx - 18 * U, sy + 12 * U); b.closePath(); b.stroke();

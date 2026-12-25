@@ -1,0 +1,273 @@
+// Every texture is painted here at load time, so the game ships no image files.
+
+import * as THREE from 'three';
+import { mulberry32 } from '../config.js';
+import { renderer } from './stage.js';
+
+const rnd = mulberry32(90210);                   // looks only; nothing here affects the course
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+// Smooth noise that repeats every `px` × `py` cells, so textures made from it tile without seams.
+function periodicNoise(salt) {
+  const h = (ix, iy, px, py) => {
+    let n = Math.imul(((ix % px) + px) % px, 374761393) ^ Math.imul(((iy % py) + py) % py, 668265263) ^ Math.imul(salt + px * 31 + py, 1274126177);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+  const sm = t => t * t * (3 - 2 * t);
+  return (x, y, px, py) => {
+    const ix = Math.floor(x), iy = Math.floor(y), fx = sm(x - ix), fy = sm(y - iy);
+    const a = h(ix, iy, px, py), b = h(ix + 1, iy, px, py), c = h(ix, iy + 1, px, py), d = h(ix + 1, iy + 1, px, py);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  };
+}
+// Several octaves of it over a size × size tile; `sx`, `sy` stretch the pattern (bark runs up the
+// trunk), and a `gain` of 1 or more makes the fine detail as strong as the coarse.
+function fbmTile(size, salt, octaves, sx = 1, sy = 1, gain = 0.6) {
+  const n = periodicNoise(salt), out = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    let v = 0, amp = 0.5, total = 0;
+    for (const p of octaves) { v += amp * n(x / size * p * sx, y / size * p * sy, p * sx, p * sy); total += amp; amp *= gain; }
+    out[y * size + x] = v / total;
+  }
+  return out;
+}
+
+function makeCanvas(size, paint) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  paint(c.getContext('2d'), size);
+  return c;
+}
+function finish(canvas, { srgb = true, repeat = true } = {}) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = Math.min(8, maxAniso);
+  return t;
+}
+const fromHeights = (size, heights, shade) => makeCanvas(size, ctx => {
+  const img = ctx.createImageData(size, size);
+  for (let i = 0; i < size * size; i++) {
+    const [r, g, b] = shade(heights[i], i % size, Math.floor(i / size));
+    img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+});
+const grey = v => { const g = Math.max(0, Math.min(255, v * 255)); return [g, g, g]; };
+// A normal map from a height tile.
+function normalsFrom(size, heights, strength) {
+  return finish(makeCanvas(size, ctx => {
+    const img = ctx.createImageData(size, size), at = (x, y) => heights[((y + size) % size) * size + ((x + size) % size)];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength, l = Math.hypot(dx, dy, 1), o = (y * size + x) * 4;
+      img.data[o] = (-dx / l * 0.5 + 0.5) * 255; img.data[o + 1] = (dy / l * 0.5 + 0.5) * 255; img.data[o + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[o + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }), { srgb: false });
+}
+
+// ── ground: a neutral grain that multiplies the ground's colour, plus its bumps ──
+const grain = fbmTile(256, 1, [4, 8, 16, 32, 64, 128], 1, 1, 1.15);
+export const groundDetail = finish(fromHeights(256, grain, v => grey(0.5 + (v - 0.5) * 1.9)), { srgb: false });
+export const groundNormal = normalsFrom(256, grain, 5);
+
+// ── water ripples ──
+export const waterNormal = normalsFrom(256, fbmTile(256, 2, [4, 8, 16, 32]), 9);
+
+// ── rock ──
+const rock = fbmTile(256, 3, [3, 6, 12, 24, 48, 96]);
+export const rockMap = finish(fromHeights(256, rock, v => { const g = 0.36 + v * 0.42; return [g * 255, g * 250, g * 240]; }));
+export const rockNormal = normalsFrom(256, rock, 7);
+
+// ── cabin walls: stacked logs with grain along them ──
+const logGrain = fbmTile(256, 4, [4, 8, 16, 32], 1, 6);
+export const logMap = finish(fromHeights(256, logGrain, (v, x, y) => {
+  const round = Math.sin((y % 32) / 32 * Math.PI);        // each 32-pixel band is one log, dark in the gaps
+  const k = (0.42 + v * 0.38) * (0.35 + 0.65 * Math.pow(round, 0.6));
+  return [k * 190, k * 135, k * 88];
+}));
+export const logNormal = normalsFrom(256, logGrain.map((v, i) => v * 0.15 + Math.sin((Math.floor(i / 256) % 32) / 32 * Math.PI)), 3);
+
+// ── cabin roof: rows of wooden shingles ──
+const shingleGrain = fbmTile(256, 5, [8, 16, 32, 64], 6, 1);
+export const roofMap = finish(fromHeights(256, shingleGrain, (v, x, y) => {
+  const row = Math.floor(y / 32), inRow = (y % 32) / 32, col = (x + (row % 2) * 16) % 32;
+  const k = (0.3 + v * 0.4) * (0.6 + 0.4 * inRow) * (col < 2 ? 0.55 : 1);
+  return [k * 150, k * 130, k * 115];
+}));
+
+// ── tree atlas: eight tiles in one texture, so a whole tree is one draw call ──
+// [0] spruce boughs  [1] beech leaves  [2] bark  [3] pine needles
+// [4] birch bark     [5] hanging strands of small leaves (birch, willow)  [6] larch sprays  [7] oak leaves
+const COLS = 4, ROWS = 2, T = 512;
+const strokeColour = (h, s, l) => `hsl(${h}, ${s}%, ${l}%)`;
+const treeCanvas = document.createElement('canvas');
+treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
+{
+  const ctx = treeCanvas.getContext('2d');
+  // Paint one tile with its own corner as the origin; nothing can spill into its neighbours.
+  const tile = (n, paint) => {
+    ctx.save(); ctx.translate((n % COLS) * T, Math.floor(n / COLS) * T);
+    ctx.beginPath(); ctx.rect(0, 0, T, T); ctx.clip();
+    paint(); ctx.restore();
+  };
+  const along = (f, a, b, c) => (1 - f) * (1 - f) * a + 2 * f * (1 - f) * b + f * f * c;   // a point on a curve
+  // Clumps of overlapping leaves, dark ones underneath and sunlit ones on top, with gaps between.
+  const leafClumps = (count, spread, size, leaf, hue, passes) => {
+    const clumps = [...Array(count)].map(() => { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * T * spread; return [T * 0.5 + Math.cos(a) * r, T * 0.5 + Math.sin(a) * r, T * (size[0] + rnd() * (size[1] - size[0]))]; });
+    for (const [lo, hi, n] of passes) for (const [cx, cy, rad] of clumps) for (let i = 0; i < n; i++) {
+      const a = rnd() * 6.283, r = Math.sqrt(rnd()) * rad, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+      ctx.fillStyle = strokeColour(hue[0] + rnd() * (hue[1] - hue[0]), 36 + rnd() * 20, lo + rnd() * (hi - lo) + (1 - y / T) * 6);
+      ctx.beginPath(); ctx.ellipse(x, y, leaf[0] + rnd() * leaf[0] * 1.3, leaf[1] + rnd() * leaf[1] * 1.5, rnd() * 3.14, 0, 6.283); ctx.fill();
+    }
+  };
+
+  // [0] spruce: solid at the top (near the trunk), breaking into hanging twigs at the rim
+  tile(0, () => {
+    for (let i = 0; i < 2600; i++) {
+      const x = rnd() * T, len = 30 + rnd() * 90, y = rnd() * rnd() * T * 1.05 - 20 + (rnd() < 0.35 ? rnd() * T * 0.5 : 0);
+      ctx.strokeStyle = strokeColour(100 + rnd() * 30, 26 + rnd() * 16, 12 + rnd() * 11 + y / T * 9);
+      ctx.lineWidth = 3 + rnd() * 9; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + (rnd() - 0.5) * 16, y + len * 0.5, x + (rnd() - 0.5) * 26, Math.min(T - 5, y + len)); ctx.stroke();
+    }
+  });
+  // [1] beech: mid-green, fairly open
+  tile(1, () => leafClumps(17, 0.31, [0.08, 0.17], [6, 3], [76, 106], [[13, 24, 70], [24, 44, 46]]));
+  // [2] bark: grey-brown and furrowed. The trunk's own colour tints it per species.
+  {
+    const bark = fbmTile(T, 6, [4, 8, 16, 32, 64], 6, 1), img = ctx.createImageData(T, T);
+    for (let i = 0; i < T * T; i++) {
+      const v = 0.5 + (bark[i] - 0.5) * 2.2, k = 0.42 + Math.max(0, Math.min(1, v)) * 0.5;
+      img.data[i * 4] = k * 255; img.data[i * 4 + 1] = k * 248; img.data[i * 4 + 2] = k * 238; img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 2 * T, 0);
+  }
+  // [3] pine: tufts of long needles at the ends of a few twigs, with air between them
+  tile(3, () => {
+    for (let k = 0; k < 11; k++) {
+      const a = rnd() * 6.283, r = (0.25 + 0.75 * Math.sqrt(rnd())) * T * 0.3, cx = T * 0.5 + Math.cos(a) * r, cy = T * 0.5 + Math.sin(a) * r;
+      ctx.strokeStyle = '#4a3a2c'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(T * 0.5, T * 0.5); ctx.lineTo(cx, cy); ctx.stroke();
+      for (let i = 0; i < 230; i++) {
+        const n = rnd() * 6.283, len = (18 + rnd() * 30) * (i < 120 ? 1 : 0.75);
+        ctx.strokeStyle = strokeColour(100 + rnd() * 34, 24 + rnd() * 20, (i < 120 ? 14 : 26) + rnd() * 15);
+        ctx.lineWidth = 1.5 + rnd() * 1.5;
+        ctx.beginPath(); ctx.moveTo(cx + (rnd() - 0.5) * 10, cy + (rnd() - 0.5) * 10); ctx.lineTo(cx + Math.cos(n) * len, cy + Math.sin(n) * len); ctx.stroke();
+      }
+    }
+  });
+  // [4] birch bark: white, with thin dark dashes across it and black scars where branches fell
+  tile(4, () => {
+    ctx.fillStyle = '#e9e6dc'; ctx.fillRect(0, 0, T, T);
+    for (let i = 0; i < 70; i++) {
+      ctx.fillStyle = `rgba(${150 + rnd() * 40}, ${138 + rnd() * 40}, ${122 + rnd() * 40}, 0.16)`;
+      ctx.fillRect(rnd() * T - 60, rnd() * T, 40 + rnd() * 130, 3 + rnd() * 9);
+    }
+    for (let i = 0; i < 170; i++) {
+      const w = 8 + rnd() * 46;
+      ctx.fillStyle = `rgba(42, 38, 34, ${0.5 + rnd() * 0.4})`;
+      ctx.fillRect(12 + rnd() * (T - 24 - w), rnd() * T, w, 1.5 + rnd() * 2.5);
+    }
+    ctx.fillStyle = '#27231f';
+    for (let i = 0; i < 7; i++) {
+      const x = 70 + rnd() * (T - 140), y = 40 + rnd() * (T - 80), w = 20 + rnd() * 30;
+      ctx.beginPath(); ctx.moveTo(x - w, y + w * 0.5); ctx.quadraticCurveTo(x, y - w * 0.9, x + w, y + w * 0.5); ctx.quadraticCurveTo(x, y + w * 0.1, x - w, y + w * 0.5); ctx.fill();
+    }
+  });
+  // [5] hanging strands: thin twigs that droop from the top edge, thick with small leaves
+  tile(5, () => {
+    for (let s = 0; s < 30; s++) {
+      const x = 30 + rnd() * (T - 60), y = -10 + rnd() * T * 0.3, len = T * (0.5 + rnd() * 0.45), bend = (rnd() - 0.5) * 70;
+      const px = f => along(f, x, x + bend, x + bend * 0.6), py = f => along(f, y, y + len * 0.5, y + len);
+      ctx.strokeStyle = '#3b3226'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + bend, y + len * 0.5, x + bend * 0.6, y + len); ctx.stroke();
+      for (const [lo, hi, n] of [[17, 26, 70], [26, 42, 50]]) for (let i = 0; i < n; i++) {
+        const f = rnd(), wide = 15 * (1 - f * 0.45);
+        ctx.fillStyle = strokeColour(78 + rnd() * 22, 34 + rnd() * 16, lo + rnd() * (hi - lo));
+        ctx.beginPath(); ctx.ellipse(px(f) + (rnd() - 0.5) * 2 * wide, py(f) + (rnd() - 0.5) * 14, 4 + rnd() * 4, 6 + rnd() * 5, (rnd() - 0.5) * 0.9, 0, 6.283); ctx.fill();
+      }
+    }
+  });
+  // [6] larch: thin hanging twigs set with soft tufts of short needles, light and see-through.
+  // A tier's tile goes once round the whole tree, so everything here is drawn narrow.
+  tile(6, () => {
+    for (let s = 0; s < 44; s++) {
+      const x0 = rnd() * T, len = T * (0.3 + rnd() * 0.7), x1 = x0 + (rnd() - 0.5) * 22;
+      ctx.strokeStyle = '#4b3d2c'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x0, -5); ctx.lineTo(x1, len); ctx.stroke();
+      for (let i = 0; i < 13; i++) {
+        const f = rnd(), cx = x0 + (x1 - x0) * f + (rnd() - 0.5) * 5, cy = f * len + (rnd() - 0.5) * 12;
+        ctx.fillStyle = strokeColour(74 + rnd() * 20, 38 + rnd() * 16, 22 + rnd() * 22);
+        ctx.beginPath(); ctx.ellipse(cx, cy, 2.6 + rnd() * 2.2, 11 + rnd() * 9, (rnd() - 0.5) * 0.25, 0, 6.283); ctx.fill();
+      }
+    }
+  });
+  // [7] oak: darker, denser, bigger leaves
+  tile(7, () => leafClumps(24, 0.35, [0.1, 0.2], [8, 4.5], [72, 96], [[9, 18, 80], [18, 33, 52]]));
+}
+export const treeAtlas = finish(treeCanvas, { repeat: false });
+// Move a geometry's UVs (0…1) into one tile of the atlas, with a small margin against bleeding.
+export function atlasTile(geo, tile) {
+  const uv = geo.attributes.uv, m = 0.025, col = tile % COLS, row = Math.floor(tile / COLS);     // canvas rows count from the top
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(i, (col + m + uv.getX(i) * (1 - 2 * m)) / COLS, 1 - (row + 1 - m - uv.getY(i) * (1 - 2 * m)) / ROWS);
+  return geo;
+}
+
+// ── ground cover: blades fanning up from the bottom edge ──
+function tuft(blades, hue, light, wide) {
+  return finish(makeCanvas(256, (ctx, size) => {
+    for (let i = 0; i < blades; i++) {
+      const x0 = size * (0.12 + rnd() * 0.76), h = size * (0.35 + rnd() * 0.63), lean = (rnd() - 0.5) * size * 0.5, w = wide * (0.6 + rnd() * 0.8);
+      const g = ctx.createLinearGradient(0, size, 0, size - h);
+      g.addColorStop(0, strokeColour(hue + rnd() * 16, 34, light * 0.72));
+      g.addColorStop(1, strokeColour(hue - 8 + rnd() * 22, 34 + rnd() * 12, light + rnd() * 12));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(x0 - w, size);
+      ctx.quadraticCurveTo(x0 - w * 0.4 + lean * 0.3, size - h * 0.6, x0 + lean, size - h);
+      ctx.quadraticCurveTo(x0 + w * 0.4 + lean * 0.3, size - h * 0.6, x0 + w, size);
+      ctx.fill();
+    }
+  }), { repeat: false });
+}
+export const grassTuft = tuft(80, 78, 38, 4.5);
+export const sedgeTuft = tuft(34, 58, 46, 4.5);
+// ── forest-floor plants: wiry stems fanning up from the bottom edge, set with pairs of small leaves ──
+export const herbTuft = finish(makeCanvas(256, (ctx, size) => {
+  for (let s = 0; s < 16; s++) {
+    const x0 = size * (0.28 + rnd() * 0.44), top = size * (0.12 + rnd() * 0.5), x1 = x0 + (rnd() - 0.5) * size * 0.7;
+    ctx.strokeStyle = strokeColour(40, 30, 20); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x0, size); ctx.lineTo(x1, top); ctx.stroke();
+    for (let i = 0; i < 9; i++) {
+      const f = 0.2 + 0.8 * i / 8, x = x0 + (x1 - x0) * f, y = size + (top - size) * f;
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = strokeColour(88 + rnd() * 30, 34 + rnd() * 18, 20 + rnd() * 18);
+        ctx.beginPath(); ctx.ellipse(x + side * (9 + rnd() * 5), y - 4, 10 + rnd() * 4, 6 + rnd() * 3, side * 0.5 + (rnd() - 0.5) * 0.5, 0, 6.283); ctx.fill();
+      }
+    }
+  }
+}), { repeat: false });
+
+// ── a fern frond: a rib with rows of leaflets that shorten towards the tip (the top edge) ──
+export const fernFrond = finish(makeCanvas(256, (ctx, size) => {
+  const mid = size / 2;
+  ctx.strokeStyle = strokeColour(88, 34, 22); ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(mid, size); ctx.lineTo(mid, 6); ctx.stroke();
+  for (let y = size - 10; y > 8; y -= 11) {
+    const t = 1 - y / size, reach = mid * 0.95 * Math.sin(Math.PI * (0.12 + 0.88 * (1 - t))) * (0.35 + 0.65 * (1 - t * t));
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = strokeColour(84 + rnd() * 22, 38 + rnd() * 14, 24 + rnd() * 14 + t * 8);
+      ctx.beginPath(); ctx.moveTo(mid, y + 5);
+      ctx.quadraticCurveTo(mid + side * reach * 0.6, y + 3, mid + side * reach, y - 9 - rnd() * 4);
+      ctx.quadraticCurveTo(mid + side * reach * 0.5, y - 8, mid, y - 5);
+      ctx.fill();
+    }
+  }
+}), { repeat: false });
+
+// ── the control flag: each face split diagonally, white over orange ──
+export const flagMap = finish(makeCanvas(64, (ctx, size) => {
+  ctx.fillStyle = '#ff6a00'; ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(size, 0); ctx.lineTo(0, size); ctx.fill();
+}), { repeat: false });

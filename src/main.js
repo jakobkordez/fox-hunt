@@ -5,7 +5,7 @@ import * as world from './world.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
-import { canvas, resize, render } from './scene.js';
+import { canvas, resize, render, renderStats, stage } from './scene.js';
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, fmt, showToast, drawCompass, updateHud } from './hud.js';
 import { moveBody, surfaceAt } from './body.js';
@@ -203,4 +203,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, world, player, keys, bearings, begin, update, render, receiverLevel, activeFox, surfaceAt };
+window.ardf = { CFG, S, world, player, keys, bearings, begin, update, render, renderStats, stage, receiverLevel, activeFox, surfaceAt };

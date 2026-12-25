@@ -12,11 +12,11 @@ export const MUTED = params.has('mute');
 export const FORMATS = {
   sprint: {
     label: 'Sprint', worldSize: 800, slotSeconds: 12, foxFromStart: 150, foxApart: 130, foxFromBeacon: 130,
-    cabins: 3, boulders: 16, junctions: 8, links: 4, spurs: 6, streams: 3, marshes: 2, fences: 3,
+    cabins: 3, boulders: 16, junctions: 8, links: 8, spurs: 6, streams: 3, marshes: 2, fences: 3, hills: 2, gullies: 1,
   },
   classic: {
     label: 'Classic', worldSize: 1600, slotSeconds: 60, foxFromStart: 500, foxApart: 280, foxFromBeacon: 280,
-    cabins: 6, boulders: 60, junctions: 30, links: 14, spurs: 22, streams: 9, marshes: 6, fences: 10,
+    cabins: 6, boulders: 60, junctions: 30, links: 28, spurs: 22, streams: 9, marshes: 6, fences: 10, hills: 6, gullies: 3,
   },
 };
 export const formatName = params.get('course') === 'classic' ? 'classic' : 'sprint';
@@ -25,9 +25,11 @@ export const query = (s, m, c = formatName) => `?seed=${s}&mode=${m}&course=${c}
 
 export const CFG = {
   worldSize: FORMAT.worldSize,       // metres, square
-  relief: 120,           // metres between the lowest valley floor and the highest top, roughly
+  landRise: 34,          // metres the gentle ground rises and falls across the whole map
+  hillCount: FORMAT.hills, gullyCount: FORMAT.gullies,   // the few steep things set down on it
   foxCount: 5,
   slotSeconds: FORMAT.slotSeconds,   // each fox's time on air per cycle
+  foxOffTrail: [4, 12],  // metres: a fox stands this far from the edge of the nearest trail
   startCorridor: 50,     // metres of taped corridor out of the start
   finishCorridor: 60,    // metres of taped corridor from the beacon to the finish line
   limitPace: 1.3,        // m/s along the shortest route that still makes the time limit
@@ -49,7 +51,8 @@ export const CFG = {
   // stamina: effort 0.45 is break-even; above it stamina drains, below it recovers
   staminaDrain: 0.065, staminaRecover: 0.16, climbEffort: 1.1,
   // world content
-  treeDensity: 0.023,    // candidate trees per square metre
+  treeDensity: 0.023,    // candidate trees per square metre: all of them grow in a thicket
+  forestFill: 0.6,       // the share of them that grow in forest you can run through
   cabinCount: FORMAT.cabins, boulderCount: FORMAT.boulders,
   junctionCount: FORMAT.junctions, extraLinks: FORMAT.links, spurCount: FORMAT.spurs,     // trail network size
   streamCount: FORMAT.streams, extraMarshes: FORMAT.marshes, fenceCount: FORMAT.fences,

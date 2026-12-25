@@ -1,0 +1,47 @@
+// What stands on the horizon beyond the haze: three ranges of hills, each paler and bluer than the
+// one in front. They are too far away to walk towards, so they are drawn around the camera like
+// the sky, behind everything else. Each range fades into the haze at its foot, which is where the
+// real ground has faded into the same haze.
+
+import * as THREE from 'three';
+import { noise } from '../config.js';
+import { scene, HAZE, HAZE_MAX, SUN_DIR, aroundCamera } from './stage.js';
+
+const R = 1000, STEPS = 900, DEG = Math.PI / 180;
+
+// `low`…`high` is how far above the horizon the skyline runs, in degrees. `rough` adds the ragged
+// edge of treetops. `sharp` turns rounded hills into peaks. `fade` is how much haze lies in front,
+// `foot` how far the range sinks into the haze at the horizon (the nearest one must match the
+// farthest real ground there).
+function range(order, { low, high, wave, rough, sharp, colour, fade, foot }) {
+  const pos = [], colr = [], idx = [], top = new THREE.Color(colour).lerp(HAZE, fade), c = new THREE.Color();
+  const ring = (f, salt) => (cx, sz) => noise(cx * f + 31.7 * salt, sz * f + 17.3 * salt);   // noise read round a circle joins up with itself
+  const broad = ring(wave, order + 1), mid = ring(wave * 2.9, order + 5), fine = ring(wave * 9, order + 9), trees = ring(140, order + 13);
+  for (let i = 0; i <= STEPS; i++) {
+    const a = i / STEPS * 2 * Math.PI, x = Math.cos(a), z = Math.sin(a);
+    let n = 0.58 * broad(x, z) + 0.3 * mid(x, z) + 0.12 * fine(x, z);
+    if (sharp) n = Math.pow(1 - Math.abs(2 * n - 1), 1.6);
+    const skyline = (low + (high - low) * n + rough * (trees(x, z) - 0.5)) * DEG;
+    const lit = 0.9 + 0.16 * Math.max(0, x * SUN_DIR.x + z * SUN_DIR.z);       // the side under the sun is a little brighter
+    // four rows: far below the horizon, the horizon, part of the way up, and the skyline
+    for (const [height, haze] of [[-0.3, foot], [0, foot], [Math.tan(skyline) * 0.45, foot * 0.4], [Math.tan(skyline), 0]]) {
+      pos.push(x * R, height * R, z * R);
+      c.copy(top).multiplyScalar(lit).lerp(HAZE, haze);
+      colr.push(c.r, c.g, c.b);
+    }
+    if (i) for (let o = i * 4, r = 0; r < 3; r++) idx.push(o - 4 + r, o + r, o - 3 + r, o - 3 + r, o + r, o + 1 + r);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  g.setIndex(idx);
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -9 + order;                 // after the sky, farthest range first, before the world
+  scene.add(mesh);
+  aroundCamera.push(mesh);
+}
+
+range(0, { low: 2.5, high: 11, wave: 2.2, rough: 0, sharp: true, colour: 0x4f6d8f, fade: 0.52, foot: 0.5 });       // mountains
+range(1, { low: 1.6, high: 6.5, wave: 3.1, rough: 0.12, sharp: false, colour: 0x38565a, fade: 0.4, foot: 0.55 });   // wooded ridges
+range(2, { low: 0.8, high: 3.6, wave: 4.3, rough: 0.3, sharp: false, colour: 0x2a432e, fade: 0.26, foot: HAZE_MAX });   // the next hills over

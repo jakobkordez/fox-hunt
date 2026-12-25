@@ -37,7 +37,15 @@ dependencies. Vite is the dev server and bundler.
 |---|---|
 | `src/config.js` | tunables, race formats, seeded random sources |
 | `src/world.js` | terrain, course setting, everything on the map (data only) |
-| `src/scene.js` | the 3D scene and the receiver model |
+| `src/scene.js` | places the camera and draws a frame |
+| `src/gfx/stage.js` | renderer, sky, sun and shadows, haze |
+| `src/gfx/textures.js` | every texture, painted at load time (no image files) |
+| `src/gfx/terrain.js` | ground, the land beyond the map, trails, streams, marsh pools |
+| `src/gfx/horizon.js` | hills and mountains on the horizon, drawn around the camera |
+| `src/gfx/plants.js` | trees (detailed and simple versions), ferns, sedge, grass |
+| `src/gfx/props.js` | cabins, boulders, fences, tapes, gates, control flags |
+| `src/gfx/receiverModel.js` | the receiver at the side of the view |
+| `src/gfx/instancing.js` | patches of repeated shapes, hidden when out of range |
 | `src/receiver.js` | antenna patterns and signal strength |
 | `src/audio.js` | Morse keying, receiver audio, footsteps, ambience |
 | `src/body.js` | movement, collisions, stamina |
