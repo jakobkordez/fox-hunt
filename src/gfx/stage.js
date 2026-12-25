@@ -1,6 +1,7 @@
 // The stage everything is drawn on: renderer, camera, sky, sun with shadows, haze and mist.
 
 import * as THREE from 'three';
+import { TEST } from '../config.js';
 import { heightRange } from '../world.js';
 
 export const canvas = document.getElementById('view');
@@ -11,6 +12,9 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.enabled = true;
+// Three.js reads the driver's log of every shader when it is first used, two milliseconds apiece,
+// most of the first frame. Only test mode does that; otherwise reportShaders() looks afterwards.
+renderer.debug.checkShaderErrors = TEST;
 
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1500);
@@ -199,6 +203,39 @@ export function warmUp(more = []) {
   if (!examples.length) return;
   renderer.compile({ traverse: fn => examples.forEach(fn), traverseVisible() {} }, camera, scene);
   renderer.getContext().flush();                 // hand the work to the driver now, not at the first frame
+}
+
+// The shadows are drawn with shaders of their own, which Three.js makes the first time a thing
+// casts one. Ask for the same ones ahead: what must match is the side, the cut-out picture and how
+// the thing is drawn. They are made for a picture of their own, in which there is no haze.
+const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+const cast = new Set(), elsewhere = new THREE.WebGLRenderTarget(1, 1);
+export function warmShadows(more = []) {
+  const examples = [], see = o => {
+    const m = o.material;
+    if (!o.isMesh || !o.castShadow || o.customDepthMaterial) return;
+    const key = [m.side, !!m.map, m.alphaTest > 0, !!o.isInstancedMesh, !!o.instanceColor, !!o.geometry.attributes.normal].join();
+    if (cast.has(key)) return;
+    cast.add(key);
+    const depth = new THREE.MeshDepthMaterial({ side: SHADOW_SIDE[m.side], map: m.map, alphaTest: m.alphaToCoverage ? 0.5 : m.alphaTest });
+    examples.push(Object.create(o, { material: { value: depth } }));
+  };
+  scene.traverse(see);
+  more.forEach(see);
+  if (!examples.length) return;
+  const { fog } = scene, target = renderer.getRenderTarget();
+  scene.fog = null;
+  renderer.setRenderTarget(elsewhere);
+  renderer.compile({ traverse: fn => examples.forEach(fn), traverseVisible() {} }, camera, scene);
+  renderer.setRenderTarget(target);
+  scene.fog = fog;
+  renderer.getContext().flush();
+}
+// Say so if a shader did not build. Call once the game is on the screen: asking earlier would wait for the driver.
+export function reportShaders() {
+  const gl = renderer.getContext();
+  for (const { program, name, cacheKey } of renderer.info.programs) if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+    console.error('shader did not build:', name || cacheKey.slice(0, 80), gl.getProgramInfoLog(program), '(load with ?test=1 for the whole log)');
 }
 
 export function resize() {

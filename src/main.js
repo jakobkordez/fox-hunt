@@ -7,7 +7,7 @@ import { FINISH } from './gfx/finish.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
-import { canvas, resize, render, renderStats, stage } from './scene.js';
+import { canvas, resize, render, renderStats, reportShaders, stage } from './scene.js';
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, fmt, showToast, setReceiver, drawCompass, updateHud } from './hud.js';
 import { moveBody, surfaceAt } from './body.js';
@@ -204,7 +204,7 @@ function frame(now) {
   if (S.state === 'running') update(dt);
   const drawn = frameCount ? 0 : performance.now();
   render();
-  if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); }
+  if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); setTimeout(reportShaders, 3000); }
   if (S.placing || ++frameCount % 3 === 0) drawMap();   // the map is a big canvas; 20 Hz is plenty
   drawCompass();
 }
