@@ -1,0 +1,132 @@
+// All sound, synthesised with WebAudio: the receiver (keyed Morse tone plus hiss) and the world
+// around you (footsteps per surface, wind, birds, breathing).
+
+import { CFG, FOX_CODES, MORSE, MUTED, noise } from './config.js';
+import { S } from './state.js';
+import { activeFox } from './receiver.js';
+
+export function initAudio() {
+  const ctx = new AudioContext();
+  const sr = ctx.sampleRate, unit = 1.2 / CFG.wpm, ramp = 0.005, w = 2 * Math.PI * CFG.toneHz / sr;
+  const writeTone = (data, t, len) => {
+    const i0 = Math.floor(t * sr), i1 = Math.min(data.length, Math.floor((t + len) * sr));
+    for (let i = i0; i < i1; i++) {
+      const tt = i / sr - t;
+      data[i] = Math.sin(w * i) * Math.min(1, tt / ramp, (len - tt) / ramp);
+    }
+  };
+  // One call sign, keyed once. Returns the buffer's length in Morse units, word gap included.
+  const wordUnits = text => [...text].reduce((n, ch) => n + [...MORSE[ch]].reduce((m, sym) => m + (sym === '-' ? 4 : 2), 2), 4);
+  const keyed = (text, seconds) => {
+    const buf = ctx.createBuffer(1, Math.round(seconds * sr), sr), data = buf.getChannelData(0);
+    let t = 0.25;
+    for (const ch of text) {
+      for (const sym of MORSE[ch]) { const len = (sym === '-' ? 3 : 1) * unit; writeTone(data, t, len); t += len + unit; }
+      t += 2 * unit;
+    }
+    return buf;
+  };
+  // Each fox repeats its call sign for the whole of its slot. Its loop is stretched a little so
+  // that a whole number of repeats fills the slot: every slot then starts on a clean call sign,
+  // and the receiver only has to open the right fox's gate at the right time.
+  const foxBufs = FOX_CODES.slice(0, CFG.foxCount).map(code => {
+    const natural = wordUnits(code) * unit + 0.25;
+    return keyed(code, CFG.slotSeconds / Math.max(1, Math.floor(CFG.slotSeconds / natural)));
+  });
+  // Finish beacon: "MO" continuously on its own frequency.
+  const beaconBuf = keyed('MO', wordUnits('MO') * unit + 0.25);
+  const noiseBuf = ctx.createBuffer(1, sr * 4, sr);
+  const nd = noiseBuf.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+
+  // Two buses: the receiver (headphones) and the world around you.
+  const master = ctx.createGain(); master.gain.value = MUTED ? 0 : CFG.volume; master.connect(ctx.destination);
+  const bus = v => { const g = ctx.createGain(); g.gain.value = v; g.connect(master); return g; };
+  const rxBus = bus(1), worldBus = bus(CFG.worldVolume);
+  const mkGain = dest => { const g = ctx.createGain(); g.gain.value = 0; g.connect(dest); return g; };
+  const filter = (type, freq, q, dest) => {
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; f.connect(dest); return f;
+  };
+  const foxGains = foxBufs.map(() => mkGain(rxBus)), beaconGain = mkGain(rxBus), noiseGain = mkGain(rxBus);
+  const windGain = mkGain(worldBus), breathGain = mkGain(worldBus);
+  const hissBp = filter('bandpass', CFG.toneHz, 1.6, noiseGain);
+  const windLp = filter('lowpass', 350, 0.5, windGain);
+  const breathBp = filter('bandpass', 1200, 1.1, breathGain);
+  const t0 = ctx.currentTime + 0.05;
+  for (const [buffer, dest, offset] of [...foxBufs.map((b, i) => [b, foxGains[i], 0]), [beaconBuf, beaconGain, 0], [noiseBuf, hissBp, 0], [noiseBuf, windLp, 0.9], [noiseBuf, breathBp, 2.1]]) {
+    const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true; src.connect(dest); src.start(t0, offset);
+  }
+  return { ctx, master, rxBus, worldBus, foxGains, beaconGain, noiseGain, windGain, windLp, breathGain, breathBp, noiseBuf, t0 };
+}
+
+// ── footsteps: a short burst of filtered noise, shaped per surface ──
+const STEP_SOUNDS = {
+  gravel:  { type: 'bandpass', freq: 2200, q: 0.9, dur: 0.11, vol: 0.50 },   // forest road
+  dirt:    { type: 'lowpass',  freq: 700,  q: 0.7, dur: 0.07, vol: 0.50 },   // paths
+  grass:   { type: 'bandpass', freq: 3400, q: 0.7, dur: 0.12, vol: 0.20 },   // open land
+  forest:  { type: 'lowpass',  freq: 480,  q: 0.7, dur: 0.08, vol: 0.55 },   // forest floor
+  thicket: { type: 'highpass', freq: 1800, q: 0.7, dur: 0.20, vol: 0.32 },   // pushing through branches
+  fern:    { type: 'highpass', freq: 2600, q: 0.7, dur: 0.15, vol: 0.20 },   // brushing through fronds
+  marsh:   { type: 'lowpass',  freq: 380,  q: 1.4, dur: 0.17, vol: 0.60 },   // squelch
+  water:   { type: 'bandpass', freq: 1400, q: 0.6, dur: 0.24, vol: 0.50 },   // splash
+  twig:    { type: 'highpass', freq: 3200, q: 0.7, dur: 0.03, vol: 0.35 },
+  drip:    { type: 'bandpass', freq: 2600, q: 2.0, dur: 0.09, vol: 0.22 },
+};
+function noiseBurst(s, scale = 1, delay = 0) {
+  const { ctx, worldBus, noiseBuf } = S.audio, t = ctx.currentTime + delay;
+  const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = noiseBuf; src.playbackRate.value = 0.8 + Math.random() * 0.4;
+  f.type = s.type; f.frequency.value = s.freq * (0.85 + Math.random() * 0.3); f.Q.value = s.q;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(s.vol * scale, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.001, t + s.dur);
+  src.connect(f); f.connect(g); g.connect(worldBus);
+  src.start(t, Math.random() * 3); src.stop(t + s.dur + 0.05);
+}
+export function footstep(surface, hard) {
+  noiseBurst(STEP_SOUNDS[surface], hard ? 1.3 : 1);
+  if (surface === 'forest' && Math.random() < 0.22) noiseBurst(STEP_SOUNDS.twig, 1, 0.02);
+  if (surface === 'marsh' || surface === 'water') noiseBurst(STEP_SOUNDS.drip, 1, 0.06 + Math.random() * 0.05);
+}
+
+function birdsong() {
+  const { ctx, worldBus } = S.audio, pan = ctx.createStereoPanner(), notes = 2 + Math.floor(Math.random() * 4);
+  pan.pan.value = Math.random() * 2 - 1; pan.connect(worldBus);
+  const f0 = 2400 + Math.random() * 2600, vol = 0.03 + Math.random() * 0.06;
+  let t = ctx.currentTime + 0.05;
+  for (let i = 0; i < notes; i++) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), len = 0.05 + Math.random() * 0.08;
+    o.frequency.setValueAtTime(f0 * (0.9 + Math.random() * 0.2), t);
+    o.frequency.exponentialRampToValueAtTime(f0 * (0.7 + Math.random() * 0.7), t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.012); g.gain.linearRampToValueAtTime(0, t + len);
+    o.connect(g); g.connect(pan); o.start(t); o.stop(t + len + 0.02);
+    t += len + 0.03 + Math.random() * 0.07;
+  }
+}
+
+// The punch at a control, straight to the master bus.
+export function beep(freq, dur) {
+  if (!S.audio) return;
+  const { ctx, master } = S.audio, o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = freq; g.gain.value = 0.5;
+  g.gain.setTargetAtTime(0, ctx.currentTime + dur, 0.02);
+  o.connect(g); g.connect(master); o.start(); o.stop(ctx.currentTime + dur + 0.15);
+}
+
+// Once per simulation step: set the receiver levels and move the ambience along.
+export function updateSound(rx, dt) {
+  const a = S.audio, now = a.ctx.currentTime;
+  const onAir = S.channel === 'foxes' ? activeFox().index : -1;
+  a.foxGains.forEach((g, i) => g.gain.setTargetAtTime(i === onAir ? rx.level : 0, now, 0.02));
+  a.beaconGain.gain.setTargetAtTime(S.channel === 'beacon' ? rx.level : 0, now, 0.02);
+  a.noiseGain.gain.setTargetAtTime(rx.noise, now, 0.05);
+  // gusting wind, the odd bird
+  a.windGain.gain.setTargetAtTime(0.10 + 0.14 * noise(now * 0.13, 3.3), now, 0.3);
+  a.windLp.frequency.setTargetAtTime(220 + 380 * noise(now * 0.09, 8.1), now, 0.3);
+  if (now > S.nextBird) { birdsong(); S.nextBird = now + 2 + Math.random() * 8; }
+  // breathing gets louder and faster with effort
+  S.breathPhase = (S.breathPhase + dt * (0.35 + S.breath * 0.95)) % 1;
+  const inhale = S.breathPhase < 0.45, ph = inhale ? S.breathPhase / 0.45 : (S.breathPhase - 0.45) / 0.55;
+  a.breathBp.frequency.setTargetAtTime(inhale ? 1600 : 950, now, 0.03);
+  a.breathGain.gain.setTargetAtTime(S.breath ** 1.5 * 0.85 * Math.sin(Math.PI * ph) * (inhale ? 0.7 : 1), now, 0.03);
+}

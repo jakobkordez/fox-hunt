@@ -1,0 +1,116 @@
+// The orienteering map: a base drawn once (contours, vegetation, water, trails, buildings, course
+// overprint) and the things drawn over it every refresh (bearings, and in Arcade your position).
+
+import { CFG, HALF, COURSE_COLOR } from './config.js';
+import {
+  heightAt, vegClass, marshAt, fernNoise, trails, streams, fenceLines, boulders, cabins, foxes, start, finish, beacon, corridors,
+} from './world.js';
+import { S, player, bearings } from './state.js';
+
+export const mapEl = document.getElementById('map');
+// About one map pixel per metre. U scales every symbol so it keeps its size on screen whatever
+// the size of the canvas.
+const MS = mapEl.width = mapEl.height = CFG.worldSize > 1000 ? 1600 : 1024, U = MS / 1024;
+const mctx = mapEl.getContext('2d');
+const toMap = (x, z) => [(x / CFG.worldSize + 0.5) * MS, (z / CFG.worldSize + 0.5) * MS];
+export const mapToWorld = e => {
+  const r = mapEl.getBoundingClientRect();
+  return { x: ((e.clientX - r.left) / r.width - 0.5) * CFG.worldSize, z: ((e.clientY - r.top) / r.height - 0.5) * CFG.worldSize };
+};
+export const mapIsLarge = () => mapEl.classList.contains('large');
+export const setMapLarge = on => mapEl.classList.toggle('large', on);
+
+const mapBase = document.createElement('canvas');
+mapBase.width = mapBase.height = MS;
+{
+  const b = mapBase.getContext('2d');
+  const img = b.createImageData(MS, MS), band = new Int16Array(MS * MS), kind = new Uint8Array(MS * MS);
+  for (let py = 0; py < MS; py++) for (let px = 0; px < MS; px++) {
+    const x = (px / MS - 0.5) * CFG.worldSize, z = (py / MS - 0.5) * CFG.worldSize, veg = vegClass(x, z), marsh = marshAt(x, z);
+    band[py * MS + px] = Math.floor(heightAt(x, z) / 5);              // 5 m contour interval
+    kind[py * MS + px] = veg | (marsh ? 4 : 0) | (veg === 1 && !marsh && fernNoise(x, z) ? 8 : 0);
+  }
+  const fill = [[255, 214, 120], [251, 249, 240], [157, 208, 138]];   // open, forest, thicket
+  const FERN = [128, 196, 112], MARSH = [44, 132, 214], CONTOUR = [196, 124, 62], INDEX = [140, 74, 22];
+  const w = Math.round(2 * U), stripe = Math.round(8 * U), hatch = Math.round(7 * U);
+  for (let py = 0; py < MS; py++) for (let px = 0; px < MS; px++) {
+    const i = py * MS + px, o = i * 4, here = band[i], k = kind[i];
+    const right = px + w < MS ? band[i + w] : here, down = py + w < MS ? band[i + w * MS] : here;
+    let c = fill[k & 3];
+    if (k & 8 && px % stripe < w) c = FERN;                            // undergrowth: green vertical stripes
+    if (right !== here || down !== here) c = Math.max(here, right, down) % 5 === 0 ? INDEX : CONTOUR;
+    if (k & 4 && py % hatch < w) c = MARSH;                            // marsh: blue horizontal lines
+    img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+  }
+  b.putImageData(img, 0, 0);
+  const line = pts => { b.beginPath(); pts.forEach((p, i) => { const [x, y] = toMap(p.x, p.z); i ? b.lineTo(x, y) : b.moveTo(x, y); }); b.stroke(); };
+  b.lineJoin = b.lineCap = 'round';
+  b.strokeStyle = '#1f7fd6'; b.lineWidth = 3.5 * U;                   // streams
+  streams.forEach(line);
+  b.lineCap = 'butt';
+  b.strokeStyle = 'rgba(40,90,200,.4)'; b.lineWidth = 1.5 * U;        // north lines every 100 m
+  for (let x = -HALF; x <= HALF; x += 100) { const [mx] = toMap(x, 0); b.beginPath(); b.moveTo(mx, 0); b.lineTo(mx, MS); b.stroke(); }
+  b.strokeStyle = '#111';                                             // trails: solid road, dashed paths
+  for (const { pts, type } of trails) { b.lineWidth = type.line * U; b.setLineDash(type.dash.map(d => d * U)); line(pts); }
+  b.setLineDash([]); b.lineWidth = 2 * U;                             // fences: a line with ticks on one side
+  for (const run of fenceLines) {
+    line(run);
+    for (let i = 5; i < run.length - 1; i += 10) {
+      const p = run[i], q = run[i + 1], [x, y] = toMap(p.x, p.z), t = 7 * U, s = 3 * U;
+      b.beginPath(); b.moveTo(x, y); b.lineTo(x - (q.z - p.z) * t + (q.x - p.x) * s, y + (q.x - p.x) * t + (q.z - p.z) * s); b.stroke();
+    }
+  }
+  b.fillStyle = '#111';
+  for (const s of boulders) { const [x, y] = toMap(s.x, s.z); b.beginPath(); b.arc(x, y, 4.5 * U, 0, 7); b.fill(); }
+  for (const c of cabins) {                                           // buildings, drawn oversize as on real maps
+    const [x, y] = toMap(c.x, c.z);
+    b.save(); b.translate(x, y); b.rotate(-c.rot); b.fillRect(-9 * U, -7 * U, 18 * U, 14 * U); b.restore();
+  }
+  // course overprint: start triangle, the two taped corridors, the beacon and the finish double circle
+  b.strokeStyle = COURSE_COLOR; b.lineWidth = 4 * U;
+  b.setLineDash([10 * U, 7 * U]);
+  for (const c of corridors) line(c);
+  b.setLineDash([]);
+  const [sx, sy] = toMap(start.x, start.z);
+  b.beginPath(); b.moveTo(sx, sy - 20 * U); b.lineTo(sx + 18 * U, sy + 12 * U); b.lineTo(sx - 18 * U, sy + 12 * U); b.closePath(); b.stroke();
+  const [fx, fy] = toMap(finish.x, finish.z), [bx, by] = toMap(beacon.x, beacon.z);
+  for (const r of [11, 19]) { b.beginPath(); b.arc(fx, fy, r * U, 0, 7); b.stroke(); }
+  b.beginPath(); b.arc(bx, by, 13 * U, 0, 7); b.stroke();
+  b.fillStyle = COURSE_COLOR; b.font = `bold ${22 * U}px system-ui, sans-serif`;
+  b.fillText('B', bx + 16 * U, by - 12 * U);
+  b.fillStyle = 'rgba(255,255,255,.8)'; b.fillRect(0, MS - 34 * U, 700 * U, 34 * U);
+  b.fillStyle = '#222'; b.font = `${20 * U}px system-ui, sans-serif`;
+  b.fillText('N ↑ · north lines 100 m · contours 5 m · △ start · ○ B beacon · ◎ finish', 10 * U, MS - 10 * U);
+}
+
+function drawBearing(x, z, yaw, color) {
+  const far = CFG.worldSize * 2, [x0, y0] = toMap(x, z), [x1, y1] = toMap(x - Math.sin(yaw) * far, z - Math.cos(yaw) * far);
+  mctx.strokeStyle = mctx.fillStyle = color; mctx.lineWidth = 4 * U;
+  mctx.beginPath(); mctx.moveTo(x0, y0); mctx.lineTo(x1, y1); mctx.stroke();
+  mctx.beginPath(); mctx.arc(x0, y0, 6 * U, 0, 7); mctx.fill();
+}
+
+export function drawMap() {
+  mctx.drawImage(mapBase, 0, 0);
+  for (const b of bearings) drawBearing(b.x, b.z, b.yaw, b.color);
+  if (S.placing) {
+    if (S.ghost) drawBearing(S.ghost.x, S.ghost.z, S.placing.yaw, 'rgba(0,0,0,.45)');
+    mctx.fillStyle = 'rgba(0,0,0,.78)'; mctx.fillRect(0, 0, MS, 44 * U);
+    mctx.fillStyle = '#fff'; mctx.font = `${22 * U}px system-ui, sans-serif`;
+    mctx.fillText('Click where you are to draw the bearing · right-click, Tab or Esc cancels', 14 * U, 30 * U);
+  }
+  if (S.mode !== 'arcade') return;
+  // Arcade assists: found foxes and your own position
+  mctx.font = `bold ${30 * U}px system-ui, sans-serif`; mctx.lineWidth = 4 * U;
+  foxes.forEach((f, i) => {
+    if (!f.found) return;
+    const [x, y] = toMap(f.x, f.z);
+    mctx.strokeStyle = COURSE_COLOR; mctx.beginPath(); mctx.arc(x, y, 18 * U, 0, 7); mctx.stroke();
+    mctx.fillStyle = COURSE_COLOR; mctx.fillText(String(i + 1), x + 22 * U, y - 12 * U);
+  });
+  const [px, py] = toMap(player.x, player.z);
+  mctx.save(); mctx.translate(px, py); mctx.rotate(-player.yaw); mctx.scale(U, U);
+  mctx.fillStyle = '#111'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 3;
+  mctx.beginPath(); mctx.moveTo(0, -20); mctx.lineTo(13, 15); mctx.lineTo(0, 7); mctx.lineTo(-13, 15); mctx.closePath();
+  mctx.stroke(); mctx.fill(); mctx.restore();
+}

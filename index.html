@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fox Hunt — ARDF prototype</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #101510; color: #eef3e6;
+    font-family: system-ui, "Segoe UI", sans-serif; }
+  canvas#view { display: block; width: 100vw; height: 100vh; }
+
+  #hud { position: fixed; left: 16px; top: 14px; pointer-events: none; font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 3px rgba(0,0,0,.8); line-height: 1.5; font-size: 15px; }
+  #hud .big { font-size: 26px; font-weight: 600; letter-spacing: .02em; }
+  #hud .row { display: flex; align-items: center; gap: 8px; }
+  #hud .row.arcadeOnly { display: none; }
+  body.arcade #hud .row.arcadeOnly { display: flex; }
+  #hud .label { opacity: .75; min-width: 68px; }
+  .dot { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 2px solid currentColor;
+    box-sizing: border-box; margin-right: 4px; vertical-align: -2px; }
+  .dot.found { background: currentColor; }
+  .bar { width: 160px; height: 10px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.35);
+    border-radius: 2px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: #ffd34d; }
+  #senseTag { display: none; background: #ffd34d; color: #1a1a1a; font-weight: 700; font-size: 12px;
+    padding: 0 6px; border-radius: 3px; text-shadow: none; }
+  #senseTag.on { display: inline-block; }
+
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 2px; height: 26px; margin: -13px 0 0 -1px;
+    background: rgba(255,255,255,.75); box-shadow: 0 0 2px #000; pointer-events: none; }
+  #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); font-size: 22px; font-weight: 600;
+    text-shadow: 0 2px 6px #000; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+
+  #map { position: fixed; right: 16px; bottom: 16px; width: 270px; height: 270px; border: 2px solid #1b1b1b;
+    border-radius: 4px; box-shadow: 0 4px 18px rgba(0,0,0,.5); background: #f4f1e4; }
+  #map.large { right: auto; bottom: auto; left: 50%; top: 50%; width: 88vmin; height: 88vmin;
+    transform: translate(-50%, -50%); }
+  body.placing #map { cursor: crosshair; }
+  #compass { position: fixed; right: 304px; bottom: 16px; width: 124px; height: 124px; pointer-events: none; z-index: 2; }
+  #keysHint { position: fixed; left: 16px; bottom: 14px; font-size: 12px; opacity: .7; pointer-events: none;
+    text-shadow: 0 1px 2px #000; max-width: calc(100vw - 460px); }
+
+  #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(10, 16, 10, .78); overflow: auto; }
+  #overlay.hide { display: none; }
+  .card { max-width: 600px; margin: 16px; padding: 22px 28px; background: #18211a; border: 1px solid #34452f;
+    border-radius: 10px; }
+  .card h1 { margin: 0 0 2px; font-size: 28px; }
+  .card .sub { margin: 0 0 12px; opacity: .7; font-size: 13px; }
+  .card #result { font-size: 19px; font-weight: 600; margin: 0 0 12px; color: #ffd34d; }
+  .card #result:empty, .card #splits:empty, .card #best:empty { display: none; }
+  .card #splits, .card #best { font-variant-numeric: tabular-nums; }
+  .formats { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 13px; }
+  .formats button { padding: 5px 12px; font-size: 13px; background: #1f2a20; }
+  .formats button.on { background: #2f4a25; border-color: #ffd34d; cursor: default; }
+  .card p { margin: 0 0 10px; line-height: 1.45; font-size: 14px; }
+  .card table { border-collapse: collapse; margin: 4px 0 14px; font-size: 13px; }
+  .card td { padding: 2px 14px 2px 0; vertical-align: top; }
+  .card td:first-child { white-space: nowrap; color: #ffd34d; }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 6px; border: 1px solid #55703f;
+    background: #2f4a25; color: #fff; cursor: pointer; }
+  button:hover { background: #3c5e30; }
+  button.alt { background: #1f2a20; }
+  .note { font-size: 12px !important; opacity: .7; margin-top: 12px !important; }
+</style>
+</head>
+<body class="arcade">
+<canvas id="view"></canvas>
+
+<div id="hud">
+  <div class="big" id="time">00:00</div>
+  <div class="row"><span class="label">Compass</span><span id="heading">000° N</span></div>
+  <div class="row"><span class="label">Gain</span><span id="gain">0 dB</span><span id="senseTag">SENSE</span></div>
+  <div class="row"><span class="label">Tuned to</span><span id="freq">3.550 MHz · foxes</span></div>
+  <div class="row arcadeOnly"><span class="label">Foxes</span><span id="foxDots"></span></div>
+  <div class="row arcadeOnly"><span class="label">On air</span><span id="onair">–</span></div>
+  <div class="row arcadeOnly"><span class="label">Signal</span><span class="bar"><i id="meter"></i></span></div>
+  <div class="row arcadeOnly"><span class="label">Stamina</span><span class="bar"><i id="stamina" style="background:#7fd67f"></i></span></div>
+</div>
+<div id="crosshair"></div>
+<div id="toast"></div>
+<canvas id="map" width="1024" height="1024"></canvas>
+<canvas id="compass" width="248" height="248"></canvas>
+<div id="keysHint">WASD run · Shift sprint · mouse / ←→ turn · LMB / F sense left (loud ahead) · RMB / G sense right (loud behind) · wheel / Q E gain · B foxes ⇄ finish beacon · Space / MMB plot bearing · Z undo · Tab map · T assists · R new course · − / + volume</div>
+
+<div id="overlay">
+  <div class="card">
+    <h1 id="title">Fox Hunt</h1>
+    <p class="sub">ARDF prototype · 80 m band · course <span id="seedLabel"></span></p>
+    <p id="result"></p>
+    <p id="splits"></p>
+    <p id="best"></p>
+    <div class="formats" id="formats">
+      <span>Format</span>
+      <button data-course="sprint">Sprint · 12 s turns · 800 m map</button>
+      <button data-course="classic">Classic · 60 s turns · 1600 m map</button>
+    </div>
+    <p>Five hidden foxes take turns on one frequency, <b id="slotLabel">12</b> seconds each, round and round:
+      MOE, MOI, MOS, MOH, MO5 (one to five dits at the end). With the receiver's rod pointing forward,
+      turn until the tone <b>fades to a null</b>: the fox is straight ahead or straight behind. To tell which,
+      use the two <b>sense</b> buttons: the left one is loud if the fox is ahead, the right one if it is behind.</p>
+    <p>Leave along the start corridor, find the foxes in any order, then tune to the <b>finish beacon</b> (B on the map),
+      run to it and follow the taped corridor to the finish line. Time limit <b id="limitLabel">25</b> minutes;
+      the shortest way round is about <b id="lengthLabel">2</b> km. More foxes beats a faster time.</p>
+    <table>
+      <tr><td>W A S D, Shift</td><td>run, sprint (sprinting and climbing drain stamina; stand to recover)</td></tr>
+      <tr><td>Mouse, ← →</td><td>turn (arrow keys turn slowly, for fine nulls)</td></tr>
+      <tr><td>Left mouse, F</td><td>sense, receiver turns left: red arrow forward, loud when the fox is ahead</td></tr>
+      <tr><td>Right mouse, G</td><td>sense, receiver turns right: red arrow backward, loud when the fox is behind</td></tr>
+      <tr><td>Wheel, Q / E · B</td><td>receiver gain · fox frequency ⇄ finish beacon</td></tr>
+      <tr><td>Space, middle mouse</td><td>plot a bearing on the map, along where you are looking</td></tr>
+      <tr><td>Tab · Esc</td><td>open and close the big map · close the map, or pause when it is closed</td></tr>
+      <tr><td>Z · T · R · − +</td><td>undo bearing · toggle assists · new course · volume</td></tr>
+    </table>
+    <div class="btns">
+      <button data-mode="arcade" id="btnA">Start · Arcade</button>
+      <button data-mode="sim" id="btnS" class="alt">Start · Simulation</button>
+    </div>
+    <p class="note"><b>Map</b>: yellow is open land, white is forest, green is thicket, green stripes are fern patches.
+      Blue lines are streams, blue hatching is marsh. Black lines are a road (solid), paths (dashed) and fences (ticked).
+      Brown contours every 5 m.</p>
+    <p class="note"><b>Arcade</b>: signal and stamina meters, antenna pattern on the compass, on-air display, found foxes and your position on the map.
+      <b>Simulation</b>: a clock, a compass and your ears. No position on the map — to plot a bearing you click
+      where you think you are. Headphones recommended.</p>
+  </div>
+</div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

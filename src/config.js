@@ -1,0 +1,94 @@
+// Tunables, constants and the seeded random sources shared by every module.
+
+// ── URL: ?seed=…&mode=arcade|sim&course=sprint|classic, plus ?mute=1 to keep the page silent for automated checks ──
+const params = new URLSearchParams(location.search);
+export const seed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : ((Math.random() * 1e9) >>> 0);
+export const initialMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
+export const MUTED = params.has('mute');
+
+// The two race formats. Both have five foxes taking turns on one frequency. The distances are the
+// course-setting rules: how far a fox must be from the start, from the other foxes and from the
+// finish beacon. Classic is real ARDF scaled to about two thirds (real: 750 / 400 / 400 m).
+export const FORMATS = {
+  sprint: {
+    label: 'Sprint', worldSize: 800, slotSeconds: 12, foxFromStart: 150, foxApart: 130, foxFromBeacon: 130,
+    cabins: 3, boulders: 16, junctions: 8, links: 4, spurs: 6, streams: 3, marshes: 2, fences: 3,
+  },
+  classic: {
+    label: 'Classic', worldSize: 1600, slotSeconds: 60, foxFromStart: 500, foxApart: 280, foxFromBeacon: 280,
+    cabins: 6, boulders: 60, junctions: 30, links: 14, spurs: 22, streams: 9, marshes: 6, fences: 10,
+  },
+};
+export const formatName = params.get('course') === 'classic' ? 'classic' : 'sprint';
+export const FORMAT = FORMATS[formatName];
+export const query = (s, m, c = formatName) => `?seed=${s}&mode=${m}&course=${c}${MUTED ? '&mute=1' : ''}`;
+
+export const CFG = {
+  worldSize: FORMAT.worldSize,       // metres, square
+  relief: 120,           // metres between the lowest valley floor and the highest top, roughly
+  foxCount: 5,
+  slotSeconds: FORMAT.slotSeconds,   // each fox's time on air per cycle
+  startCorridor: 50,     // metres of taped corridor out of the start
+  finishCorridor: 60,    // metres of taped corridor from the beacon to the finish line
+  limitPace: 1.3,        // m/s along the shortest route that still makes the time limit
+  wpm: 12,
+  toneHz: 700,
+  volume: 0.12,          // master output level, 0 … 1 (the - and + keys change it in game)
+  worldVolume: 0.8,      // footsteps, wind, birds and breathing, relative to the receiver
+  runSpeed: 3.8,         // m/s, steady run in open forest on the flat
+  sprintSpeed: 5.6,      // m/s with Shift held
+  walkSpeed: 2.0,        // m/s when exhausted
+  keyTurnRate: 0.45,     // rad/s for arrow keys
+  mouseSens: 0.0018,     // rad per pixel
+  punchRadius: 2.5,      // metres
+  finishRadius: 4,
+  gainMin: -40, gainMax: 24, gainStep: 2,   // dB
+  refDistance: 100,      // metres at which 0 dB gain just reaches full volume
+  nullFloor: 0.02,       // leakage in the ferrite null (≈ -34 dB)
+  senseFloor: 0.12,      // front/back ratio of the sense cardioid (≈ -18 dB)
+  // stamina: effort 0.45 is break-even; above it stamina drains, below it recovers
+  staminaDrain: 0.065, staminaRecover: 0.16, climbEffort: 1.1,
+  // world content
+  treeDensity: 0.023,    // candidate trees per square metre
+  cabinCount: FORMAT.cabins, boulderCount: FORMAT.boulders,
+  junctionCount: FORMAT.junctions, extraLinks: FORMAT.links, spurCount: FORMAT.spurs,     // trail network size
+  streamCount: FORMAT.streams, extraMarshes: FORMAT.marshes, fenceCount: FORMAT.fences,
+};
+
+export const GAIT_SPEED  = [0, CFG.walkSpeed, CFG.runSpeed, CFG.sprintSpeed];   // stand, walk, run, sprint
+export const GAIT_EFFORT = [0, 0.25, 0.42, 1.0];
+export const GAIT_STRIDE = [1, 0.75, 1.15, 1.5];                                // metres per footstep
+
+export const FOX_CODES  = ['MOE', 'MOI', 'MOS', 'MOH', 'MO5'];
+export const FOX_COLORS = ['#d62828', '#1d6fd6', '#168a40', '#a3169a', '#c77700'];
+export const COURSE_COLOR = '#c0168f', PENCIL = '#2b2b2b';
+export const MORSE = { M: '--', O: '---', E: '.', I: '..', S: '...', H: '....', 5: '.....' };
+export const CYCLE = CFG.foxCount * CFG.slotSeconds;
+export const HALF = CFG.worldSize / 2;
+
+// ── seeded randomness: the same seed always gives the same course ──
+export function mulberry32(a) {
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+export const rng = mulberry32(seed);
+
+function makeNoise(s) {                       // smooth value noise, 0 … 1
+  const h = (ix, iz) => {
+    let n = Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263) ^ Math.imul(s, 1274126177);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    n ^= n >>> 16;
+    return (n >>> 0) / 4294967296;
+  };
+  const sm = t => t * t * (3 - 2 * t);
+  return (x, z) => {
+    const ix = Math.floor(x), iz = Math.floor(z), fx = sm(x - ix), fz = sm(z - iz);
+    const a = h(ix, iz), b = h(ix + 1, iz), c = h(ix, iz + 1), d = h(ix + 1, iz + 1);
+    return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+  };
+}
+export const noise = makeNoise(seed);

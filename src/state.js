@@ -1,0 +1,31 @@
+// Everything that changes while you play. Modules share it through these objects.
+
+import { initialMode } from './config.js';
+import { start } from './world.js';
+
+export const S = {
+  state: 'menu',         // menu | running | paused | finished
+  mode: initialMode,     // arcade | sim
+  // receiver
+  gainDb: 0,
+  channel: 'foxes',      // foxes | beacon
+  sense: false,
+  senseDir: 0,           // which sense button is held: +1 left (receiver turns left), -1 right, 0 none
+  rxAngle: 0,            // how far the receiver is turned right now, -90° … +90° in radians
+  // body
+  stamina: 1, exhausted: false, breath: 0, breathPhase: 0,
+  stepDist: 0, bobT: 0, bobAmp: 0,
+  // race
+  raceStart: 0, finalTime: 0,
+  punches: [],           // { code, t } in the order you found them
+  // simulation mode: a bearing waiting to be drawn on the map, and where the cursor is
+  placing: null, ghost: null,
+  // audio graph, created on the first click
+  audio: null, nextBird: 3,
+};
+
+export const player = { x: start.x, z: start.z, yaw: 0, pitch: 0 };
+export const keys = new Set();
+export const bearings = [];      // { x, z, yaw, color }
+
+export const forward = () => [-Math.sin(player.yaw), -Math.cos(player.yaw)];
