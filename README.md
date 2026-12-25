@@ -41,11 +41,11 @@ dependencies. Vite is the dev server and bundler.
 | `src/gfx/stage.js` | renderer, sky, sun and shadows, haze and valley mist |
 | `src/gfx/textures.js` | every texture, painted at load time (no image files) |
 | `src/gfx/terrain.js` | ground, the land beyond the map, trails, streams, marsh pools |
-| `src/gfx/shading.js` | canopy shade, crown lighting, wind sway and the near/far tree change, added to materials with `dress()` |
+| `src/gfx/shading.js` | canopy shade, crown lighting, smooth leaf edges, wind sway and the near/far tree change, added to materials with `dress()` |
 | `src/gfx/horizon.js` | hills and mountains on the horizon, drawn around the camera |
 | `src/gfx/shafts.js` | sun shafts and glare, added to the finished picture when you face the sun |
 | `src/gfx/contact.js` | soft dark patches on the ground under trees and buildings |
-| `src/gfx/plants.js` | trees (detailed and simple versions), ferns, sedge, grass |
+| `src/gfx/plants.js` | trees (detailed up close; far away, pictures of those same shapes on crossed cards), ferns, sedge, grass |
 | `src/gfx/props.js` | buildings and outbuildings, hunting stands, log stacks, boulders, fences, tapes, gates, control flags |
 | `src/gfx/receiverModel.js` | the two receivers at the side of the view: ferrite rod and loop (they differ in looks only) |
 | `src/gfx/instancing.js` | patches of repeated shapes, hidden when out of range |

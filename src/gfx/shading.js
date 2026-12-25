@@ -48,7 +48,10 @@ export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass
 //   canopy  'full': darker wherever trees stand over it. 'low': the same, but only its lowest few
 //           metres (a tree's own trunk and lower boughs; its top is in the sun).
 //   volume  lit as part of a rounded mass: soft light that wraps round, the far side of a leaf
-//           card a little darker instead of lit backwards.
+//           card a little darker instead of lit backwards. 'card' leaves out the darker far
+//           side, for a whole tree drawn on a card.
+//   leaves  for cut-out leaf cards: their cut edges are smoothed (with the antialiasing the
+//           canvas already has), and a card seen edge-on fades out instead of showing as a line.
 //   sway    bends with the wind, more the higher up it is.
 //   fadeOut / fadeIn  [distance, band]: dissolves away, or in, across `band` metres centred on
 //           `distance` from the camera. A pair of these swaps two versions of a thing unseen.
@@ -58,6 +61,7 @@ export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass
 // `key` tells apart materials whose own shader changes differ only in their numbers.
 export function dress(material, o = {}) {
   const before = material.onBeforeCompile;
+  if (o.leaves) material.alphaToCoverage = true;
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
     Object.assign(shader.uniforms, shared);
@@ -117,13 +121,19 @@ export function dress(material, o = {}) {
     if (o.patchy) fs = fs.replace('#include <color_fragment>', /* glsl */`
       #include <color_fragment>
       diffuseColor.rgb *= dressPatch(vCanopyPos.xz);`);
+    if (o.leaves) fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
+      {
+        vec3 flatNormal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+        diffuseColor.a *= smoothstep(0.08, 0.42, abs(dot(flatNormal, normalize(vViewPosition))));
+      }
+      #include <alphatest_fragment>`);
     if (o.volume) fs = fs
       .replace('#include <normal_fragment_begin>', /* glsl */`
         #include <normal_fragment_begin>
         #ifdef DOUBLE_SIDED
           normal *= faceDirection;                    // back to the way the crown faces, whichever side of the card this is
           nonPerturbedNormal = normal;
-          if (!gl_FrontFacing) diffuseColor.rgb *= 0.74;
+          ${o.volume === 'card' ? '' : 'if (!gl_FrontFacing) diffuseColor.rgb *= 0.74;'}
         #endif`)
       .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment
         .replace('saturate( dot( geometryNormal, directLight.direction ) )', 'saturate( dot( geometryNormal, directLight.direction ) * 0.62 + 0.38 )'));

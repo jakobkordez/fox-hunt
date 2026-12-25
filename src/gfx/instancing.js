@@ -13,7 +13,8 @@ const patches = [], dummy = new THREE.Object3D(), tint = new THREE.Color();
 // `at` gives an item's position when it is not the item itself. `shadow` makes the copies cast shadows.
 // `exact` drops the margin: the patch is drawn exactly while its centre is between `near` and `far`,
 // for a pair of layers that dissolve into each other across a band they both cover.
-export function instances(geo, mat, items, set, { near = 0, far = 400, size = 160, at = it => it, shadow = false, receive = true, exact = false } = {}) {
+// `each(mesh, list)` is called for every patch once it is filled, to give it something of its own.
+export function instances(geo, mat, items, set, { near = 0, far = 400, size = 160, at = it => it, shadow = false, receive = true, exact = false, each = null } = {}) {
   const buckets = new Map();
   for (const it of items) {
     const p = at(it), key = Math.floor(p.x / size) + ',' + Math.floor(p.z / size);
@@ -29,6 +30,7 @@ export function instances(geo, mat, items, set, { near = 0, far = 400, size = 16
       mesh.setMatrixAt(n, dummy.matrix);
     });
     mesh.computeBoundingSphere();
+    each?.(mesh, list);
     mesh.castShadow = shadow; mesh.receiveShadow = receive;
     mesh.visible = false;
     const [cx, cz] = key.split(',').map(Number);

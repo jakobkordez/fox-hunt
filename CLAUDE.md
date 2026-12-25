@@ -21,6 +21,8 @@ See README.md for the file map.
   the player before judging a screenshot. Hide `#hud`, `#map`, `#compass` for a clear view.
 - Shadows fall to the north-west (the sun is low in the south-east); look that way to check them.
   Facing the sun is `player.yaw = 3.79`: that is where the sun shafts and the warm haze show.
+- Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
+  `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
   the canvas keeps an alpha channel that `src/gfx/shafts.js` reads and then fills in.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.

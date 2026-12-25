@@ -144,6 +144,7 @@ export const roofMap = finish(fromHeights(256, shingleGrain, (v, x, y) => {
 // [0] spruce, as a tier of boughs seen from outside  [1] beech leaves  [2] bark  [3] pine needles
 // [4] birch bark     [5] hanging strands of small leaves (birch, willow)  [6] larch sprays  [7] oak leaves
 // [8] one spruce bough seen from above, the trunk at the top of the tile
+// [9] pine, as the end of a limb seen from outside: a rounded mass of needle tufts
 const COLS = 4, ROWS = 3, T = 512;
 const strokeColour = (h, s, l) => `hsl(${h}, ${s}%, ${l}%)`;
 const treeCanvas = document.createElement('canvas');
@@ -157,14 +158,34 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
     paint(); ctx.restore();
   };
   const along = (f, a, b, c) => (1 - f) * (1 - f) * a + 2 * f * (1 - f) * b + f * f * c;   // a point on a curve
-  // Clumps of overlapping leaves, dark ones underneath and sunlit ones on top, with gaps between.
-  const leafClumps = (count, spread, size, leaf, hue, passes) => {
+  // A spray of leaves: clumps of them scattered over a rough disc, shaded ones underneath and
+  // sunlit ones on top, each big enough to be seen as a leaf, with gaps of sky between the clumps.
+  // `leaf` is [length, width] in pixels and `outline` draws one along the x axis; each pass is
+  // [darkest, lightest, how much of a clump it covers].
+  const pointed = (len, wide) => { ctx.moveTo(-len / 2, 0); ctx.quadraticCurveTo(-len * 0.1, -wide, len / 2, 0); ctx.quadraticCurveTo(-len * 0.1, wide, -len / 2, 0); };
+  const lobed = (len, wide) => {
+    ctx.ellipse(0, 0, len / 2, wide * 0.27, 0, 0, 6.283);
+    for (const k of [-0.27, 0, 0.25]) for (const side of [-1, 1]) { ctx.moveTo(len * k + wide * 0.25, side * wide * 0.3); ctx.arc(len * k, side * wide * 0.3, wide * 0.25, 0, 6.283); }
+  };
+  const leafSpray = (count, spread, size, leaf, outline, hue, passes) => {
     const clumps = [...Array(count)].map(() => { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * T * spread; return [T * 0.5 + Math.cos(a) * r, T * 0.5 + Math.sin(a) * r, T * (size[0] + rnd() * (size[1] - size[0]))]; });
-    for (const [lo, hi, n] of passes) for (const [cx, cy, rad] of clumps) for (let i = 0; i < n; i++) {
-      const a = rnd() * 6.283, r = Math.sqrt(rnd()) * rad, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-      ctx.fillStyle = strokeColour(hue[0] + rnd() * (hue[1] - hue[0]), 36 + rnd() * 20, lo + rnd() * (hi - lo) + (1 - y / T) * 6);
-      ctx.beginPath(); ctx.ellipse(x, y, leaf[0] + rnd() * leaf[0] * 1.3, leaf[1] + rnd() * leaf[1] * 1.5, rnd() * 3.14, 0, 6.283); ctx.fill();
-    }
+    passes.forEach(([lo, hi, cover], pass) => {
+      for (const [cx, cy, rad] of clumps) for (let i = 0, n = cover * rad * rad * 3.14 / (leaf[0] * leaf[1] * 0.6); i < n; i++) {
+        const a = rnd() * 6.283, r = Math.sqrt(rnd()) * rad, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+        const len = leaf[0] * (0.75 + rnd() * 0.5), wide = leaf[1] * (0.75 + rnd() * 0.5), h = hue[0] + rnd() * (hue[1] - hue[0]), l = lo + rnd() * (hi - lo) + (1 - y / T) * 6;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(rnd() * 6.283);
+        ctx.fillStyle = strokeColour(h, 36 + rnd() * 20, l);
+        ctx.beginPath(); outline(len, wide); ctx.fill();
+        if (pass) {                                   // a sunlit leaf shows its midrib, and one half catches more light
+          ctx.fillStyle = strokeColour(h, 44, l + 7); ctx.globalAlpha = 0.5;
+          ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.quadraticCurveTo(-len * 0.1, -wide * 0.8, len / 2, 0); ctx.fill();
+          ctx.globalAlpha = 0.55; ctx.strokeStyle = strokeColour(h - 6, 30, l - 9); ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.lineTo(len * 0.42, 0); ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+      }
+    });
   };
 
   // [0] spruce: solid at the top (near the trunk), breaking into hanging twigs at the rim
@@ -201,7 +222,7 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
     twig(T / 2, 0, T / 2, T - 12, 17, 12);
   });
   // [1] beech: mid-green, fairly open
-  tile(1, () => leafClumps(17, 0.31, [0.08, 0.17], [6, 3], [76, 106], [[13, 24, 70], [24, 44, 46]]));
+  tile(1, () => leafSpray(24, 0.33, [0.07, 0.13], [23, 13], pointed, [76, 106], [[12, 22, 1.5], [24, 44, 0.8]]));
   // [2] bark: grey-brown and furrowed. The trunk's own colour tints it per species.
   {
     const bark = fbmTile(T, 6, [4, 8, 16, 32, 64], 6, 1), img = ctx.createImageData(T, T);
@@ -258,21 +279,42 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
     }
   });
   // [6] larch: thin hanging twigs set with soft tufts of short needles, light and see-through.
-  // A tier's tile goes once round the whole tree, so everything here is drawn narrow.
+  // A tier's tile goes three times round the tree, so everything here is drawn a little narrow.
   tile(6, () => {
-    for (let s = 0; s < 44; s++) {
-      const x0 = rnd() * T, len = T * (0.3 + rnd() * 0.7), x1 = x0 + (rnd() - 0.5) * 22;
-      ctx.strokeStyle = '#4b3d2c'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (let s = 0; s < 46; s++) {
+      const x0 = rnd() * T, len = T * (0.4 + rnd() * 0.6), x1 = x0 + (rnd() - 0.5) * 30;
+      ctx.strokeStyle = '#4b3d2c'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(x0, -5); ctx.lineTo(x1, len); ctx.stroke();
-      for (let i = 0; i < 13; i++) {
-        const f = rnd(), cx = x0 + (x1 - x0) * f + (rnd() - 0.5) * 5, cy = f * len + (rnd() - 0.5) * 12;
-        ctx.fillStyle = strokeColour(74 + rnd() * 20, 38 + rnd() * 16, 22 + rnd() * 22);
-        ctx.beginPath(); ctx.ellipse(cx, cy, 2.6 + rnd() * 2.2, 11 + rnd() * 9, (rnd() - 0.5) * 0.25, 0, 6.283); ctx.fill();
+      for (let i = 0; i < 34; i++) {                   // a tuft: a few short needles fanning from one point on the twig
+        const f = rnd(), cx = x0 + (x1 - x0) * f, cy = f * len, light = (i < 18 ? 19 : 30) + rnd() * 14;
+        ctx.strokeStyle = strokeColour(74 + rnd() * 20, 38 + rnd() * 16, light); ctx.lineWidth = 1.5 + rnd();
+        for (let n = 0; n < 6; n++) {
+          const a = 1.571 + (rnd() - 0.5) * 2.6, l = 7 + rnd() * 8;
+          ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * l * 0.5, cy + Math.sin(a) * l); ctx.stroke();
+        }
       }
     }
   });
   // [7] oak: darker, denser, bigger leaves
-  tile(7, () => leafClumps(24, 0.35, [0.1, 0.2], [8, 4.5], [72, 96], [[9, 18, 80], [18, 33, 52]]));
+  tile(7, () => leafSpray(30, 0.35, [0.08, 0.14], [30, 17], lobed, [72, 96], [[9, 17, 1.7], [18, 33, 0.9]]));
+  // [9] pine: tufts of long needles packed into a rounded mass, blue-green, the ones underneath in
+  // shade and the ones on top in the light, with a ragged edge of needle ends
+  tile(9, () => {
+    ctx.lineCap = 'round';
+    const tufts = [...Array(52)].map(() => { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * T * 0.35; return [T * 0.5 + Math.cos(a) * r * 1.12, T * 0.5 + Math.sin(a) * r * 0.86]; })
+      .sort((p, q) => q[1] - p[1]);                // the lowest first, so the upper ones lie over them
+    ctx.strokeStyle = '#4f3d2e'; ctx.lineWidth = 7;
+    for (let k = 0; k < 7; k++) { const [x, y] = tufts[Math.floor(rnd() * tufts.length)]; ctx.beginPath(); ctx.moveTo(T * 0.5, T * 0.66); ctx.lineTo(x, y); ctx.stroke(); }
+    for (const [cx, cy] of tufts) {
+      const high = 1 - cy / T;
+      for (let i = 0; i < 150; i++) {
+        const n = rnd() * 6.283, len = 24 + rnd() * 34, front = i >= 95;
+        ctx.strokeStyle = strokeColour(106 + rnd() * 38, 20 + rnd() * 18, (front ? 21 : 10) + rnd() * 11 + high * 12);
+        ctx.lineWidth = 1.8 + rnd() * 2.2;
+        ctx.beginPath(); ctx.moveTo(cx + (rnd() - 0.5) * 12, cy + (rnd() - 0.5) * 12); ctx.lineTo(cx + Math.cos(n) * len, cy + Math.sin(n) * len * 0.85); ctx.stroke();
+      }
+    }
+  });
 }
 export const treeAtlas = finish(treeCanvas, { repeat: false });
 // Move a geometry's UVs (0…1) into one tile of the atlas, with a small margin against bleeding.
@@ -344,18 +386,20 @@ export const flowerTuft = finish(makeCanvas(256, (ctx, size) => {
   }
 }), { repeat: false });
 export const sedgeTuft = tuft(34, 58, 46, 4.5);
-// ── forest-floor plants: wiry stems fanning up from the bottom edge, set with pairs of small leaves ──
-export const herbTuft = finish(makeCanvas(256, (ctx, size) => {
-  for (let s = 0; s < 16; s++) {
-    const x0 = size * (0.28 + rnd() * 0.44), top = size * (0.12 + rnd() * 0.5), x1 = x0 + (rnd() - 0.5) * size * 0.7;
-    ctx.strokeStyle = strokeColour(40, 30, 20); ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(x0, size); ctx.lineTo(x1, top); ctx.stroke();
-    for (let i = 0; i < 9; i++) {
-      const f = 0.2 + 0.8 * i / 8, x = x0 + (x1 - x0) * f, y = size + (top - size) * f;
-      for (const side of [-1, 1]) {
-        ctx.fillStyle = strokeColour(88 + rnd() * 30, 34 + rnd() * 18, 20 + rnd() * 18);
-        ctx.beginPath(); ctx.ellipse(x + side * (9 + rnd() * 5), y - 4, 10 + rnd() * 4, 6 + rnd() * 3, side * 0.5 + (rnd() - 0.5) * 0.5, 0, 6.283); ctx.fill();
-      }
+// ── forest-floor plants, seen from above: whorls of leaves at the tops of their stems, the shaded
+// ones underneath and the ones in the light over them, in a ragged patch with gaps ──
+export const herbTop = finish(makeCanvas(256, (ctx, size) => {
+  const whorls = [...Array(13)].map(() => { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * size * 0.36; return [size / 2 + Math.cos(a) * r, size / 2 + Math.sin(a) * r]; });
+  for (const [lo, hi, leaves] of [[12, 20, 6], [24, 40, 5]]) for (const [cx, cy] of whorls) {
+    const turn = rnd() * 6.283;
+    for (let i = 0; i < leaves; i++) {
+      const a = turn + i / leaves * 6.283 + (rnd() - 0.5) * 0.5, len = 24 + rnd() * 12, wide = 13 + rnd() * 6, hue = 86 + rnd() * 30, light = lo + rnd() * (hi - lo);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a);
+      ctx.fillStyle = strokeColour(hue, 34 + rnd() * 18, light);
+      ctx.beginPath(); ctx.moveTo(2, 0); ctx.quadraticCurveTo(len * 0.45, -wide, len, 0); ctx.quadraticCurveTo(len * 0.45, wide, 2, 0); ctx.fill();
+      ctx.strokeStyle = strokeColour(hue - 8, 30, light - 8); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(len * 0.9, 0); ctx.stroke();
+      ctx.restore();
     }
   }
 }), { repeat: false });
