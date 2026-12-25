@@ -42,14 +42,12 @@ function stem(from, to, r0, r1, shade, { tile = 2, span = 2, sides = 7 } = {}) {
 function trunk(height, rBase, rTop, shade, tile = 2, span = 2, rooted = rBase >= 0.19) {
   if (!rooted) return stem([0, 0, 0], [0, height, 0], rBase, rTop, shade, { tile, span });
   const waist = rBase + (rTop - rBase) * 0.95 / height, parts = [];        // the foot curves out below a metre, in two steps
-  {
-    parts.push(stem([0, 0.95, 0], [0, height, 0], waist, rTop, shade, { tile, span }),
-      stem([0, 0.25, 0], [0, 0.95, 0], rBase * 1.2, waist, shade, { tile, span: 99 }),
-      stem([0, -0.1, 0], [0, 0.25, 0], rBase * 1.6, rBase * 1.2, shade, { tile, span: 99 }));
-    for (let i = 0; i < 3 && rBase >= 0.24; i++) {
-      const a = (i + rnd() * 0.7) / 3 * 6.283, c = Math.cos(a), s = Math.sin(a), reach = rBase * (3.2 + rnd() * 1.4);
-      parts.push(stem([c * rBase * 0.9, 0.3, s * rBase * 0.9], [c * reach, -0.14, s * reach], rBase * 0.4, rBase * 0.1, shade, { tile, span: 99, sides: 5 }));
-    }
+  parts.push(stem([0, 0.95, 0], [0, height, 0], waist, rTop, shade, { tile, span }),
+    stem([0, 0.25, 0], [0, 0.95, 0], rBase * 1.2, waist, shade, { tile, span: 99 }),
+    stem([0, -0.1, 0], [0, 0.25, 0], rBase * 1.6, rBase * 1.2, shade, { tile, span: 99 }));
+  for (let i = 0; i < 3 && rBase >= 0.24; i++) {
+    const a = (i + rnd() * 0.7) / 3 * 6.283, c = Math.cos(a), s = Math.sin(a), reach = rBase * (3.2 + rnd() * 1.4);
+    parts.push(stem([c * rBase * 0.9, 0.3, s * rBase * 0.9], [c * reach, -0.14, s * reach], rBase * 0.4, rBase * 0.1, shade, { tile, span: 99, sides: 5 }));
   }
   return mergeGeometries(parts);
 }
@@ -60,8 +58,10 @@ const plain = hex => { const k = col(hex); return out => out.copy(k); };
 // `spread` is the width of the lowest tier, `taper` how much narrower the top one is and `power`
 // how late the narrowing starts; `skirt` is how far a tier hangs down, at the bottom and the top;
 // `stubs` is how many dead branch ends stick out of the bare trunk below the first tier.
+// `arms` is how many branches run out under each tier, for a tree you can see through: without them
+// its twigs would hang in the air.
 function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, power = 1, skirt = [2.7, 1.6], ragged = [0.42, 0.45],
-  bark = 0x6a5645, girth = 0.2, tint = [1, 1, 1], shadeLow = 0.62, barkSpan = 3.3, stubs = 0, boughs = 5.5, droop = 0.42, boughTile = 8, around = 1 }) {
+  bark = 0x6a5645, girth = 0.2, tint = [1, 1, 1], shadeLow = 0.62, barkSpan = 3.3, stubs = 0, boughs = 5.5, droop = 0.42, boughTile = 8, around = 1, arms = 0 }) {
   const barkColour = col(bark), dead = out => out.copy(barkColour).multiplyScalar(0.8);
   const parts = [trunk(top - 0.4, girth, 0.04, out => out.copy(barkColour), 2, barkSpan, barkSpan < 99 && girth >= 0.19)];
   for (let i = 0; i < stubs; i++) {
@@ -79,7 +79,8 @@ function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, po
       const a = Math.atan2(p.getZ(v), p.getX(v)), [out, drop] = jag[((Math.round(a / 6.283 * 9) % 9) + 9) % 9], w = 1 - ring;
       p.setXYZ(v, p.getX(v) * (1 + (out - 1) * w), p.getY(v) - drop * w, p.getZ(v) * (1 + (out - 1) * w));
     }
-    g.rotateY(rnd() * 6.283);
+    const turn = rnd() * 6.283;
+    g.rotateY(turn);
     g.translate(0, y0 + h / 2, 0);
     g.computeVertexNormals();
     if (around > 1) {                                      // the tile goes round the tier this many times, there and back, so what is painted on it stays small
@@ -91,6 +92,10 @@ function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, po
       const k = shadeOf * (0.6 + 0.4 * Math.min(1, Math.hypot(x, z) / r));
       out.setRGB(k * tint[0], k * tint[1], k * tint[2]);
     }));
+    for (let b = 0; b < arms; b++) {                       // placed without `rnd`, which the shapes made after this one go on drawing from
+      const j = (i + b * 2) % 9, [out, drop] = jag[j], a = (j + 0.25) / 9 * 6.283 - turn, l = r * out * 0.86;      // along a corner of the tier, to just short of its rim
+      parts.push(limb([0, y0 + h * 0.95, 0], [Math.cos(a) * l, y0 + h * 0.12 - drop * 0.86, Math.sin(a) * l], 0.045 - 0.02 * t, 0.01, dead));
+    }
     // Boughs: flat sprays that leave the trunk inside the tier and reach out past its rim,
     // drooping, so the tree's outline is branches and not a stack of cones.
     for (let b = 0, n = boughs && Math.max(2, Math.round(boughs * (0.45 + 0.55 * r / spread))); b < n; b++) {
@@ -164,7 +169,7 @@ const fir = {
   forest: () => conifer({ ...firLook, tiers: 8, firstY: 5.0, top: 10.6, spread: 1.75, stubs: 4 }),
 };
 // Larch: a conifer you can see through, with short tiers of light, soft needles.
-const larchLook = { tile: 6, around: 3, taper: 0.88, skirt: [2.2, 1.2], ragged: [0.7, 0.6], bark: 0x7a5e4c, girth: 0.19, shadeLow: 0.74, boughs: 0 };            // its twigs hang; they do not make sprays
+const larchLook = { tile: 6, around: 3, taper: 0.88, skirt: [2.2, 1.2], ragged: [0.7, 0.6], bark: 0x7a5e4c, girth: 0.19, shadeLow: 0.74, boughs: 0, arms: 4 };            // its twigs hang; they do not make sprays
 const larch = {
   full: () => conifer({ ...larchLook, tiers: 11, firstY: 2.6, top: 10.6, spread: 2.5 }),
   open: () => conifer({ ...larchLook, tiers: 8, firstY: 4.3, top: 10.9, spread: 2.7, taper: 0.84, ragged: [0.85, 0.7], stubs: 4 }),

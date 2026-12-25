@@ -145,8 +145,9 @@ export const roofMap = finish(fromHeights(256, shingleGrain, (v, x, y) => {
   return [k * 150, k * 130, k * 115];
 }));
 
-// ── tree atlas: nine tiles in one texture, so a whole tree is one draw call ──
+// ── tree atlas: ten tiles in one texture, so a whole tree is one draw call ──
 // [0] spruce, as a tier of boughs seen from outside  [1] beech leaves  [2] bark  [3] pine needles
+//     (no tree uses [3] any more; it stays, as every tile after it draws on from the same `rnd`)
 // [4] birch bark     [5] hanging strands of small leaves (birch, willow)  [6] larch sprays  [7] oak leaves
 // [8] one spruce bough seen from above, the trunk at the top of the tile
 // [9] pine, as the end of a limb seen from outside: a rounded mass of needle tufts
@@ -284,15 +285,16 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
     }
   });
   // [6] larch: thin hanging twigs set with soft tufts of short needles, light and see-through.
-  // A tier's tile goes three times round the tree, so everything here is drawn a little narrow.
+  // A tier's tile goes three times round the tree, so everything here is drawn a little narrow;
+  // but not so narrow that a twig breaks up into dashes a few metres away.
   tile(6, () => {
     for (let s = 0; s < 46; s++) {
       const x0 = rnd() * T, len = T * (0.4 + rnd() * 0.6), x1 = x0 + (rnd() - 0.5) * 30;
-      ctx.strokeStyle = '#4b3d2c'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.strokeStyle = '#4b3d2c'; ctx.lineWidth = 4; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(x0, -5); ctx.lineTo(x1, len); ctx.stroke();
       for (let i = 0; i < 34; i++) {                   // a tuft: a few short needles fanning from one point on the twig
         const f = rnd(), cx = x0 + (x1 - x0) * f, cy = f * len, light = (i < 18 ? 19 : 30) + rnd() * 14;
-        ctx.strokeStyle = strokeColour(74 + rnd() * 20, 38 + rnd() * 16, light); ctx.lineWidth = 1.5 + rnd();
+        ctx.strokeStyle = strokeColour(74 + rnd() * 20, 38 + rnd() * 16, light); ctx.lineWidth = 2.3 + rnd();
         for (let n = 0; n < 6; n++) {
           const a = 1.571 + (rnd() - 0.5) * 2.6, l = 7 + rnd() * 8;
           ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * l * 0.5, cy + Math.sin(a) * l); ctx.stroke();
