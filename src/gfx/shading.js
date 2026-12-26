@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { noise } from '../config.js';
 import { EXT, trees } from '../world.js';
-import { clock, shadowBox, renderer } from './stage.js';
+import { clock, shadowBox, shadeLight, renderer } from './stage.js';
 import { follow } from './quality.js';
 
 // ── canopy map: how much of the sky the trees close off, over the whole ground ──
@@ -47,7 +47,7 @@ export const canopyMap = (() => {
 
 const shared = {
   uCanopy: { value: canopyMap }, uCanopyScale: { value: 1 / (2 * EXT) }, uWind: clock,
-  uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up }, uShadowHalf: shadowBox.half,
+  uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up }, uShadowHalf: shadowBox.half, uShadeLight: shadeLight,
 };
 
 export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass on it
@@ -159,7 +159,7 @@ export function dress(material, o = {}) {
         vCanopyPos = (modelMatrix * dressAt).xyz;`);
     let fs = /* glsl */`
       uniform sampler2D uCanopy;
-      uniform float uCanopyScale, uShadowHalf;
+      uniform float uCanopyScale, uShadowHalf, uShadeLight;
       ${fade ? 'uniform vec2 uFade;' : ''}
       uniform vec3 uShadowCentre, uShadowRight, uShadowUp;
       varying vec3 vCanopyPos;
@@ -225,6 +225,13 @@ export function dress(material, o = {}) {
       {
         vec2 at = vCanopyPos.xz * uCanopyScale + 0.5;
         float cover = texture2D(uCanopy, at).r * step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5);
+        // Where the sun is kept off, light comes in from the sky at the side and off the ground around, most
+        // of all in a wood (shadeLight in stage.js), and greens are duller. It goes by how sun and sky share
+        // the light at this point, so what the sun shines on stays as it is.
+        float fromSun = dot(reflectedLight.directDiffuse, vec3(1.0)), fromSky = dot(reflectedLight.indirectDiffuse, vec3(1.0));
+        float inShade = uShadeLight * mix(0.1, 1.0, cover * cover) * (1.0 - smoothstep(0.0, 1.5, fromSun / max(fromSky, 0.00001)));
+        gl_FragColor.rgb += reflectedLight.indirectDiffuse * vec3(0.96, 1.0, 1.1) * inShade;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.08, 1.0, 0.86), min(0.3 * inShade, 0.4));
         ${o.canopy === 'low' ? 'cover *= 1.0 - smoothstep(1.5, 7.0, vCanopyH);\n        gl_FragColor.rgb *= 0.6 + 0.4 * smoothstep(-0.1, 1.1, vCanopyH);   // and its foot is dark, where it meets the ground' : ''}
         // Past the reach of the real shadows, shade stands in for them, broken by patches of sun.
         vec3 rel = vCanopyPos - uShadowCentre;

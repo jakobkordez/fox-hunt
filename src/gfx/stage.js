@@ -32,6 +32,9 @@ const ZENITH = new THREE.Color(0x3a6fb5), SUN_COLOR = new THREE.Color(0xffdfb4);
 scene.add(new THREE.HemisphereLight(0xb4cdf6, 0x5c553c, 0.85));
 export const sun = new THREE.DirectionalLight(SUN_COLOR, 5.0);
 scene.add(sun, sun.target);
+// How much sky light is added where the sun is kept off, in the thickest wood (0: none, 1: as much again); in the
+// open it is a tenth of that. Turn this for lighter or darker shade. See the end of dress() in shading.js.
+export const shadeLight = { value: 1.2 };
 
 // ── haze and mist. Haze thickens with distance and takes its colour from where you look: warm and
 // bright towards the sun, cool and blue away from it. It never swallows the land whole: however
