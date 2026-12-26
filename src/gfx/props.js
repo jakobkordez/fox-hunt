@@ -279,11 +279,15 @@ cabins.forEach((c, i) => {
     instances(geo, mat, stands, (s, d) => { d.position.set(s.x, groundAt(s.x, s.z), s.z); d.rotation.y = s.rot; }, { far: 420, shadow: true });
 }
 
-// Lay a copy on the slope at (x, z), judged over `reach` metres either way, turned by `rot` about its upright.
+// Lay a copy on the slope at (x, z), judged over `reach` metres either way, turned by `rot` about its upright, tipped by
+// `share` of the slope. Gives back how steep it is.
 const slant = new THREE.Vector3(), spin = new THREE.Quaternion();
-function lean(d, x, z, rot, reach) {
-  slant.set(groundAt(x - reach, z) - groundAt(x + reach, z), 2 * reach, groundAt(x, z - reach) - groundAt(x, z + reach)).normalize();
+function lean(d, x, z, rot, reach, share = 1) {
+  slant.set(groundAt(x - reach, z) - groundAt(x + reach, z), 2 * reach / share, groundAt(x, z - reach) - groundAt(x, z + reach));
+  const steep = Math.hypot(slant.x, slant.z) / (2 * reach);
+  slant.normalize();
   d.quaternion.setFromUnitVectors(UP, slant).multiply(spin.setFromAxisAngle(UP, rot));
+  return steep;
 }
 
 // ── log stacks: felled timber piled beside the trail between stakes, waiting for the truck ──
@@ -318,27 +322,29 @@ function lean(d, x, z, rot, reach) {
 // faces in the world, so copies turned differently each have their moss on the right side.
 // The grain is laid on from the three sides of the world and blended, so the shapes need no UVs, no
 // seam shows, and two copies of a shape do not have the same markings.
-// `foot` is the height in the shape's own measure up to which it is damp. To be passed to dress(),
+// `foot` is the height in the shape's own measure up to which it is damp, `fine` how much smaller than on a boulder
+// all its markings are. A copy with a colour of its own has more moss the greener that is. To be passed to dress(),
 // whose noise and world position it uses.
-export function weather(material, foot = -1e6) {
+export function weather(material, foot = -1e6, fine = 1) {
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { uFoot: { value: foot }, uRock: { value: rockMap } });
+    Object.assign(shader.uniforms, { uFoot: { value: foot }, uFine: { value: fine }, uRock: { value: rockMap } });
     shader.vertexShader = 'varying float vRockY;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockY = position.y;');
     shader.fragmentShader = /* glsl */`
-      uniform float uFoot;
+      uniform float uFoot, uFine;
       uniform sampler2D uRock;
       varying float vRockY;
       float rockGrain(vec3 p, vec3 w) {               // 0 to 1, about 0.5 in the middle
         float g = texture2D(uRock, p.zy).g * w.x + texture2D(uRock, p.xz).g * w.y + texture2D(uRock, p.xy).g * w.z;
         return clamp((sqrt(g) - 0.565) * 5.0 + 0.5, 0.0, 1.0);
       }
-      ${shader.fragmentShader}`.replace('#include <normal_fragment_maps>', /* glsl */`
+      ${shader.fragmentShader}`.replace('#include <map_fragment>', '').replace('#include <normal_fragment_maps>', /* glsl */`
       #include <normal_fragment_maps>
       {
-        vec3 at = vCanopyPos, face = inverseTransformDirection(normal, viewMatrix), w = pow(abs(face), vec3(4.0));
+        vec3 at = vCanopyPos * uFine, face = inverseTransformDirection(normal, viewMatrix), w = pow(abs(face), vec3(4.0));
         w /= w.x + w.y + w.z;
         float coarse = rockGrain(at * 0.55, w), grain = rockGrain(at * 2.3 + 0.37, w), specks = rockGrain(at * 1.15 + 0.71, w);
         float n = 0.5 + 1.6 * (dressNoise(at.xz * 1.5) * 0.4 + dressNoise(at.xy * 1.5 + 9.0) * 0.3 + dressNoise(at.zy * 1.5 + 21.0) * 0.3 - 0.5);      // broad patches
+        float grit = rockGrain(at * 4.1 + at.yzx * vec3(1.7, -1.3, 1.1) + vec3(n, specks, coarse) * 0.5, w);      // the finest, pushed about by the others, or its repeats would show as a weave
         // Cracks: two sets of bent planes through the rock, one lying and one steep, a metre or so apart. Each
         // is wide in places and closes to nothing in others. x: the open crack, y: the hollow either side of it.
         vec2 crack = vec2(0.0);
@@ -351,19 +357,23 @@ export function weather(material, foot = -1e6) {
           crack = max(crack, open * vec2(smoothstep(0.006 + 0.016 * open, 0.002, off), smoothstep(0.1, 0.0, off)));
         }
         // bumps: the slope of the grain across the surface, as three.js does for a bump map
-        float high = coarse * 0.05 + grain * 0.016 - crack.y * 0.035;
+        float high = (coarse * 0.04 + grain * 0.018 + grit * 0.008 - crack.y * 0.035) / uFine;
         vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
         float det = dot(sx, r1);
         normal = normalize(abs(det) * normal - sign(det) * (dFdx(high) * r1 + dFdy(high) * r2));
         vec3 fine = inverseTransformDirection(normal, viewMatrix);
 
-        diffuseColor.rgb *= (0.5 + coarse) * (0.65 + 0.7 * grain) * (0.75 + 0.5 * n);
+        float green = 0.0;
+        #ifdef USE_COLOR
+          green = (diffuseColor.g / diffuseColor.r - 1.0) * 0.9;
+        #endif
+        diffuseColor.rgb *= (0.7 + 0.6 * coarse) * (0.65 + 0.7 * grain) * (0.85 + 0.3 * n) * mix(1.0, 0.55 + 0.9 * grit, 0.35 + 0.65 * specks);
         diffuseColor.rgb *= 1.0 - 0.38 * crack.y;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.34) * (0.7 + 0.6 * grain), smoothstep(0.72, 0.88, specks + crack.y * 0.14) * smoothstep(0.75, 0.4, n) * 0.55);      // lichen
         float shaded = dot(face.xz, vec2(-0.604, -0.797));                         // towards the north-west
-        float moss = smoothstep(0.62, 0.78, face.y * 0.46 + fine.y * 0.14 + shaded * 0.3 + n * 0.42 + (specks - 0.5) * 0.16 + (grain - 0.5) * 0.12 + 0.05 + crack.y * 0.16
+        float moss = smoothstep(0.62, 0.78, face.y * 0.46 + fine.y * 0.14 + shaded * 0.3 + n * 0.42 + (specks - 0.5) * 0.16 + (grain - 0.5) * 0.12 + (grit - 0.5) * 0.1 + green + 0.05 + crack.y * 0.16
           + 0.3 * smoothstep(uFoot + 0.2, uFoot - 0.2, vRockY + (n - 0.5) * 0.5 + (specks - 0.5) * 0.3));      // it follows the cracks, and climbs from the turf
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.04, 0.062, 0.012), vec3(0.13, 0.17, 0.035), grain), moss * 0.94);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.04, 0.062, 0.012), vec3(0.13, 0.17, 0.035), grain * 0.7 + grit * 0.3), moss * 0.94);
         diffuseColor.rgb *= 1.0 - 0.8 * crack.x;                                     // dark in its depth, moss or no moss
         diffuseColor.rgb *= mix(0.22, 1.0, smoothstep(uFoot - 0.24, uFoot + 0.26, vRockY + (n - 0.5) * 0.25));
       }`);
@@ -429,8 +439,11 @@ export function weather(material, foot = -1e6) {
       mesh.castShadow = mesh.receiveShadow = true;
       rock.addLevel(mesh, far ? 100 : 0, 0.05);
     });
-    rock.scale.set(b.r, b.r, b.r * 1.05);
-    lean(rock, b.x, b.z, b.x, b.r);                            // so that its lower side is not left in the air
+    // It tips with less than half the slope and is sunk for the rest: the hill lies against its upper side, and its lower side is
+    // in the ground. More of its broad foot shows there, so it is made narrower for that, or it would reach farther out than it should.
+    const steep = lean(rock, b.x, b.z, b.x, b.r, 0.4), wide = b.r * (0.975 - 0.13 * steep);
+    rock.position.y -= steep * b.r * 0.6;
+    rock.scale.set(wide, b.r, wide * 1.05);
     scene.add(rock);
   });
   // the ground is dark where it closes round the rock (the same patches as in contact.js)
