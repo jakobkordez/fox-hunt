@@ -25,11 +25,12 @@ export function setMapLarge(on) { mapEl.classList.toggle('large', on); drawMap()
 
 // How the map lies on its canvas, in pixels of the screen: `m` the paper margin round the big map,
 // `k` pixels per metre, `u` pixels per symbol unit, `q` metres per symbol unit, (cx, cy) the middle.
+// `size` names all that the rest follows from: zooming the page can change the margin and leave `W` as it was.
 const marginOf = css => mapIsLarge() ? Math.round(18 + Math.max(0, css - 540) * 0.015) : 0;
 function layout() {
   const css = mapEl.clientWidth || 256, dpr = Math.min(devicePixelRatio || 1, 2800 / css), W = Math.round(css * dpr), m = marginOf(css) * dpr, small = !mapIsLarge();
   const k = (W - 2 * m) / CFG.worldSize, u = small ? W * (BIG_LAND ? 0.0015 : 0.0019) : Math.max(W - 2 * m, 570 * dpr) / 1024;
-  return { W, m, k, u, q: u / k, cx: W / 2, cy: W / 2, small, dpr };
+  return { W, m, k, u, q: u / k, cx: W / 2, cy: W / 2, small, dpr, size: small ? `${W}` : `${W} ${m} ${dpr}` };
 }
 const inMetres = (c, v) => c.setTransform(v.k, 0, 0, v.k, v.cx, v.cy);
 const inPixels = c => c.setTransform(1, 0, 0, 1, 0, 0);
@@ -286,12 +287,12 @@ function paintMargin(c, v) {
 }
 
 // One base for the small map and one for the big one. Both are painted the first time the map is
-// drawn, just after the first frame is on the screen, and again when the window has given them another size.
+// drawn, just after the first frame is on the screen, and again when the window or the page's zoom has given them another size or margin.
 const TOO_SMALL = { boulders: [], stands: [], logStacks: [], fences: [] };       // on the small map of the larger land these are specks that hide the paths
 const bases = { small: document.createElement('canvas'), large: document.createElement('canvas') };
 function baseFor(v) {
   const base = v.small ? bases.small : bases.large;
-  if (base.width === v.W && base.painted) return base;
+  if (base.painted === v.size) return base;
   const first = !land;
   land ??= { ...survey(), north: true };
   base.width = base.height = v.W;
@@ -299,7 +300,7 @@ function baseFor(v) {
   paintLand(c, v, v.small && BIG_LAND ? { ...land, ...TOO_SMALL } : land);
   if (v.m) paintMargin(c, v);
   c.getImageData(0, 0, 1, 1);                        // the browser puts painting off until the picture is wanted: now, please
-  base.painted = true;
+  base.painted = v.size;
   if (first) {                                       // the other size too, now: or the first Tab of a race would have to wait for it
     mapEl.classList.toggle('large'); baseFor(layout()); mapEl.classList.toggle('large');
     lap('map: base painted');
@@ -378,7 +379,7 @@ export function paintSymbols(canvases) {
 // in mapShows() as well, or the map will not follow it. A bearing, a placing and a ghost are each a
 // new object every time, and bearings only come and go at the end of the list, so the last one
 // stands for them all.
-const mapShows = v => [v.W, v.small, bearings.at(-1), S.placing, S.ghost, S.mode, S.test, foxes.filter(f => f.found).length];
+const mapShows = v => [v.size, v.small, bearings.at(-1), S.placing, S.ghost, S.mode, S.test, foxes.filter(f => f.found).length];
 let shown = null, at = null;           // what is on the canvas now, and where it has you
 const SEEN = 0.25;                     // you have moved enough to see when the arrow, or its tip as it turns, has gone this far, in pixels
 function mapChanged(v) {
@@ -388,7 +389,7 @@ function mapChanged(v) {
   return true;
 }
 // The browser may take a canvas away (a graphics driver restart) and give it back empty.
-for (const c of [mapEl, bases.small, bases.large]) c.addEventListener('contextrestored', () => { bases.small.painted = bases.large.painted = false; shown = null; });
+for (const c of [mapEl, bases.small, bases.large]) c.addEventListener('contextrestored', () => { bases.small.painted = bases.large.painted = null; shown = null; });
 
 export function drawMap() {
   const v = layout();

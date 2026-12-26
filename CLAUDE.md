@@ -18,7 +18,7 @@ See README.md for the file map.
   Anything new drawn over its base must also be listed in `mapShows()` in `src/map.js`, or it will not
   appear until something else changes.
 - The map (`src/map.js`) has two bases, small and big, each painted at the screen's own pixels: both on
-  the first `drawMap()`, and one again when the window has given it another size. `survey()` works out
+  the first `drawMap()`, and one again when its `size` in `layout()` changes (window or page zoom). `survey()` works out
   the land's outlines and contours once, in metres; `paintLand(c, v, f)` paints any piece of land.
   Symbols are sized in units (`q` metres or `u` pixels each). In Classic the small map leaves out `TOO_SMALL`.
 - The "Map symbols" pane is painted by the same code: a `<canvas data-symbol=…>` in `index.html` and an

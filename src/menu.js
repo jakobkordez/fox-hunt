@@ -129,6 +129,7 @@ $('courseForm').addEventListener('submit', e => { e.preventDefault(); takeCourse
 let open = null;
 const navFor = id => overlay.querySelector(`#menuNav [data-pane=${id}]`);
 export function openPane(id) {
+  if (id && overlay.dataset.screen === 'failed') return;           // nothing beside that screen, even if it came up while the game was loading
   if (open === 'guide' && id !== 'guide') keep('guide', 'seen');
   if (open) { $(open).hidden = true; navFor(open).setAttribute('aria-expanded', false); }
   open = id;
