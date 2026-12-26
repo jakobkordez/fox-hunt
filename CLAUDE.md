@@ -55,6 +55,19 @@ See README.md for the file map.
 - Test mode (`?test=1`, or the X key in game): endless stamina, a 14 m/s sprint and every fox
   shown on the map; such a run is not saved as a best.
 - `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
+- `?quality=auto|high|medium|low` sets how much the picture may cost (`src/gfx/quality.js`; the row
+  "Graphics" in the menu, and the choice is remembered, so say `&quality=high` when comparing views).
+  `high` is the full picture. Lower levels have fewer pixels, a smaller shadow square, thinner grass
+  that reaches less far, and simple trees, undergrowth and ferns sooner; `low` has no glow, sun shafts
+  or grading. The brush in a thicket is an obstacle and stays whole.
+- `window.ardf.quality`: `level`, `mode`, `settings`, `set(mode)`, and `feed(ms, hidden)`, which takes the
+  time of one race frame: call it with made-up times to drive the automatic mode. That mode goes down
+  a level after 3 s under 40 frames a second (plus 2 s it ignores at the start and after a change), and
+  tries the next level up after 45 s of full speed, each level once only.
+- A level may change nothing that needs a new shader, and `follow(fn)` is how a module hears of a
+  change. For a material that dissolves with distance, `reach` in `dress()` shrinks the fade and the
+  range `instances()` draws it in together.
+- `gl.finish()` does not wait for the GPU here: time it with `EXT_disjoint_timer_query_webgl2`.
 - A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`.
 
 ## Conventions
