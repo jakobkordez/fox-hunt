@@ -31,7 +31,7 @@ function plotBearing() {
     S.placing = { yaw: player.yaw }; S.ghost = null;
     document.body.classList.add('placing');
     setMapLarge(true);
-    document.exitPointerLock?.();
+    if (document.pointerLockElement === canvas) { letGo = performance.now(); document.exitPointerLock(); }
   }
 }
 function endPlacing(relock) {
@@ -120,10 +120,14 @@ function lockPointer() {
 // Esc releases the mouse, and the browser does not let a page stop that. With the big map open it
 // only closes the map and the race goes on (the next click takes the mouse back); otherwise it pauses.
 let released = -Infinity;
+let letGo = -Infinity;             // when the game itself last let the mouse go, to place a bearing: that release may come late, and is no Esc
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement === canvas) return;
   released = performance.now();
+  const ours = released - letGo < 1000;
+  letGo = -Infinity;
   if (S.state !== 'running' || S.placing) return;
+  if (ours) { showToast('Click to look around'); return; }
   if (mapIsLarge()) { setMapLarge(false); showToast('Map closed · click to look around'); } else pause();
 });
 // Esc as a key press. While the mouse is held it is the release above that counts, even in a browser that sends both.
