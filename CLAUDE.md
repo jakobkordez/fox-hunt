@@ -91,6 +91,7 @@ See README.md for the file map.
 - A drain's mouths (`a`, `b` of a crossing, with the way `out` each faces) stand where the ground as drawn is down on the stream's bed,
   further out than the points marked `under`; one is null where the stream runs straight on into the next trail's drain. `npm test` holds
   every mouth against the ground's mesh ("no drain is buried"). `src/gfx/crossings.js` roofs the drain back to where the bank covers it.
+- The foam's amount is the second number of the `water` attribute (`white` in `src/gfx/terrain.js`): steep places, below a step, below a drain.
 - A stream's line is put right only after everything that keeps away from streams has its place ("The streams' lines and ends"
   in `src/world.js`): steps are smoothed and ends cut back from trails. `streamDist` is then the new line and `laidDist` the
   first one, which later planting must ask, or trees move. One without room for a pool in its marsh is led on to one (`leadOn()`).
