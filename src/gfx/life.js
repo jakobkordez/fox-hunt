@@ -1,6 +1,7 @@
 // Small things that move: leaves coming down in the forest, midges dancing over the marsh pools,
 // butterflies in the meadows, a bird of prey circling overhead and now and then a passing flock;
-// and water that answers your feet, with drops thrown up and rings spreading.
+// water that answers your feet, with drops thrown up and rings spreading; and motes in the light
+// that falls through the crowns.
 // Looks only: nothing here makes a sound or touches the game. The midges move in their shader; the
 // rest is moved by script, a few dozen instances in all.
 
@@ -9,9 +10,9 @@ import { mulberry32 } from '../config.js';
 import { EXT, groundAt, vegClass, marshAt, trailEdge, streamDist, inBlock, eachTreeNear, pools, poolAt, streams } from '../world.js';
 import { S, player, keys, forward } from '../state.js';
 import { surfaceAt } from '../body.js';
-import { scene, renderer, clock, SUN_DIR } from './stage.js';
+import { scene, renderer, clock, SUN_DIR, cloudUniforms } from './stage.js';
 import { dress, gustAt, WIND, canopyMap } from './shading.js';
-import { quality } from './quality.js';
+import { quality, follow } from './quality.js';
 import { speciesOf } from './plants.js';
 
 const roll = mulberry32(0x6c1fe1ea), between = (a, b) => a + (b - a) * roll();      // never the world's rng: that would change the course
@@ -370,9 +371,85 @@ function moveWater(dt) {
   });
 }
 
+// ── motes ── Pollen, dust and tiny insects in the air of a wood. You see one only while the sun is
+// on it, and mostly when you look towards the sun. They fill a box that goes with you, but each stays
+// where it is in the world (one that leaves the box on one side comes in on the other, where none
+// shows). The shadow map says which are in a sunbeam, the canopy map which are in a wood at all.
+const MOTES = 1800, BOX = [15, 5.5, 15], drift = { value: new THREE.Vector3() };
+const motes = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, lights: true,                 // `lights`: for the shadow map
+  uniforms: { ...THREE.UniformsUtils.merge([THREE.UniformsLib.lights]), ...cloudUniforms, uClock: clock, uHeight: seen, uDrift: drift, uSun: { value: SUN_DIR }, uCanopy: { value: canopyMap } },
+  vertexShader: /* glsl */`
+    #include <common>
+    #include <shadowmap_pars_vertex>
+    uniform float uClock, uHeight;
+    uniform vec3 uDrift, uSun;
+    uniform sampler2D uCanopy;
+    attribute vec4 own;
+    varying float vShow;
+    void main() {
+      const vec3 BOX = vec3(${BOX.map(v => v.toFixed(1)).join(', ')});
+      vec3 at = position * BOX + uDrift * (0.7 + 0.6 * own.x) + 0.22 * vec3(sin(uClock * (0.3 + 0.4 * own.y) + own.z * 40.0), 0.6 * sin(uClock * (0.4 + 0.3 * own.z) + own.y * 40.0), cos(uClock * (0.35 + 0.3 * own.w) + own.x * 40.0));
+      vec3 middle = cameraPosition + vec3(0.0, 0.7, 0.0);
+      vec3 off = mod(at - middle + BOX * 0.5, BOX) - BOX * 0.5;
+      at = middle + off;
+      vec3 ray = at - cameraPosition;
+      float far = length(ray), real = (0.005 + 0.009 * own.w * own.w) * projectionMatrix[1][1] * 0.5 * uHeight / max(far, 0.3);          // its size in pixels
+      gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
+      gl_PointSize = clamp(real, 1.8, 5.0) + 1.0;
+      vec2 edge = 1.0 - smoothstep(0.32, 0.48, abs(off.xz) / BOX.xz);
+      float cover = texture2D(uCanopy, at.xz * ${(1 / (2 * EXT)).toExponential(6)} + 0.5).r;
+      float towards = max(dot(ray / far, uSun), 0.0);
+      vShow = smoothstep(0.1, 0.4, cover) * edge.x * edge.y * (1.0 - smoothstep(0.36, 0.5, abs(off.y) / BOX.y))
+        * smoothstep(0.9, 2.0, far) * min(1.0, real / 1.8 + 0.35)                      // never on your nose; smaller than a pixel or so: fainter instead
+        * (0.08 + 1.3 * towards * towards * towards) * (0.75 + 0.35 * sin(uClock * (1.5 + 2.0 * own.x) + own.w * 50.0));      // it turns, and glints
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+        vDirectionalShadowCoord[0] = directionalShadowMatrix[0] * vec4(at, 1.0);
+      #endif
+      if (vShow < 0.01) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    }`,
+  fragmentShader: /* glsl */`
+    #include <common>
+    #include <lights_pars_begin>
+    #include <shadowmap_pars_fragment>
+    varying float vShow;
+    void main() {
+      float lit = 1.0;
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+        DirectionalLightShadow s = directionalLightShadows[0];
+        lit = getShadow(directionalShadowMap[0], s.shadowMapSize, s.shadowIntensity, s.shadowBias, s.shadowRadius, vDirectionalShadowCoord[0]);
+      #endif
+      float a = (1.0 - smoothstep(0.2, 0.5, length(gl_PointCoord - 0.5))) * vShow * lit;
+      if (a < 0.01) discard;
+      gl_FragColor = vec4(vec3(2.2, 1.75, 1.05), min(a, 0.9));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+}));
+{
+  const at = [], own = [];
+  for (let n = 0; n < MOTES; n++) { at.push(roll(), roll(), roll()); own.push(roll(), roll(), roll(), roll()); }
+  motes.geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  motes.geometry.setAttribute('own', new THREE.Float32BufferAttribute(own, 4));
+  motes.frustumCulled = false;
+  motes.renderOrder = 6;
+  scene.add(motes);
+}
+follow(({ motes: share }) => { motes.geometry.setDrawRange(0, Math.round(MOTES * share)); });
+function moveMotes(dt) {
+  const blow = 0.1 + 0.5 * gustAt(near.x, near.z, now);        // the wood takes most of the wind
+  drift.value.x += WIND.x * blow * dt; drift.value.z += WIND.z * blow * dt; drift.value.y -= 0.02 * dt;
+  motes.visible = quality.settings.motes > 0 && treesNear();
+}
+// Whether there are trees enough about for any mote to show.
+function treesNear() {
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (treesOver(near.x + dx * 6, near.z + dz * 6) > 0.1) return true;
+  return false;
+}
+
 function tick(dt) {
   now += dt;
-  moveLeaves(dt); moveFlies(dt); moveHawk(dt); moveFlock(dt); moveWater(dt);
+  moveLeaves(dt); moveFlies(dt); moveHawk(dt); moveFlock(dt); moveWater(dt); moveMotes(dt);
   birdMesh.count = 2 + flock.size * 2;
   birdMesh.instanceMatrix.needsUpdate = true;
 }
@@ -386,11 +463,11 @@ export function updateLife(seconds, x, z) {
   tick(dt);
 }
 
-// For checks: step(dt) moves everything but the midges (they run on the shaders' clock) on by any
+// For checks: step(dt) moves everything but the midges and the motes' own wandering (the shaders' clock) on by any
 // number of seconds without waiting for them; the rest is what is alive and where.
 export const life = {
   step(dt) { for (let left = dt; left > 1e-6; left -= 1 / 30) tick(Math.min(left, 1 / 30)); },
   get counts() { return { leaves: leaves.filter(l => l.alive).length, butterflies: flies.filter(f => f.alive).length, flock: flock.size, drops: drops.filter(d => d.alive).length, rings: rings.filter(q => q.alive).length, swarms: pools.length, midges: pools.length * SWARM }; },
   leaves, butterflies: flies, hawk, flock, drops, rings,
-  meshes: { leaves: leafMesh, butterflies: flyMesh, birds: birdMesh, midges, drops: dropQuads.mesh, rings: ringQuads.mesh },
+  meshes: { leaves: leafMesh, butterflies: flyMesh, birds: birdMesh, midges, drops: dropQuads.mesh, rings: ringQuads.mesh, motes },
 };
