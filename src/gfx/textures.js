@@ -148,14 +148,15 @@ export const roofMap = finish(fromHeights(256, shingleGrain, (v, x, y) => {
   return [k * 150, k * 130, k * 115];
 }));
 
-// ── tree atlas: twelve tiles in one texture, so a whole tree is one draw call; the last is free ──
+// ── tree atlas: twelve tiles in one texture, so a whole tree is one draw call ──
 // [0] spruce, as a tier of boughs seen from outside  [1] a branch of beech leaves  [2] furrowed bark
 // [3] smooth bark (beech, fir, hazel)  [4] birch bark
 // [5] a weeping bough from the side (birch, willow): it leaves the trunk at the tile's left edge, BOUGH_FOOT
 //     of the way down, climbs and arches over, and leafy twigs hang from it in bundles
 // [6] larch sprays  [7] a branch of oak leaves
 // [8] one spruce bough seen from above, the trunk at the top of the tile
-// [9] a pine branch, brushes of needles at the ends of its twigs
+// [9] a pine branch from above, tufts of needles at the ends of its twigs  [11] the same from the side,
+//     growing in from the tile's left edge
 // [10] bark in plates (pine, spruce, larch)
 // The branches of [1], [7] and [9] grow from the middle of the tile's bottom edge.
 export const BOUGH_FOOT = 0.6;
@@ -386,34 +387,35 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
   });
   // [7] oak: darker, denser, bigger leaves
   tile(7, mulberry32(1107), () => leafyBranch(0.4, [31, 17], lobed, [72, 96], '#4d4335', [[10, 19, 9, 34], [19, 36, 16, 12]]));
-  // [9] pine: a branch that forks and forks again, with a brush of long needles at the end of every
-  // twig, blue-green, the shaded ones behind and the ones in the light in front, sky between them
-  tile(9, mulberry32(1109), () => {
-    ctx.lineCap = 'round';
-    const wood = [], tufts = [], grow = (x, y, a, len, wide, depth) => {
-      const x1 = x + Math.cos(a) * len, y1 = y + Math.sin(a) * len;
-      wood.push([x, y, x1, y1, wide]);
-      if (depth === 2) { tufts.push([x1, y1, a, 1], [(x + x1) / 2, (y + y1) / 2, a, 0.85]); return; }
-      const n = depth ? 3 : 7;
-      for (let i = 0; i < n; i++) {
-        const f = depth ? 0.5 + 0.5 * (i + own() * 0.6) / n : 0.24 + 0.76 * (i + own() * 0.4) / n, turn = ((i % 2) * 2 - 1) * (0.55 + own() * 0.55) * (i === n - 1 ? 0.3 : 1);
-        grow(x + (x1 - x) * f, y + (y1 - y) * f, a + turn, depth ? 34 + own() * 36 : T * 0.3 * (1.15 - 0.6 * f) * (0.75 + own() * 0.45), wide * 0.6, depth + 1);
+  // [9] and [11] pine: twigs with a tuft of long needles at the end of each, blue-green, close in the middle
+  // so that a tuft is still there from far away, spiky at its edge, and with the sky between it and the next.
+  const pineTuft = (x, y, a, r) => {
+    for (const [light, many, from, reach, spread, thick] of [[10, 30, 0.6, 0.6, 3, 3.4], [15, 20, 0.2, 1.25, 2.6, 3.2], [24, 18, 0.25, 1.15, 2.4, 2.6], [42, 15, 0.25, 1, 2.1, 2.4]]) {
+      ctx.strokeStyle = strokeColour(112 + own() * 34, 13 + own() * 11, light + own() * 5); ctx.lineWidth = thick;
+      ctx.beginPath();
+      for (let i = 0; i < many; i++) {
+        const n = a + (own() + own() - 1) * spread, l = r * reach * (0.65 + own() * 0.45), fx = x + (own() - 0.5) * r * from, fy = y + (own() - 0.5) * r * from;
+        ctx.moveTo(fx, fy); ctx.lineTo(Math.max(3, Math.min(T - 3, fx + Math.cos(n) * l)), Math.max(3, Math.min(T - 3, fy + Math.sin(n) * l)));
       }
-    };
-    grow(T / 2, T + 4, -1.571, T * 0.66, 9, 0);
-    const brush = ([x, y, a, k], light, many) => {
-      for (let g = 0; g < 3; g++) {
-        ctx.strokeStyle = strokeColour(108 + own() * 34, 20 + own() * 16, light + g * 4 + own() * 4 + (1 - y / T) * 10); ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        for (let i = 0; i < many; i++) { const n = a + (own() + own() - 1) * 2.3, l = k * (24 + own() * 26); ctx.moveTo(x + (own() - 0.5) * 8, y + (own() - 0.5) * 8); ctx.lineTo(Math.max(3, Math.min(T - 3, x + Math.cos(n) * l)), Math.max(3, y + Math.sin(n) * l)); }
-        ctx.stroke();
-      }
-    };
-    for (const t of tufts) brush([t[0] + (own() - 0.5) * 30, t[1] + (own() - 0.5) * 30, t[2], t[3]], 9, 22);
-    ctx.strokeStyle = '#5b422f';
-    for (const [x, y, x1, y1, wide] of wood) { ctx.lineWidth = Math.max(2.5, wide); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x1, y1); ctx.stroke(); }
-    for (const t of tufts) brush(t, 17, 20);
-  });
+      ctx.stroke();
+    }
+  };
+  // `main` is the limb as points along it, `twigs` lists [how far along (0 to 1), which way, how long, size of tuft]
+  const pineLimb = (main, twigs) => {
+    const at = f => { const s = f * (main.length - 1), i = Math.min(main.length - 2, Math.floor(s)); return [0, 1].map(k => main[i][k] + (main[i + 1][k] - main[i][k]) * (s - i)); };
+    ctx.lineCap = ctx.lineJoin = 'round';
+    const ends = twigs.map(([f, a, len, r]) => { const [x, y] = at(f), bend = a + (own() - 0.5) * 0.9; return [x, y, x + Math.cos(bend) * len * 0.5, y + Math.sin(bend) * len * 0.5, x + Math.cos(a) * len, y + Math.sin(a) * len, a, r]; });
+    ctx.strokeStyle = '#80593e';
+    for (const [x, y, x1, y1, x2, y2] of ends) { ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+    for (let i = 1; i < main.length; i++) { ctx.lineWidth = 15 - 9 * i / main.length; ctx.beginPath(); ctx.moveTo(...main[i - 1]); ctx.lineTo(...main[i]); ctx.stroke(); }
+    for (const [, , , , x, y, a, r] of ends) pineTuft(x, y, a, r);
+  };
+  // from above: it grows from the middle of the tile's bottom edge, with tufts to both sides
+  tile(9, mulberry32(1109), () => pineLimb([[256, 516], [240, 400], [272, 290], [250, 190], [262, 110]],
+    [...Array(30)].map((_, i) => { const f = 0.16 + 0.84 * i / 29, side = i % 2 ? 1 : -1; return [f, -1.571 + side * (1.25 - f * 0.75 + own() * 0.3), [200, 170, 60, 110, 130, 75][i % 6] * (1.05 - f * 0.5) * (0.8 + own() * 0.4), 36 + own() * 14]; })));
+  // from the side: it comes in at the left edge, and the tufts stand on it like a shelf, level on top and bare below
+  tile(11, mulberry32(1111), () => pineLimb([[-4, 400], [90, 372], [180, 384], [290, 330], [390, 336], [450, 290]],
+    [...Array(27)].map((_, i) => { const f = 0.12 + 0.88 * i / 26; return [f, -1.571 + (own() - 0.35) * 1.3, [200, 50, 130, 95, 165][i % 5] * (0.8 + own() * 0.35) * (1.1 - f * 0.35), 37 + own() * 14]; })));
   skip(143735);
 }
 export const treeAtlas = finish(treeCanvas, { repeat: false });

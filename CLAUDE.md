@@ -93,7 +93,7 @@ See README.md for the file map.
   brush). Grass and other tufts follow the slope at their foot (up to a slope of 1.2); the brush does not.
 - Each tile of the tree atlas (`src/gfx/textures.js`) but birch bark draws from a random source of
   its own. The `skip()` calls stand for what the old tiles drew from the common one: leave them, or
-  every texture painted after the atlas changes. Tile [11] is free.
+  every texture painted after the atlas changes.
 - The wind is `gustAt(x, z, t)` in `src/gfx/shading.js`, once in JS and once in GLSL with the same
   numbers: change both (`npm run check:shaders` compares them). In a shader, `windIn(instanceMatrix)` is its direction for a turned copy.
 - The forest floor's litter (`src/gfx/floor.js`) is laid square by square as you come near, one square

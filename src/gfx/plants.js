@@ -244,28 +244,72 @@ const larch = {
   full: () => conifer({ ...larchLook, tiers: 11, firstY: 2.6, top: 10.6, spread: 2.5 }),
   open: () => conifer({ ...larchLook, tiers: 8, firstY: 4.3, top: 10.9, spread: 2.7, taper: 0.84, ragged: [0.85, 0.7], stubs: 4 }),
 };
-// Scots pine: a long bare trunk, orange towards the top, under a crown of needle tufts that is
-// flat, or spread like an umbrella on forking limbs, or small on a crooked stem.
-const pineBark = (() => { const low = col(0x6b5a4c), high = col(0xa37650); return barked(PLATES, (out, x, y) => out.copy(low).lerp(high, Math.max(0, Math.min(1, (y - 3.5) / 3)))); })();
-// A pine's crown is a few pads of needles, each at the end of a limb and flatter than it is wide.
-// `at` lists them as [x, y, z, half-width, how many sprays]; the limbs leave the trunk at `fork`.
-const pads = (at, fork) => at.flatMap(([x, y, z, r, n]) => [
-  limb(fork, [x, y - r * 0.3, z], 0.1, 0.035, pineBark),
-  ...crownCards(9, n, 2.7, [x, y, z], [r, r * 0.5, r], 1.12, { depth: [0.15, 0.85] }),
-]);
+// Scots pine: a long trunk, grey and plated below and orange towards the top, with a few dead stubs on it,
+// under an open, flat-topped head: crooked limbs that run out level and then climb, each with a shelf of
+// needle tufts at its end and the sky between one shelf and the next.
+const pineBark = (() => { const low = col(0x6b5c50), high = col(0xb27e52); return barked(PLATES, (out, x, y) => out.copy(low).lerp(high, Math.max(0, Math.min(1, (y - 4) / 3)))); })();
+const pineStub = plain(0x6f6258, PLATES);
+// One card of pine: its foot is at `from`, it runs `len` metres the way `a` points and climbs by `climb`; `roll`
+// turns it round that line, from upright (0) to lying flat. Tile [11] is a shelf of tufts seen from the
+// side, tile [9] a branch seen from above. All are lit as one crown round `middle`, `wide` metres across.
+function pineSpray(tile, from, a, climb, len, high, roll, middle, wide) {
+  const g = new THREE.PlaneGeometry(len, high), uv = g.attributes.uv;
+  if (tile === 9) for (let v = 0; v < uv.count; v++) uv.setXY(v, uv.getY(v), uv.getX(v));      // this one grows from the bottom of its tile
+  g.translate(len / 2, tile === 9 ? 0 : high * 0.22, 0);
+  g.rotateX(roll); g.rotateZ(climb); g.rotateY(-a); g.translate(...from);
+  const p = g.attributes.position, n = g.attributes.normal;
+  for (let v = 0; v < p.count; v++) {
+    const nx = (p.getX(v) - middle[0]) / wide * 0.8, ny = 0.55 + (p.getY(v) - middle[1]) * 0.22, nz = (p.getZ(v) - middle[2]) / wide * 0.8, l = Math.hypot(nx, ny, nz) || 1;
+    n.setXYZ(v, nx / l, ny / l, nz / l);
+  }
+  return paint(atlasTile(g, tile), (out, x, y, z) => {
+    const k = 0.92 + 0.12 * Math.min(1, Math.hypot(x - middle[0], z - middle[2]) / wide) + 0.09 * Math.max(-2, Math.min(2, y - middle[1]));
+    out.setRGB(k, k, k);
+  });
+}
+// `line` is the trunk, as points from the foot up; `limbs` are [height they leave it at, which way, how far out,
+// how far up, size of the shelf]; `middle` and `wide` say where the crown is.
+function pineTree(line, wood, { limbs, stubs, middle, wide }) {
+  const parts = [...wood], at = y => { let i = 1; while (i < line.length - 1 && line[i][1] < y) i++; const p = line[i - 1], q = line[i], f = (y - p[1]) / (q[1] - p[1]); return [p[0] + (q[0] - p[0]) * f, y, p[2] + (q[2] - p[2]) * f]; };
+  for (const [y, a, l] of stubs) { const [x, , z] = at(y); parts.push(limb([x, y, z], [x + Math.cos(a) * l, y + l * 0.12, z + Math.sin(a) * l], 0.04, 0.015, pineStub, 3)); }
+  for (const [y, a, out, up, size] of limbs) {
+    const foot = at(y), bend = (rnd() < 0.5 ? -1 : 1) * (0.25 + rnd() * 0.25), go = (f, h, turn) => [foot[0] + Math.cos(a + turn) * out * f, y + up * h, foot[2] + Math.sin(a + turn) * out * f];
+    const knee = go(0.55, 0.25 + rnd() * 0.15, bend), end = go(1, 1, 0), spray = (tile, back, turn, climb, len, high, roll) =>
+      parts.push(pineSpray(tile, [end[0] - Math.cos(a + turn) * back, end[1] - Math.sin(climb) * back, end[2] - Math.sin(a + turn) * back], a + turn, climb, len, high, roll, middle, wide));
+    if (out > 0.3) parts.push(limb(foot, knee, 0.085, 0.06, pineBark, 3), limb(knee, end, 0.06, 0.025, pineBark, 3));
+    const tilt = () => (rnd() - 0.5) * 0.9;
+    spray(11, size * 0.45, tilt() * 0.4, 0.12, size * 1.15, size * 0.85, tilt());
+    spray(11, size * 0.1, 1.35 + tilt() * 0.5, 0.08, size * 0.85, size * 0.75, tilt());
+    spray(11, size * 0.1, -1.35 + tilt() * 0.5, 0.08, size * 0.85, size * 0.75, tilt());
+    if (size >= 2) spray(11, size * (0.75 + rnd() * 0.3), (rnd() < 0.5 ? -1 : 1) * (0.4 + rnd() * 0.3), 0.15, size * 0.95, size * 0.75, tilt());      // a big one has more tufts farther in
+    spray(9, size * 0.55, tilt() * 0.5, 0.1 + rnd() * 0.15, size * 1.3, size * 1.3, 1.571 + tilt() * 0.6);
+  }
+  return mergeGeometries(parts);
+}
+// The numbers that a pine's crown once drew from the common source, for the shapes made after it: `roots` of
+// them, then those of `cards` cards, which took one more for each that lay on top.
+const pineShape = (source, roots, cards, build) => () => {
+  for (let i = 0; i < roots; i++) rnd();
+  for (let i = 0; i < cards; i++) { rnd(); rnd(); rnd(); const u = rnd() * 2 - 1, d = 0.15 + rnd() * 0.7; rnd(); rnd(); if (u * d > 0.4) rnd(); rnd(); }
+  return apart(source, 0, 1, build)();
+};
+const pineStem = (from, to, r0, r1) => stem(from, to, r0, r1, pineBark, { sides: 6, span: 3 });
 const pine = {
-  flat: () => mergeGeometries([
-    trunk(9.4, 0.21, 0.09, pineBark),
-    ...pads([[0, 9.5, 0, 2.5, 13], [1.7, 8.1, 0.5, 1.5, 6], [-1.5, 8.5, -0.9, 1.5, 6], [0.1, 7.6, -1.5, 1.1, 4]], [0, 7.0, 0]),
-  ]),
-  umbrella: () => mergeGeometries([
-    trunk(7.3, 0.24, 0.15, pineBark),
-    ...pads([[1.9, 8.9, 0.4, 1.8, 7], [-1.7, 9.1, -1.0, 1.8, 7], [0.2, 9.6, 1.5, 1.7, 7], [-0.4, 9.4, -0.3, 1.6, 6], [0.1, 10.0, 0.1, 2.6, 9]], [0, 7.1, 0]),
-  ]),
-  crooked: () => mergeGeometries([
-    stem([0, 0, 0], [0.55, 5.1, 0.2], 0.2, 0.15, pineBark), stem([0.55, 5.0, 0.2], [-0.25, 9.3, -0.15], 0.15, 0.07, pineBark),
-    ...pads([[-0.25, 9.7, -0.15, 2.0, 11], [-1.4, 8.2, -0.6, 1.2, 5], [1.5, 5.3, 0.7, 0.9, 4]], [0.5, 4.6, 0.2]),
-  ]),
+  // drawn up in the crowd, its head flat
+  flat: pineShape(9007, 0, 58, () => pineTree([[0, 0, 0], [0, 9.9, 0]], [trunk(9.9, 0.21, 0.05, pineBark, 3)], {
+    limbs: [[6.6, 0.3, 1.9, 1.0, 1.9], [7.1, 2.5, 1.8, 1.2, 2.0], [7.6, 4.5, 1.8, 1.1, 1.9], [8.3, 1.4, 1.5, 1.2, 2.0], [8.6, 3.5, 1.5, 1.2, 2.0], [8.9, 5.6, 1.5, 1.1, 2.0], [9.8, 0.6, 0.2, 0.3, 2.0]],
+    stubs: [[4.2, 1.0, 0.7], [5.1, 3.9, 0.9], [5.8, 5.6, 0.6]], middle: [0, 9, 0], wide: 3,
+  })),
+  // the trunk divides, and the limbs carry a broad umbrella
+  umbrella: pineShape(9008, 6, 72, () => pineTree([[0, 0, 0], [0, 7.0, 0], [0.2, 9.8, 0.1]], [trunk(7.0, 0.24, 0.15, pineBark, 3), limb([0, 6.9, 0], [0.2, 9.9, 0.1], 0.12, 0.04, pineBark)], {
+    limbs: [[6.2, 5.5, 2.1, 1.7, 2.0], [6.7, 0.5, 2.2, 2.1, 1.9], [6.9, 3.2, 2.1, 2.1, 1.9], [7.1, 1.9, 2.1, 2.3, 2.0], [7.4, 4.3, 2.1, 2.2, 1.9], [8.3, 0.0, 1.3, 1.6, 2.0], [8.6, 2.6, 1.2, 1.5, 1.9], [9.6, 5.2, 0.5, 0.5, 1.9]],
+    stubs: [[4.0, 2.2, 0.8], [5.0, 0.2, 0.7], [5.6, 4.4, 0.9]], middle: [0, 9.2, 0], wide: 3.4,
+  })),
+  // a bent stem with a small head, and one low limb still alive
+  crooked: pineShape(9009, 0, 40, () => pineTree([[0, 0, 0], [0.55, 5.1, 0.2], [-0.25, 9.6, -0.15]], [pineStem([0, -0.1, 0], [0.55, 5.1, 0.2], 0.22, 0.15), pineStem([0.55, 5.0, 0.2], [-0.25, 9.7, -0.15], 0.15, 0.05)], {
+    limbs: [[4.9, 0.4, 1.3, 0.7, 1.5], [7.0, 3.5, 1.6, 1.1, 1.9], [7.7, 5.7, 1.4, 1.1, 1.8], [8.0, 2.2, 1.5, 1.1, 1.9], [8.6, 0.5, 1.2, 1.1, 2.0], [9.5, 3.9, 0.3, 0.4, 2.0]],
+    stubs: [[4.1, 3.4, 0.7], [6.0, 2.0, 0.8]], middle: [-0.1, 8.9, 0], wide: 2.6,
+  })),
 };
 // Beech: a smooth grey trunk under a tall rounded crown; some fork low, and one grown in the
 // crowd is a long pole with a small crown at the top.
