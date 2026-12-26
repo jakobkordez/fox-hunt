@@ -248,7 +248,6 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
       needled(x, y, x + (own() - 0.5) * 34, Math.min(T - 14 - own() * 40, y + l), 11, 4.5, 100 + own() * 30, [light - 4, light, light + 5]);
     }
   });
-  skip(29493);
   // [8] a bough: a stem down the middle, side twigs raking forward and shorter towards the tip,
   // needles on every twig, and air between the twigs
   tile(8, mulberry32(1108), () => {
@@ -268,10 +267,8 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
     ctx.beginPath(); ctx.moveTo(T / 2, 0); ctx.lineTo(T / 2 + 3, T * 0.55); ctx.stroke();
     needled(T / 2 + 2, T * 0.35, T / 2, T - 12, 11, 4, 110, [12, 17, 22]);
   });
-  skip(25547);
   // [1] beech: mid-green, fairly open
   tile(1, mulberry32(1101), () => leafyBranch(0.36, [23, 11], pointed, [76, 106], '#5a5040', [[14, 26, 7.5, 28], [28, 47, 13, 9]]));
-  skip(19328);
   // [2] [3] [10] bark. Each trunk's own colour tints it. The pattern goes round and meets where the
   // trunk closes, and every kind is as light, on the whole, as the others.
   {
@@ -315,7 +312,7 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
     });
   }
   // [4] birch bark: white, with thin dark dashes across it and black scars where branches fell
-  skip(20262);
+  skip(94630);
   tile(4, common, () => {
     ctx.fillStyle = '#e9e6dc'; ctx.fillRect(0, 0, T, T);
     for (let i = 0; i < 70; i++) {
@@ -333,17 +330,21 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
       ctx.beginPath(); ctx.moveTo(x - w, y + w * 0.5); ctx.quadraticCurveTo(x, y - w * 0.9, x + w, y + w * 0.5); ctx.quadraticCurveTo(x, y + w * 0.1, x - w, y + w * 0.5); ctx.fill();
     }
   });
-  // [5] hanging strands: thin twigs that droop from the top edge, thick with small leaves
-  tile(5, common, () => {
-    for (let s = 0; s < 30; s++) {
-      const x = 30 + rnd() * (T - 60), y = -10 + rnd() * T * 0.3, len = T * (0.5 + rnd() * 0.45), bend = (rnd() - 0.5) * 70;
+  // [5] hanging strands: thin twigs that droop from the top edge, set with small pointed leaves. The
+  // cards are twice as tall as wide, so a leaf is painted twice as wide as it is to look.
+  tile(5, mulberry32(1105), () => {
+    for (let s = 0; s < 33; s++) {                     // the outer ones start lower, so the top of the card is a round shoulder and not a cut edge
+      const x = 26 + own() * (T - 52), y = -10 + T * (own() * 0.2 + 0.3 * Math.pow(Math.abs(2 * x / T - 1), 2.2)), len = Math.min(T - 16 - y, T * (0.45 + own() * 0.5)), bend = (own() - 0.5) * 70;
       const px = f => along(f, x, x + bend, x + bend * 0.6), py = f => along(f, y, y + len * 0.5, y + len);
-      ctx.strokeStyle = '#3b3226'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + bend, y + len * 0.5, x + bend * 0.6, y + len); ctx.stroke();
-      for (const [lo, hi, n] of [[17, 26, 70], [26, 42, 50]]) for (let i = 0; i < n; i++) {
-        const f = rnd(), wide = 15 * (1 - f * 0.45);
-        ctx.fillStyle = strokeColour(78 + rnd() * 22, 34 + rnd() * 16, lo + rnd() * (hi - lo));
-        ctx.beginPath(); ctx.ellipse(px(f) + (rnd() - 0.5) * 2 * wide, py(f) + (rnd() - 0.5) * 14, 4 + rnd() * 4, 6 + rnd() * 5, (rnd() - 0.5) * 0.9, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = '#3b3226';
+      for (const [lo, hi, every] of [[16, 25, 7.5], [26, 43, 9.5]]) {
+        ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + bend, y + len * 0.5, x + bend * 0.6, y + len); ctx.stroke();
+        for (let d = own() * 8, side = 1; d < len; d += every * (0.6 + own() * 0.8), side = -side) {
+          const f = d / len, size = (17 + own() * 9) * (1 - f * 0.35), a = 1.571 - side * (0.25 + own() * 0.75), l = lo + own() * (hi - lo), h = 78 + own() * 22;
+          ctx.save(); ctx.translate(px(f), py(f)); ctx.scale(1.8, 1); ctx.rotate(a); ctx.translate(size * 0.5, 0);
+          ctx.fillStyle = strokeColour(h, 34 + own() * 16, l); ctx.beginPath(); pointed(size, size * 0.42); ctx.fill();
+          ctx.restore();
+        }
       }
     }
   });
@@ -366,10 +367,8 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
       }
     }
   });
-  skip(26726);
   // [7] oak: darker, denser, bigger leaves
   tile(7, mulberry32(1107), () => leafyBranch(0.4, [31, 17], lobed, [72, 96], '#4d4335', [[10, 19, 9, 34], [19, 36, 16, 12]]));
-  skip(21978);
   // [9] pine: a branch that forks and forks again, with a brush of long needles at the end of every
   // twig, blue-green, the shaded ones behind and the ones in the light in front, sky between them
   tile(9, mulberry32(1109), () => {
@@ -398,7 +397,7 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
     for (const [x, y, x1, y1, wide] of wood) { ctx.lineWidth = Math.max(2.5, wide); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x1, y1); ctx.stroke(); }
     for (const t of tufts) brush(t, 17, 20);
   });
-  skip(62511);
+  skip(143735);
 }
 export const treeAtlas = finish(treeCanvas, { repeat: false });
 // Move a geometry's UVs (0…1) into one tile of the atlas, with a small margin against bleeding.
