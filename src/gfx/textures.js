@@ -129,12 +129,15 @@ export const plankMap = finish(fromHeights(256, plankGrain, (v, x) => {
   return [k * 176, k * 150, k * 118];
 }));
 
-// ── the sawn end of a log: pale wood with growth rings ──
-export const logEndMap = finish(makeCanvas(64, (ctx, size) => {
-  ctx.fillStyle = '#c9a36c'; ctx.fillRect(0, 0, size, size);
-  ctx.strokeStyle = 'rgba(110, 72, 34, .5)'; ctx.lineWidth = 1.2;
-  for (let r = 4; r < 34; r += 4.5) { ctx.beginPath(); ctx.ellipse(size / 2 + 1, size / 2 - 1, r, r * 0.94, 0.4, 0, 7); ctx.stroke(); }
-  ctx.fillStyle = 'rgba(96, 60, 30, .8)'; ctx.beginPath(); ctx.arc(size / 2 + 1, size / 2 - 1, 2, 0, 7); ctx.fill();
+// ── the sawn end of a log: pale wood with fine growth rings, darker heartwood, drying cracks, a rim of bark ──
+export const logEndMap = finish(makeCanvas(128, (ctx, size) => {
+  const own = mulberry32(88), mid = size / 2 + 2;
+  const wood = ctx.createRadialGradient(mid, mid, 2, mid, mid, size / 2);
+  wood.addColorStop(0, '#94683e'); wood.addColorStop(0.45, '#ab8052'); wood.addColorStop(0.6, '#c6a273'); wood.addColorStop(1, '#bd9a6c');
+  ctx.fillStyle = wood; ctx.fillRect(0, 0, size, size);
+  for (let r = 3; r < 60; r += 1.8 + own() * 2) { ctx.strokeStyle = `rgba(92, 58, 28, ${0.12 + own() * 0.26})`; ctx.lineWidth = 0.6 + own() * 0.9; ctx.beginPath(); ctx.ellipse(mid, mid, r, r * 0.95, 0.4, 0, 7); ctx.stroke(); }
+  for (let n = 0; n < 6; n++) { const a = own() * 6.283, l = 16 + own() * 34; ctx.strokeStyle = 'rgba(52, 32, 16, .55)'; ctx.lineWidth = 0.8 + own(); ctx.beginPath(); ctx.moveTo(mid + Math.cos(a) * 4, mid + Math.sin(a) * 4); ctx.lineTo(mid + Math.cos(a + 0.08) * l, mid + Math.sin(a + 0.08) * l); ctx.stroke(); }
+  ctx.strokeStyle = '#3a2a1d'; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(size / 2, size / 2, size / 2 - 3, 0, 7); ctx.stroke();
 }), { repeat: false });
 
 // ── cabin roof: rows of wooden shingles ──
@@ -568,5 +571,77 @@ export const floorScatter = finish(makeCanvas(FLOOR_T * 2, ctx => {
     }
   });
 }), { repeat: false });
+// ── buildings and stacks. These draw from a random source of their own, so nothing above moves. ──
+const mason = mulberry32(4711);
+// A field-stone wall: rough stones in courses, set in pale mortar. Each is a rounded shape with its
+// upper edge lit and its lower edge dark, and the rock's own grain is laid over all of it.
+export const masonryMap = finish(makeCanvas(256, (ctx, size) => {
+  ctx.fillStyle = '#8b857a'; ctx.fillRect(0, 0, size, size);
+  ctx.lineJoin = 'round';
+  const N = 7, step = size / N;
+  for (let row = 0; row < N; row++) for (let n = 0, x = mason() * step; x < size + mason() * 4 && n < N; n++) {
+    const y = (row + 0.5) * step, wide = Math.min(step * (0.8 + mason() * 0.75), size - n), high = step * (0.92 + mason() * 0.12), tone = 82 + mason() * 58, warm = mason() * 16;
+    const corners = [[-1, -1], [0.1, -1.05], [1, -0.9], [1.03, 0.2], [0.92, 1], [-0.2, 1.04], [-1, 0.9], [-1.02, 0]].map(([a, b]) => [a * (wide / 2 - 2.5) + (mason() - 0.5) * 7, b * (high / 2 - 2.5) + (mason() - 0.5) * 7]);
+    const shape = (ox, oy) => { ctx.beginPath(); corners.forEach(([a, b], i) => { const [c, d] = corners[(i + 1) % 8]; ctx[i ? 'quadraticCurveTo' : 'moveTo'](...(i ? [ox + a, oy + b] : []), ox + (a + c) / 2, oy + (b + d) / 2); }); ctx.closePath(); };
+    for (const ox of [x + wide / 2, x + wide / 2 - size]) for (const oy of row === 0 ? [y, y + size] : row === N - 1 ? [y, y - size] : [y]) {
+      shape(ox, oy + 1.5); ctx.strokeStyle = 'rgba(40,36,32,.55)'; ctx.lineWidth = 4; ctx.stroke();
+      shape(ox, oy); ctx.fillStyle = `rgb(${tone + warm | 0},${tone + warm * 0.5 | 0},${tone | 0})`; ctx.fill();
+      ctx.save(); ctx.clip(); shape(ox, oy + 3); ctx.strokeStyle = 'rgba(255,250,235,.16)'; ctx.lineWidth = 4; ctx.stroke(); ctx.restore();
+    }
+    x += wide;
+  }
+  ctx.globalCompositeOperation = 'overlay'; ctx.drawImage(rockMap.image, 0, 0);
+}));
+// Lime plaster, one tile from the ground to the top of the wall: faint trowel marks, damp and
+// splashed earth along the foot, a little soot under the eaves.
+export const plasterMap = finish(makeCanvas(256, (ctx, size) => {
+  ctx.fillStyle = '#eeeae2'; ctx.fillRect(0, 0, size, size);
+  ctx.globalAlpha = 0.34; ctx.drawImage(rockMap.image, 0, 0); ctx.globalAlpha = 1;
+  const wash = ctx.createLinearGradient(0, 0, 0, size);
+  wash.addColorStop(0, 'rgba(70,64,56,.22)'); wash.addColorStop(0.12, 'rgba(70,64,56,0)'); wash.addColorStop(0.76, 'rgba(96,82,58,0)'); wash.addColorStop(0.92, 'rgba(96,82,58,.16)'); wash.addColorStop(1, 'rgba(80,68,48,.55)');
+  ctx.fillStyle = wash; ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = 'rgba(92,78,54,.03)';                // splashes
+  for (let i = 0; i < 260; i++) { const r = 2 + mason() * 16; ctx.beginPath(); ctx.ellipse(mason() * size, size - mason() * mason() * 64, r, r * (0.4 + mason() * 0.5), 0, 0, 7); ctx.fill(); }
+}));
+// Split firewood seen end on: rounds, halves and quarters packed together, dark between them.
+export const firewoodMap = finish(makeCanvas(256, (ctx, size) => {
+  ctx.fillStyle = '#1d140d'; ctx.fillRect(0, 0, size, size);
+  const N = 8, step = size / N;
+  for (let row = 0; row < N; row++) for (let n = 0; n < N; n++) {
+    const x = (n + (row % 2) * 0.5 + 0.5 + (mason() - 0.5) * 0.16) * step, y = (row + 0.5 + (mason() - 0.5) * 0.16) * step, r = step * (0.5 + mason() * 0.1), kind = mason(), turn = mason() * 6.283, light = 46 + mason() * 20, hue = 27 + mason() * 9;
+    for (const ox of [0, -size]) {                     // the last of an offset row comes round to the other side
+      ctx.save(); ctx.translate(x + ox, y); ctx.rotate(turn);
+      const arc = kind < 0.3 ? 6.283 : kind < 0.65 ? 3.3 : 1.9;
+      if (arc < 6) ctx.translate(-Math.cos(arc / 2) * r * 0.42, -Math.sin(arc / 2) * r * 0.42);
+      const R = arc < 6 ? r * 1.22 : r;
+      ctx.beginPath(); if (arc < 6) ctx.moveTo(0, 0); ctx.arc(0, 0, R, 0, arc); ctx.closePath();
+      ctx.fillStyle = `hsl(${hue}, 38%, ${light}%)`; ctx.fill();
+      ctx.lineWidth = 2.2; ctx.strokeStyle = 'rgba(38,25,15,.9)'; ctx.stroke();
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(90,56,28,.35)';
+      for (const q of [0.35, 0.6, 0.82]) { ctx.beginPath(); ctx.arc(0, 0, R * q, 0, arc); ctx.stroke(); }
+      ctx.restore();
+    }
+  }
+}));
+// Hay: a mat of thin stalks, mostly hanging. Drawn a colour at a time, which is much the quickest.
+export const hayMap = finish(makeCanvas(256, (ctx, size) => {
+  ctx.fillStyle = '#7d6a38'; ctx.fillRect(0, 0, size, size);
+  for (let tone = 0; tone < 18; tone++) {
+    const dark = tone % 3 === 0;
+    ctx.strokeStyle = `hsla(${42 + mason() * 14}, ${34 + mason() * 18}%, ${dark ? 18 + mason() * 12 : 46 + mason() * 24}%, .75)`; ctx.lineWidth = 0.9 + mason() * 1.3;
+    ctx.beginPath();
+    for (let i = 0; i < 130; i++) {
+      const x = mason() * size, y = mason() * size, a = 1.57 + (mason() - 0.5) * (mason() < 0.25 ? 3 : 1.1), len = 14 + mason() * 34, dx = Math.cos(a) * len, dy = Math.sin(a) * len;
+      for (const ox of [0, dx < 0 ? size : -size]) for (const oy of [0, -size]) { ctx.moveTo(x + ox, y + oy); ctx.lineTo(x + ox + dx, y + oy + dy); }      // what runs over an edge comes back in on the far side
+    }
+    ctx.stroke();
+  }
+}));
+// Barrier tape: half a metre red, half a metre white, the change between them on the slant.
+export const tapeMap = finish(makeCanvas(64, (ctx, size) => {
+  ctx.fillStyle = '#f2f2f0'; ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#d42626';
+  for (const o of [0, size]) { ctx.beginPath(); ctx.moveTo(o, 0); ctx.lineTo(o + 32, 0); ctx.lineTo(o + 24, size); ctx.lineTo(o - 8, size); ctx.fill(); }
+}));
 
 lap('textures');
