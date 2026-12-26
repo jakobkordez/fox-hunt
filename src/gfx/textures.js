@@ -722,6 +722,94 @@ const ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t);
 export const roundShade = shadeMap((x, y) => Math.pow(ease(1 - Math.hypot(x, y)), 1.6));
 export const boxShade = shadeMap((x, y) => ease((1 - Math.abs(x)) / 0.26) * ease((1 - Math.abs(y)) / 0.26));
 
+// ── the soil of the forest seen from close by, 2 m to a side: two grounds in one texture, each a
+// lightness that multiplies the ground's colour (128 leaves it as it is) and a warmth (0 grey, 255 rust).
+// red, green   under conifers: needles over dark crumbs of earth, with bits of twig and flakes of bark
+// blue, alpha  under beech and oak: whole and broken leaves, with stalks and crumbs between them
+// Every piece has its own thin shadow, so it needs hardly any bump. Drawn from a random source of its own. ──
+export const forestSoil = (() => {
+  const N = 1024, own = mulberry32(6021);
+  let nth = 0;
+  const spot = () => { nth++; return [(nth * 0.7548776662 + own() * 0.02) % 1 * N, (nth * 0.569840291 + own() * 0.02) % 1 * N]; };      // spread evenly: no thick and thin places that would show the repeat
+  const layer = paint => {
+    const board = document.createElement('canvas'), ctx = board.getContext('2d', { willReadFrequently: true });
+    board.width = board.height = N;
+    ctx.fillStyle = 'rgb(66,110,0)'; ctx.fillRect(0, 0, N, N);
+    const wraps = v => v < 60 ? [0, N] : v > N - 60 ? [0, -N] : [0];
+    const each = (x, y, draw) => { for (const ox of wraps(x)) for (const oy of wraps(y)) draw(x + ox, y + oy); };
+    const ink = (light, warm, a = 1) => `rgba(${Math.round(light)},${Math.round(warm)},0,${a})`;
+    const crumbs = (batches, r, lo, hi) => {       // many of one shade at a time: a path apiece would take far longer
+      for (let b = 0; b < batches; b++) {
+        ctx.fillStyle = ink(lo + own() * (hi - lo), 70 + own() * 90); ctx.beginPath();
+        for (let i = 0; i < 90; i++) { const [x, y] = spot(), q = r * (0.4 + own()); each(x, y, (px, py) => { ctx.moveTo(px + q, py); ctx.ellipse(px, py, q, q * 0.75, 0, 0, 6.283); }); }
+        ctx.fill();
+      }
+    };
+    const sticks = (batches, count, len, width, lo, hi, warmth, bend = 0) => {
+      for (let b = 0; b < batches; b++) {
+        const path = new Path2D();
+        for (let i = 0; i < count; i++) {
+          const [x, y] = spot(), a = own() * 6.283, l = len * (0.6 + own() * 0.8), dx = Math.cos(a) * l, dy = Math.sin(a) * l, k = (own() - 0.5) * bend;
+          each(x, y, (px, py) => { path.moveTo(px, py); if (bend) path.quadraticCurveTo(px + dx / 2 - dy * k, py + dy / 2 + dx * k, px + dx, py + dy); else path.lineTo(px + dx, py + dy); });
+        }
+        ctx.lineWidth = width * (0.8 + own() * 0.5);
+        ctx.strokeStyle = ink(30, 100, 0.5); ctx.translate(1.1, 1.1); ctx.stroke(path); ctx.translate(-1.1, -1.1);
+        ctx.strokeStyle = ink(lo + own() * (hi - lo), warmth[0] + own() * (warmth[1] - warmth[0])); ctx.stroke(path);
+      }
+    };
+    const leaves = (count, size, broken) => {
+      for (let i = 0; i < count; i++) {
+        const [x, y] = spot(), l = size * (0.7 + own() * 0.6), w = l * (0.5 + own() * 0.2), light = 66 + Math.sqrt(own()) * 105, warm = 70 + own() * 150, turn = own() * 6.283, cut = own() < broken ? own() * 0.8 - 0.4 : 1;
+        each(x, y, (px, py) => {
+          ctx.save(); ctx.translate(px, py); ctx.rotate(turn);
+          const half = (side, tone, a) => {
+            ctx.fillStyle = ink(tone, warm, a); ctx.beginPath(); ctx.moveTo(-l / 2, 0);
+            if (cut === 1) ctx.quadraticCurveTo(-l * 0.02, side * w * 1.05, l / 2, 0);
+            else { ctx.quadraticCurveTo(-l * 0.3, side * w * 0.55, cut * l * 0.5, side * w * 0.45); ctx.lineTo(cut * l * 0.5 + 3, 0); }
+            ctx.fill();
+          };
+          ctx.translate(1.5, 1.5); half(1, 25, 0.45); half(-1, 25, 0.45); ctx.translate(-1.5, -1.5);
+          half(1, light, 1); half(-1, light * 0.84, 1);
+          ctx.strokeStyle = ink(light * 0.68, warm, 0.8); ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(-l * 0.6, 0); ctx.lineTo(cut === 1 ? l * 0.45 : cut * l * 0.5, 0); ctx.stroke();
+          ctx.restore();
+        });
+      }
+    };
+    paint({ crumbs, sticks, leaves });
+    const data = ctx.getImageData(0, 0, N, N).data;
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) sum += data[i];
+    return { data, even: 128 / (sum / (N * N)) };  // so that it is, on the whole, neither lighter nor darker than the ground's own colour
+  };
+  const needles = layer(({ crumbs, sticks, leaves }) => {
+    crumbs(40, 4.4, 45, 125);
+    sticks(65, 340, 15, 1.4, 62, 180, [70, 210]);
+    crumbs(9, 3.5, 40, 100);
+    leaves(110, 15, 0.7);
+    sticks(10, 14, 46, 3.2, 85, 150, [30, 90], 0.4);
+    sticks(16, 255, 17, 1.4, 105, 215, [90, 230]);
+  });
+  const leafy = layer(({ crumbs, sticks, leaves }) => {
+    crumbs(50, 4, 45, 120);
+    leaves(2300, 20, 0.65);
+    sticks(12, 60, 22, 1.5, 70, 170, [40, 120]);
+    crumbs(8, 3, 45, 100);
+    leaves(900, 29, 0.35);
+    sticks(10, 60, 18, 1.4, 80, 180, [60, 160]);
+    sticks(8, 10, 44, 2.8, 80, 150, [30, 90], 0.4);
+  });
+  const both = new Uint8ClampedArray(N * N * 4);
+  for (let i = 0; i < both.length; i += 4) {
+    both[i] = needles.data[i] * needles.even; both[i + 1] = needles.data[i + 1];
+    both[i + 2] = leafy.data[i] * leafy.even; both[i + 3] = leafy.data[i + 1];
+  }
+  const t = new THREE.DataTexture(new Uint8Array(both.buffer), N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = Math.min(8, maxAniso); t.needsUpdate = true;
+  return t;
+})();
+
 // ── what lies on the forest floor, seen from above: four tiles, two by two. Painted last, so that
 // everything before it draws the same numbers from `rnd` as it always has.
 // [0] a scatter of beech leaves  [1] of oak leaves  [2] needles, twigs and flakes of bark  [3] a cushion of moss ──
@@ -733,7 +821,7 @@ export const floorScatter = finish(makeCanvas(FLOOR_T * 2, ctx => {
     for (let i = 0; i < count; i++) {
       const [x, y] = spot(0.47), l = len * (0.75 + rnd() * 0.5), w = wide * (0.6 + rnd() * 0.5), h = hue[0] + rnd() * (hue[1] - hue[0]), light = 25 + rnd() * 27;
       ctx.save(); ctx.translate(x, y); ctx.rotate(rnd() * 6.283);
-      for (const [dx, tone, side] of [[2, light * 0.5, 0], [0, light, 0], [0, light + 8, 1]]) {        // its shadow, the leaf, and the half that catches the light
+      for (const [dx, tone, side] of [[2, light * 0.62, 0], [0, light, 0], [0, light + 8, 1]]) {        // its shadow, the leaf, and the half that catches the light
         ctx.fillStyle = strokeColour(h, side ? 32 : 36, tone);
         ctx.beginPath(); ctx.moveTo(-l / 2 + dx, dx);
         const edge = s => { for (let k = 1; k <= 8; k++) { const f = k / 8, out = Math.sin(f * 3.1416) * w * (lobes && k % 2 ? 0.62 : 1); ctx.lineTo(-l / 2 + f * l + dx, s * out / 2 + dx); } };

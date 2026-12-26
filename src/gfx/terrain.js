@@ -5,16 +5,31 @@ import { rng, noise } from '../config.js';
 import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
 import { scene, camera } from './stage.js';
 import { dress, MEADOW, meadowAt, meadowTint, tawnyAt, canopyMap } from './shading.js';
-import { groundNormal, turfDetail, waterNormal, trailSurface, trailBumps, foamMap, pebbleMap } from './textures.js';
+import { groundNormal, turfDetail, forestSoil, waterNormal, trailSurface, trailBumps, foamMap, pebbleMap } from './textures.js';
 
 const TILE = 5;                                  // metres per repeat of the ground grain
 
 // The ground cover is fibrous close to (thatch, needles), and drifts between lush and dry far off.
 const groundMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, map: turfDetail, normalMap: groundNormal, normalScale: new THREE.Vector2(0.5, 0.5) });
+// Under trees, close to, it is the soil itself: needles or leaves and what lies between them (`soil`, 0 outside the forest).
 groundMaterial.onBeforeCompile = shader => {
-  shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
-    diffuseColor.rgb *= 0.34 + texture2D(map, vMapUv).rgb * 0.92 + texture2D(map, vMapUv * 0.31 + 0.47).rgb * 0.26;
-    diffuseColor.rgb *= 0.86 + 0.2 * smoothstep(14.0, 50.0, distance(vCanopyPos.xz, cameraPosition.xz));   // far off it stands in for the grass, whose tips are lighter`);
+  shader.uniforms.uSoil = { value: forestSoil };
+  shader.vertexShader = 'attribute vec2 soil;\nvarying vec2 vSoil;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSoil = soil;');
+  shader.fragmentShader = 'uniform sampler2D uSoil;\nvarying vec2 vSoil;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - 0.8 * vSoil.x);')).replace('#include <map_fragment>', /* glsl */`
+    vec3 plainGround = diffuseColor.rgb;    diffuseColor.rgb *= 0.34 + texture2D(map, vMapUv).rgb * 0.92 + texture2D(map, vMapUv * 0.31 + 0.47).rgb * 0.26;
+    diffuseColor.rgb *= 0.86 + 0.2 * smoothstep(14.0, 50.0, distance(vCanopyPos.xz, cameraPosition.xz));   // far off it stands in for the grass, whose tips are lighter
+    vec2 soilUv = vCanopyPos.xz * 0.5, soilX = dFdx(soilUv), soilY = dFdy(soilUv);
+    float bySoil = vSoil.x * (1.0 - smoothstep(9.0, 26.0, length(vViewPosition)));
+    if (bySoil > 0.0) {
+      // Laid twice, turned and shifted, in patches, so that no eye finds the repeat.
+      const mat2 TURN = mat2(0.8, 0.6, -0.6, 0.8);
+      float drift = dressNoise(vCanopyPos.xz * 0.9 + 3.0), other = smoothstep(0.42, 0.58, drift), leafy = smoothstep(0.35, 0.65, vSoil.y + (dressNoise(vCanopyPos.xz * 2.1 + 70.0) - 0.5) * 1.1);
+      vec4 lies = mix(textureGrad(uSoil, soilUv, soilX, soilY), textureGrad(uSoil, TURN * soilUv + 0.37, TURN * soilX, TURN * soilY), other);
+      vec2 piece = mix(lies.rg, lies.ba, leafy);
+      vec3 soilColour = plainGround * piece.x * 1.96 * mix(vec3(0.93, 1.0, 1.12), vec3(1.1, 0.98, 0.8), piece.y) * (0.88 + 0.24 * dressNoise(vCanopyPos.xz * 1.7 + 11.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, soilColour, bySoil);
+    }`);
+  if (!shader.fragmentShader.includes('0.8 * vSoil.x')) console.warn('ground: the shader has changed, the forest soil will look embossed');
 };
 dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
 
@@ -61,7 +76,7 @@ let drawnAt = null;                              // the height of the ground as 
     tiltZ = s === s && n === n ? (s - n) / (2 * STEP) : s === s ? (s - here) / STEP : n === n ? (here - n) / STEP : 0;
   };
   // Room for every corner of the grid and, at the most, a full set for each finer cell.
-  const room = GN1 * GN1 + splits * (FINE + 1) * (FINE + 1), pos = new Float32Array(room * 3), nrm = new Float32Array(room * 3), colr = new Float32Array(room * 3), uv = new Float32Array(room * 2);
+  const room = GN1 * GN1 + splits * (FINE + 1) * (FINE + 1), pos = new Float32Array(room * 3), nrm = new Float32Array(room * 3), colr = new Float32Array(room * 3), uv = new Float32Array(room * 2), bed = new Float32Array(room * 2);      // bed: how much this is forest soil, and how much of it leaves
   let count = 0;
   // One vertex: its height, which way it faces, and its colour. `light` is its own lightness.
   // `here` is how far the ground has been moved at this point (null where nothing has touched it).
@@ -98,6 +113,7 @@ let drawnAt = null;                              // the height of the ground as 
     }
     c.multiplyScalar(light);
     const n = count++, o = n * 3;
+    if (cls === 1 && !wetland) { bed[n * 2] = benched ? ramp(streamDist(x, z), 0.8, 2.2) : 1; bed[n * 2 + 1] = ramp(soilAt(x, z), 0.52, 0.36); }
     pos[o] = x; pos[o + 1] = y; pos[o + 2] = z; nrm[o] = -sx / l; nrm[o + 1] = 1 / l; nrm[o + 2] = -sz / l;
     colr[o] = c.r; colr[o + 1] = c.g; colr[o + 2] = c.b; uv[n * 2] = x / TILE; uv[n * 2 + 1] = z / TILE;
     return n;
@@ -154,7 +170,7 @@ let drawnAt = null;                              // the height of the ground as 
   }
   const shared = {
     position: new THREE.BufferAttribute(pos.slice(0, count * 3), 3), normal: new THREE.BufferAttribute(nrm.slice(0, count * 3), 3),
-    color: new THREE.BufferAttribute(colr.slice(0, count * 3), 3), uv: new THREE.BufferAttribute(uv.slice(0, count * 2), 2),
+    color: new THREE.BufferAttribute(colr.slice(0, count * 3), 3), soil: new THREE.BufferAttribute(bed.slice(0, count * 2), 2), uv: new THREE.BufferAttribute(uv.slice(0, count * 2), 2),
   };
   drawnAt = (x, z) => {
     const gx = (x + EXT) / GRID, gz = (z + EXT) / GRID, ix = Math.floor(gx), iz = Math.floor(gz), n = isSplit(ix, iz) ? FINE : 1;
