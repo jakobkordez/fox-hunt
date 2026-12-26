@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors } from '../world.js';
 import { scene, place } from './stage.js';
-import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, masonryMap, plasterMap, firewoodMap, hayMap, treeAtlas, atlasTile, flagMap, roundShade } from './textures.js';
+import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, masonryMap, plasterMap, firewoodMap, hayMap, tapeMap, treeAtlas, atlasTile, flagMap, roundShade } from './textures.js';
 import { instances } from './instancing.js';
 import { dress } from './shading.js';
 import { mulberry32, lap } from '../config.js';
@@ -438,39 +438,53 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   for (const { pts, half } of corridors) {
     const side = Math.max(2, half + 0.9), last = pts.length - 1;
     for (const s of [-side, side]) {
-      let prev = null, n = 0;
+      let prev = null;
       for (let i = 0; i <= last; i += Math.min(5, Math.max(1, last - i))) {
         const a = pts[Math.max(0, i - 2)], b = pts[Math.min(last, i + 2)], len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
         const p = { x: pts[i].x - (b.z - a.z) / len * s, z: pts[i].z + (b.x - a.x) / len * s };
         stakes.push(p);
-        if (prev) tapes.push({ a: prev, b: p, red: n % 2 === 0 });
-        prev = p; n++;
+        if (prev) tapes.push({ a: prev, b: p });
+        prev = p;
         if (i === last) break;
       }
     }
   }
   const stakeG = new THREE.CylinderGeometry(0.018, 0.018, 1.1, 5); stakeG.translate(0, 0.55, 0);
   instances(stakeG, matte(0xdedede), stakes, (p, d) => { d.position.set(p.x, groundAt(p.x, p.z), p.z); }, { far: 250, shadow: true });
-  const lay = span(1);
-  instances(new THREE.BoxGeometry(0.004, 0.075, 1), matte(0xffffff, { side: THREE.DoubleSide }), tapes, (t, d, tint) => {
-    lay(t, d);
-    tint.set(t.red ? 0xd42626 : 0xf2f2f2);
-    return true;
-  }, { far: 250, at: t => t.a });
+  // The tape: a strip five metres long before it is fitted between two stakes, hanging down in the
+  // middle and turned over once along the way, as tape does.
+  const lay = span(1), tapeG = new THREE.PlaneGeometry(1, 0.075, 10, 1).rotateY(Math.PI / 2);
+  for (let { position: p, uv } = tapeG.attributes, i = 0; i < p.count; i++) {
+    const z = p.getZ(i), y = p.getY(i), twist = 0.9 * Math.sin((z + 0.5) * Math.PI) * Math.sin(z * 5);
+    p.setXYZ(i, y * Math.sin(twist), y * Math.cos(twist) - 0.11 * (1 - 4 * z * z), z);
+    uv.setX(i, uv.getX(i) * 5);
+  }
+  tapeG.computeVertexNormals();
+  instances(tapeG, matte(0xffffff, { map: tapeMap, side: THREE.DoubleSide }), tapes, lay, { far: 250, at: t => t.a });
 }
 
 // ── controls: the orange-and-white prism on a stake. Foxes and the beacon also have the
 // transmitter box at the foot and its antenna wire going up into the trees. ──
 {
   const flag = flagMap.clone(); flag.wrapS = THREE.RepeatWrapping; flag.repeat.set(3, 1); flag.needsUpdate = true;
-  const prismG = new THREE.CylinderGeometry(0.2, 0.2, 0.3, 3, 1, true), stakeG = new THREE.CylinderGeometry(0.012, 0.012, 1.15, 5);
-  const wireG = new THREE.CylinderGeometry(0.006, 0.006, 7, 4), boxG = new THREE.BoxGeometry(0.26, 0.14, 0.18);
-  const cloth = matte(0xffffff, { map: flag, side: THREE.DoubleSide }), steel = matte(0x3a3a3a), olive = matte(0x4a5238);
+  const prismG = new THREE.CylinderGeometry(0.2, 0.2, 0.3, 3, 1, true), wireG = new THREE.CylinderGeometry(0.006, 0.006, 7, 4);
+  const cloth = matte(0xffffff, { map: flag, side: THREE.DoubleSide }), steel = matte(0x3a3a3a);
+  // The transmitter: a case with a lid, two straps and a carrying handle, its antenna lead, and the
+  // stake. All of it as dark as before or darker: it must not be seen from farther off.
+  const gear = kit(), olive = new THREE.Color(0x4a5238), strap = new THREE.Color(0x23271c), metal = new THREE.Color(0x3a3a3a);
+  gear.frame();
+  gear.put(metal, new THREE.CylinderGeometry(0.012, 0.012, 1.25, 5), 0, 0.525, 0);
+  gear.frame(0.3, 0, 0.1);
+  gear.put(olive, box(0.26, 0.2, 0.18), 0, 0.01, 0);
+  gear.put(olive, box(0.272, 0.03, 0.192), 0, 0.125, 0);
+  gear.put(strap, box(0.262, 0.008, 0.182), 0, 0.107, 0);
+  for (const x of [-0.08, 0.08]) gear.put(strap, box(0.022, 0.2, 0.198), x, 0.045, 0);
+  gear.beam(strap, [-0.04, 0.14, 0], [-0.04, 0.165, 0], 0.012); gear.beam(strap, [0.04, 0.14, 0], [0.04, 0.165, 0], 0.012); gear.beam(strap, [-0.046, 0.17, 0], [0.046, 0.17, 0], 0.012);
+  const [[, gearG]] = gear.merged();
   for (const p of [...foxes, beacon]) {
     const g = new THREE.Group();
     add(g, prismG, cloth, 0, 1.0, 0);
-    add(g, stakeG, steel, 0, 0.575, 0);
-    add(g, boxG, olive, 0.3, 0.07, 0.1);
+    add(g, gearG, painted, 0, 0, 0);
     add(g, wireG, steel, 0.3, 3.6, 0.1).castShadow = false;
     g.position.set(p.x, groundAt(p.x, p.z), p.z); g.rotation.y = p.x;
     scene.add(g);
@@ -488,14 +502,36 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return matte(0xffffff, { map: t });
   };
-  const postG = new THREE.CylinderGeometry(0.05, 0.05, 3.1, 8), bannerG = new THREE.BoxGeometry(4.5, 0.8, 0.03), pole = matte(0xe6e6e6);
+  // The cloth: a front and a back, so that the lettering reads from both sides, hanging in shallow
+  // folds between its two ends and drawn in a little where it is not tied.
+  const sheet = new THREE.PlaneGeometry(4.5, 0.8, 24, 2), cloth = mergeGeometries([sheet, sheet.clone().rotateY(Math.PI)]);
+  for (let p = cloth.attributes.position, i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), slack = 1 - (x / 2.25) ** 2;
+    p.setXYZ(i, x, y - 0.05 * slack + (y < -0.1 ? 0.025 * Math.cos(x * 5.6) * slack : 0), slack * (0.05 * Math.sin(x * 2.9 + 0.6) + 0.02 * Math.sin(x * 7.3 + y * 2)) * (0.9 - y * 0.8) + (i < p.count / 2 ? 0.004 : -0.004));
+  }
+  cloth.computeVertexNormals();
+  const white = new THREE.Color(0xe6e6e6), rope = new THREE.Color(0xb9b29a), peg = new THREE.Color(0x4a3a28);
   corridors.forEach(({ pts }, i) => {
     const p = i ? pts.at(-1) : pts[0], g = new THREE.Group();
     const a = i ? pts.at(-4) ?? pts[0] : pts[0], b = i ? pts.at(-1) : pts[Math.min(3, pts.length - 1)];   // the way the trail runs through the gate
-    add(g, postG, pole, -2.3, 1.55, 0); add(g, postG, pole, 2.3, 1.55, 0);
-    add(g, bannerG, i ? banner('FINISH', '#c22424') : banner('START', '#1d5fb0'), 0, 2.7, 0);
-    g.position.set(p.x, groundAt(p.x, p.z), p.z);
-    g.rotation.y = Math.atan2(b.x - a.x, b.z - a.z) + (i ? 0 : Math.PI);      // the lettering faces the runner coming up to it
+    const turn = Math.atan2(b.x - a.x, b.z - a.z) + (i ? 0 : Math.PI);      // the lettering faces the runner coming up to it
+    const y0 = groundAt(p.x, p.z), ground = (x, z) => groundAt(p.x + x * Math.cos(turn) + z * Math.sin(turn), p.z - x * Math.sin(turn) + z * Math.cos(turn)) - y0;
+    const frame = kit();
+    frame.frame();
+    for (const s of [-1, 1]) {                                 // each post stands on its own ground, tied back by two ropes
+      const foot = ground(s * 2.3, 0) - 0.3;
+      frame.put(white, new THREE.CylinderGeometry(0.045, 0.05, 3.14 - foot, 8), s * 2.3, (3.14 + foot) / 2, 0);
+      for (const y of [2.36, 3.04]) frame.put(rope, new THREE.CylinderGeometry(0.056, 0.056, 0.05, 8, 1, true), s * 2.3, y, 0);
+      for (const z of [-1.3, 1.3]) {
+        const x = s * 3.15, y = ground(x, z);
+        frame.beam(rope, [s * 2.3, 3.02, 0], [x, y + 0.06, z], 0.012);
+        frame.beam(peg, [x - s * 0.02, y + 0.14, z * 0.985], [x + s * 0.02, y - 0.1, z * 1.015], 0.035);
+      }
+    }
+    add(g, frame.merged()[0][1], painted, 0, 0, 0);
+    add(g, cloth, i ? banner('FINISH', '#c22424') : banner('START', '#1d5fb0'), 0, 2.7, 0);
+    g.position.set(p.x, y0, p.z);
+    g.rotation.y = turn;
     scene.add(g);
   });
 }
