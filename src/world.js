@@ -432,10 +432,11 @@ lap('world: corridors and the beacon');
 // ───────────────────────── Vegetation ─────────────────────────
 // 0 = open land, 1 = forest, 2 = thicket
 const within = (x, z, p, r) => (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z) < r * r;
+const clearings = cabins.map(c => ({ x: c.x, z: c.z }));             // round where each building was first put (it may be set back a little at the end)
 export function vegClass(x, z) {
   if (within(x, z, start, 12) || within(x, z, finish, 12)) return 0;
   if (corridorDist(x, z) < 4 || within(x, z, beacon, 8)) return 0;   // corridors are mown strips
-  for (const c of cabins) if (within(x, z, c, 17)) return 0;
+  for (const c of clearings) if (within(x, z, c, 17)) return 0;
   const v = noise(x / 120 + 200, z / 120 + 300) * 0.75 + noise(x / 45 + 400, z / 45 + 500) * 0.25;
   return v < 0.33 ? 0 : v > 0.67 ? 2 : 1;
 }
@@ -613,6 +614,27 @@ export const reeds = [];         // { x, z, k } tufts standing in the marshes
 for (const m of marshes) for (let i = 0, n = Math.round(m.r * m.r * 0.6); i < n; i++) {
   const a = rng() * 6.283, d = Math.sqrt(rng()) * m.r * 1.3, x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
   if (marshAt(x, z) && trailEdge(x, z) > 0.5) reeds.push({ x, z, k: 0.6 + rng() * 0.8 });
+}
+
+// A trail that leaves the door at a slant can cut a corner of the building. Then the building, with
+// what stands round it, is moved the shortest way that takes its walls off the trail: by half a metre
+// to a metre as a rule. This comes last because all of the above was measured from where it stood.
+{
+  const wall = (b, p, sx = 0, sz = 0) => {         // how far outside the footprint p is, were it moved by (sx, sz)
+    const dx = p.x - b.x - sx, dz = p.z - b.z - sz;
+    return Math.max(Math.abs(dx * b.cos - dz * b.sin) - b.hw, Math.abs(dx * b.sin + dz * b.cos) - b.hd);
+  };
+  cabins.forEach((c, i) => {
+    const close = trails.flatMap(t => t.pts.filter(p => within(p.x, p.z, c, 16))), own = blocks.filter(b => within(b.x, b.z, c, 10));
+    if (close.every(p => own.every(b => wall(b, p) > 0))) return;
+    close.push(...fenceLines.flat().filter(p => within(p.x, p.z, c, 16)));             // nor into a fence, its own yard's above all
+    for (let r = 0.1; r < 3.5; r += 0.1) for (let a = 0; a < 16; a++) {
+      const sx = Math.cos(a * Math.PI / 8) * r, sz = Math.sin(a * Math.PI / 8) * r;
+      if (close.some(p => own.some(b => wall(b, p, sx, sz) < 0.3))) continue;
+      for (const o of [c, ...own, ...outbuildings.filter(o => o.home === i)]) { o.x += sx; o.z += sz; }
+      return;
+    }
+  });
 }
 
 lap('world: plants');

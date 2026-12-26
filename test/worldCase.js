@@ -105,6 +105,8 @@ for (const b of world.blocks) for (const s of [-1, 0, 1]) for (const t of [-1, 0
   const lx = s * b.hw, lz = t * b.hd, x = b.x + lx * b.cos + lz * b.sin, z = b.z - lx * b.sin + lz * b.cos;
   rule('nothing in a pool', !world.poolAt(x, z), `a building or stand in a pool at ${place({ x, z })}`);
 }
+for (const t of world.trails) for (const p of t.pts) rule('trails outside walls', !world.inBlock(p.x, p.z), `a ${t.type.name} runs through a wall at ${place(p)}`);
+for (const p of world.fencePosts) rule('fences outside walls', !world.inBlock(p.x, p.z), `a fence post in a wall at ${place(p)}`);
 // A stream is open water or it runs under a trail; what counts as water to step in is never the dry trail above or beside it.
 for (const pts of world.streams) pts.forEach((p, i) => {
   if (!p.under) rule('streams open', groundAt(p.x, p.z) < p.y + 0.1, `the ground is ${(groundAt(p.x, p.z) - p.y).toFixed(2)} m above the water at ${place(p)}`);
