@@ -718,7 +718,12 @@ function plantSquare(cx, cz) {
         tint.copy(t.tall ? MARSH_GRASS : t.shade ? SHADE_GRASS : GRASS).multiplyScalar(0.88 + t.hue * 0.24);        // the canopy's shade does the rest
       }
       dummy.position.set(t.px, groundAt(t.px, t.pz) - 0.02, t.pz); dummy.rotation.set(0, t.hue * 6.283, 0); dummy.scale.set(w, h, w);
-      dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix);
+      dummy.updateMatrix();
+      if (list !== brush) {                          // its blades stand upright, but its foot lies along the slope: on a level foot, half of it would be in the hill and half in the air
+        const e = dummy.matrix.elements, y = groundAt(t.px, t.pz), sx = (groundAt(t.px + 0.3, t.pz) - y) / 0.3, sz = (groundAt(t.px, t.pz + 0.3) - y) / 0.3;
+        e[1] = sx * e[0] + sz * e[2]; e[9] = sx * e[8] + sz * e[10];
+      }
+      mesh.setMatrixAt(n, dummy.matrix);
       mesh.setColorAt(n, tint);
     });
     mesh.computeBoundingSphere();

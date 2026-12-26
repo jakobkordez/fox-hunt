@@ -429,8 +429,9 @@ function tuft(blades, hue, light, wide) {
 }
 // Grass is painted pale, and takes its green from the ground it grows on (see plantSquare), so a
 // tuft and the turf under it are one colour. Blades fan out from the middle and are tallest
-// there; the ones painted first stand behind and are darker. `head` is the share of blades that
-// carry a seed head.
+// there; the ones painted first stand behind and are darker. Each is narrow at its foot, and no two
+// feet are level: where the ground shows beside a tuft, it must not end in a straight line. `head`
+// is the share of blades that carry a seed head.
 function blades(count, width, head = 0) {
   return finish(makeCanvas(512, (ctx, size) => {
     for (let i = 0; i < count; i++) {
@@ -442,9 +443,10 @@ function blades(count, width, head = 0) {
       g.addColorStop(0.7, strokeColour(hue, sat, (93 + rnd() * 6) * depth));
       g.addColorStop(1, strokeColour(hue, sat, (95 + rnd() * 5) * depth));
       ctx.fillStyle = g;
-      ctx.beginPath(); ctx.moveTo(x0 - w, size);
-      ctx.quadraticCurveTo(x0 - w * 0.4 + lean * 0.35, size - h * 0.6, tip, size - h);
-      ctx.quadraticCurveTo(x0 + w * 0.4 + lean * 0.35, size - h * 0.6, x0 + w, size);
+      const foot = size - Math.min(size * 0.26, h * 0.4) * ((i * 0.618) % 1), belly = size - h * 0.3;
+      ctx.beginPath(); ctx.moveTo(x0 - w * 0.12, foot);
+      ctx.quadraticCurveTo(x0 - w * 1.1, belly, x0 - w * 0.75 + lean * 0.12, size - h * 0.36); ctx.quadraticCurveTo(x0 - w * 0.3 + lean * 0.4, size - h * 0.68, tip, size - h);
+      ctx.quadraticCurveTo(x0 + w * 0.3 + lean * 0.4, size - h * 0.68, x0 + w * 0.75 + lean * 0.12, size - h * 0.36); ctx.quadraticCurveTo(x0 + w * 1.1, belly, x0 + w * 0.12, foot);
       ctx.fill();
       if (rnd() < head) {                            // a seed head, nodding the way the stalk leans
         ctx.fillStyle = strokeColour(44 + rnd() * 10, 40, (80 + rnd() * 14) * depth);
