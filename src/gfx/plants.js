@@ -26,34 +26,38 @@ const flatTint = (geo, hex) => { const k = col(hex); return paint(geo, out => ou
 // ───────────────────────── Tree shapes ─────────────────────────
 // All are about 10.5 m tall at scale 1, standing on y = 0. Most species come in two or three
 // shapes: one grown in the open, one drawn up tall in the crowd, one old or odd.
-// A round stem from one point to another. It carries the bark tile once every `span` metres,
-// turned over each time so the joins match.
+// A round stem from one point to another. It carries a bark tile once every `span` metres, turned
+// over each time so the joins match; or, given `v`, the part of the tile from v[0] to v[1]. Which
+// tile it is goes with the colour of the bark (`shade.tile`), if it is not the furrowed one.
 const UP = new THREE.Vector3(0, 1, 0);
-export function stem(from, to, r0, r1, shade, { tile = 2, span = 2, sides = 7 } = {}) {
+export function stem(from, to, r0, r1, shade, { tile = shade.tile ?? 2, span = 2, sides = 7, v = null } = {}) {
   const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), len = a.distanceTo(b);
   const rings = Math.max(1, Math.round(len / span)), g = new THREE.CylinderGeometry(r1, r0, len, sides, rings, true);
   const p = g.attributes.position, uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setY(i, Math.round((p.getY(i) / len + 0.5) * rings) % 2);
+  for (let i = 0; i < uv.count; i++) { const f = p.getY(i) / len + 0.5; uv.setY(i, v ? v[0] + (v[1] - v[0]) * f : Math.round(f * rings) % 2); }
   g.translate(0, len / 2, 0);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, b.sub(a).normalize()));
   g.translate(a.x, a.y, a.z);
   return paint(atlasTile(g, tile), shade);
 }
 // A trunk widens into the ground, and a thick one shows a few roots.
-function trunk(height, rBase, rTop, shade, tile = 2, span = 2, rooted = rBase >= 0.19) {
-  if (!rooted) return stem([0, 0, 0], [0, height, 0], rBase, rTop, shade, { tile, span });
+function trunk(height, rBase, rTop, shade, span = 2, rooted = rBase >= 0.19) {
+  if (!rooted) return stem([0, 0, 0], [0, height, 0], rBase, rTop, shade, { span });
   const waist = rBase + (rTop - rBase) * 0.95 / height, parts = [];        // the foot curves out below a metre, in two steps
-  parts.push(stem([0, 0.95, 0], [0, height, 0], waist, rTop, shade, { tile, span }),
-    stem([0, 0.25, 0], [0, 0.95, 0], rBase * 1.2, waist, shade, { tile, span: 99 }),
-    stem([0, -0.1, 0], [0, 0.25, 0], rBase * 1.6, rBase * 1.2, shade, { tile, span: 99 }));
+  const low = y => (0.95 - y) / Math.min(span, 2);                         // the bark runs on over the joins
+  parts.push(stem([0, 0.95, 0], [0, height, 0], waist, rTop, shade, { span }),
+    stem([0, 0.25, 0], [0, 0.95, 0], rBase * 1.2, waist, shade, { span: 99, v: [low(0.25), 0] }),
+    stem([0, -0.1, 0], [0, 0.25, 0], rBase * 1.6, rBase * 1.2, shade, { span: 99, v: [low(-0.1), low(0.25)] }));
   for (let i = 0; i < 3 && rBase >= 0.24; i++) {
     const a = (i + rnd() * 0.7) / 3 * 6.283, c = Math.cos(a), s = Math.sin(a), reach = rBase * (3.2 + rnd() * 1.4);
-    parts.push(stem([c * rBase * 0.9, 0.3, s * rBase * 0.9], [c * reach, -0.14, s * reach], rBase * 0.4, rBase * 0.1, shade, { tile, span: 99, sides: 5 }));
+    parts.push(stem([c * rBase * 0.9, 0.3, s * rBase * 0.9], [c * reach, -0.14, s * reach], rBase * 0.4, rBase * 0.1, shade, { span: 99, sides: 5 }));
   }
   return mergeGeometries(parts);
 }
-const limb = (from, to, r0, r1, shade) => stem(from, to, r0, r1, shade, { span: 99, sides: 5 });
-const plain = hex => { const k = col(hex); return out => out.copy(k); };
+const limb = (from, to, r0, r1, shade, sides = 5) => stem(from, to, r0, r1, shade, { span: 99, sides });
+const SMOOTH = 3, PLATES = 10;                    // the tiles with the other two kinds of bark
+const barked = (tile, shade) => Object.assign(shade, { tile });
+const plain = (hex, tile) => { const k = col(hex); return barked(tile, out => out.copy(k)); };
 
 // A conifer: tiers of boughs round a straight trunk, each tier a cone with a ragged hanging rim.
 // `spread` is the width of the lowest tier, `taper` how much narrower the top one is and `power`
@@ -62,9 +66,9 @@ const plain = hex => { const k = col(hex); return out => out.copy(k); };
 // `arms` is how many branches run out under each tier, for a tree you can see through: without them
 // its twigs would hang in the air.
 function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, power = 1, skirt = [2.7, 1.6], ragged = [0.42, 0.45],
-  bark = 0x6a5645, girth = 0.2, tint = [1, 1, 1], shadeLow = 0.62, barkSpan = 3.3, stubs = 0, boughs = 5.5, droop = 0.42, boughTile = 8, around = 1, arms = 0 }) {
-  const barkColour = col(bark), dead = out => out.copy(barkColour).multiplyScalar(0.8);
-  const parts = [trunk(top - 0.4, girth, 0.04, out => out.copy(barkColour), 2, barkSpan, barkSpan < 99 && girth >= 0.19)];
+  bark = 0x6a5645, barkTile = PLATES, girth = 0.2, tint = [1, 1, 1], shadeLow = 0.62, barkSpan = 3.3, stubs = 0, boughs = 5.5, droop = 0.42, boughTile = 8, around = 1, arms = 0 }) {
+  const barkColour = col(bark), alive = plain(bark, barkTile), dead = out => out.copy(barkColour).multiplyScalar(0.8);
+  const parts = [trunk(top - 0.4, girth, 0.04, alive, barkSpan, barkSpan < 99 && girth >= 0.19)];
   for (let i = 0; i < stubs; i++) {
     const y = 1.5 + (firstY - 1.9) * (i + rnd()) / stubs, a = rnd() * 6.283, l = 0.5 + rnd() * 0.8;
     parts.push(limb([0, y, 0], [Math.cos(a) * l, y - 0.1 - rnd() * 0.3, Math.sin(a) * l], 0.03, 0.012, dead));
@@ -164,7 +168,7 @@ const young = {
   slim: () => conifer({ tiers: 6, firstY: 0.6, top: 10.4, spread: 1.65, skirt: [2.3, 2.0], barkSpan: 99, boughs: 3 }),
 };
 // Silver fir: flat, close-set tiers in a dark blue-green column with a blunt top, on a pale trunk.
-const firLook = { spread: 1.9, taper: 0.7, power: 1.8, skirt: [1.15, 0.9], ragged: [0.3, 0.2], bark: 0x8f8a80, girth: 0.22, tint: [0.72, 0.95, 1.05], shadeLow: 0.5, boughs: 4, droop: 0.14 };
+const firLook = { spread: 1.9, taper: 0.7, power: 1.8, skirt: [1.15, 0.9], ragged: [0.3, 0.2], bark: 0x8f8a80, barkTile: SMOOTH, girth: 0.22, tint: [0.72, 0.95, 1.05], shadeLow: 0.5, boughs: 4, droop: 0.14 };
 const fir = {
   full:   () => conifer({ ...firLook, tiers: 11, firstY: 2.4, top: 10.3 }),
   forest: () => conifer({ ...firLook, tiers: 8, firstY: 5.0, top: 10.6, spread: 1.75, stubs: 4 }),
@@ -177,7 +181,7 @@ const larch = {
 };
 // Scots pine: a long bare trunk, orange towards the top, under a crown of needle tufts that is
 // flat, or spread like an umbrella on forking limbs, or small on a crooked stem.
-const pineBark = (() => { const low = col(0x6b5a4c), high = col(0xa37650); return (out, x, y) => out.copy(low).lerp(high, Math.max(0, Math.min(1, (y - 3.5) / 3))); })();
+const pineBark = (() => { const low = col(0x6b5a4c), high = col(0xa37650); return barked(PLATES, (out, x, y) => out.copy(low).lerp(high, Math.max(0, Math.min(1, (y - 3.5) / 3)))); })();
 // A pine's crown is a few pads of needles, each at the end of a limb and flatter than it is wide.
 // `at` lists them as [x, y, z, half-width, how many sprays]; the limbs leave the trunk at `fork`.
 const pads = (at, fork) => at.flatMap(([x, y, z, r, n]) => [
@@ -200,7 +204,7 @@ const pine = {
 };
 // Beech: a smooth grey trunk under a tall rounded crown; some fork low, and one grown in the
 // crowd is a long pole with a small crown at the top.
-const beechBark = plain(0x8d897e);
+const beechBark = plain(0x8d897e, SMOOTH);
 const beech = {
   broad: () => mergeGeometries([
     trunk(6.4, 0.25, 0.11, beechBark),
@@ -267,7 +271,7 @@ const willow = {
 };
 // Hazel: a shrub of the thickets, many thin stems fanning out from one foot.
 function hazelBush(stems, reach, height, crown) {
-  const bark = plain(0x6a5d4c), parts = [];
+  const bark = plain(0x6a5d4c, SMOOTH), parts = [];
   for (let i = 0; i < stems; i++) {
     const a = i / stems * 6.283 + rnd() * 0.6, r = reach[0] + rnd() * (reach[1] - reach[0]);
     parts.push(limb([Math.cos(a) * 0.15, 0, Math.sin(a) * 0.15], [Math.cos(a) * r, height[0] + rnd() * (height[1] - height[0]), Math.sin(a) * r], 0.07, 0.025, bark));
@@ -289,7 +293,7 @@ const snag = {
     limb([0, 4.6, 0], [-0.9, 5.6, 0.6], 0.05, 0.02, deadWood), limb([0, 5.6, 0], [0.3, 6.5, -1.0], 0.05, 0.015, deadWood),
   ]),
   spar: () => {
-    const parts = [trunk(9.7, 0.19, 0.03, deadWood, 2, 3.3)];
+    const parts = [trunk(9.7, 0.19, 0.03, deadWood, 3.3)];
     for (let i = 0; i < 13; i++) {
       const y = 2.8 + i * 0.5 + rnd() * 0.2, a = rnd() * 6.283, l = (1.25 - i * 0.065) * (0.5 + rnd() * 0.5);
       parts.push(limb([0, y, 0], [Math.cos(a) * l, y - 0.05 - rnd() * 0.3, Math.sin(a) * l], 0.03, 0.01, deadWood));
@@ -297,7 +301,7 @@ const snag = {
     return mergeGeometries(parts);
   },
   stump: () => mergeGeometries([
-    trunk(2.3, 0.27, 0.2, deadWood, 2, 99),
+    trunk(2.3, 0.27, 0.2, deadWood, 99),
     limb([0.1, 2.2, 0.02], [0.16, 3.2, 0.06], 0.08, 0.01, deadWood), limb([-0.08, 2.2, -0.08], [-0.14, 2.8, -0.12], 0.07, 0.01, deadWood),
   ]),
 };
