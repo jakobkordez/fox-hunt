@@ -35,9 +35,9 @@ function layout() {
 const inMetres = (c, v) => c.setTransform(v.k, 0, 0, v.k, v.cx, v.cy);
 const inPixels = c => c.setTransform(1, 0, 0, 1, 0, 0);
 export const mapToWorld = e => {
-  const r = mapEl.getBoundingClientRect(), m = marginOf(r.width), k = CFG.worldSize / (r.width - 2 * m);
-  const at = v => Math.max(-HALF, Math.min(HALF, v * k - HALF));     // a click in the margin counts as one on the map's edge
-  return { x: at(e.clientX - r.left - m), z: at(e.clientY - r.top - m) };
+  const r = mapEl.getBoundingClientRect(), v = layout(), perPixel = v.W / r.width;     // the canvas is whole pixels, its box on the page need not be
+  const at = p => Math.max(-HALF, Math.min(HALF, (p * perPixel - v.m) / v.k - HALF));  // a click in the margin counts as one on the map's edge
+  return { x: at(e.clientX - r.left), z: at(e.clientY - r.top) };
 };
 
 // ───────────────────────── Lines round areas ─────────────────────────
