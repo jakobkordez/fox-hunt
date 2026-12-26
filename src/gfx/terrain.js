@@ -293,8 +293,8 @@ lap('terrain: land beyond');
 const flat = { vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true };
 
 // Water, of the streams and of the marsh pools. From above you see into it, the less the deeper it
-// is; at a low angle it mirrors what stands round it: the sky, but the dark of the wood where trees
-// stand over it (the canopy map) and near the horizon, and less light under a cloud. Ripples run
+// is; at a low angle it mirrors what stands round it: the sky, but the dark green-brown of the wood
+// where trees stand over it or beyond it (the canopy map) and near the horizon, and less light under a cloud. Ripples run
 // down a stream in two layers; on a pool two faint ones cross. Where a stream falls faster, and
 // where it comes out of a drain, it breaks white.
 const flow = { value: 0 }, uCanopy = { value: canopyMap }, uFoam = { value: foamMap }, uPebbles = { value: pebbleMap };
@@ -307,59 +307,87 @@ function water(running) {
   m.customProgramCacheKey = () => 'water' + running;
   m.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, { uFlow: flow, uCanopy, uFoam, uPebbles });
-    shader.vertexShader = 'attribute vec3 water;\nvarying vec3 vBody;\nvarying vec2 vWater, vOver;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBody = water; vWater = uv; vOver = position.xz;');
-    shader.fragmentShader = 'uniform float uFlow;\nuniform sampler2D uCanopy, uFoam, uPebbles;\nvarying vec3 vBody;                            // how deep it is (1: as deep as a stream gets), how white, how stony its bed\nvarying vec2 vWater, vOver;\n' + shader.fragmentShader
+    shader.vertexShader = 'attribute vec4 water;\nvarying vec4 vBody;\nvarying vec2 vWater, vOver;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBody = water; vWater = uv; vOver = position.xz;');
+    shader.fragmentShader = 'uniform float uFlow;\nuniform sampler2D uCanopy, uFoam, uPebbles;\nvarying vec4 vBody;                            // how deep it is (1: as deep as a stream gets), how white, how stony its bed, how near a pool (see `still`)\nvarying vec2 vWater, vOver;\n' + shader.fragmentShader
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', running ? /* glsl */`
-        vec3 mapN = texture2D(normalMap, vWater * vec2(1.0, 0.55) + vec2(0.0, -uFlow * 0.3)).xyz + texture2D(normalMap, vWater * vec2(2.3, 1.2) + vec2(0.37, -uFlow * 0.52)).xyz - 1.0;` : /* glsl */`
+        vec3 mapN = texture2D(normalMap, vWater * vec2(1.0, 0.55) + vec2(0.0, -uFlow * 0.3)).xyz + texture2D(normalMap, vWater * vec2(2.3, 1.2) + vec2(0.37, -uFlow * 0.52)).xyz - 1.0;
+        mapN.xy *= 1.0 - 0.66 * min(vBody.w, 1.0);                          // and they die down before a pool` : /* glsl */`
         vec3 mapN = texture2D(normalMap, vWater * 0.8 + vec2(0.021, 0.013) * uFlow).xyz + texture2D(normalMap, vWater.yx * 1.5 + vec2(-0.017, 0.026) * uFlow).xyz - 1.0;`) + /* glsl */`
+        float film = 1.0;                                                     // 0 where it is no water but the wet margin of the bank
         {
           float down = abs(dot(normalize(vViewPosition), normal));          // 1 looking straight down into it
           float white = 0.0, edge = vColor.a;
           ${running ? /* glsl */`
           float threads = texture2D(uFoam, vWater * vec2(1.9, 0.6) + vec2(0.0, -uFlow * 0.6)).r;
-          edge = smoothstep(0.2, 0.7, edge + 0.5 * (texture2D(uFoam, vOver * 0.4).r - 0.5));       // the water's edge runs in and out a little
+          // the water's edge runs in and out a little, and outside it the bank is dark with wet
+          float ragged = 0.5 * (texture2D(uFoam, vOver * 0.4).r - 0.5) + 0.3 * (texture2D(uFoam, vOver * 1.3 + 0.3).r - 0.5), rim = edge;
+          film = smoothstep(0.28, 0.74, edge + ragged);
+          edge = 1.0;
           // the bed, seen through the ripples: pebbles where the stream is quick, silt where it is slow
           vec3 bed = texture2D(uPebbles, vOver * 0.85 + mapN.xy * 0.05 * vBody.x).rgb * vec3(0.4, 0.42, 0.31);
           bed = mix(vec3(0.085, 0.072, 0.04), bed, vBody.z);
           // and the light that the ripples gather on it, in a net that keeps shifting
           float net = texture2D(uFoam, vOver * 0.55 + vec2(0.05, 0.03) * uFlow).r * texture2D(uFoam, vOver.yx * 0.7 - vec2(0.03, 0.045) * uFlow).r;
           bed *= 0.8 + 3.0 * net * net * vBody.x;
-          diffuseColor.rgb = mix(bed, diffuseColor.rgb, 1.0 - exp(-1.0 * vBody.x * vBody.x / max(down, 0.2)));
+          float calm = min(vBody.w, 1.0);
+          diffuseColor.rgb = mix(bed, diffuseColor.rgb, max(calm, 1.0 - exp(-1.0 * vBody.x * vBody.x / max(down, 0.2))));
           if (vBody.y > 0.0) {                      // broken water: threads drawn out along the stream, that merge as there is more of it
             threads *= texture2D(uFoam, vWater * vec2(4.3, 1.9) + vec2(0.4, -uFlow * 1.4)).r;
             white = smoothstep(0.7 - 0.3 * vBody.y, 1.1 - 0.3 * vBody.y, threads) * min(1.0, vBody.y * 3.0) * 0.75;
           }` : ''}
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.78, 0.78), white);
           diffuseColor.a = opacity * edge * mix(mix(0.97, ${running ? '0.8' : 'mix(0.3, 0.85, vBody.x)'}, down * down), 1.0, white);
+          ${running ? /* glsl */`
+          diffuseColor.rgb = mix(vec3(0.03, 0.024, 0.014), diffuseColor.rgb, film);
+          diffuseColor.a = mix(0.6 * opacity * smoothstep(0.0, 0.4, rim) * (1.0 - smoothstep(0.3, 0.9, vBody.w)), diffuseColor.a, film);` : ''}
+          ${running ? 'diffuseColor.a *= 1.0 - smoothstep(1.05, 1.9, vBody.w + 0.35 * (texture2D(uFoam, vOver * 0.3).r - 0.5));       // over the pool it thins out, and the pool\'s own water takes its place' : ''}
         }`)
       .replace('#include <lights_fragment_end>', /* glsl */`
         #include <lights_fragment_end>
         {
           float over = texture2D(uCanopy, vOver * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).r;
-          float up = dot(reflect(-geometryViewDir, normal), viewMatrix[1].xyz);         // how steeply up the mirrored line of sight goes
-          float woods = 1.0 - smoothstep(0.02, 0.22 + 0.9 * over, up);
+          vec3 back = (vec4(reflect(-geometryViewDir, normal), 0.0) * viewMatrix).xyz;    // the mirrored line of sight, in the world
+          float up = back.y;                                                           // how steeply up it goes
+          // the crowns it meets on its way: looked up where it is as high as their lower and their upper half
+          vec2 away = back.xz / max(up, 0.12);
+          float beyond = max(texture2D(uCanopy, (vOver + away * 4.0) * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).r, texture2D(uCanopy, (vOver + away * 9.0) * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).r);
+          float woods = max(1.0 - smoothstep(0.04, 0.3 + 0.9 * over, up), smoothstep(0.06, 0.5, beyond));
           float shade = 1.0 - 0.4 * over;                                              // as on the ground beside it (see dress())
           reflectedLight.directDiffuse *= shade; reflectedLight.indirectDiffuse *= shade;
-          reflectedLight.indirectSpecular *= mix(vec3(1.0), vec3(0.16, 0.2, 0.13), max(woods, min(1.0, over * 1.6))) * mix(1.0, cloudLight, 0.7);
+          vec3 sky = reflectedLight.indirectSpecular;
+          reflectedLight.directSpecular *= film; sky *= ${running ? 'film * mix(0.75, 1.0, min(vBody.w, 1.0))' : 'film'};      // broken by its ripples, a stream mirrors less than a pool
+          // what is mirrored of a wood has its own colour, not the sky's, with some sky between the crowns; and brown water dulls the blue of that too
+          float light = dot(sky, vec3(0.3, 0.5, 0.2)), gaps = smoothstep(0.45, 0.95, texture2D(uFoam, (vOver + away * 1.5) * 0.16).r);
+          reflectedLight.indirectSpecular = mix(mix(sky, vec3(light), 0.5), light * vec3(0.14, 0.18, 0.09), mix(0.94, 0.45, gaps) * max(woods, min(1.0, over * 1.8))) * mix(1.0, cloudLight, 0.7);
         }`);
     if (!shader.fragmentShader.includes('uFlow * 0.52') && running || !shader.fragmentShader.includes('float woods')) console.warn('water: the shader has changed, it will not run or mirror as it should');
   };
   return m;
 }
 export const streamMaterial = water(true), waterMaterial = water(false);
-// Every point of a sheet of water has { x, y, z }, its colour and how much of it shows, and its `water`: how deep it is there (0 to 1), how white, and how stony its bed.
+// Every point of a sheet of water has { x, y, z }, its colour and how much of it shows, and its `water`: how deep it is there (0 to 1), how white, how stony its bed,
+// and `still` (streams only): 0 on its way, 1 where it comes into its pool, 2 where only the pool's own water is left.
 const BOTTOM = new THREE.Color(0x4a4a30), DEPTHS = new THREE.Color(0x1d2a20);
 function sheetOf(pos, colr, uv, body, idx, material, order) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('water', new THREE.Float32BufferAttribute(body, 3));
+  g.setAttribute('water', new THREE.Float32BufferAttribute(body, 4));
   g.setIndex(idx);
   g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, material);
   mesh.receiveShadow = true; mesh.renderOrder = order;
   scene.add(mesh);
+}
+
+// How far a stream's water at `at` has turned into its pool's: it calms down over the last metres
+// before the pool (0 to 1), and then thins out over the pool's own sheet (1 to 2).
+const MOUTH = 1.08, CALMING = 5;
+const outOf = (pool, x, z) => { const dx = x - pool.x, dz = z - pool.z; return Math.hypot((dx * pool.cos + dz * pool.sin) / pool.rx, (dz * pool.cos - dx * pool.sin) / pool.rz); };      // 1: on its shore
+function stillness(pool, at) {
+  const k = outOf(pool, at.x, at.z);
+  return k > MOUTH ? Math.max(0, 1 - Math.hypot(at.x - pool.x, at.z - pool.z) * (1 - MOUTH / k) / CALMING) : 1 + Math.min(1, (MOUTH - k) / (MOUTH - 0.2));
 }
 
 // Streams. The water is a strip that is level from side to side and lies in the stream's channel
@@ -368,7 +396,7 @@ function sheetOf(pos, colr, uv, body, idx, material, order) {
 // point it is measured how far out the ground as drawn comes up through the water, and the edge is
 // a smooth line inside all of that. Where the stream runs under a trail there is no water.
 {
-  const pos = [], colr = [], uv = [], body = [], idx = [], c = new THREE.Color(), W = CHANNEL.flat + CHANNEL.bank, ACROSS = [1, 0.84, 0.45, 0, -0.45, -0.84, -1], N = ACROSS.length;
+  const pos = [], colr = [], uv = [], body = [], idx = [], c = new THREE.Color(), W = CHANNEL.flat + CHANNEL.bank, ACROSS = [1, 0.7, 0.4, 0, -0.4, -0.7, -1], N = ACROSS.length;
   for (const pts of streams) {
     const n = pts.length, across = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / l, (b.x - a.x) / l]; });
     // how far out the water reaches at the point `at` (a half is half-way to the next), on one side
@@ -388,14 +416,15 @@ function sheetOf(pos, colr, uv, body, idx, material, order) {
       return pts.map((_, i) => { const k = 2 * i, of = d => least[Math.max(0, Math.min(2 * n - 2, k + d))]; return (of(-2) + 2 * of(-1) + 2 * of(0) + 2 * of(1) + of(2)) / 8; });
     });
     for (const edge of edges) for (let i = 0; i < 10; i++) edge[i] *= 0.4 + 0.06 * i;       // it rises as a trickle
-    edges.forEach((edge, side) => edge.forEach((_, i) => { if (!pts[i].under) edge[i] *= 0.82 + 0.18 * noise(pts[i].x / 2.3 + side * 40, pts[i].z / 2.3); }));      // and no bank is quite straight
+    edges.forEach((edge, side) => edge.forEach((_, i) => { if (!pts[i].under) edge[i] *= pts[i].ford || pts.pool && stillness(pts.pool, pts[i]) > 0 ? 0.95 : 0.7 + 0.3 * Math.min(1, Math.max(0, 1.7 * noise(pts[i].x / 4.2 + side * 40, pts[i].z / 4.2) - 0.25)); }));      // and no bank is quite straight: here and there it is a good deal narrower, but not at a ford or a pool
     let run = 0, before = -1;
     pts.forEach((p, i) => {
       if (i) run += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
       // one point inside each end of a drain is kept, so the water runs in at its mouth
       if (p.under && (pts[i - 1]?.under ?? true) && (pts[i + 1]?.under ?? true)) { before = -1; return; }
       const [nx, nz] = across[i];
-      const ends = Math.min(1, i / 2.5, (n - 1 - i) / 4);      // a stream fades out where it ends, and into the sheet of its pool if it has one
+      const ends = Math.min(1, i / 2.5, pts.pool ? 1 : (n - 1 - i) / 4);      // a stream fades out where it ends
+      const still = pts.pool ? stillness(pts.pool, p) : 0;             // and into the sheet of its pool if it has one
       const fall = (pts[Math.max(0, i - 2)].y - pts[Math.min(n - 1, i + 2)].y) / 6;
       const below = p.under ? 0 : [1, 2, 3].find(k => pts[i - k]?.under) ?? 0;                 // how many points below a drain
       const white = Math.max(below ? 0.95 - below * 0.25 : 0, p.ford ? 0.3 : 0, Math.max(0, Math.min(0.6, (fall - 0.17) / 0.3)));
@@ -403,7 +432,7 @@ function sheetOf(pos, colr, uv, body, idx, material, order) {
       for (const k of ACROSS) {
         const s = Math.abs(k) * edges[k < 0 ? 1 : 0][i] * Math.sign(k), x = p.x + nx * s, z = p.z + nz * s, deep = Math.max(0, Math.min(1, (p.y - drawnAt(x, z)) / CHANNEL.water));
         c.copy(BOTTOM).lerp(DEPTHS, deep);
-        pos.push(x, p.y, z); colr.push(c.r, c.g, c.b, Math.abs(k) === 1 ? 0 : ends); uv.push(s / 3, run / 3); body.push(deep, white * ends, stony);
+        pos.push(x, p.y, z); colr.push(c.r, c.g, c.b, Math.abs(k) === 1 ? 0 : ends); uv.push(s / 3, run / 3); body.push(deep, white * ends * (1 - Math.min(1, still)), stony, still);
       }
       if (before >= 0) for (let j = 0; j < N - 1; j++) idx.push(before + j, before + j + 1, row + j, before + j + 1, row + j + 1, row + j);
       before = row;
@@ -629,13 +658,15 @@ if (pools.length) {
   const pos = [], colr = [], uv = [], body = [], idx = [], c = new THREE.Color(), AROUND = 24;
   const RINGS = [0.7, 0.9, 1.0, 1.08, 1.16, 1.23, POOL.shore];        // closest together where the shore can be
   for (const p of pools) {
+    const fed = streams.some(pts => pts.pool === p);
     const base = pos.length / 3, y = p.level;
-    pos.push(p.x, y, p.z); colr.push(DEPTHS.r, DEPTHS.g, DEPTHS.b, 1); uv.push(p.x / 3, p.z / 3); body.push(1, 0, 0);
+    pos.push(p.x, y, p.z); colr.push(DEPTHS.r, DEPTHS.g, DEPTHS.b, 1); uv.push(p.x / 3, p.z / 3); body.push(1, 0, 0, 0);
     for (const k of RINGS) for (let s = 0; s < AROUND; s++) {
       const t = s / AROUND * 6.283, ex = Math.cos(t) * p.rx * k, ez = Math.sin(t) * p.rz * k, x = p.x + ex * p.cos - ez * p.sin, z = p.z + ex * p.sin + ez * p.cos;
-      const under = y - groundAt(x, z), wet = Math.max(0, Math.min(1, (under - 0.005) / 0.05)), deep = Math.max(0, Math.min(1, under / 0.2));
+      const under = y - groundAt(x, z), mouth = fed && streamDist(x, z) < CHANNEL.flat + CHANNEL.bank ? Math.min(1, (POOL.shore - k) / (POOL.shore - MOUTH)) : 1,      // the sheet has no edge under the stream that runs in
+        wet = Math.max(0, Math.min(1, (under - 0.005) / 0.05)) * mouth, deep = Math.max(0, Math.min(1, under / 0.2));
       c.copy(BOTTOM).lerp(DEPTHS, deep);
-      pos.push(x, y, z); colr.push(c.r, c.g, c.b, wet * wet * (3 - 2 * wet)); uv.push(x / 3, z / 3); body.push(deep, 0, 0);
+      pos.push(x, y, z); colr.push(c.r, c.g, c.b, wet * wet * (3 - 2 * wet)); uv.push(x / 3, z / 3); body.push(deep, 0, 0, 0);
     }
     for (let s = 0; s < AROUND; s++) {
       const n = (s + 1) % AROUND;
