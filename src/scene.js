@@ -3,7 +3,7 @@
 
 import { groundAt } from './world.js';
 import { player } from './state.js';
-import { canvas, camera, renderer, scene, sun, clouds, resize, drawFrame, warmUp, warmShadows, reportShaders, look } from './gfx/stage.js';
+import { canvas, camera, renderer, scene, sun, shadeLight, clouds, resize, drawFrame, warmUp, warmShadows, reportShaders, look } from './gfx/stage.js';
 import { animateTerrain, drawSides } from './gfx/terrain.js';
 import { updateGrass } from './gfx/plants.js';
 import { updateFloor } from './gfx/floor.js';
@@ -47,5 +47,5 @@ export function render() {
 // For checks: what the last frame cost in triangles and draw calls, and the stage itself.
 let cost = { triangles: 0, calls: 0 };
 export const renderStats = () => cost;
-export const stage = { scene, camera, renderer, sun, clouds };
+export const stage = { scene, camera, renderer, sun, shadeLight, clouds };
 export { life };

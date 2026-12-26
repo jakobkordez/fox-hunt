@@ -115,6 +115,9 @@ See README.md for the file map.
   (`src/gfx/stage.js`, "clouds"), not in `dress()`. The sky and the shade use one GLSL function;
   `skyCloud` in JS must bend the sky as the sky shader does (`npm run check:shaders`). An unlit
   material gets no shade by itself. `ardf.stage.clouds.shade = 0` and `render()` turns it off, to compare.
+- How dark the shade is, is set by `shadeLight` in `src/gfx/stage.js` (more is lighter; `ardf.stage.shadeLight.value = 0` and
+  `render()` shows the shade without it). The end of `dress()` adds that much sky light, and dulls the greens, only where
+  the sun is kept off: in a wood in full, in the open a tenth. Water and the receiver do not take part.
 - A uniform that all materials share goes through `THREE.UniformsUtils.clone`, which `stage.js` wraps:
   three.js would otherwise give each material a copy of its own.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
