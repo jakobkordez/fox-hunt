@@ -17,13 +17,15 @@
   canvas#view { display: block; width: 100vw; height: 100vh; }
 
   /* The HUD. Everything in it is sized in em, and one em follows the window: about 13 px in a
-     1024x600 window, 15 at 1440x900 and 21 at 2560x1440. Hiding #hud hides all of it.
+     1024x600 window, 15 at 1440x900 and 21 at 2560x1440. In small windows it stops at 11.5 px, down to about
+     770 px wide and 575 high, and the smallest writing (--small) at 11. Hiding #hud hides all of it.
      Yellow is the antenna and what it hears, fox colours are foxes, orange and red are warnings. */
-  #hud { position: fixed; inset: 0; container-type: inline-size; pointer-events: none; font-size: min(7px + .95vh, 4px + .86vw); line-height: 1.45;
+  @property --em { syntax: '<length>'; inherits: true; initial-value: 0px; }      /* one em of the HUD, for what has another size of its own */
+  #hud { position: fixed; inset: 0; container-type: inline-size; pointer-events: none; font-size: max(min(7px + .95vh, 4px + .86vw), min(11.5px, 2vh, 1.5vw)); --em: 1em; line-height: 1.45;
     font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0,0,0,.75);
-    --edge: 1em; --side: 17.6em; --plate: rgba(11,17,12,.58); --quiet: rgba(238,243,230,.78); --signal: #ffd34d; }
+    --edge: 1em; --side: 17.6em; --plate: rgba(11,17,12,.58); --quiet: rgba(238,243,230,.78); --signal: #ffd34d; --small: max(.85em, min(11px, .96em)); }
   .plate { background: var(--plate); border-radius: .4em; box-sizing: border-box; contain: layout style; }
-  #hud .label { color: var(--quiet); font-size: .85em; }
+  #hud .label { color: var(--quiet); font-size: var(--small); }
   body:not(.arcade) #hud .arcadeOnly { display: none; }
   .bar { position: relative; flex: 1; height: .5em; background: rgba(0,0,0,.5); border-radius: .15em; overflow: hidden; }
   .bar > i { position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; }
@@ -34,14 +36,15 @@
   #time { font-size: 1.75em; font-weight: 600; line-height: 1.25; letter-spacing: .02em; }
   #foxDots { display: flex; gap: .3em; }
   .chip { display: inline-block; flex: none; width: 1.55em; height: 1.55em; box-sizing: border-box; border-radius: .3em; background: var(--fox);
-    color: #fff; font-size: .85em; font-weight: 700; line-height: 1.55em; text-align: center; }
+    color: #fff; font-size: var(--small, .85em); font-weight: 700; line-height: 1.55em; text-align: center; }
   .dot { background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 .14em var(--fox); color: var(--quiet); }
   .dot.found { background: var(--fox); color: #fff; box-shadow: inset 0 0 0 .1em rgba(255,255,255,.85); }
-  #testTag { display: none; padding: .1em .6em; border-radius: .3em; background: #c8432b; font-size: .85em; font-weight: 600; text-shadow: none; }
-  #keysHint { padding: .4em .7em .5em; font-size: .85em; width: max-content; max-width: 20em; transition: opacity .5s, visibility .5s; }
+  #testTag { display: none; padding: .1em .6em; border-radius: .3em; background: #c8432b; font-size: var(--small); font-weight: 600; text-shadow: none; }
+  #keysHint { padding: .4em .7em .5em; font-size: var(--small); width: max-content; max-width: 20em; transition: opacity .5s, visibility .5s; }
   #keysHint:not(.show) { opacity: 0; visibility: hidden; }
   #keysHint div { display: flex; gap: .6em; margin-top: .22em; line-height: 1.4; }
-  #keysHint span:first-child { flex: 0 0 8.2em; }
+  #keysHint span:first-child { flex: 0 0 8.9em; }
+  #keysHint kbd { font-size: 1em; }
   kbd { display: inline-block; font: inherit; font-size: .92em; font-weight: 600; padding: 0 .4em; border-radius: .25em; background: rgba(255,255,255,.17); }
 
   /* bottom left, beside the receiver in the picture: what its dials say */
@@ -59,7 +62,7 @@
   #gainMark::before { content: ''; position: absolute; left: -.13em; top: 0; width: .26em; height: 100%; border-radius: .1em; background: #fff; }
   #gain { width: 3.4em; text-align: right; }
   #senseTag { display: none; position: absolute; left: 0; bottom: calc(100% + .4em); padding: .05em .6em; border-radius: .3em;
-    background: var(--signal); color: #1a1a1a; font-size: .85em; font-weight: 700; text-shadow: none; white-space: nowrap; }
+    background: var(--signal); color: #1a1a1a; font-size: var(--small); font-weight: 700; text-shadow: none; white-space: nowrap; }
   #senseTag.on { display: block; }
 
   /* bottom middle, in the strip the big map leaves free: the body */
@@ -97,7 +100,8 @@
   #lesson #lessonCount { font-weight: 600; font-variant-numeric: tabular-nums; }
   #lessonCount:empty, #lessonHint:empty { display: none; }
   #hud:has(#map.large) #lesson { left: var(--edge); transform: none; width: 17em; }
-  body.lesson #toast { top: 32% !important; }
+  body.lesson #hud:has(#map.large) #keysHint { visibility: hidden; transition: none; }       /* that corner is the plate's then */
+  body.lesson #hud:not(:has(#map.large)) #toast { top: 36%; }
 
   /* A window too narrow for the body between the receiver and the compass (under 900 px): it goes on
      top of the map. With the big map up only the compass is in that corner, and the body fits beside it.
@@ -110,12 +114,17 @@
     #hud:has(#map.large) #keysHint { visibility: hidden; transition: none; }
     #hud:has(#map.large) #lesson { --between: min(90vmin, 100vw - 2 * (var(--side) + var(--edge)), 100vh - 6vmin - 1.7em - 2px);
       width: clamp(17em, (min(100vw - 2 * var(--edge), 100vh - 23.2em) - max(17em, var(--between))) * 999, 100vw - 2 * var(--edge)); }
+    /* Where the plate is across the strip, a message goes under it, on the upper edge of the map. */
+    body.lesson #hud:has(#map.large) #toast { --wide: min(100vw - 2 * var(--em), 100vh - 23.2 * var(--em)); --between: min(90vmin, 100vw - 37.2 * var(--em), 100vh - 6vmin - 1.7 * var(--em) - 2px);
+      top: max(2.5vmin - .82em, min(50vh - var(--wide) / 2 - 1 * var(--em), (var(--wide) - max(17 * var(--em), var(--between))) * 999)); }
+    /* The list of keys, if H has brought it up, stands beside the plate. */
+    body.lesson #hud:has(#keysHint.show):not(:has(#map.large)) #lesson { width: max(17em, 100vw - 41.4em); }
   }
 
   /* The menus: one sheet down the left side (the start, pause and result screens, and what is shown
      while the game loads or when it cannot run), and beside it a pane for reading and settings.
      #overlay[data-screen] says which screen is up, and .on… marks what belongs to which. Sized in em
-     by the same rule as the HUD, whose plates they are the larger relatives of: off-white is what is
+     by the same rule as the HUD (without its floor), whose plates they are the larger relatives of: off-white is what is
      chosen or can be pressed, yellow shows where the keyboard is. */
   #overlay { position: fixed; inset: 0; container-type: inline-size; display: flex; font-size: min(7px + .95vh, 4px + .86vw); line-height: 1.45;
     background: linear-gradient(90deg, rgba(11,17,12,.55), rgba(11,17,12,.12) 70%);
@@ -166,8 +175,9 @@
   #courseSays { margin-top: .4em !important; font-size: .92em; }
   #courseSays.wrong { color: var(--warn); }
   .testNote, #waiting { display: flex; align-items: center; justify-content: space-between; gap: .8em; padding: .35em .35em .35em .8em; border-radius: .4em; background: #a83722; font-size: .92em; }
-  #waiting { padding: .6em .6em .6em .8em; background: rgba(238,243,230,.12); font-variant-numeric: tabular-nums; }
+  #waiting { padding: .5em .35em .5em .8em; background: rgba(238,243,230,.12); font-variant-numeric: tabular-nums; }
   #waiting button { flex: none; }
+  [data-screen=menu] #sheet:has(#waiting:not([hidden])) { gap: 1em; padding-top: 1.8em; }        /* or, with the note on test mode too, the row at the foot is pushed out */
   .testNote[hidden], #waiting[hidden] { display: none !important; }
 
   #menuNav { display: flex; border-top: 1px solid var(--line); padding-top: .8em; margin: 0 -.6em; }
@@ -225,7 +235,7 @@
   .setting output { min-width: 4em; text-align: right; font-variant-numeric: tabular-nums; }
   .setting .slide { display: flex; align-items: center; gap: .8em; }
   .setting input[type=range] { flex: 1; height: 1.4em; margin: 0; accent-color: var(--paper); cursor: pointer; }
-  .developer { margin-top: .6em; padding: .7em 1em; border: 1px dashed rgba(255,154,107,.6); border-radius: .4em; }
+  .developer { margin: .6em calc(-1em - 1px) 0; padding: .7em 1em; border: 1px dashed rgba(255,154,107,.6); border-radius: .4em; }
 
   /* a narrow window: what stood side by side in a pane goes one below the other */
   @container (max-width: 66em) {
@@ -258,14 +268,9 @@
       <div><span><kbd>Right mouse</kbd> <kbd>G</kbd></span><span>loud if behind</span></div>
       <div><span><kbd>Wheel</kbd> <kbd>Q E</kbd></span><span>gain</span></div>
       <div><span><kbd>B</kbd></span><span>foxes / beacon</span></div>
-      <div><span><kbd>Space</kbd></span><span>draw bearing</span></div>
-      <div><span><kbd>Z</kbd></span><span>undo last bearing</span></div>
+      <div><span><kbd>Space</kbd> <kbd>Z</kbd></span><span>draw / undo bearing</span></div>
       <div><span><kbd>Tab</kbd></span><span>big map</span></div>
-      <div class="notLesson"><span><kbd>T</kbd></span><span>Arcade / Simulation</span></div>
-      <div><span><kbd>V</kbd></span><span>swap receiver</span></div>
-      <div class="notLesson"><span><kbd>X</kbd></span><span>test mode on / off</span></div>
-      <div class="notLesson"><span><kbd>R</kbd></span><span>new course (twice)</span></div>
-      <div><span><kbd>− +</kbd></span><span>volume</span></div>
+      <div><span><kbd>Esc</kbd></span><span>pause, all keys</span></div>
       <div><span><kbd>H</kbd></span><span>show / hide this</span></div>
     </div>
   </div>
@@ -289,7 +294,7 @@
   <main id="sheet">
     <header>
       <h1 id="title" tabindex="-1">Fox Hunt</h1>
-      <p id="sub" class="quiet">Radio direction finding in the forest</p>
+      <p id="sub" class="quiet">Find five hidden transmitters by ear and map</p>
     </header>
 
     <div class="onLoading" role="status">
@@ -344,13 +349,10 @@
     <div class="onMenu inLesson"><button data-home>Back to the start screen</button></div>
 
     <section class="onFinished inLesson stack">
-      <p>That is how every fox is found: the null, the sense buttons, two bearings that cross, and a run to the flag.</p>
-      <p>In a real run you look for all five foxes, in turns like those you have heard: 12 seconds each in Sprint, 60 in Classic. The number of short beeps at the end of a call is the number of the fox.</p>
-      <p>Turn the gain up when a fox is far away and faint, and down as you get close. What the signs on the map mean is under Map symbols, below.</p>
-      <p>There is also a time limit. Find as many foxes as you can, in any order, and reach the finish before it is up.</p>
-      <p>The lesson was in Arcade. Simulation takes away the Signal bar and your position on the map: you have the map, the compass and your ears.</p>
+      <p>In a run you do the same for all five foxes. Find as many as you can, in any order, and reach the finish before the time limit.</p>
+      <p>Sprint in Arcade, as you had it here, is the one to begin with. What the signs on the map mean is under Map symbols, below.</p>
     </section>
-    <div class="onFinished inLesson side"><button class="go" data-first-run>Start a run</button><button data-home>Back to the start screen</button></div>
+    <div class="onFinished inLesson side"><button class="go" data-first-run>New course</button><button data-home>Back to the start screen</button></div>
 
     <section class="onFinished notLesson stack">
       <div id="result"></div>
@@ -359,7 +361,7 @@
       <p id="best"></p>
     </section>
     <table class="onFinished notLesson" id="splits"></table>
-    <div class="onFinished notLesson side"><button class="go" data-again>Run this course again</button><button data-new>New course</button></div>
+    <div class="onFinished notLesson side"><button class="go" data-again>Start this course again</button><button data-new>New course</button></div>
 
     <nav id="menuNav" class="onReady end">
       <button data-pane="guide">How to play</button>
@@ -407,7 +409,7 @@
         </dl></section>
       <section><h3>Game</h3>
         <dl>
-          <dt><kbd>Esc</kbd></dt><dd>close the map, or pause</dd>
+          <dt><kbd>Esc</kbd></dt><dd>close the map; pause, or resume</dd>
           <dt><kbd>H</kbd></dt><dd>show / hide the key list</dd>
           <dt><kbd>T</kbd></dt><dd>Arcade / Simulation</dd>
           <dt><kbd>− +</kbd></dt><dd>volume</dd>

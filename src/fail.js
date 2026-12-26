@@ -10,6 +10,7 @@ export function showFailure(title, text, detail = '') {
   document.body.classList.remove('menus');         // this screen is solid, and over everything
   $('overlay').dataset.screen = 'failed';
   $('overlay').classList.remove('hide');
+  document.querySelector('.onFailed button').focus({ preventScroll: true });       // Enter reloads
 }
 
 // The browser can take the picture away: a graphics driver restart, or too many pages with 3D.

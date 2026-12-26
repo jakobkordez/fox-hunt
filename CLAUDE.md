@@ -153,10 +153,10 @@ See README.md for the file map.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
   the canvas keeps an alpha channel that `src/gfx/finish.js` reads and then fills in.
 - The HUD (`src/hud.js`, styles in `index.html`) writes to the page only when a value has changed: use
-  its `text()` and `style()` helpers. It is sized in em from the window. `updateHud` runs in `update()`;
+  its `text()` and `style()` helpers. It is sized in em from the window, but stops at 11.5 px (its small writing, `--small`, at 11) down to about 770 x 575. `updateHud` runs in `update()`;
   the compass and map are drawn by `frame()`, so after stepping call `ardf.drawCompass()` and
   `ardf.drawMap()` before a screenshot. The pane may hold back CSS fades and `resize` while hidden.
-- H lists the keys in a race. The list also shows for the first 25 s, unless it was once put away
+- H lists the keys for the first minutes in a race (`#keysHint`); all of them are in the Keys pane, where a new key belongs. The list also shows for the first 25 s, unless it was once put away
   with H in that time, or in the settings (`foxhunt:keys` in localStorage).
 - The menus are `#overlay` in `index.html`, driven by `src/menu.js`; `src/main.js` holds what their
   buttons do to the race. `#overlay[data-screen]` is `loading`, `menu`, `paused`, `finished` or `failed`,
@@ -171,7 +171,8 @@ See README.md for the file map.
   event counts, not how the page is when it loads, so a pane that is hidden or unfocused all along runs on. A pane
   that had the focus (a `computer` click gives it) or was on screen can lose it half-way: then
   `ardf.S.state` is `paused` and `ardf.S.left` is true (false for a pause by Esc), and the race clock
-  stands still. `ardf.begin(ardf.S.mode)` goes on.
+  stands still. `ardf.begin(ardf.S.mode)` goes on. So does Esc on the pause screen, with no pane open and once the sound has been started
+  on this page: Esc is no click to a browser, so it may not start the sound, and the mouse is not asked for (`begin(mode, false)`).
 - What a run counts as (`S.assisted`, `S.tested`) is marked only while `S.state` is `running`, or on Resume. T in a
   pause or on the start screen presses the other mode button, and does nothing where those are not shown. X (test mode) works
   in a race, on those two screens, and wherever the settings are open; not on the result or failure screen.

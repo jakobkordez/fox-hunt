@@ -8,6 +8,7 @@ import { foxes, start, beacon, finish, poolAt, vegClass } from './world.js';
 import { S, player, bearings } from './state.js';
 import { activeFox, clock } from './receiver.js';
 import { $, text } from './hud.js';
+import { mapIsLarge } from './map.js';
 
 // ── which fox: the nearest of those 120 to 220 m from the start with no pool and no thicket on the
 // straight line to it. If a course has none, the nearest of all will do ──
@@ -120,6 +121,7 @@ function leaving() {
 // ── the steps. `done(dt)` is asked in every step of the game; `wait` is how many seconds until the hint shows ──
 const HOLD = 'Hold the left mouse button (or F), then the right (or G). Which is louder?';
 const DRAW = 'Louder with the left button: the fox is ahead. Press Space to draw a line on the map from you towards it. This line is called a bearing.';
+const YOU = () => mapIsLarge() ? 'On the map, the arrow is you.' : 'Press Tab for the big map: the arrow is you.';
 const steps = [
   { say: () => 'You hear a fox: a hidden radio transmitter, sending Morse code. Turn all the way round, with the mouse or the ← → keys. The tone gets louder and quieter.',
     hint: () => 'If the mouse does not turn you, click in the picture. If you hear nothing, press + for more volume.', wait: 20, read: 5,
@@ -156,7 +158,7 @@ const steps = [
       : good().length > 1 ? 'These two lines start too close together. Run further sideways (A or D), then find the null again and press Space.'
       : 'The fox is somewhere along that line. A second line from another place shows where. Run sideways, with A or D, for about 25 seconds.'),
     hint: () => aside() ? 'Turn until the tone almost fades. If it is louder with the right button, turn round to the other null. Then press Space.'
-      : 'Press Tab for the big map: the arrow is you. Run away from the line, not along it.', wait: 45,
+      : `${YOU()} Run away from the line, not along it.`, wait: 45,
     done() {
       if (!now.aside && aside()) { now.aside = true; now.time = 0; }
       return crossing() && !wrongLine();
@@ -166,7 +168,7 @@ const steps = [
       : !crossing() && dist(fox, player) > 15 ? wrongLine() ?? 'Your map no longer has two lines that cross at the fox. Draw them again: one here, and one from further to the side.'
       : leaving() ? 'The fox is getting further away. Stop, find the null and check with the sense buttons: the fox may be behind you.'
       : 'The fox is where the two lines cross. Run there, right up to its orange and white flag. Stop now and then to find the null again.',
-    hint: () => 'Press Tab for the big map: the arrow is you. Run to where the lines cross, then look for the flag.', wait: 60,
+    hint: () => `${YOU()} Run to where the lines cross, then look for the flag.`, wait: 60,
     done: () => false },                             // finding the fox goes on from any step, see below
 
   { say: () => wrongTurn() ?? (now.phase === 'listen' ? `You found the fox. In a real run five foxes take turns: each sends for ${CFG.slotSeconds} seconds, then the next. Listen: they come from different directions.`
@@ -200,8 +202,8 @@ const steps = [
   { say: () => now.there ? 'This is the beacon. Now follow the red and white tapes to the finish.'
       : leaving() ? 'The beacon is getting further away. Stop, find the null and check with the sense buttons: the beacon may be behind you.'
       : 'Run along that line to the beacon. It is the circle marked B on the map, and has an orange and white flag too.',
-    hint: () => now.there ? 'Press Tab for the big map: the arrow is you, and the finish is the double circle.'
-      : 'Press Tab for the big map: the arrow is you. Run to the circle marked B.', wait: 45,
+    hint: () => now.there ? `${YOU()} The finish is the double circle.`
+      : `${YOU()} Run to the circle marked B.`, wait: 45,
     done() { if (!now.there && dist(beacon, player) < 12) { now.there = true; now.time = 0; } return false; } },      // the finish ends the lesson, see below
 ];
 const TURNS = 6, BEACON = 7;                         // the first step after the fox, and the one that asks for the beacon
