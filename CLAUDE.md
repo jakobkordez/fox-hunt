@@ -72,13 +72,30 @@ See README.md for the file map.
   the compass and map are drawn by `frame()`, so after stepping call `ardf.drawCompass()` and
   `ardf.drawMap()` before a screenshot. The pane may hold back CSS fades and `resize` while hidden.
 - H lists the keys in a race. The list also shows for the first 25 s, unless it was once put away
-  with H in that time (`foxhunt:keys` in localStorage).
+  with H in that time, or in the settings (`foxhunt:keys` in localStorage).
+- The menus are `#overlay` in `index.html`, driven by `src/menu.js`; `src/main.js` holds what their
+  buttons do to the race. `#overlay[data-screen]` is `loading`, `menu`, `paused`, `finished` or `failed`,
+  and `.onMenu`, `.onPaused`, `.onEither` (those two), `.onFinished` … mark what belongs to which. Beside
+  it, one `.pane` at a time: `guide`, `keyTable`, `legend`, `settings` (`[data-pane=…]` opens it, Esc closes it).
+  While a menu is up the HUD is hidden, all but its messages. `ardf.begin(mode)` starts a race from any
+  of them without clicking; by hand it is `[data-start]`, `[data-new]`, `[data-again]`.
+- Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `volume`,
+  `mouse` (times `CFG.mouseSens`), `receiver`, `keys`, `test`, `guide` (`seen` once How to play has been closed
+  or a race started; until then it stands open), and `<format>:<seed>:<mode>` for a best run. The browser
+  keeps them between test runs: clear what you changed, `foxhunt:test` above all.
+- The page starts at `src/boot.js`, which imports the game in five parts with a pause after each, so that the
+  loading screen can be drawn. The parts must stay a beginning of the order in which `src/main.js` would
+  run the modules anyway: `rng` is shared, and drawing from it in another order gives other colours.
+  The build is one file all the same (`codeSplitting: false`), and the dev server asks for all modules at once.
+- `src/fail.js` has the screen for a browser without WebGL 2, for an error while loading and for a lost
+  picture. To see them: make `getContext` return null before the modules run; throw in a module;
+  `ardf.stage.renderer.forceContextLoss()`. A lost picture is not taken back, only reloaded.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
-- Test mode (`?test=1`, or the X key in game): endless stamina, a 14 m/s sprint and every fox
-  shown on the map; such a run is not saved as a best.
+- Test mode (`?test=1`, the X key, or the settings): endless stamina, a 14 m/s sprint and every fox
+  shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done.
 - `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
 - `?quality=auto|high|medium|low` sets how much the picture may cost (`src/gfx/quality.js`; the row
-  "Graphics" in the menu, and the choice is remembered, so say `&quality=high` when comparing views).
+  "Graphics" in the settings, and the choice is remembered, so say `&quality=high` when comparing views).
   `high` is the full picture. Lower levels have fewer pixels, a smaller shadow square, thinner grass
   that reaches less far, and simple trees, undergrowth and ferns sooner; `low` has no glow, sun shafts
   or grading. The brush in a thicket is an obstacle and stays whole.
