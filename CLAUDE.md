@@ -56,6 +56,9 @@ See README.md for the file map.
   `src/gfx/plants.js`), so a tint must stay below 4. The second card can lie flat and show the plant from above.
   `meadowAt` and `tawnyAt` (`src/gfx/shading.js`) say where it is mown, long, dry or straw-coloured: the ground
   and the tufts both ask them, so that the land looks the same from afar as underfoot. Forest grass keeps `grassTuft`.
+- `steadyNoise()` (`src/config.js`) makes a `noise` that remembers its last cell: the same numbers, faster where one question follows another close by. Give each scale one of its own.
+  `vegClass` and `marshAt` read their places from rows of numbers (`openPlaces`, `marshPlaces` in `src/world.js`) filled once, when those are made: moving a marsh, the beacon or a clearing later does not reach them.
+  The long loops of `src/world.js` and of the ground in `src/gfx/terrain.js` stand in functions of their own because that is faster than as part of the file's own run.
 - The motes are strewn with `Math.random`: two loads of one view differ in a few pixels until
   `ardf.life.meshes.motes.material.visible = false`.
 - Grass is planted a little in every frame (`plantSquare` is a generator; what is needed at once is
