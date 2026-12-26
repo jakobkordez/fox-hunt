@@ -7,6 +7,8 @@
 // headphone socket on the rear panel, two sense buttons, and a red arrow on the side that is loud
 // with sense. `turn` is what turns: rotation.y = 0 is the null axis forward, +90° (left sense
 // button) puts the red arrow forward, -90° (right sense button) puts it backward.
+// They show what the player has set (gain, sense, foxes or beacon) and never anything of the signal:
+// in Simulation the ears are all there is.
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -14,58 +16,97 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG } from '../config.js';
 import { S } from '../state.js';
 import { camera, place } from './stage.js';
-import { receiverPanel, receiverName, hammerMap } from './textures.js';
+import { receiverSkin, SKIN, skinAt } from './textures.js';
 
 const holder = new THREE.Group(), turn = new THREE.Group();
 const SWEEP = 2.3;                                 // the gain knob turns this far each way, in radians
-
-const plastic = (color, roughness = 0.55) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
-const metal = (color, roughness = 0.3) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 1 });
-const printed = map => new THREE.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0.2 });
-const cyl = (r1, r2, h, seg = 16) => new THREE.CylinderGeometry(r1, r2, h, seg);
-const rounded = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 3, r);
 const HALF = Math.PI / 2;
-// Lay a texture over a box by the metre, each face from straight on, so a finish is not stretched along the long sides.
-function byTheMetre(g, tile) {
+
+// ── one material for all of a receiver. The picture (its skin) says what is printed, painted and
+// worn; each corner of a shape carries a colour, how rough it is and whether it is metal. So a
+// receiver is one mesh and a few small ones that move, and both use the same shader. ──
+function skinMaterial(map) {
+  const m = new THREE.MeshStandardMaterial({ map, vertexColors: true });
+  m.onBeforeCompile = shader => {
+    shader.vertexShader = `attribute vec2 surface;\nvarying vec2 vSurface;\n${shader.vertexShader}`
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurface = surface;');
+    shader.fragmentShader = `varying vec2 vSurface;\n${shader.fragmentShader}`
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.x;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y;');
+  };
+  m.customProgramCacheKey = () => 'receiver';
+  return m;
+}
+const surface = (color, rough, metal = 0) => ({ color: new THREE.Color(color), rough, metal });
+const rubber = surface(0x131416, 0.86), red = surface(0xa81e1c, 0.5), yellow = surface(0xc79a18, 0.45), white = surface(0xd8d6cf, 0.55);
+const chrome = surface(0xc4c8cc, 0.24, 1), steel = surface(0x868c92, 0.42, 1), dark = surface(0x08090a, 0.7);
+const skin = (rough, metal = 0) => surface(0xffffff, rough, metal);      // its colour is in the picture
+
+// ── which piece of the skin a shape wears. All of these take shapes with three corners of their own to a triangle. ──
+const loose = g => g.index ? g.toNonIndexed() : g;
+const PLAIN = skinAt(SKIN.plain, 0.5, 0.5);
+// The six sides of a box, each from straight on; a rounded edge goes with the side it faces most.
+function box(g, w, h, d, on) {
+  g = loose(g);
   const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
-  for (let i = 0; i < p.count; i++) {
-    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
-    if (ax >= ay && ax >= az) uv.setXY(i, p.getZ(i) / tile, p.getY(i) / tile);
-    else if (ay >= az) uv.setXY(i, p.getX(i) / tile, p.getZ(i) / tile);
-    else uv.setXY(i, p.getX(i) / tile, p.getY(i) / tile);
+  for (let i = 0; i < p.count; i += 3) {
+    const nx = n.getX(i) + n.getX(i + 1) + n.getX(i + 2), ny = n.getY(i) + n.getY(i + 1) + n.getY(i + 2), nz = n.getZ(i) + n.getZ(i + 1) + n.getZ(i + 2);
+    const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz), side = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
+    const cell = side === 0 ? (nx > 0 ? on.right : on.left) : side === 1 ? on.top : (nz > 0 ? on.rear : on.front);
+    for (let k = i; k < i + 3; k++) {
+      const x = p.getX(k) / w, y = p.getY(k) / h + 0.5, z = p.getZ(k) / d;
+      uv.setXY(k, ...(!cell ? PLAIN : side === 0 ? skinAt(cell, 0.5 - Math.sign(nx) * z, y) : side === 1 ? skinAt(cell, 0.5 - z, 0.5 - x) : skinAt(cell, 0.5 + Math.sign(nz) * x, y)));
+    }
   }
   return g;
 }
+const rounded = (w, h, d, r, on = {}, steps = 3) => box(new RoundedBoxGeometry(w, h, d, steps, r), w, h, d, on);
+// A shape that three.js has already laid out from 0 to 1 both ways. `along` lays its length along the picture.
+function wrap(g, cell, along = false) {
+  g = loose(g);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, ...(along ? skinAt(cell, uv.getY(i), uv.getX(i)) : skinAt(cell, uv.getX(i), uv.getY(i))));
+  return g;
+}
+function plain(g) {
+  g = loose(g);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, ...PLAIN);
+  return g;
+}
+const cyl = (r1, r2, h, seg = 16) => plain(new THREE.CylinderGeometry(r1, r2, h, seg));
+const turned = (points, seg) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+// A knurled rim: ridges all round, each with two faces that catch the light by turns.
+function knurled(r1, r2, h, ridges) {
+  const g = new THREE.CylinderGeometry(r1, r2, h, ridges * 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i), p.getZ(i)) > r1 * 0.5 && Math.round(Math.atan2(p.getX(i), p.getZ(i)) / Math.PI * ridges) & 1) { p.setX(i, p.getX(i) * 0.93); p.setZ(i, p.getZ(i) * 0.93); }
+  const out = plain(g);
+  out.computeVertexNormals();
+  return out;
+}
 
-const rubber = plastic(0x121314, 0.9), red = plastic(0xd82a2a, 0.5), yellow = plastic(0xf2c21c, 0.4), white = plastic(0xf2f2f2, 0.5);
-const chrome = metal(0xd5d8db, 0.22), steel = metal(0x9aa0a6, 0.42), copper = metal(0xc0733a, 0.38);
-const lampMat = new THREE.MeshBasicMaterial({ color: 0x6dff7a });
-const FOX_LAMP = new THREE.Color(0x6dff7a), FINISH_LAMP = new THREE.Color(0xff7ad1);
-const arrowG = new THREE.ConeGeometry(0.014, 0.034, 4); arrowG.rotateZ(-HALF);
-
-// A receiver is put together from fixed parts, which end up as one mesh per material, and a few
-// moving ones (knob, buttons, switch), which stay meshes of their own.
-function kit() {
-  const group = new THREE.Group(), byMat = new Map();
-  const m4 = new THREE.Matrix4(), at = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), size = new THREE.Vector3();
+// A receiver is put together from fixed parts, which end up as one mesh, and a few that move (knob,
+// switch, buttons, strap), which are made the same way and are a mesh each.
+const m4 = new THREE.Matrix4(), at = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), size = new THREE.Vector3();
+function kit(material) {
+  const list = [];
   return {
-    part(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, scale = [1, 1, 1]) {
-      const g = geo.index ? geo.toNonIndexed() : geo.clone();
-      g.applyMatrix4(m4.compose(at.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), size.set(...scale)));
-      if (!byMat.has(mat)) byMat.set(mat, []);
-      byMat.get(mat).push(g);
+    part(geo, { color, rough, metal }, x, y, z, rx = 0, ry = 0, rz = 0, scale = [1, 1, 1]) {
+      const g = geo.clone().applyMatrix4(m4.compose(at.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), size.set(...scale))), n = g.attributes.position.count;
+      const colors = new Float32Array(n * 3), surfaces = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) { color.toArray(colors, i * 3); surfaces[i * 2] = rough; surfaces[i * 2 + 1] = metal; }
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      g.setAttribute('surface', new THREE.BufferAttribute(surfaces, 2));
+      list.push(g);
     },
-    live(object, x, y, z) { group.add(place(object, x, y, z)); object.traverse(o => { o.receiveShadow = true; }); return object; },
-    done() {
-      for (const [mat, list] of byMat) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.receiveShadow = true; group.add(m); }
-      return group;
-    },
+    mesh() { const m = new THREE.Mesh(mergeGeometries(list), material); m.receiveShadow = true; return m; },
   };
 }
 
-// A curly headphone lead: a coil wound round a path, straightening out at both ends.
-function curly(path, radius, turns, wire) {
-  const centre = new THREE.CatmullRomCurve3(path.map(p => new THREE.Vector3(...p))), steps = turns * 10, out = [];
+// The curly headphone lead: a coil wound round a path from its plug down out of view, straightening out at both ends.
+const leadG = (() => {
+  const radius = 0.0048, turns = 30, steps = turns * 10, out = [];
+  const centre = new THREE.CatmullRomCurve3([[0, 0, 0], [0.004, -0.012, 0.032], [0.016, -0.1, 0.082], [0.006, -0.27, 0.182]].map(p => new THREE.Vector3(...p)));
   const side = new THREE.Vector3(1, 0, 0), n = new THREE.Vector3(), b = new THREE.Vector3();
   for (let i = 0; i <= steps; i++) {
     const t = i / steps, p = centre.getPoint(t), tan = centre.getTangent(t), a = t * turns * 6.283, r = radius * Math.min(1, t * 14, (1 - t) * 14);
@@ -74,26 +115,43 @@ function curly(path, radius, turns, wire) {
   }
   const coil = new THREE.CatmullRomCurve3(out);
   coil.arcLengthDivisions = steps * 4;             // or the tube cuts the corners of the coil
-  return new THREE.TubeGeometry(coil, steps * 2, wire, 5);
-}
+  return plain(new THREE.TubeGeometry(coil, steps * 2, 0.0014, 5));
+})();
 
-// A pistol grip with finger swells and a flared butt, leaning back, with a wrist cord looped from the butt.
-const gripG = new THREE.LatheGeometry([[0, -0.106], [0.017, -0.106], [0.0195, -0.102], [0.019, -0.096],
-  ...Array.from({ length: 21 }, (_, i) => [0.0158 + 0.0013 * Math.cos(i / 20 * 4 * 6.283) + 0.0012 * (1 - i / 20), -0.09 + 0.09 * i / 20])]
-  .map(([r, y]) => new THREE.Vector2(r, y)), 20);
-function grip(k, x, y, z, band, cord) {
+// The wrist strap: flat webbing in a loop, hanging from its own origin and turned a little, so that you see its width.
+const strapG = (() => {
+  const path = new THREE.CatmullRomCurve3([[0, 0], [-0.006, -0.016], [-0.019, -0.05], [-0.017, -0.088], [0.001, -0.105], [0.018, -0.086], [0.018, -0.048], [0.006, -0.016]].map(([x, y]) => new THREE.Vector3(x, y, 0)), true);
+  const N = 44, W = 0.0048, T = 0.0007, position = [], uv = [], ring = [];
+  for (let i = 0; i <= N; i++) {
+    const p = path.getPoint(i / N), t = path.getTangent(i / N);
+    ring.push([[1, -1], [1, 1], [-1, 1], [-1, -1]].map(([out, side]) => [p.x + t.y * T * out, p.y - t.x * T * out, W * side]));
+  }
+  for (let i = 0; i < N; i++) for (let k = 0; k < 4; k++) {
+    const a = ring[i][k], b = ring[i][(k + 1) % 4], c = ring[i + 1][(k + 1) % 4], d = ring[i + 1][k], [v0, v1] = k % 2 ? [0.5, 0.5] : k ? [1, 0] : [0, 1];
+    position.push(...a, ...b, ...c, ...a, ...c, ...d);
+    for (const [u, v] of [[i, v0], [i, v1], [i + 1, v1], [i, v0], [i + 1, v1], [i + 1, v0]]) uv.push(...skinAt(SKIN.strap, u / N, v));
+  }
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(position, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+})();
+
+// A pistol grip with finger swells and a flared butt, leaning back, under a collar. Returns where the strap hangs from its butt.
+const gripG = wrap(turned([[0, -0.106], [0.017, -0.106], [0.0195, -0.102], [0.019, -0.096],
+  ...Array.from({ length: 21 }, (_, i) => [0.0158 + 0.0013 * Math.cos(i / 20 * 4 * 6.283) + 0.0012 * (1 - i / 20), -0.09 + 0.09 * i / 20])], 20), SKIN.grip);
+function grip(k, x, y, z, band) {
   const LEAN = -0.2, by = y - 0.106 * Math.cos(LEAN), bz = z + 0.106 * Math.sin(-LEAN);     // where the butt ends up
-  k.part(gripG, rubber, x, y, z, LEAN, 0, 0, [1, 1, 1.28]);
+  k.part(gripG, skin(0.8), x, y, z, LEAN, 0, 0, [1, 1, 1.28]);
+  k.part(rounded(0.04, 0.007, 0.05, 0.0025, {}, 2), rubber, x, y - 0.004, z);
   k.part(cyl(0.0185, 0.0185, 0.005, 20), band, x, by + 0.011, bz - 0.002, LEAN, 0, 0, [1, 1, 1.28]);
-  const loop = new THREE.CatmullRomCurve3([[0, 0.004, 0], [-0.016, -0.03, 0.006], [-0.012, -0.085, 0.02], [0.006, -0.1, 0.026], [0.016, -0.06, 0.018], [0.008, -0.012, 0.004]]
-    .map(([px, py, pz]) => new THREE.Vector3(x + px, by + py, bz + pz)), true);
-  k.part(new THREE.TubeGeometry(loop, 48, 0.0017, 6, true), cord, 0, 0, 0);
+  k.part(cyl(0.0055, 0.0045, 0.006, 10), steel, x, by - 0.001, bz);
+  return [x, by - 0.003, bz];
 }
 
 // A telescopic whip: a rubber foot, a knurled collar, three sections and a tip, `top` above its foot.
 function whip(k, x, y, z, top) {
   k.part(cyl(0.006, 0.0072, 0.018), rubber, x, y + 0.009, z);
-  k.part(cyl(0.0046, 0.0046, 0.006, 10), chrome, x, y + 0.021, z);
+  k.part(knurled(0.0048, 0.0048, 0.006, 12), chrome, x, y + 0.021, z);
   let from = y + 0.024;
   for (const [r, share] of [[0.003, 0.4], [0.0022, 0.35], [0.0015, 0.25]]) {
     const len = (top - 0.024) * share;
@@ -101,110 +159,152 @@ function whip(k, x, y, z, top) {
     k.part(cyl(r + 0.0007, r + 0.0007, 0.004, 8), steel, x, from + 0.002, z);
     from += len;
   }
-  k.part(new THREE.SphereGeometry(0.0038, 10, 8), chrome, x, from, z);
+  k.part(plain(new THREE.SphereGeometry(0.0038, 10, 8)), chrome, x, from, z);
+}
+
+// A socket-head screw standing out along +z.
+const headG = cyl(0.0021, 0.0023, 0.0014, 12).rotateX(HALF), socketG = cyl(0.0011, 0.0011, 0.0003, 6).rotateX(HALF);
+function screw(k, x, y, z, s = 1) {
+  k.part(headG, steel, x, y, z + 0.0006, 0, 0, 0, [s, s, 1]);
+  k.part(socketG, dark, x, y, z + 0.0013, 0, 0, 0, [s, s, 1]);
 }
 
 // What is on the rear panel, the same on both: the printed plate, the gain knob with its pointer,
 // the fox / finish switch, its lamp, and the socket with the headphone lead plugged in. (x, y, z)
 // is the middle of the panel and `s` its size against the rod receiver's. The front gets a plate too.
-function rearPanel(k, x, y, z, s, tone, ink) {
-  const W = 0.052 * s, H = 0.038 * s, spot = (dx, dy) => [0.5 + dx / 0.052, 0.5 - dy / 0.038];
-  const KNOB = [-0.011, 0], TOGGLE = [0.014, 0.0095], SOCKET = [0.0095, -0.0105], LAMP = [0.0215, -0.0095];
-  const art = { tone, ink, sweep: SWEEP, knob: [...spot(...KNOB), 0.0125 / 0.052], toggle: spot(...TOGGLE), socket: spot(...SOCKET), lamp: spot(...LAMP) };
-  k.part(new THREE.PlaneGeometry(W, H), printed(receiverPanel(art)), x, y, z);
-  k.part(new THREE.PlaneGeometry(W, H), printed(receiverPanel({ ...art, controls: false })), x, y, -z, 0, Math.PI);
-  const here = ([dx, dy], dz = 0) => [x + dx * s, y + dy * s, z + dz];
+const spot = (dx, dy) => [0.5 + dx / 0.052, 0.5 - dy / 0.038];
+const KNOB = [-0.011, 0.001], TOGGLE = [0.014, 0.0085], SOCKET = [0.0105, -0.0085], LAMP = [0.0212, 0.0005];
+const PRINT = { sweep: SWEEP, knob: [...spot(...KNOB), 0.0125 / 0.052], toggle: spot(...TOGGLE), socket: spot(...SOCKET), lamp: spot(...LAMP) };
+const capG = plain(turned([[0.0096, 0], [0.0096, 0.0032], [0.0088, 0.004], [0, 0.004]], 24));
+const dialG = (() => {                             // the flat of the cap, its printed line towards the pointer
+  const g = loose(new THREE.CircleGeometry(0.0088, 24)), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, ...skinAt(SKIN.dial, uv.getX(i), uv.getY(i)));
+  return g;
+})();
+function rearPanel(k, make, x, y, z, s) {
+  const W = 0.052 * s, H = 0.038 * s, here = ([dx, dy], dz = 0) => [x + dx * s, y + dy * s, z + dz];
+  k.part(box(new THREE.BoxGeometry(W, H, 0.0016), W, H, 0.0016, { rear: SKIN.rear }), skin(0.5, 0.25), x, y, z);
+  k.part(box(new THREE.BoxGeometry(W * 0.92, H * 0.92, 0.0012), W * 0.92, H * 0.92, 0.0012, { front: SKIN.front }), skin(0.5, 0.25), x, y, -z);
+  z += 0.0008;
+  for (const dx of [-0.0232, 0.0232]) for (const dy of [-0.0162, 0.0162]) screw(k, ...here([dx, dy]), 0.72 * s);
   // gain knob: a knurled skirt, a bright cap and a white pointer that turns with the gain
-  const knob = new THREE.Group();
-  const skirt = cyl(0.0125 * s, 0.0135 * s, 0.011, 28).rotateX(HALF), cap = cyl(0.0085 * s, 0.0085 * s, 0.003, 20).rotateX(HALF);
-  knob.add(new THREE.Mesh(skirt, rubber), place(new THREE.Mesh(cap, steel), 0, 0, 0.0065),
-    place(new THREE.Mesh(new THREE.BoxGeometry(0.003 * s, 0.0055 * s, 0.0016), white), 0, 0.0102 * s, 0.0058));
-  k.live(knob, ...here(KNOB, 0.0057));
+  const knob = make();
+  knob.part(cyl(0.0136 * s, 0.0136 * s, 0.002, 28).rotateX(HALF), rubber, 0, 0, -0.0045);
+  knob.part(knurled(0.0122 * s, 0.0134 * s, 0.0105, 20).rotateX(HALF), rubber, 0, 0, 0.0005);
+  knob.part(capG, steel, 0, 0, 0.0055, HALF, 0, 0, [s, 1, s]);
+  knob.part(dialG, skin(0.34, 0.9), 0, 0, 0.0096, 0, 0, 0, [s, s, 1]);
+  knob.part(plain(loose(new THREE.BoxGeometry(0.0026 * s, 0.0042 * s, 0.0105))), white, 0, 0.0112 * s, 0.0009);
   // fox / finish switch: a nut and a bat that leans left for the foxes and right for the finish beacon
-  k.part(cyl(0.0042 * s, 0.0042 * s, 0.003, 6).rotateX(HALF), steel, ...here(TOGGLE, 0.0015));
-  const toggle = new THREE.Group();
-  toggle.add(place(new THREE.Mesh(cyl(0.0016 * s, 0.0011 * s, 0.012, 8).rotateX(HALF), chrome), 0, 0, 0.006));
-  k.live(toggle, ...here(TOGGLE, 0.002));
-  k.live(new THREE.Mesh(new THREE.SphereGeometry(0.0026 * s, 10, 8), lampMat), ...here(LAMP, 0.0008));
-  // headphone socket, plug and a curly lead running down out of view
+  k.part(cyl(0.0052 * s, 0.0052 * s, 0.0008, 16).rotateX(HALF), chrome, ...here(TOGGLE, 0.0004));
+  k.part(cyl(0.0042 * s, 0.0042 * s, 0.003, 6).rotateX(HALF), steel, ...here(TOGGLE, 0.0018));
+  const toggle = make();
+  toggle.part(cyl(0.0019 * s, 0.0012 * s, 0.0125, 10).rotateX(HALF), chrome, 0, 0, 0.0062);
+  toggle.part(plain(new THREE.SphereGeometry(0.0019 * s, 10, 6)), chrome, 0, 0, 0.0124);
+  // its lamp: a small lens in a rim, green for the foxes and pink for the finish beacon
+  k.part(cyl(0.0034 * s, 0.0034 * s, 0.0012, 14).rotateX(HALF), steel, ...here(LAMP, 0.0004));
+  const lamp = make(lampMat);
+  lamp.part(plain(new THREE.SphereGeometry(0.0024 * s, 12, 8)), surface(0xffffff, 0.25), 0, 0, 0);
+  // headphone socket, plug and lead
   const [sx, sy, sz] = here(SOCKET);
   k.part(cyl(0.0048 * s, 0.0048 * s, 0.003, 12).rotateX(HALF), chrome, sx, sy, sz + 0.0015);
-  k.part(cyl(0.0036, 0.003, 0.016, 10).rotateX(HALF), rubber, sx, sy, sz + 0.011);
-  k.part(curly([[sx, sy, sz + 0.018], [sx + 0.004, sy - 0.012, sz + 0.05], [sx + 0.016, sy - 0.1, sz + 0.1], [sx + 0.006, sy - 0.27, sz + 0.2]], 0.0048, 30, 0.0014), rubber, 0, 0, 0);
-  return { knob, toggle };
+  k.part(knurled(0.0037, 0.0037, 0.009, 9).rotateX(HALF), rubber, sx, sy, sz + 0.0075);
+  k.part(cyl(0.0021, 0.0033, 0.007, 10).rotateX(HALF), rubber, sx, sy, sz + 0.0155);
+  k.part(leadG, rubber, sx, sy, sz + 0.018);
+  return { knob: [knob, here(KNOB, 0.0057)], toggle: [toggle, here(TOGGLE, 0.0022)], lamp: [lamp, here(LAMP, 0.0012)] };
 }
 
-// Two sense buttons in black bezels. Returns the caps, which sink when pressed.
-function senseButtons(k, x, y, z) {
-  const cap = cyl(0.0068, 0.0068, 0.008, 14);
-  for (const side of [-1, 1]) k.part(cyl(0.0092, 0.0092, 0.003, 14), rubber, side * x, y + 0.0015, z);
-  return { buttonL: k.live(new THREE.Mesh(cap, yellow), -x, y + 0.004, z), buttonR: k.live(new THREE.Mesh(cap, yellow), x, y + 0.004, z), buttonY: y + 0.004 };
+// Two sense buttons in black bezels: dished caps, which sink when pressed.
+const buttonG = plain(turned([[0.0068, -0.004], [0.0068, 0.0035], [0.0061, 0.0042], [0.0042, 0.0037], [0, 0.0034]], 18));
+const bezelG = plain(turned([[0.0098, 0], [0.0098, 0.0022], [0.0086, 0.0034], [0.0074, 0.0034]], 18));
+function senseButtons(k, make, x, y, z) {
+  const button = () => { const b = make(); b.part(buttonG, yellow, 0, 0, 0); return b; };
+  for (const side of [-1, 1]) k.part(bezelG, rubber, side * x, y, z);
+  return { buttonL: [button(), [-x, y + 0.004, z]], buttonR: [button(), [x, y + 0.004, z]] };
 }
 
-// The red stripe and arrow on the right side (the side that is loud with sense), and a name plate on each side.
-function sides(k, hw, y, len, name) {
-  k.part(new THREE.BoxGeometry(0.002, 0.007, len * 0.5), red, hw + 0.001, y - 0.011, -len * 0.14);
-  k.part(arrowG, red, hw + 0.016, y - 0.011, -len * 0.14);
-  const label = printed(receiverName(name));
-  k.part(new THREE.PlaneGeometry(len * 0.62, len * 0.124), label, hw + 0.0004, y + 0.008, len * 0.06, 0, HALF);
-  k.part(new THREE.PlaneGeometry(len * 0.7, len * 0.14), label, -hw - 0.0004, y, 0, 0, -HALF);
+// The arrow on the right side, the side that is loud with sense: a moulded one that stands out from
+// the red line painted along the body, its flat face tipped up to you.
+const arrowG = (() => {
+  const s = new THREE.Shape([[-0.002, -0.0034], [0.0085, -0.0034], [0.0085, -0.0095], [0.0235, 0], [0.0085, 0.0095], [0.0085, 0.0034], [-0.002, 0.0034]].map(p => new THREE.Vector2(...p)));
+  return plain(new THREE.ExtrudeGeometry(s, { depth: 0.0032, bevelThickness: 0.0009, bevelSize: 0.0009, bevelSegments: 1, curveSegments: 1 }).translate(0, 0, -0.0016));
+})();
+const arrow = (k, x, y, z) => k.part(arrowG, red, x, y, z, -0.85);
+
+const lampMat = skinMaterial(null);
+const FOX_LAMP = new THREE.Color(0x3fae4e), FINISH_LAMP = new THREE.Color(0xc2468f);
+
+// Put a receiver together: `build` makes its parts and says which of them move, and where they sit.
+function receiver(print, build) {
+  const map = receiverSkin({ ...PRINT, ...print }), material = skinMaterial(map);
+  lampMat.map ??= map;                             // of which it wears only the white corner
+  const k = kit(material), group = new THREE.Group(), { home, strap, ...moving } = build(k, (own = material) => kit(own));
+  const webbing = kit(material), out = { group, home };
+  webbing.part(strapG, skin(0.85), 0, 0, 0, 0, 0.75);
+  webbing.part(rounded(0.008, 0.006, 0.0115, 0.0015, {}, 1), rubber, 0, -0.013, 0, 0, 0.75);
+  group.add(k.mesh());
+  for (const [name, [parts, where]] of Object.entries({ ...moving, strap: [webbing, strap] })) group.add(out[name] = place(parts.mesh(), ...where));
+  out.buttonY = out.buttonL.position.y;
+  turn.add(group);
+  return out;
 }
 
-// ── the ferrite-rod receiver: a graphite body in orange rubber end caps, the rod in its tube on two clamps ──
-function rodReceiver() {
-  const k = kit(), body = plastic(0x2a2f34, 0.62), armour = plastic(0xf27a1a, 0.7), tube = plastic(0xe4dfcc, 0.45);
-  k.part(rounded(0.06, 0.046, 0.18, 0.005), body, 0, 0.023, 0);
-  for (const z of [-0.0875, 0.0875]) k.part(rounded(0.066, 0.052, 0.021, 0.006), armour, 0, 0.023, z);
-  const moving = { ...rearPanel(k, 0, 0.023, 0.0983, 1, '#30363b', '#e8e2d0'), ...senseButtons(k, 0.021, 0.046, 0.066) };
+// ── the ferrite-rod receiver: a graphite body between orange end pieces, the rod in its tube on two clamps ──
+const rod = receiver({ salt: 4137, body: '#2b3035', cap: '#b9581a', bare: '#a39a8c', panel: '#2d3237', ink: '#d9d3c2', label: '#c4611d', print: '#141618', tracer: '#c4611d', name: 'FOX-80', kind: 'FERRITE ROD' }, (k, make) => {
+  const orange = surface(0xb9581a, 0.62);
+  k.part(rounded(0.06, 0.046, 0.18, 0.004, SKIN), skin(0.58), 0, 0.023, 0);
+  for (const z of [-0.0875, 0.0875]) k.part(rounded(0.066, 0.052, 0.021, 0.0055, { right: SKIN.cap, left: SKIN.cap, top: SKIN.cap, rear: SKIN.cap, front: SKIN.cap }), skin(0.66), 0, 0.023, z);
+  const moving = { ...rearPanel(k, make, 0, 0.023, 0.0982, 1), ...senseButtons(k, make, 0.021, 0.046, 0.066) };
   // the rod: a pale tube with the winding showing in a window, held by two clamps, capped at both ends
-  k.part(cyl(0.013, 0.013, 0.238, 22).rotateX(HALF), tube, 0, 0.066, 0);
-  k.part(cyl(0.0134, 0.0134, 0.046, 22).rotateX(HALF), copper, 0, 0.066, -0.004);
-  for (const z of [-0.029, 0.021]) k.part(cyl(0.0138, 0.0138, 0.004, 22).rotateX(HALF), rubber, 0, 0.066, z);
+  const lying = (r, h) => new THREE.CylinderGeometry(r, r, h, 24, 1, true);
+  k.part(wrap(lying(0.013, 0.238), SKIN.tube, true), skin(0.5), 0, 0.066, 0, HALF);
+  k.part(wrap(lying(0.0134, 0.046), SKIN.winding, true), skin(0.38, 0.55), 0, 0.066, -0.004, HALF);
+  for (const z of [-0.029, 0.021]) k.part(cyl(0.0139, 0.0139, 0.004, 24), rubber, 0, 0.066, z, HALF);
   for (const z of [-0.064, 0.064]) {
-    k.part(cyl(0.0148, 0.0148, 0.012, 22).rotateX(HALF), rubber, 0, 0.066, z);
-    k.part(new THREE.BoxGeometry(0.032, 0.014, 0.012), rubber, 0, 0.052, z);
-    for (const x of [-0.012, 0.012]) k.part(cyl(0.002, 0.002, 0.002, 8), chrome, x, 0.0595, z);
+    k.part(cyl(0.0152, 0.0152, 0.012, 24), rubber, 0, 0.066, z, HALF);
+    k.part(rounded(0.036, 0.013, 0.013, 0.002, {}, 2), rubber, 0, 0.0525, z);
+    for (const x of [-0.0145, 0.0145]) k.part(cyl(0.0021, 0.0023, 0.002, 10), chrome, x, 0.0597, z);
   }
-  for (const z of [-0.123, 0.123]) {
-    k.part(cyl(0.0146, 0.0146, 0.016, 22).rotateX(HALF), rubber, 0, 0.066, z);
-    k.part(cyl(0.0149, 0.0149, 0.003, 22).rotateX(HALF), armour, 0, 0.066, z - Math.sign(z) * 0.006);
+  const end = turned([[0.0131, 0], [0.0147, 0.0008], [0.0151, 0.003], [0.0151, 0.0045], [0.0143, 0.0052], [0.0143, 0.0062], [0.0151, 0.0069], [0.0151, 0.014], [0.0138, 0.0166], [0, 0.0168]], 24);
+  for (const side of [-1, 1]) {
+    k.part(plain(end), rubber, 0, 0.066, side * 0.1145, side * HALF);
+    k.part(cyl(0.0136, 0.0136, 0.005, 24), orange, 0, 0.066, side * 0.1115, HALF);
   }
   whip(k, -0.021, 0.046, -0.076, 0.254);
-  sides(k, 0.03, 0.023, 0.18, { band: '#f27a1a', ink: '#16181a', name: 'FOX-80', note: ['3.5 MHz', 'ROD'] });
-  grip(k, 0, 0.004, 0.014, armour, armour);
-  return { group: k.done(), home: [-0.3, -0.17, -0.6], ...moving };
-}
+  arrow(k, 0.03, 0.012, -0.025);
+  return { ...moving, strap: grip(k, 0, 0.004, 0.014, orange), home: [-0.3, -0.17, -0.6] };
+});
 
 // ── the loop receiver: a hammered-blue box with bright end plates and the loop standing in a foot on top ──
-function loopReceiver() {
-  const k = kit(), body = new THREE.MeshStandardMaterial({ color: 0x2c5f9e, map: hammerMap, roughness: 0.42, metalness: 0.35 });
-  const alloy = metal(0xc9cdd1, 0.36), R = 0.1, LOOP_Z = -0.014, cy = 0.058 + R;
-  k.part(byTheMetre(rounded(0.052, 0.04, 0.16, 0.0035), 0.035), body, 0, 0.02, 0);
-  for (const z of [-0.081, 0.081]) k.part(rounded(0.055, 0.043, 0.005, 0.002), alloy, 0, 0.02, z);
-  const moving = { ...rearPanel(k, 0, 0.02, 0.0838, 0.86, '#d4d7da', '#1d3f6e'), ...senseButtons(k, 0.016, 0.04, 0.058) };
+const loop = receiver({ salt: 7213, body: '#27568c', cap: '#b9bdc1', bare: '#9da3a8', panel: '#bfc3c6', ink: '#1b3a66', label: '#c9ccce', print: '#1b3a66', tracer: '#3a74b8', name: 'LOOP-80', kind: 'SHIELDED LOOP', hammered: true }, (k, make) => {
+  const R = 0.1, LOOP_Z = -0.014, cy = 0.058 + R, alloy = surface(0xaeb3b8, 0.38, 1);
+  k.part(rounded(0.052, 0.04, 0.16, 0.0032, SKIN), skin(0.44, 0.3), 0, 0.02, 0);
+  for (const z of [-0.081, 0.081]) k.part(rounded(0.0555, 0.0435, 0.005, 0.0018, { rear: SKIN.cap, front: SKIN.cap }), skin(0.42, 0.85), 0, 0.02, z);
+  const moving = { ...rearPanel(k, make, 0, 0.02, 0.0838, 0.86), ...senseButtons(k, make, 0.016, 0.04, 0.058) };
   // the loop: an alloy tube ring in a clamped foot, its shield broken at the top under a sleeve, a
   // red band on the side that is loud with sense
-  k.part(new THREE.TorusGeometry(R, 0.0062, 12, 80), alloy, 0, cy, LOOP_Z);
-  k.part(new THREE.TorusGeometry(R, 0.0069, 10, 10, 0.44), red, 0, cy, LOOP_Z, 0, 0, -0.22);
-  k.part(cyl(0.0088, 0.0088, 0.04, 14).rotateZ(HALF), rubber, 0, cy + R, LOOP_Z);
-  k.part(rounded(0.05, 0.024, 0.028, 0.004), rubber, 0, 0.05, LOOP_Z);
-  for (const x of [-0.016, 0.016]) k.part(cyl(0.0026, 0.0026, 0.003, 8).rotateX(HALF), chrome, x, 0.05, LOOP_Z + 0.0145);
-  for (const side of [-1, 1]) k.part(new THREE.TorusGeometry(R, 0.0072, 8, 4, 0.05), steel, 0, cy, LOOP_Z, 0, 0, -HALF + side * 0.29 - 0.025);
+  k.part(wrap(new THREE.TorusGeometry(R, 0.0062, 12, 80), SKIN.ring), skin(0.36, 0.9), 0, cy, LOOP_Z);
+  k.part(plain(new THREE.TorusGeometry(R, 0.0069, 12, 10, 0.44)), red, 0, cy, LOOP_Z, 0, 0, -0.22);
+  k.part(plain(new THREE.TorusGeometry(R, 0.0083, 12, 8, 0.4)), rubber, 0, cy, LOOP_Z, 0, 0, HALF - 0.2);
+  for (const side of [-1, 1]) {
+    k.part(plain(new THREE.TorusGeometry(R, 0.0091, 10, 2, 0.05)), rubber, 0, cy, LOOP_Z, 0, 0, HALF + side * 0.17 - 0.025);
+    k.part(plain(new THREE.TorusGeometry(R, 0.0074, 10, 5, 0.16)), rubber, 0, cy, LOOP_Z, 0, 0, -HALF + side * 0.31 - 0.08);
+  }
+  k.part(rounded(0.054, 0.022, 0.028, 0.004), rubber, 0, 0.0505, LOOP_Z);
+  k.part(rounded(0.062, 0.004, 0.034, 0.0015, {}, 2), alloy, 0, 0.0415, LOOP_Z);
+  for (const x of [-0.018, 0.018]) screw(k, x, 0.0505, LOOP_Z + 0.014, 1.5);
   whip(k, -0.017, 0.04, 0.03, 0.262);
-  sides(k, 0.026, 0.02, 0.16, { band: '#d4d7da', ink: '#1d3f6e', name: 'LOOP-80', note: ['3.5 MHz', 'LOOP'] });
-  grip(k, 0, 0.003, 0.012, alloy, plastic(0x2c5f9e, 0.8));
-  return { group: k.done(), home: [-0.3, -0.205, -0.6], ...moving };
-}
+  arrow(k, 0.026, 0.0105, -0.0224);
+  return { ...moving, strap: grip(k, 0, 0.003, 0.012, alloy), home: [-0.3, -0.205, -0.6] };
+});
 
-const models = { rod: rodReceiver(), loop: loopReceiver() };
-for (const m of Object.values(models)) turn.add(m.group);
+const models = { rod, loop };
 holder.add(turn);
 camera.add(holder);
 
 // Each frame: which receiver is out, its turn, the stride bob, the gain pointer, the fox / finish
 // switch with its lamp, and the sense buttons.
 export function poseReceiver() {
-  const m = models[S.rx] ?? models.rod, finish = S.channel === 'beacon';
+  const m = models[S.rx] ?? rod, finish = S.channel === 'beacon';
   for (const other of Object.values(models)) other.group.visible = other === m;
   turn.rotation.y = S.rxAngle;
   holder.position.set(m.home[0] + Math.cos(S.bobT / 2) * 0.006 * S.bobAmp, m.home[1] + Math.abs(Math.sin(S.bobT / 2)) * 0.012 * S.bobAmp, m.home[2]);
