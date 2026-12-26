@@ -235,6 +235,10 @@ See README.md for the file map.
 - `src/analytics.js` adds Umami's script with the first picture, if the build had `VITE_ANALYTICS_URL` and
   `VITE_ANALYTICS_ID`; `track(name, data)` sends an event, and does nothing without the script. It is off on the dev server, at a
   local address, and on a page opened with `?mute=1` or `?test=1`: tests must keep `?mute=1`, on the live site above all, or they count as visits.
+- A phone or a tablet without a mouse gets a screen of its own (`#overlay[data-screen=touch]`, `askForComputer()` in `src/fail.js`) before
+  any part of the game runs. `onlyTouch()` in `src/boot.js` decides, by the pointers and the size of the screen. To see it: `resize_window`
+  preset `mobile` in the Browser pane, then reload. "Open it anyway" (`#openAnyway`) gets past it, and holds for the tab
+  (`foxhunt:anyway` in sessionStorage: remove it to be asked again). Only on that screen is Umami's script added without a picture.
 - A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`.
 
 ## Conventions

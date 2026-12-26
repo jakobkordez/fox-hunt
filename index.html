@@ -121,14 +121,15 @@
     --ink: #0b110c; --paper: #eef3e6; --quiet: rgba(238,243,230,.74); --line: rgba(238,243,230,.2); --signal: #ffd34d; --warn: #ff9a6b; --course: #e65bbd; }
   #overlay[data-screen=paused] { background: rgba(11,17,12,.6); }
   #overlay[data-screen=failed] { background: #101510; }                /* a lost picture is a white one */
+  #overlay[data-screen=touch] { font-size: 17px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }   /* read on a phone: not sized from the window */
   #overlay.hide { display: none; }
   body.menus #hud { z-index: 1; }                                      /* only its messages show then, over the menus, and of those not the ones about the race */
   body.menus #hud > :not(#toast) { visibility: hidden; }
   body.menus #hud :is(#keysHint, #toast.ofRace) { visibility: hidden; transition: none; }  /* at once: their fade would show over the menu */
   #overlay:not([data-screen=loading]) .onLoading, #overlay:not([data-screen=menu]) .onMenu, #overlay:not([data-screen=paused]) .onPaused,
   #overlay:not([data-screen=menu], [data-screen=paused]) .onEither,
-  #overlay:not([data-screen=finished]) .onFinished, #overlay:not([data-screen=failed]) .onFailed,
-  #overlay:is([data-screen=loading], [data-screen=failed]) .onReady { display: none; }
+  #overlay:not([data-screen=finished]) .onFinished, #overlay:not([data-screen=failed]) .onFailed, #overlay:not([data-screen=touch]) .onTouch,
+  #overlay:is([data-screen=loading], [data-screen=failed], [data-screen=touch]) .onReady { display: none; }
   #overlay p { margin: 0; }
   #overlay .quiet { color: var(--quiet); }
   #overlay :is(button, input) { font: inherit; color: inherit; }
@@ -182,6 +183,15 @@
   .onFailed { gap: 1.2em !important; }
   #failText { font-size: 1.1em; }
   #failDetail { overflow-wrap: anywhere; }
+
+  /* a phone or a tablet: what the game needs, and its address to take along */
+  #overlay[data-screen=touch] #sheet { width: 100%; max-width: 30em; }
+  .onTouch { gap: .8em !important; }
+  .onTouch button { min-height: 44px; }
+  #overlay #openAnyway { background: none; box-shadow: inset 0 0 0 1px var(--line); font-weight: 400; }
+  #gameLink { padding: .6em .8em; border-radius: .4em; background: rgba(0,0,0,.4); box-shadow: inset 0 0 0 1px var(--line); overflow-wrap: anywhere;
+    -webkit-user-select: all; user-select: all; }
+  #linkSays:empty { display: none; }
 
   /* the result */
   #result { display: flex; gap: 2.2em; font-variant-numeric: tabular-nums; }
@@ -299,6 +309,17 @@
       <p id="failText"></p>
       <button class="go big" onclick="location.reload()">Reload</button>
       <p id="failDetail" class="quiet"></p>
+    </div>
+
+    <div class="onTouch stack">
+      <p>You find five radio transmitters hidden in a forest, by ear. The game is played on a computer, with a keyboard, a mouse and headphones. It has no touch controls.</p>
+      <p>Open this address on a computer:</p>
+      <p id="gameLink"></p>
+      <button class="go" id="copyLink">Copy the link</button>
+      <button id="sendLink">Send it to myself</button>
+      <p id="linkSays" class="quiet" role="status"></p>
+      <p class="quiet">If you do have a keyboard here, the game may still work.</p>
+      <button id="openAnyway">Open it anyway</button>
     </div>
 
     <div class="testNote onEither" hidden><span>Test mode is on: this run will not count.</span><button data-test-off>Turn off</button></div>
