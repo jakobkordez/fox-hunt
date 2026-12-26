@@ -2,7 +2,22 @@
 
 // ── URL: ?seed=…&mode=arcade|sim&course=sprint|classic, plus ?mute=1 to keep the page silent for automated checks ──
 const params = new URLSearchParams(location.search);
-const askedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : ((Math.random() * 1e9) >>> 0);
+// What the player has chosen is remembered in localStorage, under foxhunt:<name>. Where there is a
+// URL parameter for the same thing, the URL wins.
+export const stored = name => { try { return localStorage.getItem('foxhunt:' + name); } catch { return null; } };
+export const keep = (name, value) => { try { localStorage.setItem('foxhunt:' + name, value); } catch { /* storage off */ } };
+export const forget = name => { try { localStorage.removeItem('foxhunt:' + name); } catch { /* storage off */ } };
+// An address without a seed opens the course of the run that waits (run.js), if there is one. Only the course is
+// looked at here, as everything is made from it; whether the run is sound and can be taken up, run.js says later.
+function waitingCourse() {
+  if (params.has('seed') || params.has('lesson')) return null;
+  try {
+    const run = JSON.parse(stored('run'));
+    return Number.isInteger(run.seed) && run.seed >= 0 && run.seed <= 0xffffffff && ['sprint', 'classic'].includes(run.format) ? run : null;
+  } catch { return null; }
+}
+const waiting = waitingCourse();
+const askedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : waiting?.seed ?? ((Math.random() * 1e9) >>> 0);
 const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 // ?lesson=1 is the first lesson (src/lesson.js). It has a course of its own, a Sprint in Arcade; the course in the
 // address is then the one the player came from, and goes back to (`HOME`). This seed has a fox 181 m from the start
@@ -12,11 +27,6 @@ const LESSON_SEED = 396;
 export const seed = LESSON ? LESSON_SEED : askedSeed;
 export const initialMode = LESSON ? 'arcade' : askedMode;
 export const MUTED = params.has('mute');
-// What the player has chosen is remembered in localStorage, under foxhunt:<name>. Where there is a
-// URL parameter for the same thing, the URL wins.
-export const stored = name => { try { return localStorage.getItem('foxhunt:' + name); } catch { return null; } };
-export const keep = (name, value) => { try { localStorage.setItem('foxhunt:' + name, value); } catch { /* storage off */ } };
-export const forget = name => { try { localStorage.removeItem('foxhunt:' + name); } catch { /* storage off */ } };
 const storedNumber = (name, min, max, otherwise) => { const v = parseFloat(stored(name)); return v >= min && v <= max ? v : otherwise; };
 // Which receiver you carry, which is a look only: ?rx=rod|loop.
 export const keepReceiver = rx => keep('receiver', rx);
@@ -56,7 +66,7 @@ export const FORMATS = {
     cabins: 6, boulders: 60, junctions: 30, links: 28, spurs: 22, streams: 9, marshes: 6, fences: 10, hills: 6, gullies: 3, stands: 8, logStacks: 12,
   },
 };
-const askedFormat = params.get('course') === 'classic' ? 'classic' : 'sprint';
+const askedFormat = waiting?.format ?? (params.get('course') === 'classic' ? 'classic' : 'sprint');
 export const formatName = LESSON ? 'sprint' : askedFormat;
 export const FORMAT = FORMATS[formatName];
 export const query = (s, m, c = formatName) => `?seed=${s}&mode=${m}&course=${c}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}`;

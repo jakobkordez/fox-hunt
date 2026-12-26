@@ -164,8 +164,10 @@
   #courseGo[hidden] { display: none; }
   #courseSays { margin-top: .4em !important; font-size: .92em; }
   #courseSays.wrong { color: var(--warn); }
-  .testNote { display: flex; align-items: center; justify-content: space-between; gap: .8em; padding: .35em .35em .35em .8em; border-radius: .4em; background: #a83722; font-size: .92em; }
-  .testNote[hidden] { display: none !important; }
+  .testNote, #waiting { display: flex; align-items: center; justify-content: space-between; gap: .8em; padding: .35em .35em .35em .8em; border-radius: .4em; background: #a83722; font-size: .92em; }
+  #waiting { padding: .6em .6em .6em .8em; background: rgba(238,243,230,.12); font-variant-numeric: tabular-nums; }
+  #waiting button { flex: none; }
+  .testNote[hidden], #waiting[hidden] { display: none !important; }
 
   #menuNav { display: flex; border-top: 1px solid var(--line); padding-top: .8em; margin: 0 -.6em; }
   #overlay #menuNav button { flex: auto; padding: .4em .6em; background: none; white-space: nowrap; font-size: .96em; }
@@ -302,6 +304,7 @@
     </div>
 
     <div class="testNote onEither" hidden><span>Test mode is on: this run will not count.</span><button data-test-off>Turn off</button></div>
+    <div id="waiting" class="onMenu notLesson" hidden><span id="waitingSays"></span><button>Back to that run</button></div>
 
     <section class="onMenu inLesson stack">
       <p>Five to ten minutes on a real course. The plate at the top of the screen says what to do, and goes on when you have done it. There is no time limit, and nothing you do can spoil it.</p>
