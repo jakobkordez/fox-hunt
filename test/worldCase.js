@@ -99,7 +99,7 @@ foxes.forEach((f, i) => {
   }
 });
 // Nothing that was set down before the marsh pools stands in one.
-for (const [name, list] of Object.entries({ boulder: world.boulders, fox: foxes, beacon: [beacon], start: [start], finish: [finish] }))
+for (const [name, list] of Object.entries({ boulder: world.boulders, fern: world.ferns, fox: foxes, beacon: [beacon], start: [start], finish: [finish] }))
   for (const p of list) rule('nothing in a pool', !world.poolAt(p.x, p.z), `${name} in a pool at ${place(p)}`);
 for (const b of world.blocks) for (const s of [-1, 0, 1]) for (const t of [-1, 0, 1]) {      // corners, walls and middle
   const lx = s * b.hw, lz = t * b.hd, x = b.x + lx * b.cos + lz * b.sin, z = b.z - lx * b.sin + lz * b.cos;

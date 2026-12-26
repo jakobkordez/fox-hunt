@@ -889,4 +889,10 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     return Math.min(ground, floor + (ground - floor) * t * t * (3 - 2 * t));
   };
 }
+// Ferns were planted before the pools were made: none stands in the water. (Trees may, a few to a marsh.)
+{
+  let kept = 0;
+  for (const f of ferns) if (!poolAt(f.x, f.z)) ferns[kept++] = f;
+  ferns.length = kept;
+}
 lap('world: trail benches');
