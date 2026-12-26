@@ -37,8 +37,8 @@ export function chooseMode(mode) {
 // The pause screen's one line on what the run counts as. While test mode is on, its own note says so.
 function sayRun() {
   $('modeNote').textContent = S.tested && !S.test ? 'Test mode was on during this run, so it will not count.'
-    : !S.assisted ? 'Resume in Arcade, and the run counts as Arcade.'
-    : chosen === 'sim' ? 'The assists were on during this run, so it counts as Arcade.' : '';
+    : !S.assisted ? 'If you resume in Arcade, this run will count as Arcade.'
+    : chosen === 'sim' ? 'Part of this run was in Arcade, so it counts as Arcade.' : '';
 }
 
 choice('formats', () => formatName, name => takeCourse(name));
@@ -72,15 +72,16 @@ export function hideMenus() {
 
 // `run`: { found, time, over, mode (what it counts as), was (the best before it, or null), better }
 export function showResult({ found, time, over, mode, was, better }) {
-  $('title').textContent = over ? 'Over the time limit' : found === CFG.foxCount ? 'Clean run' : 'Finished';
-  $('sub').textContent = `${FORMAT.label} · ${mode === 'sim' ? 'Simulation' : 'Arcade'}${S.tested ? ' · test run' : ''} · course ${seed}`;
-  $('result').innerHTML = `<div><b>${found}<small> / ${CFG.foxCount}</small></b><span class="quiet">foxes</span></div>`
+  const named = mode === 'sim' ? 'Simulation' : 'Arcade';
+  $('title').textContent = over ? 'Over the time limit' : found === CFG.foxCount ? 'All foxes found' : 'Finished';
+  $('sub').textContent = `${FORMAT.label} · ${named}${S.tested ? ' · test run' : ''} · course ${seed}`;
+  $('result').innerHTML = `<div><b>${found}<small> / ${CFG.foxCount}</small></b><span class="quiet">foxes found</span></div>`
     + ` <div><b>${fmt(time)}</b><span class="quiet">of ${course.limitMin}:00</span></div>`;
-  $('overrun').textContent = over ? 'Not classified: the run took longer than the limit.' : '';
-  $('counted').textContent = mode === S.mode ? '' : 'Counted as Arcade: the assists were on for part of the run.';
-  $('best').textContent = over ? '' : S.tested ? 'Test mode was on, so this run is not kept as a best.' : !was ? 'First classified run on this course.'
-    : better ? `New best on this course. It was ${was.found} foxes in ${fmt(was.time)}.`
-    : `Your best on this course: ${was.found} foxes in ${fmt(was.time)}.`;
+  $('overrun').textContent = over ? 'A run over the time limit does not count.' : '';
+  $('counted').textContent = mode === S.mode ? '' : 'Part of this run was in Arcade, so it counts as Arcade.';
+  $('best').textContent = over ? '' : S.tested ? 'Test mode was on during this run, so it does not count.' : !was ? `This is your first ${named} result on this course.`
+    : better ? `New ${named} best on this course. It was ${was.found} of ${CFG.foxCount} in ${fmt(was.time)}.`
+    : `Your ${named} best on this course: ${was.found} of ${CFG.foxCount} in ${fmt(was.time)}.`;
   const chip = i => `<span class="chip" style="--fox:${FOX_COLORS[i]}">${i + 1}</span>`;
   let before = 0;
   const leg = t => { const l = t - before; before = t; return `+${fmt(l)}`; };
@@ -92,7 +93,7 @@ export function showResult({ found, time, over, mode, was, better }) {
 // ── the course: its number, typed or pasted; a whole link works too. Start, Go, Enter and the Format
 // buttons all take what is in the field. Another course is another page, so they open that one's start screen ──
 const seedField = $('courseSeed'), says = $('courseSays');
-const facts = `About ${(course.length / 1000).toFixed(1)} km the shortest way, ${course.limitMin} minutes allowed.`;
+const facts = `About ${(course.length / 1000).toFixed(1)} km by the shortest route. Time limit ${course.limitMin} min.`;
 function sayCourse(wrong) { says.textContent = wrong ?? facts; says.classList.toggle('wrong', !!wrong); }
 function resetCourse() { seedField.value = seed; $('courseGo').hidden = true; sayCourse(); }
 resetCourse();
@@ -108,7 +109,7 @@ function typedCourse() {
 // Says whether the course asked for is the one that is loaded. If it is another, that one's page is opened.
 export function takeCourse(format) {
   const want = typedCourse();
-  if (!want) { sayCourse('Type a number up to 4294967295, or paste a link.'); seedField.focus(); return false; }
+  if (!want) { sayCourse('Type a course number up to 4294967295, or paste a link to a course.'); seedField.focus(); return false; }
   format ??= want.format;
   if (want.number === seed && format === formatName) { resetCourse(); return true; }
   other(query(want.number, chosen, format));
@@ -119,7 +120,7 @@ seedField.addEventListener('input', () => {
   const want = typedCourse(), same = want?.number === seed && want.format === formatName;
   $('courseGo').hidden = same;
   sayCourse();
-  if (!same) says.textContent = want ? `Not loaded yet: Start or Go opens course ${want.number}${want.format === formatName ? '' : `, ${FORMATS[want.format].label}`}.` : 'Type a course number, or paste a link.';
+  if (!same) says.textContent = want ? `Not loaded yet: Start or Go opens course ${want.number}${want.format === formatName ? '' : `, ${FORMATS[want.format].label}`}.` : 'Type a course number, or paste a link to a course.';
   if (want?.mode && want.mode !== chosen) $('modes').querySelector(`[data-value=${want.mode}]`).click();      // a link's mode is chosen where you can see it
 });
 $('courseForm').addEventListener('submit', e => { e.preventDefault(); takeCourse(); });
@@ -159,7 +160,7 @@ if (stored('guide') !== 'seen') openPane('guide');
 const showQuality = choice('setQuality', () => quality.mode, mode => quality.set(mode));
 follow(() => {
   showQuality();
-  $('qualityNow').textContent = quality.mode === 'auto' ? `Now at ${quality.level[0].toUpperCase() + quality.level.slice(1)}. Goes down if the game runs slowly.` : 'Held here, however fast the game runs.';
+  $('qualityNow').textContent = quality.mode === 'auto' ? `Now at ${quality.level[0].toUpperCase() + quality.level.slice(1)}. Goes down if the game runs slowly, up if it can.` : 'Stays at this level, however slowly the game runs.';
 });
 
 // The slider moves in equal steps of loudness, as the keys do: 1% at one end, 100% at the other.
@@ -175,7 +176,7 @@ function showVolume() {
   $('volumeNow').textContent = volume.ariaValueText = `${Math.round(CFG.volume * 100)}%`;
 }
 volume.addEventListener('input', () => setVolume(10 ** (volume.value / 50) / 100));
-$('volumeNote').textContent = MUTED ? 'This page is silent whatever is set here (?mute in its address).' : 'Also the − and + keys.';
+$('volumeNote').textContent = MUTED ? 'This page is silent whatever is set here (?mute in its address).' : 'The − and + keys change it too.';
 
 // Mouse sensitivity goes in doublings; the middle is 1, which is CFG.mouseSens as it stands.
 const mouse = $('setMouse');

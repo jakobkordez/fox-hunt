@@ -83,7 +83,7 @@ addEventListener('keydown', e => {
     case 'KeyX':                                   // where the page shows what it did: the mark in a race, the note under Start and Resume, the switch in the settings
       if (running || ['menu', 'paused'].includes(screen()) || !$('settings').hidden) setTest(!S.test);
       break;
-    case 'KeyV': setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Ferrite-rod receiver' : 'Loop receiver'); break;
+    case 'KeyV': setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Receiver: ferrite rod' : 'Receiver: loop'); break;
   }
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -236,7 +236,7 @@ function update(dt) {
     S.punches.push({ code: f.code, t: clock() - S.raceStart });
     $('dot' + i).classList.add('found');
     beep(1760, 0.12);
-    showToast(S.mode === 'arcade' ? `Fox ${i + 1} (${f.code}) found` : 'Punched', true);
+    showToast(S.mode === 'arcade' ? `Fox ${i + 1} (${f.code}) found` : 'Fox found', true);
   });
   if (Math.hypot(finish.x - player.x, finish.z - player.z) < CFG.finishRadius) { finishRace(); return; }
 
