@@ -64,10 +64,11 @@ const plain = (hex, tile) => { const k = col(hex); return barked(tile, out => ou
 // how late the narrowing starts; `skirt` is how far a tier hangs down, at the bottom and the top;
 // `stubs` is how many dead branch ends stick out of the bare trunk below the first tier.
 // `arms` is how many branches run out under each tier, for a tree you can see through: without them
-// its twigs would hang in the air.
+// its twigs would hang in the air. `under` is how many the two lowest tiers have, the ones you
+// look up into as you run beneath them.
 function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, power = 1, skirt = [2.7, 1.6], ragged = [0.42, 0.45],
-  bark = 0x6a5645, barkTile = PLATES, girth = 0.2, tint = [1, 1, 1], shadeLow = 0.62, barkSpan = 3.3, stubs = 0, boughs = 5.5, droop = 0.42, boughTile = 8, around = 1, arms = 0 }) {
-  const barkColour = col(bark), alive = plain(bark, barkTile), dead = out => out.copy(barkColour).multiplyScalar(0.8);
+  bark = 0x6a5645, barkTile = PLATES, girth = 0.2, tint = [1, 1, 1], shadeLow = 0.62, barkSpan = 3.3, stubs = 0, boughs = 5.5, droop = 0.42, boughTile = 8, around = 3, arms = 0, under = 0 }) {
+  const barkColour = col(bark), alive = plain(bark, barkTile), dead = out => out.copy(barkColour).multiplyScalar(0.8), shaded = out => out.copy(barkColour).multiplyScalar(0.42);
   const parts = [trunk(top - 0.4, girth, 0.04, alive, barkSpan, barkSpan < 99 && girth >= 0.19)];
   for (let i = 0; i < stubs; i++) {
     const y = 1.5 + (firstY - 1.9) * (i + rnd()) / stubs, a = rnd() * 6.283, l = 0.5 + rnd() * 0.8;
@@ -97,9 +98,9 @@ function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, po
       const k = shadeOf * (0.6 + 0.4 * Math.min(1, Math.hypot(x, z) / r));
       out.setRGB(k * tint[0], k * tint[1], k * tint[2]);
     }));
-    for (let b = 0; b < arms; b++) {                       // placed without `rnd`, which the shapes made after this one go on drawing from
+    for (let b = 0; b < (arms || (i < 2 ? under : 0)); b++) {                       // placed without `rnd`, which the shapes made after this one go on drawing from
       const j = (i + b * 2) % 9, [out, drop] = jag[j], a = (j + 0.25) / 9 * 6.283 - turn, l = r * out * 0.86;      // along a corner of the tier, to just short of its rim
-      parts.push(limb([0, y0 + h * 0.95, 0], [Math.cos(a) * l, y0 + h * 0.12 - drop * 0.86, Math.sin(a) * l], 0.045 - 0.02 * t, 0.01, dead));
+      parts.push(limb([0, y0 + h * 0.95, 0], [Math.cos(a) * l, y0 + h * 0.12 - drop * 0.86, Math.sin(a) * l], 0.045 - 0.02 * t, 0.01, arms ? dead : shaded, 3));
     }
     // Boughs: flat sprays that leave the trunk inside the tier and reach out past its rim,
     // drooping, so the tree's outline is branches and not a stack of cones.
@@ -158,9 +159,9 @@ function crownCards(tile, count, size, centre, radii, light, { hang = false, dep
 // Spruce. In the open it keeps its boughs to the ground; in the crowd the lower ones die off and
 // leave a bare trunk; an old one is broad and ragged.
 const spruce = {
-  open:   () => conifer({ tiers: 7, firstY: 1.5, top: 10.4 }),
-  forest: () => conifer({ tiers: 6, firstY: 4.6, top: 10.6, spread: 1.95, skirt: [2.3, 1.5], stubs: 5 }),
-  old:    () => conifer({ tiers: 8, firstY: 2.4, top: 10.8, spread: 2.55, taper: 0.9, skirt: [3.0, 1.6], ragged: [0.75, 0.9], girth: 0.25, stubs: 2 }),
+  open:   () => conifer({ tiers: 7, firstY: 1.5, top: 10.4, under: 4 }),
+  forest: () => conifer({ tiers: 6, firstY: 4.6, top: 10.6, spread: 1.95, skirt: [2.3, 1.5], stubs: 5, under: 4 }),
+  old:    () => conifer({ tiers: 8, firstY: 2.4, top: 10.8, spread: 2.55, taper: 0.9, skirt: [3.0, 1.6], ragged: [0.75, 0.9], girth: 0.25, stubs: 2, under: 4 }),
 };
 // Young spruce of the thickets.
 const young = {
@@ -168,7 +169,7 @@ const young = {
   slim: () => conifer({ tiers: 6, firstY: 0.6, top: 10.4, spread: 1.65, skirt: [2.3, 2.0], barkSpan: 99, boughs: 3 }),
 };
 // Silver fir: flat, close-set tiers in a dark blue-green column with a blunt top, on a pale trunk.
-const firLook = { spread: 1.9, taper: 0.7, power: 1.8, skirt: [1.15, 0.9], ragged: [0.3, 0.2], bark: 0x8f8a80, barkTile: SMOOTH, girth: 0.22, tint: [0.72, 0.95, 1.05], shadeLow: 0.5, boughs: 4, droop: 0.14 };
+const firLook = { spread: 1.9, taper: 0.7, power: 1.8, skirt: [1.45, 1.1], ragged: [0.3, 0.2], bark: 0x8f8a80, barkTile: SMOOTH, girth: 0.22, tint: [0.72, 0.95, 1.05], shadeLow: 0.5, boughs: 4, droop: 0.14, under: 4 };
 const fir = {
   full:   () => conifer({ ...firLook, tiers: 11, firstY: 2.4, top: 10.3 }),
   forest: () => conifer({ ...firLook, tiers: 8, firstY: 5.0, top: 10.6, spread: 1.75, stubs: 4 }),

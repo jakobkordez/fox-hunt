@@ -258,39 +258,41 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
     }
   };
 
-  // [0] spruce: solid at the top (near the trunk), breaking into hanging twigs at the rim
-  tile(0, common, () => {
-    for (let i = 0; i < 2600; i++) {
-      const x = rnd() * T, len = 30 + rnd() * 90, y = rnd() * rnd() * T * 1.05 - 20 + (rnd() < 0.35 ? rnd() * T * 0.5 : 0);
-      ctx.strokeStyle = strokeColour(100 + rnd() * 30, 26 + rnd() * 16, 12 + rnd() * 11 + y / T * 9);
-      ctx.lineWidth = 3 + rnd() * 9; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + (rnd() - 0.5) * 16, y + len * 0.5, x + (rnd() - 0.5) * 26, Math.min(T - 5, y + len)); ctx.stroke();
-    }
-  });
-  // [8] a bough: a stem down the middle, side twigs raking forward and shorter towards the tip,
-  // every twig thick with needles, and air between the twigs
-  tile(8, common, () => {
+  // [0] spruce: solid at the top (near the trunk), breaking into hanging twigs at the rim. The
+  // tile goes three times round a tier, which stretches it to twice its width.
+  tile(0, mulberry32(1100), () => {
     ctx.lineCap = 'round';
-    const twig = (x0, y0, x1, y1, wide, light) => {
-      for (let i = 0; i < 9; i++) {                  // needles: several strokes laid over each other, lighter on top
-        ctx.strokeStyle = strokeColour(98 + rnd() * 30, 26 + rnd() * 16, light + i * 1.1 + rnd() * 6);
-        ctx.lineWidth = wide * (1 - i / 14) * (0.7 + rnd() * 0.5);
-        const j = () => (rnd() - 0.5) * wide * 0.7;
-        ctx.beginPath(); ctx.moveTo(x0 + j(), y0 + j()); ctx.lineTo(x1 + j(), y1 + j()); ctx.stroke();
-      }
-    };
-    for (let y = 6; y < T - 30; y += 15 + rnd() * 9) for (const side of [-1, 1]) {
-      const t = y / T, reach = T * 0.44 * (1 - Math.pow(t, 1.6)) * (0.72 + rnd() * 0.28) + 14, rake = 0.5 + rnd() * 0.35 + t * 0.3;
-      const x1 = T / 2 + side * reach * Math.cos(rake), y1 = Math.min(T - 6, y + reach * Math.sin(rake) + 8);
-      twig(T / 2, y, x1, y1, 19 - t * 7, 11);
-      for (let k = 0.35; k < 1; k += 0.22 + rnd() * 0.1) {             // and the small twigs off each one
-        const bx = T / 2 + (x1 - T / 2) * k, by = y + (y1 - y) * k, l = reach * 0.3 * (1 - k * 0.5);
-        twig(bx, by, bx + side * l * 0.35, Math.min(T - 4, by + l), 11, 13);
-        twig(bx, by, bx + side * l, Math.min(T - 4, by + l * 0.25), 11, 13);
+    for (let i = 0; i < 380; i++) {                    // what is behind the twigs: dark, and gone before the rim
+      const x = own() * T, y = own() * T * 0.5 - 20;
+      ctx.strokeStyle = strokeColour(105 + own() * 25, 26 + own() * 12, 9 + own() * 7); ctx.lineWidth = 12 + own() * 14;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (own() - 0.5) * 24, y + 40 + own() * 50); ctx.stroke();
+    }
+    for (let i = 0; i < 330; i++) {                    // the lowest are hung first, so each lies under the ones above it
+      const t = 1 - i / 330, y = -30 + t * T * 0.84, l = 60 + own() * 75, x = own() * T, light = 14 + t * 7 + own() * 5;
+      needled(x, y, x + (own() - 0.5) * 34, Math.min(T - 14 - own() * 40, y + l), 11, 4.5, 100 + own() * 30, [light - 4, light, light + 5]);
+    }
+  });
+  skip(29493);
+  // [8] a bough: a stem down the middle, side twigs raking forward and shorter towards the tip,
+  // needles on every twig, and air between the twigs
+  tile(8, mulberry32(1108), () => {
+    ctx.lineCap = 'round';
+    const twigs = [];
+    for (let y = 8; y < T - 40; y += 15 + own() * 8) for (const side of [-1, 1]) {
+      const t = y / T, reach = T * 0.45 * (1 - Math.pow(t, 1.7)) * (0.62 + own() * 0.38) + 14, rake = 0.45 + own() * 0.45 + t * 0.3, light = 14.5 + own() * 5;
+      const x0 = T / 2 + (own() - 0.5) * 6, x1 = x0 + side * reach * Math.cos(rake), y1 = Math.min(T - 14, y + reach * Math.sin(rake) + 8);
+      twigs.push([x0, y, x1, y1, light]);
+      for (let k = 0.28; k < 0.95; k += 0.17 + own() * 0.1) {        // and the small twigs off each one
+        const bx = x0 + (x1 - x0) * k, by = y + (y1 - y) * k, l = reach * 0.34 * (1.1 - k * 0.6);
+        twigs.push([bx, by, bx + side * l * 0.4, Math.min(T - 10, by + l), light + 2], [bx, by, bx + side * l, Math.min(T - 10, by + l * 0.15), light + 2]);
       }
     }
-    twig(T / 2, 0, T / 2, T - 12, 17, 12);
+    for (const [x0, y0, x1, y1, light] of twigs) needled(x0, y0, x1, y1, 10, 5.5, 100 + own() * 28, [light - 4, light, light + 5]);
+    ctx.strokeStyle = '#43382a'; ctx.lineWidth = 6;    // the wood shows between the twigs, thinner and lost towards the tip
+    ctx.beginPath(); ctx.moveTo(T / 2, 0); ctx.lineTo(T / 2 + 3, T * 0.55); ctx.stroke();
+    needled(T / 2 + 2, T * 0.35, T / 2, T - 12, 11, 4, 110, [12, 17, 22]);
   });
+  skip(25547);
   // [1] beech: mid-green, fairly open
   tile(1, common, () => leafSpray(24, 0.33, [0.07, 0.13], [23, 13], pointed, [76, 106], [[12, 22, 1.5], [24, 44, 0.8]]));
   // [2] [3] [10] bark. Each trunk's own colour tints it. The pattern goes round and meets where the
