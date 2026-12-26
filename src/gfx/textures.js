@@ -411,22 +411,10 @@ export function atlasTile(geo, tile) {
   return geo;
 }
 
-// ── ground cover: blades fanning up from the bottom edge ──
-function tuft(blades, hue, light, wide) {
-  return finish(makeCanvas(256, (ctx, size) => {
-    for (let i = 0; i < blades; i++) {
-      const x0 = size * (0.12 + rnd() * 0.76), h = size * (0.35 + rnd() * 0.63), lean = (rnd() - 0.5) * size * 0.5, w = wide * (0.6 + rnd() * 0.8);
-      const g = ctx.createLinearGradient(0, size, 0, size - h);
-      g.addColorStop(0, strokeColour(hue + rnd() * 16, 34, light * 0.72));
-      g.addColorStop(1, strokeColour(hue - 8 + rnd() * 22, 34 + rnd() * 12, light + rnd() * 12));
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.moveTo(x0 - w, size);
-      ctx.quadraticCurveTo(x0 - w * 0.4 + lean * 0.3, size - h * 0.6, x0 + lean, size - h);
-      ctx.quadraticCurveTo(x0 + w * 0.4 + lean * 0.3, size - h * 0.6, x0 + w, size);
-      ctx.fill();
-    }
-  }), { repeat: false });
-}
+// ── ground cover ──
+// What a picture painted afresh, from a source of its own, once took from the common one is still
+// taken, so all that is painted after it stays as it was.
+const pass = n => { while (n--) rnd(); };
 // Grass is painted pale, and takes its green from the ground it grows on (see plantSquare), so a
 // tuft and the turf under it are one colour. Blades fan out from the middle and are tallest
 // there; the ones painted first stand behind and are darker. Each is narrow at its foot, and no two
@@ -473,7 +461,23 @@ export const flowerTuft = finish(makeCanvas(256, (ctx, size) => {
     ctx.beginPath(); ctx.ellipse(x1, top, r * 0.5, r * 0.5 * squash, 0, 0, 6.283); ctx.fill();
   }
 }), { repeat: false });
-export const sedgeTuft = tuft(34, 58, 46, 4.5);
+// ── marsh sedge: long narrow blades that rise close together, spread, and bend over at the tip ──
+export const sedgeTuft = finish(makeCanvas(512, (ctx, size) => {
+  const own = mulberry32(1618);
+  for (let i = 0; i < 56; i++) {
+    const u = own(), x0 = size * (0.2 + u * 0.6), h = size * (0.35 + own() * 0.62), w = 2.8 + own() * 2.4, foot = size * (1 - own() * 0.05);
+    const tip = Math.max(5, Math.min(size - 5, x0 + (u - 0.5) * size * 0.34 + (own() - 0.5) * size * 0.4)), lean = tip - x0, nod = own() < 0.4 ? h * (0.04 + own() * 0.08) : 0;
+    const g = ctx.createLinearGradient(0, size, 0, size - h);
+    g.addColorStop(0, strokeColour(58 + own() * 16, 34, 33));
+    g.addColorStop(1, strokeColour(50 + own() * 22, 34 + own() * 12, 40 + own() * 13));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(x0 - w * 0.6, foot);
+    ctx.bezierCurveTo(x0 - w + lean * 0.1, size - h * 0.45, x0 - w * 0.7 + lean * 0.5, size - h * 1.03, tip, size - h + nod);
+    ctx.bezierCurveTo(x0 + w * 0.7 + lean * 0.5, size - h * 0.97, x0 + w + lean * 0.1, size - h * 0.45, x0 + w * 0.6, foot);
+    ctx.fill();
+  }
+  pass(272);                                     // what it once drew from the common source
+}), { repeat: false });
 // ── forest-floor plants, seen from above: whorls of leaves at the tops of their stems, the shaded
 // ones underneath and the ones in the light over them, in a ragged patch with gaps ──
 export const herbTop = finish(makeCanvas(256, (ctx, size) => {
@@ -493,9 +497,7 @@ export const herbTop = finish(makeCanvas(256, (ctx, size) => {
 }), { repeat: false });
 
 // ── thicket brush: woody stems from the foot to the top of the card, set all the way up with side
-// twigs and small pointed leaves. It draws from a source of its own; what it once took from the
-// common one is still taken (`pass`), so all that is painted after it stays as it was ──
-const pass = n => { while (n--) rnd(); };
+// twigs and small pointed leaves. It draws from a source of its own ──
 export const brushTuft = finish(makeCanvas(1024, (ctx, size) => {
   const own = mulberry32(31337), twigs = [], STEMS = 11;
   for (let s = 0; s < STEMS; s++) {
