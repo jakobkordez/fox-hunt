@@ -107,6 +107,7 @@ for (const b of world.blocks) for (const s of [-1, 0, 1]) for (const t of [-1, 0
   rule('nothing in a pool', !world.poolAt(x, z), `a building or stand in a pool at ${place({ x, z })}`);
 }
 for (const t of world.trails) for (const p of t.pts) rule('trails outside walls', !world.inBlock(p.x, p.z), `a ${t.type.name} runs through a wall at ${place(p)}`);
+for (const t of world.trails) for (const p of t.pts) if (world.cabins.some(c => dist(c, p) < 18)) rule('trails clear of walls', !world.inBlock(p.x, p.z, t.type.half - 0.01), `a ${t.type.name} runs under a wall at ${place(p)}`);
 for (const p of world.fencePosts) rule('fences outside walls', !world.inBlock(p.x, p.z), `a fence post in a wall at ${place(p)}`);
 // Trees keep clear of what you run on, look for or walk round; and wherever one was added for a stand, you fit between it and the next.
 let narrowest = Infinity;

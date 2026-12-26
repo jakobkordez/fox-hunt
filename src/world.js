@@ -109,7 +109,7 @@ class PointIndex {
   }
   remove(x, z, data) {
     const k = this.at(Math.floor(x / this.cell), Math.floor(z / this.cell));
-    if (k >= 0) this.cells[k] = this.cells[k]?.filter(p => p.data !== data) ?? null;
+    if (k >= 0) this.cells[k] = this.cells[k]?.filter(p => p.data !== data || p.x !== x || p.z !== z) ?? null;
   }
   each(x, z, reach, fn) {
     const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
@@ -617,23 +617,29 @@ for (const m of marshes) for (let i = 0, n = Math.round(m.r * m.r * 0.6); i < n;
 }
 
 // A trail that leaves the door at a slant can cut a corner of the building. Then the building, with
-// what stands round it, is moved the shortest way that takes its walls off the trail: by half a metre
-// to a metre as a rule. This comes last because all of the above was measured from where it stood.
+// what stands round it, is moved the shortest way that takes its walls off the trail, all of a road's
+// width: by a metre or two as a rule. Where there is no such place, off its middle line at least. This comes last because all of the above was measured from where it stood.
 {
   const wall = (b, p, sx = 0, sz = 0) => {         // how far outside the footprint p is, were it moved by (sx, sz)
     const dx = p.x - b.x - sx, dz = p.z - b.z - sz;
     return Math.max(Math.abs(dx * b.cos - dz * b.sin) - b.hw, Math.abs(dx * b.sin + dz * b.cos) - b.hd);
   };
   cabins.forEach((c, i) => {
-    const close = trails.flatMap(t => t.pts.filter(p => within(p.x, p.z, c, 16))), own = blocks.filter(b => within(b.x, b.z, c, 10));
-    if (close.every(p => own.every(b => wall(b, p) > 0))) return;
-    close.push(...fenceLines.flat().filter(p => within(p.x, p.z, c, 16)));             // nor into a fence, its own yard's above all
-    for (let r = 0.1; r < 3.5; r += 0.1) for (let a = 0; a < 16; a++) {
-      const sx = Math.cos(a * Math.PI / 8) * r, sz = Math.sin(a * Math.PI / 8) * r;
-      if (close.some(p => own.some(b => wall(b, p, sx, sz) < 0.3))) continue;
-      for (const o of [c, ...own, ...outbuildings.filter(o => o.home === i)]) { o.x += sx; o.z += sz; }
-      return;
-    }
+    const near = p => within(p.x, p.z, c, 18), own = blocks.filter(b => within(b.x, b.z, c, 10));
+    const fence = fenceLines.flat().filter(near).map(p => [p, 0]);                     // nor into a fence, its own yard's above all
+    const offTrails = (wide, most) => {                    // whether there is such a place no further off than `most`; if so, it is there now
+      const close = trails.flatMap(t => t.pts.filter(near).map(p => [p, wide ? t.type.half : 0]));
+      if (close.every(([p, half]) => own.every(b => wall(b, p) > half))) return true;
+      close.push(...fence);
+      for (let r = 0.1; r < most; r += 0.1) for (let a = 0; a < 16; a++) {
+        const sx = Math.cos(a * Math.PI / 8) * r, sz = Math.sin(a * Math.PI / 8) * r;
+        if (close.some(([p, half]) => own.some(b => wall(b, p, sx, sz) < Math.max(0.3, half + 0.1)))) continue;
+        for (const o of [c, ...own, ...outbuildings.filter(o => o.home === i)]) { o.x += sx; o.z += sz; }
+        return true;
+      }
+      return false;
+    };
+    offTrails(true, 3.5) || offTrails(true, 6) || offTrails(false, 3.5);
   });
 }
 
