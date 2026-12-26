@@ -26,45 +26,50 @@ const flatTint = (geo, hex) => { const k = col(hex); return paint(geo, out => ou
 // ───────────────────────── Tree shapes ─────────────────────────
 // All are about 10.5 m tall at scale 1, standing on y = 0. Most species come in two or three
 // shapes: one grown in the open, one drawn up tall in the crowd, one old or odd.
-// A round stem from one point to another. It carries the bark tile once every `span` metres,
-// turned over each time so the joins match.
+// A round stem from one point to another. It carries a bark tile once every `span` metres, turned
+// over each time so the joins match; or, given `v`, the part of the tile from v[0] to v[1]. Which
+// tile it is goes with the colour of the bark (`shade.tile`), if it is not the furrowed one.
 const UP = new THREE.Vector3(0, 1, 0);
-export function stem(from, to, r0, r1, shade, { tile = 2, span = 2, sides = 7 } = {}) {
+export function stem(from, to, r0, r1, shade, { tile = shade.tile ?? 2, span = 2, sides = 7, v = null } = {}) {
   const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), len = a.distanceTo(b);
   const rings = Math.max(1, Math.round(len / span)), g = new THREE.CylinderGeometry(r1, r0, len, sides, rings, true);
   const p = g.attributes.position, uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setY(i, Math.round((p.getY(i) / len + 0.5) * rings) % 2);
+  for (let i = 0; i < uv.count; i++) { const f = p.getY(i) / len + 0.5; uv.setY(i, v ? v[0] + (v[1] - v[0]) * f : Math.round(f * rings) % 2); }
   g.translate(0, len / 2, 0);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, b.sub(a).normalize()));
   g.translate(a.x, a.y, a.z);
   return paint(atlasTile(g, tile), shade);
 }
 // A trunk widens into the ground, and a thick one shows a few roots.
-function trunk(height, rBase, rTop, shade, tile = 2, span = 2, rooted = rBase >= 0.19) {
-  if (!rooted) return stem([0, 0, 0], [0, height, 0], rBase, rTop, shade, { tile, span });
+function trunk(height, rBase, rTop, shade, span = 2, rooted = rBase >= 0.19) {
+  if (!rooted) return stem([0, 0, 0], [0, height, 0], rBase, rTop, shade, { span });
   const waist = rBase + (rTop - rBase) * 0.95 / height, parts = [];        // the foot curves out below a metre, in two steps
-  parts.push(stem([0, 0.95, 0], [0, height, 0], waist, rTop, shade, { tile, span }),
-    stem([0, 0.25, 0], [0, 0.95, 0], rBase * 1.2, waist, shade, { tile, span: 99 }),
-    stem([0, -0.1, 0], [0, 0.25, 0], rBase * 1.6, rBase * 1.2, shade, { tile, span: 99 }));
+  const low = y => (0.95 - y) / Math.min(span, 2);                         // the bark runs on over the joins
+  parts.push(stem([0, 0.95, 0], [0, height, 0], waist, rTop, shade, { span }),
+    stem([0, 0.25, 0], [0, 0.95, 0], rBase * 1.2, waist, shade, { span: 99, v: [low(0.25), 0] }),
+    stem([0, -0.1, 0], [0, 0.25, 0], rBase * 1.6, rBase * 1.2, shade, { span: 99, v: [low(-0.1), low(0.25)] }));
   for (let i = 0; i < 3 && rBase >= 0.24; i++) {
     const a = (i + rnd() * 0.7) / 3 * 6.283, c = Math.cos(a), s = Math.sin(a), reach = rBase * (3.2 + rnd() * 1.4);
-    parts.push(stem([c * rBase * 0.9, 0.3, s * rBase * 0.9], [c * reach, -0.14, s * reach], rBase * 0.4, rBase * 0.1, shade, { tile, span: 99, sides: 5 }));
+    parts.push(stem([c * rBase * 0.9, 0.3, s * rBase * 0.9], [c * reach, -0.14, s * reach], rBase * 0.4, rBase * 0.1, shade, { span: 99, sides: 5 }));
   }
   return mergeGeometries(parts);
 }
-const limb = (from, to, r0, r1, shade) => stem(from, to, r0, r1, shade, { span: 99, sides: 5 });
-const plain = hex => { const k = col(hex); return out => out.copy(k); };
+const limb = (from, to, r0, r1, shade, sides = 5) => stem(from, to, r0, r1, shade, { span: 99, sides });
+const SMOOTH = 3, PLATES = 10;                    // the tiles with the other two kinds of bark
+const barked = (tile, shade) => Object.assign(shade, { tile });
+const plain = (hex, tile) => { const k = col(hex); return barked(tile, out => out.copy(k)); };
 
 // A conifer: tiers of boughs round a straight trunk, each tier a cone with a ragged hanging rim.
 // `spread` is the width of the lowest tier, `taper` how much narrower the top one is and `power`
 // how late the narrowing starts; `skirt` is how far a tier hangs down, at the bottom and the top;
 // `stubs` is how many dead branch ends stick out of the bare trunk below the first tier.
 // `arms` is how many branches run out under each tier, for a tree you can see through: without them
-// its twigs would hang in the air.
+// its twigs would hang in the air. `under` is how many the two lowest tiers have, the ones you
+// look up into as you run beneath them.
 function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, power = 1, skirt = [2.7, 1.6], ragged = [0.42, 0.45],
-  bark = 0x6a5645, girth = 0.2, tint = [1, 1, 1], shadeLow = 0.62, barkSpan = 3.3, stubs = 0, boughs = 5.5, droop = 0.42, boughTile = 8, around = 1, arms = 0 }) {
-  const barkColour = col(bark), dead = out => out.copy(barkColour).multiplyScalar(0.8);
-  const parts = [trunk(top - 0.4, girth, 0.04, out => out.copy(barkColour), 2, barkSpan, barkSpan < 99 && girth >= 0.19)];
+  bark = 0x6a5645, barkTile = PLATES, girth = 0.2, tint = [1, 1, 1], shadeLow = 0.62, barkSpan = 3.3, stubs = 0, boughs = 5.5, droop = 0.42, boughTile = 8, around = 3, arms = 0, under = 0 }) {
+  const barkColour = col(bark), alive = plain(bark, barkTile), dead = out => out.copy(barkColour).multiplyScalar(0.8), shaded = out => out.copy(barkColour).multiplyScalar(0.42);
+  const parts = [trunk(top - 0.4, girth, 0.04, alive, barkSpan, barkSpan < 99 && girth >= 0.19)];
   for (let i = 0; i < stubs; i++) {
     const y = 1.5 + (firstY - 1.9) * (i + rnd()) / stubs, a = rnd() * 6.283, l = 0.5 + rnd() * 0.8;
     parts.push(limb([0, y, 0], [Math.cos(a) * l, y - 0.1 - rnd() * 0.3, Math.sin(a) * l], 0.03, 0.012, dead));
@@ -93,9 +98,9 @@ function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, po
       const k = shadeOf * (0.6 + 0.4 * Math.min(1, Math.hypot(x, z) / r));
       out.setRGB(k * tint[0], k * tint[1], k * tint[2]);
     }));
-    for (let b = 0; b < arms; b++) {                       // placed without `rnd`, which the shapes made after this one go on drawing from
+    for (let b = 0; b < (arms || (i < 2 ? under : 0)); b++) {                       // placed without `rnd`, which the shapes made after this one go on drawing from
       const j = (i + b * 2) % 9, [out, drop] = jag[j], a = (j + 0.25) / 9 * 6.283 - turn, l = r * out * 0.86;      // along a corner of the tier, to just short of its rim
-      parts.push(limb([0, y0 + h * 0.95, 0], [Math.cos(a) * l, y0 + h * 0.12 - drop * 0.86, Math.sin(a) * l], 0.045 - 0.02 * t, 0.01, dead));
+      parts.push(limb([0, y0 + h * 0.95, 0], [Math.cos(a) * l, y0 + h * 0.12 - drop * 0.86, Math.sin(a) * l], 0.045 - 0.02 * t, 0.01, arms ? dead : shaded, 3));
     }
     // Boughs: flat sprays that leave the trunk inside the tier and reach out past its rim,
     // drooping, so the tree's outline is branches and not a stack of cones.
@@ -123,9 +128,12 @@ function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, po
 // A crown made of flat cards carrying a clump of leaves or needles, scattered through an
 // ellipsoid. Their normals point out from the crown's centre, so the crown shades as one volume.
 // `hang` keeps the cards upright, for foliage that droops; `depth` is how far out from the centre
-// they sit (0 to 1).
-function crownCards(tile, count, size, centre, radii, light, { hang = false, depth = [0.3, 0.9], tint = [1, 1, 1] } = {}) {
-  const parts = [];
+// they sit (0 to 1). `grown` is for a tile with a branch on it: each card grows outwards from the
+// middle of the crown, its leaves more or less level, instead of lying any way round.
+// `wood` puts branches under the foliage: [colour, every how many-th card gets one, the points on the
+// trunk or its limbs that they can leave from]; each runs from the nearest one below to the foot of its card.
+function crownCards(tile, count, size, centre, radii, light, { hang = false, grown = tile === 1 || tile === 7 || tile === 9, wood = null, depth = [0.3, 0.9], tint = [1, 1, 1] } = {}) {
+  const parts = [], out = new THREE.Vector3(), flat = new THREE.Vector3(), side = new THREE.Vector3(), turn = new THREE.Matrix4(), foot = new THREE.Vector3();
   count = Math.round(count * (hang ? 3 : 2)); size *= 0.7;   // many small sprays read as leaves; a few big ones read as cards
   for (let i = 0; i < count; i++) {
     const g = hang ? new THREE.PlaneGeometry(size * (0.45 + rnd() * 0.3), size * (0.9 + rnd() * 0.6))     // hanging twigs: narrow and long
@@ -133,9 +141,23 @@ function crownCards(tile, count, size, centre, radii, light, { hang = false, dep
     const a = rnd() * 6.283, u = rnd() * 2 - 1, d = depth[0] + rnd() * (depth[1] - depth[0]);
     // The sprays at the top of a crown lie flat over it, so none stands up out of it like a paddle.
     if (hang) { g.rotateZ((rnd() - 0.5) * 0.4); g.rotateX((rnd() - 0.5) * 0.6); }
-    else { g.rotateZ(rnd() * 6.283); g.rotateX(u * d > 0.4 ? (rnd() < 0.5 ? -1 : 1) * (0.95 + rnd() * 0.5) : (rnd() - 0.5) * 2.2); }
-    g.rotateY(rnd() * 6.283);
     const s = Math.sqrt(1 - u * u) * (hang ? 1 - 0.45 * Math.abs(u) : 1);       // a hanging crown narrows to its top and its foot
+    if (!hang) {
+      const spin = rnd() * 6.283, top = u * d > 0.4, tip = top ? (rnd() < 0.5 ? -1 : 1) * (0.95 + rnd() * 0.5) : (rnd() - 0.5) * 2.2;
+      if (grown) {
+        out.set(Math.cos(a) * s, u * 0.8 + 0.12, Math.sin(a) * s).normalize();
+        side.crossVectors(out, UP).normalize().applyAxisAngle(out, top ? (spin / 6.283 - 0.5) * 1.2 : tip * 1.1); flat.crossVectors(side, out);
+        g.rotateZ((spin % 1 - 0.5) * 0.9); g.translate(0, -size * 0.08, 0); g.applyMatrix4(turn.makeBasis(side, out, flat));
+        foot.set(0, -size * 0.42, 0).applyMatrix4(turn);
+      } else { g.rotateZ(spin); g.rotateX(tip); }
+    }
+    const way = rnd() * 6.283;
+    if (!grown || hang) g.rotateY(way);
+    if (wood && i % wood[1] === 0) {
+      foot.add(side.set(centre[0] + Math.cos(a) * s * radii[0] * d, centre[1] + u * radii[1] * d, centre[2] + Math.sin(a) * s * radii[2] * d));
+      const far = p => Math.hypot(p[0] - foot.x, p[1] - foot.y, p[2] - foot.z) + (p[1] > foot.y - 0.2 ? 9 : 0);
+      parts.push(stem(wood[2].reduce((p, q) => far(q) < far(p) ? q : p), foot.toArray(), 0.045, 0.012, wood[0], { span: 99, sides: 3 }));
+    }
     g.translate(centre[0] + Math.cos(a) * s * radii[0] * d, centre[1] + u * radii[1] * d, centre[2] + Math.sin(a) * s * radii[2] * d);
     const p = g.attributes.position, n = g.attributes.normal;
     for (let v = 0; v < p.count; v++) {
@@ -154,9 +176,9 @@ function crownCards(tile, count, size, centre, radii, light, { hang = false, dep
 // Spruce. In the open it keeps its boughs to the ground; in the crowd the lower ones die off and
 // leave a bare trunk; an old one is broad and ragged.
 const spruce = {
-  open:   () => conifer({ tiers: 7, firstY: 1.5, top: 10.4 }),
-  forest: () => conifer({ tiers: 6, firstY: 4.6, top: 10.6, spread: 1.95, skirt: [2.3, 1.5], stubs: 5 }),
-  old:    () => conifer({ tiers: 8, firstY: 2.4, top: 10.8, spread: 2.55, taper: 0.9, skirt: [3.0, 1.6], ragged: [0.75, 0.9], girth: 0.25, stubs: 2 }),
+  open:   () => conifer({ tiers: 7, firstY: 1.5, top: 10.4, under: 4 }),
+  forest: () => conifer({ tiers: 6, firstY: 4.6, top: 10.6, spread: 1.95, skirt: [2.3, 1.5], stubs: 5, under: 4 }),
+  old:    () => conifer({ tiers: 8, firstY: 2.4, top: 10.8, spread: 2.55, taper: 0.9, skirt: [3.0, 1.6], ragged: [0.75, 0.9], girth: 0.25, stubs: 2, under: 4 }),
 };
 // Young spruce of the thickets.
 const young = {
@@ -164,20 +186,20 @@ const young = {
   slim: () => conifer({ tiers: 6, firstY: 0.6, top: 10.4, spread: 1.65, skirt: [2.3, 2.0], barkSpan: 99, boughs: 3 }),
 };
 // Silver fir: flat, close-set tiers in a dark blue-green column with a blunt top, on a pale trunk.
-const firLook = { spread: 1.9, taper: 0.7, power: 1.8, skirt: [1.15, 0.9], ragged: [0.3, 0.2], bark: 0x8f8a80, girth: 0.22, tint: [0.72, 0.95, 1.05], shadeLow: 0.5, boughs: 4, droop: 0.14 };
+const firLook = { spread: 1.9, taper: 0.7, power: 1.8, skirt: [1.45, 1.1], ragged: [0.3, 0.2], bark: 0x8f8a80, barkTile: SMOOTH, girth: 0.22, tint: [0.72, 0.95, 1.05], shadeLow: 0.5, boughs: 4, droop: 0.14, under: 4 };
 const fir = {
   full:   () => conifer({ ...firLook, tiers: 11, firstY: 2.4, top: 10.3 }),
   forest: () => conifer({ ...firLook, tiers: 8, firstY: 5.0, top: 10.6, spread: 1.75, stubs: 4 }),
 };
 // Larch: a conifer you can see through, with short tiers of light, soft needles.
-const larchLook = { tile: 6, around: 3, taper: 0.88, skirt: [2.2, 1.2], ragged: [0.7, 0.6], bark: 0x7a5e4c, girth: 0.19, shadeLow: 0.74, boughs: 0, arms: 4 };            // its twigs hang; they do not make sprays
+const larchLook = { tile: 6, around: 9, taper: 0.88, skirt: [2.2, 1.2], ragged: [0.7, 0.6], bark: 0x7a5e4c, girth: 0.19, shadeLow: 0.74, boughs: 0, arms: 4 };            // its twigs hang; they do not make sprays
 const larch = {
   full: () => conifer({ ...larchLook, tiers: 11, firstY: 2.6, top: 10.6, spread: 2.5 }),
   open: () => conifer({ ...larchLook, tiers: 8, firstY: 4.3, top: 10.9, spread: 2.7, taper: 0.84, ragged: [0.85, 0.7], stubs: 4 }),
 };
 // Scots pine: a long bare trunk, orange towards the top, under a crown of needle tufts that is
 // flat, or spread like an umbrella on forking limbs, or small on a crooked stem.
-const pineBark = (() => { const low = col(0x6b5a4c), high = col(0xa37650); return (out, x, y) => out.copy(low).lerp(high, Math.max(0, Math.min(1, (y - 3.5) / 3))); })();
+const pineBark = (() => { const low = col(0x6b5a4c), high = col(0xa37650); return barked(PLATES, (out, x, y) => out.copy(low).lerp(high, Math.max(0, Math.min(1, (y - 3.5) / 3)))); })();
 // A pine's crown is a few pads of needles, each at the end of a limb and flatter than it is wide.
 // `at` lists them as [x, y, z, half-width, how many sprays]; the limbs leave the trunk at `fork`.
 const pads = (at, fork) => at.flatMap(([x, y, z, r, n]) => [
@@ -200,22 +222,22 @@ const pine = {
 };
 // Beech: a smooth grey trunk under a tall rounded crown; some fork low, and one grown in the
 // crowd is a long pole with a small crown at the top.
-const beechBark = plain(0x8d897e);
+const beechBark = plain(0x8d897e, SMOOTH);
 const beech = {
   broad: () => mergeGeometries([
     trunk(6.4, 0.25, 0.11, beechBark),
-    ...crownCards(1, 30, 2.9, [0, 7.4, 0], [3.1, 2.9, 3.1], 1.15),
+    ...crownCards(1, 30, 2.9, [0, 7.4, 0], [3.1, 2.9, 3.1], 1.15, { wood: [beechBark, 5, [[0, 4.2, 0], [0, 5.0, 0], [0, 5.8, 0], [0, 6.35, 0]]] }),
   ]),
   forked: () => mergeGeometries([
     trunk(4.3, 0.28, 0.21, beechBark),
     stem([0, 4.1, 0], [1.4, 7.4, 0.3], 0.17, 0.07, beechBark, { span: 99, sides: 6 }), stem([0, 4.1, 0], [-1.3, 8.0, -0.5], 0.16, 0.07, beechBark, { span: 99, sides: 6 }),
-    ...crownCards(1, 18, 2.7, [1.6, 7.9, 0.3], [2.3, 2.3, 2.3], 1.15),
-    ...crownCards(1, 18, 2.7, [-1.5, 8.5, -0.6], [2.3, 2.4, 2.3], 1.15),
+    ...crownCards(1, 18, 2.7, [1.6, 7.9, 0.3], [2.3, 2.3, 2.3], 1.15, { wood: [beechBark, 7, [[0.56, 5.4, 0.12], [1.1, 6.7, 0.24], [1.36, 7.3, 0.29]]] }),
+    ...crownCards(1, 18, 2.7, [-1.5, 8.5, -0.6], [2.3, 2.4, 2.3], 1.15, { wood: [beechBark, 7, [[-0.5, 5.6, -0.19], [-1.0, 7.1, -0.38], [-1.27, 7.9, -0.49]]] }),
   ]),
   slender: () => mergeGeometries([
     trunk(8.3, 0.2, 0.08, beechBark),
     limb([0, 6.3, 0], [1.3, 8.1, 0.5], 0.06, 0.02, beechBark), limb([0, 7.0, 0], [-1.1, 8.7, -0.7], 0.05, 0.02, beechBark),
-    ...crownCards(1, 20, 2.5, [0.1, 8.9, 0], [2.3, 2.0, 2.3], 1.15),
+    ...crownCards(1, 20, 2.5, [0.1, 8.9, 0], [2.3, 2.0, 2.3], 1.15, { wood: [beechBark, 6, [[0, 6.4, 0], [0, 7.2, 0], [0, 8.0, 0], [1.2, 7.95, 0.46], [-1.0, 8.55, -0.64]]] }),
   ]),
 };
 // Oak: a short thick trunk that divides into heavy limbs under a wide dark crown; in the forest
@@ -225,12 +247,12 @@ const oak = {
   wide: () => mergeGeometries([
     trunk(4.3, 0.42, 0.3, oakBark),
     ...[[2.5, 6.6, 0.6], [-1.9, 6.9, 1.8], [-0.9, 6.4, -2.5], [1.3, 7.7, -1.3], [0.1, 8.3, 0.4]].map(to => limb([0, 4.0, 0], to, 0.2, 0.06, oakBark)),
-    ...crownCards(7, 46, 3.2, [0, 7.3, 0], [4.4, 2.8, 4.4], 1.05),
+    ...crownCards(7, 46, 3.2, [0, 7.3, 0], [4.4, 2.8, 4.4], 1.05, { wood: [oakBark, 7, [[1.5, 5.6, 0.36], [2.5, 6.6, 0.6], [-1.1, 5.7, 1.1], [-1.9, 6.9, 1.8], [-0.5, 5.4, -1.5], [-0.9, 6.4, -2.5], [1.3, 7.7, -1.3], [0.1, 8.3, 0.4]]] }),
   ]),
   tall: () => mergeGeometries([
     trunk(5.7, 0.36, 0.25, oakBark),
     ...[[1.9, 7.9, 0.4], [-1.1, 8.3, 1.1], [-0.1, 8.0, -1.7], [0.8, 9.3, -0.2]].map(to => limb([0, 5.4, 0], to, 0.17, 0.05, oakBark)),
-    ...crownCards(7, 40, 3.0, [0.6, 8.5, 0], [3.3, 2.8, 3.3], 1.05),
+    ...crownCards(7, 40, 3.0, [0.6, 8.5, 0], [3.3, 2.8, 3.3], 1.05, { wood: [oakBark, 7, [[1.1, 6.9, 0.23], [1.9, 7.9, 0.4], [-0.6, 6.9, 0.6], [-1.1, 8.3, 1.1], [-0.1, 7.0, -1.0], [-0.1, 8.0, -1.7], [0.8, 9.3, -0.2]]] }),
   ]),
 };
 // Birch: a thin white trunk, dark at the foot, showing through a narrow crown of hanging twigs.
@@ -266,18 +288,21 @@ const willow = {
   ]),
 };
 // Hazel: a shrub of the thickets, many thin stems fanning out from one foot.
-function hazelBush(stems, reach, height, crown) {
-  const bark = plain(0x6a5d4c), parts = [];
+function hazelBush(stems, reach, height, [middle, radii], crown) {
+  const bark = plain(0x6a5d4c, SMOOTH), parts = [];
   for (let i = 0; i < stems; i++) {
     const a = i / stems * 6.283 + rnd() * 0.6, r = reach[0] + rnd() * (reach[1] - reach[0]);
-    parts.push(limb([Math.cos(a) * 0.15, 0, Math.sin(a) * 0.15], [Math.cos(a) * r, height[0] + rnd() * (height[1] - height[0]), Math.sin(a) * r], 0.07, 0.025, bark));
+    const tip = [Math.cos(a) * r, height[0] + rnd() * (height[1] - height[0]), Math.sin(a) * r];
+    const out = Math.hypot((tip[1] - middle) / radii[1], r / radii[0]), k = Math.min(1, 0.68 / out);       // it ends among its leaves
+    tip[0] *= k; tip[1] = middle + (tip[1] - middle) * k; tip[2] *= k;
+    parts.push(limb([Math.cos(a) * 0.15, 0, Math.sin(a) * 0.15], tip, 0.07, 0.025, bark));
   }
   return mergeGeometries([...parts, ...crown]);
 }
-const hazelTint = { tint: [1.1, 1.05, 0.78] };
+const hazelTint = { tint: [1.1, 1.05, 0.78], depth: [0.15, 0.9] };
 const hazel = {
-  tall: () => hazelBush(7, [1.4, 3.2], [5.5, 8.1], crownCards(1, 24, 2.8, [0, 5.4, 0], [3.2, 3.2, 3.2], 1.25, hazelTint)),
-  low:  () => hazelBush(5, [1.2, 2.5], [3.6, 5.2], crownCards(1, 18, 2.6, [0, 4.0, 0], [2.9, 2.2, 2.9], 1.2, hazelTint)),
+  tall: () => hazelBush(7, [1.4, 3.2], [5.5, 8.1], [5.4, [3.2, 3.2]], crownCards(1, 24, 3.1, [0, 5.4, 0], [3.2, 3.2, 3.2], 1.25, hazelTint)),
+  low:  () => hazelBush(5, [1.2, 2.5], [3.6, 5.2], [4.0, [2.9, 2.2]], crownCards(1, 18, 2.9, [0, 4.0, 0], [2.9, 2.2, 2.9], 1.2, hazelTint)),
 };
 // Dead trees left standing: a bleached trunk broken off part of the way up, the bare spar of a
 // dead spruce with its branch ends still on, or just a tall splintered stump.
@@ -289,7 +314,7 @@ const snag = {
     limb([0, 4.6, 0], [-0.9, 5.6, 0.6], 0.05, 0.02, deadWood), limb([0, 5.6, 0], [0.3, 6.5, -1.0], 0.05, 0.015, deadWood),
   ]),
   spar: () => {
-    const parts = [trunk(9.7, 0.19, 0.03, deadWood, 2, 3.3)];
+    const parts = [trunk(9.7, 0.19, 0.03, deadWood, 3.3)];
     for (let i = 0; i < 13; i++) {
       const y = 2.8 + i * 0.5 + rnd() * 0.2, a = rnd() * 6.283, l = (1.25 - i * 0.065) * (0.5 + rnd() * 0.5);
       parts.push(limb([0, y, 0], [Math.cos(a) * l, y - 0.05 - rnd() * 0.3, Math.sin(a) * l], 0.03, 0.01, deadWood));
@@ -297,7 +322,7 @@ const snag = {
     return mergeGeometries(parts);
   },
   stump: () => mergeGeometries([
-    trunk(2.3, 0.27, 0.2, deadWood, 2, 99),
+    trunk(2.3, 0.27, 0.2, deadWood, 99),
     limb([0.1, 2.2, 0.02], [0.16, 3.2, 0.06], 0.08, 0.01, deadWood), limb([-0.08, 2.2, -0.08], [-0.14, 2.8, -0.12], 0.07, 0.01, deadWood),
   ]),
 };
@@ -400,7 +425,7 @@ const standFor = spec => (t, d, tint) => {
 const FAR = 460, FOREST = { size: 100, fade: [185, 40], reach: 'forest' }, THICKET = { size: 80, fade: [130, 30], reach: 'thicket' };
 for (const lod of [FOREST, THICKET]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
-const growing = { volume: true, sway: true, canopy: 'low', leaves: true };
+const growing = { volume: true, sway: true, canopy: 'low', leaves: true, part: true };
 const foliage = dress(leafy(), growing);         // for the few with no simple version: drawn as they are until they are gone
 for (const lod of [FOREST, THICKET]) lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size, reach: lod.reach });
 const nearLists = new Map(), farLists = new Map();

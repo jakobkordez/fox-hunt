@@ -72,6 +72,9 @@ const GUST = /* glsl */`
 //           side, for a whole tree drawn on a card.
 //   leaves  for cut-out leaf cards: their cut edges are smoothed (with the antialiasing the
 //           canvas already has), and a card seen edge-on fades out instead of showing as a line.
+//   part    leaves within arm's reach of the camera thin out and are gone before they are against
+//           it, as if pushed aside: the camera runs through boughs, and one card would fill the
+//           picture. For things that use the tree atlas; its bark stays.
 //   smooth  only the smoothed cut edges of `leaves`, for blades that are looked down on.
 //   sway    bends with the wind, more the higher up it is.
 //   fadeOut / fadeIn  [distance, band]: dissolves away, or in, across `band` metres centred on
@@ -160,6 +163,14 @@ export function dress(material, o = {}) {
       {
         vec3 flatNormal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
         diffuseColor.a *= smoothstep(0.08, 0.42, abs(dot(flatNormal, normalize(vViewPosition))));
+      }
+      #include <alphatest_fragment>`);
+    if (o.part) fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
+      {
+        float reachD = length(vViewPosition);
+        vec2 atlasAt = floor(vMapUv * vec2(4.0, 3.0));       // rows count from the bottom: bark is [2] and [3], [4], and [10]
+        bool isBark = atlasAt.y > 1.5 ? atlasAt.x > 1.5 : atlasAt.y > 0.5 ? atlasAt.x < 0.5 : atlasAt.x > 1.5;
+        if (reachD < 1.7 && !isBark) diffuseColor.a *= smoothstep(0.45, 1.35, reachD + (dressNoise(vMapUv * vec2(120.0, 90.0)) - 0.5) * 0.6);
       }
       #include <alphatest_fragment>`);
     if (o.volume) fs = fs
