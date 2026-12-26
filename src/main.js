@@ -9,7 +9,7 @@ import { activeFox, receiverLevel, clock } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
 import { canvas, resize, render, renderStats, reportShaders, stage, life } from './scene.js';
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
-import { $, fmt, showToast, setReceiver, drawCompass, updateHud } from './hud.js';
+import { $, fmt, showToast, setReceiver, drawCompass, updateHud, toggleKeys } from './hud.js';
 import { moveBody, surfaceAt } from './body.js';
 
 const { foxes, finish, course } = world;
@@ -74,6 +74,7 @@ addEventListener('keydown', e => {
       break;
     case 'KeyT': setMode(S.mode === 'arcade' ? 'sim' : 'arcade'); break;
     case 'KeyR': newCourse(); break;
+    case 'KeyH': if (S.state === 'running') toggleKeys(); break;
     case 'KeyX': S.test = !S.test; if (S.test && racing()) S.tested = true; showTest(); break;
     case 'KeyV': setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Ferrite-rod receiver' : 'Loop receiver'); break;
   }
@@ -216,7 +217,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, receiverLevel, activeFox, surfaceAt, drawMap };
+window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, receiverLevel, activeFox, surfaceAt, drawCompass, drawMap };
 
 import { lap, laps } from './config.js';
 lap('start');

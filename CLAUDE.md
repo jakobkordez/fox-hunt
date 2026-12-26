@@ -40,7 +40,8 @@ See README.md for the file map.
 - Do not `import()` a source module from the page yourself: after an edit the dev server hands
   out a second copy, and everything it builds (every tree, for one) is then in the scene twice.
 - Grass is planted a couple of squares per frame, so call `render()` about 40 times after moving
-  the player before judging a screenshot. Hide `#hud`, `#map`, `#compass` for a clear view.
+  the player before judging a screenshot. Hide `#hud` for a clear view (the map, compass,
+  crosshair and toast are inside it).
 - Shadows fall to the north-west (the sun is low in the south-east); look that way to check them.
   Facing the sun is `player.yaw = 3.79`: that is where the sun shafts and the warm haze show.
 - Patches of repeated shapes (`src/gfx/instancing.js`) are taken out of the scene while they are out
@@ -63,6 +64,12 @@ See README.md for the file map.
   the canvas keeps an alpha channel that `src/gfx/finish.js` reads and then fills in.
 - `window.ardf.finish` holds `glow` and `grade` (0 turns either off): set them and `render()` to
   compare a view with and without the last touches.
+- The HUD (`src/hud.js`, styles in `index.html`) writes to the page only when a value has changed: use
+  its `text()` and `style()` helpers. It is sized in em from the window. `updateHud` runs in `update()`;
+  the compass and map are drawn by `frame()`, so after stepping call `ardf.drawCompass()` and
+  `ardf.drawMap()` before a screenshot. The pane may hold back CSS fades and `resize` while hidden.
+- H lists the keys in a race. The list also shows for the first 25 s, unless it was once put away
+  with H in that time (`foxhunt:keys` in localStorage).
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
 - Test mode (`?test=1`, or the X key in game): endless stamina, a 14 m/s sprint and every fox
   shown on the map; such a run is not saved as a best.

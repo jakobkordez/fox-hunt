@@ -9,39 +9,76 @@
     font-family: system-ui, "Segoe UI", sans-serif; }
   canvas#view { display: block; width: 100vw; height: 100vh; }
 
-  #hud { position: fixed; left: 16px; top: 14px; pointer-events: none; font-variant-numeric: tabular-nums;
-    text-shadow: 0 1px 3px rgba(0,0,0,.8); line-height: 1.5; font-size: 15px; }
-  #hud .big { font-size: 26px; font-weight: 600; letter-spacing: .02em; }
-  #hud .row { display: flex; align-items: center; gap: 8px; }
-  #hud .row.arcadeOnly { display: none; }
-  body.arcade #hud .row.arcadeOnly { display: flex; }
-  #hud .label { opacity: .75; min-width: 68px; }
-  .dot { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 2px solid currentColor;
-    box-sizing: border-box; margin-right: 4px; vertical-align: -2px; }
-  .dot.found { background: currentColor; }
-  .bar { width: 160px; height: 10px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.35);
-    border-radius: 2px; overflow: hidden; }
-  .bar > i { display: block; height: 100%; width: 0; background: #ffd34d; }
-  #senseTag { display: none; background: #ffd34d; color: #1a1a1a; font-weight: 700; font-size: 12px;
-    padding: 0 6px; border-radius: 3px; text-shadow: none; }
-  #senseTag.on { display: inline-block; }
+  /* The HUD. Everything in it is sized in em, and one em follows the window: about 13 px in a
+     1024x600 window, 15 at 1440x900 and 21 at 2560x1440. Hiding #hud hides all of it.
+     Yellow is the antenna and what it hears, fox colours are foxes, orange and red are warnings. */
+  #hud { position: fixed; inset: 0; pointer-events: none; font-size: min(7px + .95vh, 4px + .86vw); line-height: 1.45;
+    font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0,0,0,.75);
+    --edge: 1em; --side: 17.6em; --plate: rgba(11,17,12,.58); --quiet: rgba(238,243,230,.78); --signal: #ffd34d; }
+  .plate { background: var(--plate); border-radius: .4em; box-sizing: border-box; contain: layout style; }
+  #hud .label { color: var(--quiet); font-size: .85em; }
+  body:not(.arcade) #hud .arcadeOnly { display: none; }
+  .bar { position: relative; flex: 1; height: .5em; background: rgba(0,0,0,.5); border-radius: .15em; overflow: hidden; }
+  .bar > i { position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; }
 
-  #crosshair { position: fixed; left: 50%; top: 50%; width: 2px; height: 26px; margin: -13px 0 0 -1px;
-    background: rgba(255,255,255,.75); box-shadow: 0 0 2px #000; pointer-events: none; }
-  #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); font-size: 22px; font-weight: 600;
-    text-shadow: 0 2px 6px #000; opacity: 0; transition: opacity .25s; pointer-events: none; }
-  #toast.show { opacity: 1; }
+  /* top left: the race */
+  #race { position: absolute; left: var(--edge); top: var(--edge); display: flex; flex-direction: column; align-items: flex-start; gap: .5em; }
+  #clock { display: flex; align-items: center; gap: .8em; padding: .2em .7em; }
+  #time { font-size: 1.75em; font-weight: 600; line-height: 1.25; letter-spacing: .02em; }
+  #foxDots { display: flex; gap: .3em; }
+  .chip { display: inline-block; flex: none; width: 1.55em; height: 1.55em; box-sizing: border-box; border-radius: .3em; background: var(--fox);
+    color: #fff; font-size: .85em; font-weight: 700; line-height: 1.55em; text-align: center; }
+  .dot { background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 .14em var(--fox); color: var(--quiet); }
+  .dot.found { background: var(--fox); color: #fff; box-shadow: inset 0 0 0 .1em rgba(255,255,255,.85); }
+  #testTag { display: none; padding: .1em .6em; border-radius: .3em; background: #c8432b; font-size: .85em; font-weight: 600; text-shadow: none; }
+  #keysHint { padding: .4em .7em .5em; font-size: .85em; width: max-content; max-width: 20em; transition: opacity .5s, visibility .5s; }
+  #keysHint:not(.show) { opacity: 0; visibility: hidden; }
+  #keysHint div { display: flex; gap: .6em; margin-top: .22em; line-height: 1.4; }
+  #keysHint span:first-child { flex: 0 0 6.9em; }
+  kbd { display: inline-block; font: inherit; font-size: .92em; font-weight: 600; padding: 0 .4em; border-radius: .25em; background: rgba(255,255,255,.17); }
 
-  #map { position: fixed; right: 16px; bottom: 16px; width: 270px; height: 270px; border: 2px solid #1b1b1b;
-    border-radius: 4px; box-shadow: 0 4px 18px rgba(0,0,0,.5); background: #f4f1e4; }
-  #map.large { right: auto; bottom: auto; left: 50%; top: 50%; width: 88vmin; height: 88vmin;
+  /* bottom left, beside the receiver in the picture: what its dials say */
+  #radio { position: absolute; left: var(--edge); bottom: var(--edge); width: 17em; padding: .4em .7em .5em; }
+  #radio .row { display: flex; align-items: center; gap: .45em; height: 1.6em; white-space: nowrap; }
+  #radio .row > .label:first-child { width: 2.8em; }
+  #radio .end { margin-left: auto; }
+  #freq { font-size: 1.2em; font-weight: 600; }
+  #meter { background: var(--signal); }
+  #signal::after { content: ''; position: absolute; inset: 0;      /* cut into 5 dB steps */
+    background: repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), rgba(11,17,12,.8) calc(12.5% - 1px) 12.5%); }
+  #dial { position: relative; flex: 1; height: .9em;                /* the mark on the line is 0 dB, 62.5% along -40 ... +24 */
+    background: linear-gradient(rgba(238,243,230,.5) 0 0) 62.5% 50% / 1px .6em no-repeat, linear-gradient(rgba(238,243,230,.4) 0 0) 50% 50% / 100% 1px no-repeat; }
+  #gainMark { position: absolute; inset: 0; }
+  #gainMark::before { content: ''; position: absolute; left: -.13em; top: 0; width: .26em; height: 100%; border-radius: .1em; background: #fff; }
+  #gain { width: 3.4em; text-align: right; }
+  #senseTag { display: none; position: absolute; left: 0; bottom: calc(100% + .4em); padding: .05em .6em; border-radius: .3em;
+    background: var(--signal); color: #1a1a1a; font-size: .85em; font-weight: 700; text-shadow: none; white-space: nowrap; }
+  #senseTag.on { display: block; }
+
+  /* bottom middle, in the strip the big map leaves free: the body */
+  #body { position: absolute; left: 50%; bottom: calc(3vmin - .85em); transform: translateX(-50%); width: 23em; height: 1.7em; padding: 0 .7em;
+    display: flex; align-items: center; gap: .55em; white-space: nowrap; }
+  #ground { width: 11.6em; margin-left: .3em; display: flex; justify-content: space-between; }
+
+  /* bottom right: compass and map. The big map leaves the row, and the compass takes its corner. */
+  #nav { position: absolute; right: var(--edge); bottom: var(--edge); display: flex; align-items: flex-end; gap: .8em; }
+  #bearing { width: 8em; text-align: center; }
+  #heading { display: inline-block; padding: 0 .6em; margin-bottom: .3em; font-weight: 600; }
+  #compass { display: block; width: 8em; height: 8em; }
+  #map { width: 17em; height: 17em; border-radius: .4em; box-shadow: 0 0 0 1px rgba(11,17,12,.7), 0 .2em 1em rgba(0,0,0,.4);
+    background: #f4f1e4; pointer-events: auto; }
+  #map.large { --size: min(88vmin, 100vw - 2 * (var(--side) + var(--edge))); position: fixed; left: 50%; top: 50%; width: var(--size); height: var(--size);
     transform: translate(-50%, -50%); }
   body.placing #map { cursor: crosshair; }
-  #compass { position: fixed; right: 304px; bottom: 16px; width: 124px; height: 124px; pointer-events: none; z-index: 2; }
-  #testTag { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); display: none; padding: 3px 10px; border-radius: 4px;
-    background: #e0573d; color: #fff; font-size: 12px; font-weight: 600; letter-spacing: .04em; pointer-events: none; }
-  #keysHint { position: fixed; left: 16px; bottom: 14px; font-size: 12px; opacity: .7; pointer-events: none;
-    text-shadow: 0 1px 2px #000; max-width: calc(100vw - 460px); }
+
+  /* where you are looking: two short strokes, open in the middle */
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 2px; height: 26px; margin: -13px 0 0 -1px; opacity: .8;
+    background: linear-gradient(#fff 0 9px, transparent 9px 17px, #fff 17px); filter: drop-shadow(0 0 1px #000); }
+  #toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); padding: .1em .8em; font-size: 1.2em; font-weight: 600;
+    white-space: nowrap; opacity: 0; transition: opacity .25s; }
+  #toast.show { opacity: 1; }
+  #hud:has(#map.large) #toast { top: calc(3vmin - .82em); }
+  #hud:has(#map.large) #crosshair { display: none; }
 
   #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background: rgba(10, 16, 10, .78); overflow: auto; }
@@ -72,22 +109,43 @@
 <canvas id="view"></canvas>
 
 <div id="hud">
-  <div class="big" id="time">00:00</div>
-  <div class="row"><span class="label">Compass</span><span id="heading">000° N</span></div>
-  <div class="row"><span class="label">Gain</span><span id="gain">0 dB</span><span id="senseTag">SENSE</span></div>
-  <div class="row"><span class="label">Tuned to</span><span id="freq">3.550 MHz · foxes</span></div>
-  <div class="row arcadeOnly"><span class="label">Foxes</span><span id="foxDots"></span></div>
-  <div class="row arcadeOnly"><span class="label">On air</span><span id="onair">–</span></div>
-  <div class="row arcadeOnly"><span class="label">Signal</span><span class="bar"><i id="meter"></i></span></div>
-  <div class="row arcadeOnly"><span class="label">Stamina</span><span class="bar"><i id="stamina" style="background:#7fd67f"></i></span></div>
-  <div class="row arcadeOnly"><span class="label">Ground</span><span id="ground">–</span></div>
+  <div id="crosshair"></div>
+  <div id="race">
+    <div id="clock" class="plate"><span id="time">00:00</span><span id="foxDots" class="arcadeOnly"></span></div>
+    <div id="testTag">TEST MODE · X to turn off</div>
+    <div id="keysHint" class="plate">
+      <div><span><kbd>W A S D</kbd></span><span>run</span></div>
+      <div><span><kbd>Shift</kbd></span><span>sprint</span></div>
+      <div><span><kbd>Mouse</kbd> <kbd>← →</kbd></span><span>turn</span></div>
+      <div><span><kbd>LMB</kbd> <kbd>F</kbd></span><span>sense: loud ahead</span></div>
+      <div><span><kbd>RMB</kbd> <kbd>G</kbd></span><span>sense: loud behind</span></div>
+      <div><span><kbd>Wheel</kbd> <kbd>Q E</kbd></span><span>gain</span></div>
+      <div><span><kbd>B</kbd></span><span>foxes ⇄ beacon</span></div>
+      <div><span><kbd>Space</kbd> <kbd>MMB</kbd></span><span>plot bearing</span></div>
+      <div><span><kbd>Z</kbd></span><span>undo bearing</span></div>
+      <div><span><kbd>Tab</kbd></span><span>big map</span></div>
+      <div><span><kbd>T</kbd></span><span>assists on / off</span></div>
+      <div><span><kbd>V</kbd></span><span>swap receiver</span></div>
+      <div><span><kbd>X</kbd></span><span>test mode</span></div>
+      <div><span><kbd>R</kbd></span><span>new course</span></div>
+      <div><span><kbd>− +</kbd></span><span>volume</span></div>
+      <div><span><kbd>H</kbd></span><span>show / hide this</span></div>
+    </div>
+  </div>
+  <div id="radio" class="plate">
+    <span id="senseTag">SENSE</span>
+    <div class="row"><span id="freq">3.550 MHz</span><span id="tuned" class="end">foxes</span></div>
+    <div class="row arcadeOnly"><span class="label">On air</span><b id="airChip" class="chip">1</b><span id="airName">–</span><span id="airTime" class="end"></span></div>
+    <div class="row arcadeOnly"><span class="label">Signal</span><span id="signal" class="bar"><i id="meter"></i></span></div>
+    <div class="row"><span class="label">Gain</span><span id="dial"><i id="gainMark"></i></span><span id="gain">0 dB</span></div>
+  </div>
+  <div id="body" class="plate arcadeOnly"><span class="label">Stamina</span><span class="bar"><i id="stamina"></i></span><span id="ground"><span id="groundName">–</span><span id="pace"></span></span></div>
+  <div id="nav">
+    <div id="bearing"><span id="heading" class="plate">000° N</span><canvas id="compass" width="248" height="248"></canvas></div>
+    <canvas id="map" width="1024" height="1024"></canvas>
+  </div>
+  <div id="toast" class="plate"></div>
 </div>
-<div id="crosshair"></div>
-<div id="toast"></div>
-<canvas id="map" width="1024" height="1024"></canvas>
-<canvas id="compass" width="248" height="248"></canvas>
-<div id="keysHint">WASD run · Shift sprint · mouse / ←→ turn · LMB / F sense left (loud ahead) · RMB / G sense right (loud behind) · wheel / Q E gain · B foxes ⇄ finish beacon · Space / MMB plot bearing · Z undo · Tab map · T assists · R new course · V swap receiver · X test mode · − / + volume</div>
-<div id="testTag">TEST MODE · endless stamina · Shift sprints at 14 m/s · all foxes on the map · X to turn off</div>
 
 <div id="overlay">
   <div class="card">
@@ -125,6 +183,7 @@
       <tr><td>Tab · Esc</td><td>open and close the big map · close the map, or pause when it is closed</td></tr>
       <tr><td>Z · T · R · − +</td><td>undo bearing · toggle assists · new course · volume</td></tr>
       <tr><td>V</td><td>swap receiver: ferrite rod ⇄ loop (they look different and work the same)</td></tr>
+      <tr><td>H</td><td>show or hide the list of keys during a race</td></tr>
       <tr><td>X</td><td>test mode: endless stamina, a much faster sprint and every fox shown on the map (the run is not kept as a best)</td></tr>
     </table>
     <div class="btns">

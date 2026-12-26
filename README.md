@@ -18,7 +18,7 @@ hosted anywhere; `npm run preview` serves that build locally.
 
 ## Playing
 
-The start screen lists the controls. In short: the receiver's ferrite rod gives a sharp null when
+The start screen lists the controls, and H lists the keys during a race. In short: the receiver's ferrite rod gives a sharp null when
 it points at the fox (or directly away), and the two sense buttons tell you which of the two it is.
 
 - **Arcade** shows a signal meter, the antenna pattern, who is on air and your position on the map.
@@ -55,7 +55,7 @@ dependencies. Vite is the dev server and bundler.
 | `src/audio.js` | Morse keying, receiver audio, footsteps, ambience |
 | `src/body.js` | movement, collisions, stamina |
 | `src/map.js` | the orienteering map |
-| `src/hud.js` | clock, compass, meters |
+| `src/hud.js` | the HUD: clock, compass, receiver readouts, meters, list of keys |
 | `src/state.js` | everything that changes while you play |
 | `src/main.js` | input, race flow, frame loop |
 | `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind in JS and in GLSL agree |
