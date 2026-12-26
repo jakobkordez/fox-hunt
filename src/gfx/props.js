@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors } from '../world.js';
 import { scene, place } from './stage.js';
-import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, groundDetail, treeAtlas, atlasTile, flagMap, roundShade } from './textures.js';
+import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, masonryMap, plasterMap, firewoodMap, hayMap, treeAtlas, atlasTile, flagMap, roundShade } from './textures.js';
 import { instances } from './instancing.js';
 import { dress } from './shading.js';
 import { mulberry32, lap } from '../config.js';
@@ -18,16 +18,23 @@ const add = (group, geo, mat, x, y, z) => {
   group.add(m);
   return m;
 };
-const repeated = (tex, x, y) => { const t = tex.clone(); t.repeat.set(x, y); t.needsUpdate = true; return t; };
 
 // ── building kit ──
 // A building is put together from boxes, beams and prisms, then fused into one mesh per material.
+// A part's material can also be just a colour, for plain painted things.
+const painted = new THREE.MeshLambertMaterial({ vertexColors: true });
 const m4 = new THREE.Matrix4(), base = new THREE.Matrix4(), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), euler = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
 function kit() {
   const byMat = new Map();
   const lay = (mat, geo) => {
     const g = geo.index ? geo.toNonIndexed() : geo;
     g.applyMatrix4(m4.premultiply(base));
+    if (mat.isColor) {                             // plain painted parts differ only in colour, so they share one mesh
+      const n = g.attributes.position.count, c = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) mat.toArray(c, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      mat = painted;
+    }
     if (!byMat.has(mat)) byMat.set(mat, []);
     byMat.get(mat).push(g);
   };
@@ -65,14 +72,15 @@ function gable(w, d, rise, per) {
 }
 
 const logs = new THREE.MeshStandardMaterial({ map: logMap, normalMap: logNormal, roughness: 0.9 });
-const firewood = new THREE.MeshStandardMaterial({ map: logMap, roughness: 0.9, color: 0xe0c8a8 });
+const firewood = new THREE.MeshStandardMaterial({ map: firewoodMap, roughness: 0.9 });
 const planks = new THREE.MeshStandardMaterial({ map: plankMap, roughness: 0.9 });
 const timber = new THREE.MeshStandardMaterial({ map: plankMap, roughness: 0.9, color: 0x9a7354 });     // oiled dark
 const shingles = new THREE.MeshStandardMaterial({ map: roofMap, roughness: 0.85 });
-const stone = new THREE.MeshStandardMaterial({ map: rockMap, normalMap: rockNormal, roughness: 0.95 });
-const plaster = new THREE.MeshStandardMaterial({ color: 0xe6e0d0, roughness: 0.95 });
-const straw = new THREE.MeshStandardMaterial({ map: groundDetail, color: 0xd9bf6a, roughness: 1 });
-const dark = matte(0x3a2a1e), pale = matte(0xd8d2c2), shutter = matte(0x2f5a3c);
+const stone = new THREE.MeshStandardMaterial({ map: masonryMap, normalMap: rockNormal, roughness: 0.95 });
+const plaster = new THREE.MeshStandardMaterial({ map: plasterMap, color: 0xe6e0d0, roughness: 0.95 });
+const straw = new THREE.MeshStandardMaterial({ map: hayMap, roughness: 1 });
+const logEnds = matte(0xffffff, { map: logEndMap });
+const dark = new THREE.Color(0x3a2a1e), pale = new THREE.Color(0xd8d2c2), shutter = new THREE.Color(0x2f5a3c), batten = new THREE.Color(0x274c32), iron = new THREE.Color(0x1c1c1c), soot = new THREE.Color(0x0c0b0a);
 const glass = new THREE.MeshStandardMaterial({ color: 0x1b2730, roughness: 0.08, metalness: 0.2 });
 
 // Two roof slopes over walls w × d whose tops are at y, meeting `rise` higher.
@@ -80,64 +88,117 @@ function roof(k, w, d, y, rise, { eave = 0.45, over = 0.6 } = {}) {
   const run = d / 2 + eave, pitch = Math.atan2(rise, d / 2), len = run / Math.cos(pitch) + 0.06;
   for (const s of [1, -1]) k.put(shingles, box(w + 2 * over, 0.14, len, 1.9), 0, y + rise - run / 2 * Math.tan(pitch) + 0.1, s * run / 2, 0, s * pitch);
   k.put(dark, box(w + 2 * over, 0.12, 0.3), 0, y + rise + 0.19, 0);
+  for (const s of [1, -1]) for (const e of [1, -1])            // the boards that close the roof's edge over each gable
+    k.put(dark, box(0.05, 0.24, len), e * (w / 2 + over + 0.02), y + rise - run / 2 * Math.tan(pitch) + 0.07, s * run / 2, 0, s * pitch);
 }
-// A window in the wall facing `turn` (0 = front, π/2 = right …), optionally with shutters.
+// A window in the wall facing `turn` (0 = front, π/2 = right …), optionally with shutters. The wall
+// may face either way: everything stands out on both sides, and one of them is inside.
 function windowAt(k, x, y, z, turn, shutters) {
+  const cos = Math.cos(turn), sin = Math.sin(turn);
   k.put(pale, box(1.1, 1, 0.08), x, y, z, turn);
   k.put(glass, box(0.9, 0.8, 0.1), x, y, z, turn);
-  if (shutters) for (const s of [-0.78, 0.78]) k.put(shutter, box(0.42, 1, 0.05), x + s * Math.cos(turn), y, z - s * Math.sin(turn), turn);
+  k.put(pale, box(0.045, 0.8, 0.13), x, y, z, turn); k.put(pale, box(0.9, 0.04, 0.125), x, y + 0.1, z, turn);      // glazing bars
+  k.put(pale, box(1.22, 0.06, 0.24), x, y - 0.52, z, turn);                                                         // sill
+  if (shutters) for (const s of [-0.78, 0.78]) {
+    k.put(shutter, box(0.42, 1, 0.05), x + s * cos, y, z - s * sin, turn);
+    for (const h of [-0.32, 0.32]) k.put(batten, box(0.36, 0.08, 0.09), x + s * cos, y + h, z - s * sin, turn);
+  }
+}
+// A boarded door in the front wall, whose face is at z: posts and lintel, the leaf with two
+// cross-battens, a handle. `leaf` is what it is made of, w × h its size, and its foot is at y.
+function doorAt(k, leaf, y, z, w, h) {
+  for (const s of [-1, 1]) k.put(pale, box(0.1, h + 0.1, 0.16), s * (w / 2 + 0.05), y + (h + 0.1) / 2, z);
+  k.put(pale, box(w, 0.1, 0.16), 0, y + h + 0.05, z);
+  k.put(leaf, box(w, h, 0.1, 1.4), 0, y + h / 2, z);
+  for (const f of [0.18, 0.8]) k.put(leaf === shutter ? batten : dark, box(w * 0.9, 0.12, 0.14), 0, y + h * f, z);
+  k.put(iron, box(0.05, 0.16, 0.18), w * 0.38, y + 1, z); k.put(iron, box(0.13, 0.03, 0.03), w * 0.34, y + 1.03, z + 0.09);
+}
+// A chimney of w × h round its middle at (x, y, z), with a stone cap and a dark mouth.
+function chimney(k, w, h, x, y, z) {
+  k.put(stone, box(w, h, w, 2), x, y, z);
+  k.put(stone, box(w + 0.16, 0.1, w + 0.16, 2), x, y + h / 2 + 0.05, z);
+  for (const s of [-1, 1]) k.put(stone, box(w * 0.26, 0.22, w * 0.9, 2), x + s * w * 0.32, y + h / 2 + 0.21, z);
+  k.put(soot, box(w * 0.4, 0.04, w * 0.86), x, y + h / 2 + 0.12, z);
+  k.put(stone, box(w + 0.06, 0.07, w + 0.06, 2), x, y + h / 2 + 0.355, z);
+}
+// The ends of a wall's logs where they cross at the corners, sticking out past the walls: w × d is
+// the building, `rows` logs high, each `pitch` thick, to match the wall's picture.
+function crossedLogs(k, w, d, rows, pitch) {
+  const r = pitch * 0.46, out = 0.24;
+  const put = (x, y, z, turn) => {
+    const side = new THREE.CylinderGeometry(r, r, out, 7, 1, true).rotateX(Math.PI / 2), uv = side.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * 0.1 + x * 0.3, (0.3 + 0.4 * Math.abs(uv.getX(i) * 2 - 1)) / 8);
+    k.put(logs, side, x + Math.sin(turn) * out / 2, y, z + Math.cos(turn) * out / 2, turn);
+    k.put(logEnds, new THREE.CircleGeometry(r, 7), x + Math.sin(turn) * out, y, z + Math.cos(turn) * out, turn);
+  };
+  for (let n = 0; n < rows; n++) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const y = (n + 0.5) * pitch;
+    put(sx * w / 2, y, sz * (d / 2 - r), sx * Math.PI / 2);
+    put(sx * (w / 2 - r), y, sz * d / 2, sz > 0 ? 0 : Math.PI);
+  }
 }
 
 const BUILD = {
   // log walls on a stone footing, shingle roof with eaves, a door, four windows, a chimney, a bench
   cabin(k) {
-    k.put(stone, box(6.3, 0.9, 4.8, 2.5), 0, -0.15, 0);
+    k.put(stone, box(6.3, 0.9, 4.8, 2), 0, -0.15, 0);
     k.put(logs, box(6, 3, 4.5, 3), 0, 1.5, 0);
     k.put(logs, gable(5.98, 4.5, 1.9, 3), 0, 3, 0);
     roof(k, 6, 4.5, 3, 1.9);
-    k.put(stone, box(0.7, 1.6, 0.7, 2.5), 1.8, 4.7, -0.9);
-    k.put(pale, box(1.2, 2.15, 0.1), 0, 1.08, 2.25);
-    k.put(dark, box(1, 2, 0.1), 0, 1.0, 2.28);
-    k.put(stone, box(1.6, 0.24, 0.8, 2.5), 0, 0.02, 2.65);
+    crossedLogs(k, 6, 4.5, 8, 0.375);
+    chimney(k, 0.7, 1.6, 1.8, 4.7, -0.9);
+    doorAt(k, timber, 0.12, 2.27, 1, 2);
+    k.put(stone, box(1.6, 0.6, 0.8, 2), 0, -0.16, 2.65);
     for (const [x, z, turn] of [[-1.9, 2.25, 0], [1.9, 2.25, 0], [3, 0, Math.PI / 2], [-3, 0, Math.PI / 2]]) windowAt(k, x, 1.7, z, turn);
     k.put(dark, box(1.5, 0.06, 0.36), -1.9, 0.5, 2.55);
     for (const x of [-2.5, -1.3]) k.put(dark, box(0.08, 0.5, 0.32), x, 0.25, 2.55);
   },
   // a hunting lodge: plastered ground floor, dark timber above, green shutters, a porch along the front
   lodge(k) {
-    k.put(stone, box(7.8, 0.9, 5.8, 2.5), 0, -0.15, 0);
-    k.put(plaster, box(7.5, 2.8, 5.5), 0, 1.4, 0);
+    k.put(stone, box(7.8, 0.9, 5.8, 2), 0, -0.15, 0);
+    const walls = box(7.5, 2.8, 5.5, 5), uv = walls.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 5 / 2.8 * 0.99 + 0.005);      // its picture runs from the ground to the top of the wall
+    k.put(plaster, walls, 0, 1.4, 0);
     k.put(timber, box(7.62, 1.2, 5.62, 1.4), 0, 3.4, 0);
     k.put(timber, gable(7.6, 5.62, 2.5, 1.4), 0, 4, 0);
     roof(k, 7.62, 5.62, 4, 2.5, { eave: 0.7, over: 0.7 });
-    k.put(stone, box(0.8, 1.9, 0.8, 2.5), -2.2, 5.9, 0.9);
-    k.put(pale, box(1.25, 2.2, 0.1), 0, 1.4, 2.75);
-    k.put(shutter, box(1.05, 2.05, 0.1), 0, 1.33, 2.78);
+    chimney(k, 0.8, 1.9, -2.2, 5.9, 0.9);
+    doorAt(k, shutter, 0.3, 2.78, 1.05, 2.05);
     for (const [x, z, turn] of [[-2.4, 2.75, 0], [2.4, 2.75, 0], [3.75, 0, Math.PI / 2], [-3.75, 0, Math.PI / 2], [-2, -2.75, 0], [2, -2.75, 0]]) windowAt(k, x, 1.75, z, turn, true);
     for (const x of [-3.81, 3.81]) windowAt(k, x, 4.9, 0, Math.PI / 2);
     // the porch: a deck, four posts, a lean-to roof, rails either side of the steps
     k.put(planks, box(7.5, 0.18, 2, 1.4), 0, 0.21, 3.75);
+    k.put(stone, box(7.3, 0.8, 1.8, 2), 0, -0.28, 3.75);                          // the deck lies on a low wall, so no daylight shows under it on a slope
     k.put(shingles, box(8.3, 0.1, 2.6, 1.9), 0, 2.78, 3.9, 0, 0.2);
     for (const x of [-3.62, -1.25, 1.25, 3.62]) k.put(timber, box(0.16, 2.3, 0.16, 1.4), x, 1.45, 4.62);
     for (const y of [0.75, 1.2]) {
       for (const x of [-2.44, 2.44]) k.put(timber, box(2.37, 0.08, 0.08), x, y, 4.62);
       for (const x of [-3.62, 3.62]) k.put(timber, box(0.08, 0.08, 1.9), x, y, 3.7);
     }
-    k.put(stone, box(2.2, 0.2, 0.5, 2.5), 0, 0.02, 4.98);
+    k.put(stone, box(2.2, 0.5, 0.5, 2), 0, -0.13, 4.98);
     k.put(dark, box(1.7, 0.06, 0.4), -2.4, 0.75, 3.05);
     for (const x of [-3.1, -1.7]) k.put(dark, box(0.08, 0.45, 0.36), x, 0.52, 3.05);
   },
   // an open hay barn: posts on stone pads, drying rails along both sides hung with hay, a boarded loft
   barn(k) {
     for (const x of [-3.88, 0, 3.88]) {
-      for (const z of [-2.08, 2.08]) { k.put(timber, box(0.24, 4.1, 0.24, 1.4), x, 2.05, z); k.put(stone, box(0.5, 0.5, 0.5, 2.5), x, 0, z); }
+      for (const z of [-2.08, 2.08]) { k.put(timber, box(0.24, 4.1, 0.24, 1.4), x, 2.05, z); k.put(stone, box(0.5, 0.9, 0.5, 2), x, -0.2, z); }
       k.put(timber, box(0.2, 0.2, 4.4, 1.4), x, 3.95, 0);
     }
     for (const z of [-2.08, 2.08]) {
       for (let y = 0.7; y < 3.8; y += 0.5) k.put(timber, box(8, 0.08, 0.1), 0, y, z);
-      k.put(straw, box(7.5, 2.3, 0.3, 1.2), 0, 2.1, z * 0.89);            // hay drying behind the rails
+      for (const x of [-1.94, 1.94]) for (let n = 0; n < 5; n++) {          // hay drying: a swath hung over each rail, one lapping over the next
+        const wob = Math.sin(n * 5.1 + x * 3 + z), long = 3.45 + 0.2 * wob;
+        k.put(straw, box(long, 0.62 + 0.08 * wob, 0.2, 1.1), x + 0.1 * Math.sin(n * 3.7 + x), 1.05 + n * 0.5, z * 0.89 + 0.03 * wob, 0, -Math.sign(z) * 0.13, 0.012 * wob);
+      }
     }
-    k.put(straw, box(6.4, 1.5, 2.4, 1.2), 0, 0.75, 0);
+    const heap = new THREE.IcosahedronGeometry(1, 3), hp = heap.attributes.position, huv = heap.attributes.uv;     // and a heap of it on the ground
+    for (let i = 0; i < hp.count; i++) {
+      const x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i), lump = 1 + 0.09 * Math.sin(x * 7 + z * 3) + 0.06 * Math.sin(z * 9 - x * 4 + y * 5);
+      hp.setXYZ(i, x * 3.1 * lump, y * 1.5 * lump, z * 1.25 * lump); huv.setXY(i, x * 2.8 + z, y * 1.3 + z * 0.9);
+    }
+    heap.computeVertexNormals();
+    k.put(straw, heap, 0, 0, 0);
     k.put(planks, box(8, 0.1, 4.4, 1.4), 0, 4.1, 0);
     k.put(planks, gable(8, 4.4, 1.9, 1.4), 0, 4.15, 0);
     roof(k, 8, 4.4, 4.15, 1.9, { eave: 0.9, over: 0.8 });
@@ -147,17 +208,19 @@ const BUILD = {
     k.put(planks, box(3, 1.9, 0.06, 1.4), 0, 0.95, -0.8);
     for (const x of [-1.47, 1.47]) { k.put(planks, box(0.06, 1.9, 1.6, 1.4), x, 0.95, 0); k.put(timber, box(0.12, 2.15, 0.12, 1.4), x, 1.07, 0.8); }
     k.put(shingles, box(3.5, 0.08, 2.3, 1.9), 0, 2.08, 0.05, 0, -0.12);
-    k.put(firewood, box(2.7, 1.3, 1.1, 1), 0, 0.65, -0.18);
+    k.put(firewood, box(2.7, 1.5, 1.1, 1.05), 0, 0.55, -0.18);
   },
   outhouse(k) {
     k.put(planks, box(1.1, 2, 1.1, 1.4), 0, 1, 0);
     k.put(shingles, box(1.5, 0.07, 1.6, 1.9), 0, 2.1, 0, 0, -0.2);
-    k.put(dark, box(0.7, 1.7, 0.04), 0, 0.9, 0.56);
-    k.put(glass, box(0.16, 0.16, 0.05), 0, 1.45, 0.57, 0, 0, Math.PI / 4);
+    k.put(timber, box(0.72, 1.72, 0.05, 1.4), 0, 0.92, 0.56);
+    for (const y of [0.4, 1.6]) k.put(dark, box(0.66, 0.09, 0.09), 0, y, 0.56);
+    k.put(soot, box(0.15, 0.15, 0.07), 0, 1.3, 0.56, 0, 0, Math.PI / 4);
+    k.put(iron, box(0.04, 0.13, 0.12), 0.28, 0.95, 0.56);
   },
   // firewood stacked against the wall under a board
   woodpile(k) {
-    k.put(firewood, box(2.6, 1.1, 0.6, 1), 0, 0.55, 0);
+    k.put(firewood, box(2.6, 1.3, 0.6, 1.05), 0, 0.45, 0);
     k.put(dark, box(2.8, 0.05, 0.8), 0, 1.14, 0, 0, 0.1);
   },
 };
@@ -173,7 +236,7 @@ cabins.forEach((c, i) => {
   for (const [mat, geo] of k.merged()) {
     const mesh = place(new THREE.Mesh(geo, mat), c.x, y, c.z);
     mesh.rotation.y = c.rot;
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.receiveShadow = true; mesh.castShadow = mat !== glass && mat !== logEnds;      // these lie on something that casts the same shadow
     scene.add(mesh);
   }
 });
