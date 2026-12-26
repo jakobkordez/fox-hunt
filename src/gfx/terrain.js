@@ -19,13 +19,13 @@ groundMaterial.onBeforeCompile = shader => {
   landBeyond(shader);
 };
 // Beyond the grass and the small things planted round you, the bare ground would show as it is painted for close
-// to: a brown floor under trees like pins, a lawn. So from 48 m on (nothing changes nearer) it turns into its
+// to: a brown floor under trees like pins, a lawn. So from 47 m on (nothing changes nearer; the grass ends at 50) it turns into its
 // colour from far off, `afar`: green undergrowth in the woods, the shade between the blades on open land. `afar.a`
 // is how much of it is woods. Those are mottled by brush and shade, meadows flecked by tufts.
 function landAfar(shader) {
   shader.vertexShader = 'attribute vec4 afar;\nvarying vec2 vAfar;\n' + shader.vertexShader.replace('#include <project_vertex>', /* glsl */`
     #include <project_vertex>
-    vAfar = vec2(smoothstep(48.0, 85.0, distance((modelMatrix * vec4(transformed, 1.0)).xz, cameraPosition.xz)), afar.a);
+    vAfar = vec2(smoothstep(47.2, 64.0, distance((modelMatrix * vec4(transformed, 1.0)).xz, cameraPosition.xz)), afar.a);
     vColor.rgb = mix(vColor.rgb, afar.rgb, vAfar.x);`);
   shader.fragmentShader = 'varying vec2 vAfar;\n' + shader.fragmentShader.replace('#include <color_fragment>', /* glsl */`
     #include <color_fragment>
@@ -34,7 +34,8 @@ function landAfar(shader) {
       float brush = dressNoise(p * 0.45 + 3.0) * 0.5 + dressNoise(p * 0.13 + 40.0) * 0.5;
       float tufts = dressNoise(p * 1.3 + 11.0) * 0.55 + dressNoise(p * 0.5 + 23.0) * 0.45;
       tufts = mix(0.5, tufts, 1.0 - smoothstep(120.0, 320.0, distance(p, cameraPosition.xz)));      // too fine to see farther off
-      diffuseColor.rgb *= mix(1.0, mix(0.55 + 0.9 * tufts, 0.4 + 1.2 * brush, vAfar.y), vAfar.x);
+      diffuseColor.rgb *= mix(1.0, mix(0.35 + 1.3 * tufts, 0.4 + 1.2 * brush, vAfar.y), vAfar.x);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.35, 0.92, 0.75), smoothstep(0.55, 0.8, dressNoise(p * vec2(0.31, 0.37) + 57.0)) * (1.0 - vAfar.y) * vAfar.x);      // sorrel gone to seed
     }`);
 }
 // The land beyond the course (`beyond`, see there; 0 on the course's own ground), and the farthest of the course, is woods seen from far off: mottled
@@ -195,7 +196,8 @@ let drawnAt = null;                              // the height of the ground as 
   // round it, so that a wood meets a meadow over some metres; the finer cells' corners lie between those.
   const afar = new Float32Array(count * 4), brush = new THREE.Color(0x35471f), whole = new Float32Array(GN1 * GN1 * 4);
   for (let i = 0; i < GN1 * GN1; i++) {
-    c.fromArray(colr, i * 3).lerp(brush, 0.72 * wooded[i]).multiplyScalar(1 - 0.16 * (1 - wooded[i]));
+    c.fromArray(colr, i * 3).lerp(brush, 0.72 * wooded[i]);
+    c.r *= 1 - 0.42 * (1 - wooded[i]); c.g *= 1 - 0.36 * (1 - wooded[i]); c.b *= 1 - 0.38 * (1 - wooded[i]);      // measured against the standing grass where it ends: there you look at its shaded sides
     whole[i * 4] = c.r; whole[i * 4 + 1] = c.g; whole[i * 4 + 2] = c.b; whole[i * 4 + 3] = wooded[i];
   }
   for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) for (let k = 0; k < 4; k++) {
@@ -208,7 +210,7 @@ let drawnAt = null;                              // the height of the ground as 
     for (let k = 0; k < 4; k++) afar[v * 4 + k] = (afar[i + k] * (1 - u) + afar[i + 4 + k] * u) * (1 - w) + (afar[j + k] * (1 - u) + afar[j + 4 + k] * u) * w;
   }
   const shared = {
-    afar: new THREE.BufferAttribute(afar, 4),
+    afar: new THREE.BufferAttribute(afar, 4), beyond: new THREE.BufferAttribute(new Uint8Array(count), 1),      // none of it is the land beyond
     position: new THREE.BufferAttribute(pos.slice(0, count * 3), 3), normal: new THREE.BufferAttribute(nrm.slice(0, count * 3), 3),
     color: new THREE.BufferAttribute(colr.slice(0, count * 3), 3), uv: new THREE.BufferAttribute(uv.slice(0, count * 2), 2),
   };
