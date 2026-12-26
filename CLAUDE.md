@@ -17,13 +17,22 @@ See README.md for the file map.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
   Loading ends at `first frame: drawing`; the map's base is painted after that, on first use
   (`map: base painted`). Shader compiling is the slowest single part: anything new that is only
-  made once the game runs should be handed to `warmUp()` (`src/gfx/stage.js`) at load.
+  made once the game runs should be handed to `warmUp()` (`src/gfx/stage.js`) at load, and to
+  `warmShadows()` too if it casts a shadow.
+- The full log of a shader that does not build is only fetched with `?test=1` (asking for it holds
+  up the first frame); without it, a broken shader is named on the console about 3 s after the
+  first frame.
+- Keep numbers that depend on the seed out of shader text (use a uniform): a new course would
+  otherwise have to compile its shaders again. The height of the valley floor travels as the fog's
+  density for this reason; the real density is `HAZE_DENSITY` in `src/gfx/stage.js`.
 - Do not `import()` a source module from the page yourself: after an edit the dev server hands
   out a second copy, and everything it builds (every tree, for one) is then in the scene twice.
 - Grass is planted a couple of squares per frame, so call `render()` about 40 times after moving
   the player before judging a screenshot. Hide `#hud`, `#map`, `#compass` for a clear view.
 - Shadows fall to the north-west (the sun is low in the south-east); look that way to check them.
   Facing the sun is `player.yaw = 3.79`: that is where the sun shafts and the warm haze show.
+- Patches of repeated shapes (`src/gfx/instancing.js`) are taken out of the scene while they are out
+  of range, so walking the scene finds only the ones being drawn.
 - Streams run in a channel cut by the same code that benches the trails (end of `src/world.js`).
   Each stream point has `bed`, `y` (water level), `under` and `ford`; `world.crossings` lists where
   a stream meets a trail (`pipe` under a road, `slab` drain under a path, `ford` on a small path).

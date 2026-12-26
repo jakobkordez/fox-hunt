@@ -177,5 +177,23 @@ export function dress(material, o = {}) {
   return material;
 }
 
+// What casts the shadow of a thing that dissolves away from the camera (`fadeOut`, with no `patch`):
+// the shadow dissolves with it, or it would lie on the ground with nothing standing there. The
+// shadow is drawn from the sun, so where you are is read off the middle of the square it covers.
+export function fadingShadow(map, alphaTest, [distance, band]) {
+  const m = new THREE.MeshDepthMaterial({ map, alphaTest, side: THREE.DoubleSide }), from = distance - band / 2;
+  m.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { uShadowCentre: shared.uShadowCentre, uFade: { value: new THREE.Vector2(from, band) } });
+    shader.vertexShader = 'uniform vec3 uShadowCentre;\nuniform vec2 uFade;\nvarying float vGone;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
+      #include <begin_vertex>
+      vGone = (distance(instanceMatrix[3].xz, uShadowCentre.xz) - uFade.x) / uFade.y;
+      if (vGone > 1.0) transformed *= 0.0;`);
+    shader.fragmentShader = 'varying float vGone;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', /* glsl */`
+      #include <clipping_planes_fragment>
+      if (vGone > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;`);
+  };
+  return m;
+}
+
 import { lap } from '../config.js';
 lap('canopy map');

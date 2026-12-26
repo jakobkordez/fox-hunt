@@ -1,6 +1,7 @@
 // The stage everything is drawn on: renderer, camera, sky, sun with shadows, haze and mist.
 
 import * as THREE from 'three';
+import { TEST } from '../config.js';
 import { heightRange } from '../world.js';
 
 export const canvas = document.getElementById('view');
@@ -11,6 +12,9 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.enabled = true;
+// Three.js reads the driver's log of every shader when it is first used, two milliseconds apiece,
+// most of the first frame. Only test mode does that; otherwise reportShaders() looks afterwards.
+renderer.debug.checkShaderErrors = TEST;
 
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1500);
@@ -39,6 +43,7 @@ export const HAZE_MAX = 0.86;
 const HAZE_COOL = new THREE.Color(0xa9c2d8), HAZE_WARM = new THREE.Color(0xf6dfbd), MIST_WHITE = new THREE.Color(0xe9eef0);
 const SUN_BEARING = new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize();
 const MIST = { floor: heightRange.min + (heightRange.max - heightRange.min) * 0.1, fall: 1 / 8, thick: 0.0052 };
+const HAZE_DENSITY = 0.0041;                     // about a fifth of a tree's colour is left at 300 m
 // The haze colour towards (x, z), which need not be a unit vector. The shaders do the same sum.
 export function hazeTowards(x, z, out = new THREE.Color()) {
   const s = 0.5 + 0.5 * (x * SUN_BEARING.x + z * SUN_BEARING.y) / Math.max(Math.hypot(x, z), 1e-4);
@@ -50,7 +55,11 @@ const HAZE_GLSL = /* glsl */`
     float s = 0.5 + 0.5 * dot( dir.xz / max( length( dir.xz ), 0.0001 ), vec2( ${SUN_BEARING.x.toFixed(4)}, ${SUN_BEARING.y.toFixed(4)} ) );
     return mix( ${vec3(HAZE_COOL)}, ${vec3(HAZE_WARM)}, s * s * s );
   }`;
-scene.fog = new THREE.FogExp2(HAZE, 0.0041);     // about a fifth of a tree's colour is left at 300 m
+// The one number that differs from course to course is the height of the valley floor. It goes to
+// the shaders in the fog's density, which three.js already hands to every material; the real
+// density is written into the shader. The browser keeps built shaders by their text, so with the
+// height written in instead, every new course had to have all of its shaders built afresh.
+scene.fog = new THREE.FogExp2(HAZE, MIST.floor);
 {
   // Every material's fog becomes this. It needs to know where each point is, not only how deep
   // into the picture, so the vertex shader passes on the way from the camera to the point.
@@ -78,10 +87,10 @@ scene.fog = new THREE.FogExp2(HAZE, 0.0041);     // about a fifth of a tree's co
     #ifdef USE_FOG
       float fogLength = length( vFogRay );
       vec3 fogDir = vFogRay / max( fogLength, 0.001 );
-      float fogHaze = fogDensity * fogDensity * vFogDepth * vFogDepth;
+      float fogHaze = ${(HAZE_DENSITY ** 2).toExponential(4)} * vFogDepth * vFogDepth;
       // mist along the ray: thickest at the valley floor, and the ray climbs out of it or sinks into it
       float fogClimb = fogDir.y * fogLength * ${MIST.fall.toFixed(4)};
-      float fogMist = ${MIST.thick.toFixed(4)} * exp( - max( cameraPosition.y - ${MIST.floor.toFixed(2)}, 0.0 ) * ${MIST.fall.toFixed(4)} ) * fogLength
+      float fogMist = ${MIST.thick.toFixed(4)} * exp( - max( cameraPosition.y - fogDensity, 0.0 ) * ${MIST.fall.toFixed(4)} ) * fogLength
         * ( abs( fogClimb ) < 0.01 ? 1.0 : ( 1.0 - exp( - fogClimb ) ) / fogClimb );
       float fogFactor = 1.0 - exp( - fogHaze - fogMist );
       vec3 fogTint = mix( hazeTowards( fogDir ), ${vec3(MIST_WHITE)}, 0.45 * fogMist / ( fogHaze + fogMist + 0.0001 ) );
@@ -199,6 +208,39 @@ export function warmUp(more = []) {
   if (!examples.length) return;
   renderer.compile({ traverse: fn => examples.forEach(fn), traverseVisible() {} }, camera, scene);
   renderer.getContext().flush();                 // hand the work to the driver now, not at the first frame
+}
+
+// The shadows are drawn with shaders of their own, which Three.js makes the first time a thing
+// casts one. Ask for the same ones ahead: what must match is the side, the cut-out picture and how
+// the thing is drawn. They are made for a picture of their own, in which there is no haze.
+const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+const cast = new Set(), elsewhere = new THREE.WebGLRenderTarget(1, 1);
+export function warmShadows(more = []) {
+  const examples = [], see = o => {
+    const m = o.material;
+    if (!o.isMesh || !o.castShadow) return;
+    const key = [o.customDepthMaterial?.uuid, m.side, !!m.map, m.alphaTest > 0, !!o.isInstancedMesh, !!o.instanceColor, !!o.geometry.attributes.normal].join();
+    if (cast.has(key)) return;
+    cast.add(key);
+    const depth = o.customDepthMaterial ?? new THREE.MeshDepthMaterial({ side: SHADOW_SIDE[m.side], map: m.map, alphaTest: m.alphaToCoverage ? 0.5 : m.alphaTest });
+    examples.push(Object.create(o, { material: { value: depth } }));
+  };
+  scene.traverse(see);
+  more.forEach(see);
+  if (!examples.length) return;
+  const { fog } = scene, target = renderer.getRenderTarget();
+  scene.fog = null;
+  renderer.setRenderTarget(elsewhere);
+  renderer.compile({ traverse: fn => examples.forEach(fn), traverseVisible() {} }, camera, scene);
+  renderer.setRenderTarget(target);
+  scene.fog = fog;
+  renderer.getContext().flush();
+}
+// Say so if a shader did not build. Call once the game is on the screen: asking earlier would wait for the driver.
+export function reportShaders() {
+  const gl = renderer.getContext();
+  for (const { program, name, cacheKey } of renderer.info.programs) if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+    console.error('shader did not build:', name || cacheKey.slice(0, 80), gl.getProgramInfoLog(program), '(load with ?test=1 for the whole log)');
 }
 
 export function resize() {

@@ -3,7 +3,7 @@
 
 import { groundAt } from './world.js';
 import { player } from './state.js';
-import { canvas, camera, renderer, scene, sun, resize, drawFrame, warmUp } from './gfx/stage.js';
+import { canvas, camera, renderer, scene, sun, resize, drawFrame, warmUp, warmShadows, reportShaders } from './gfx/stage.js';
 import { animateTerrain } from './gfx/terrain.js';
 import { updateGrass } from './gfx/plants.js';
 import './gfx/props.js';
@@ -18,10 +18,11 @@ import { lap } from './config.js';
 
 // Everything is in the scene now: ask for whatever shaders have not been asked for yet.
 warmUp();
+warmShadows();
 warmFinish();
 lap(`scene: ${renderer.info.programs.length} shaders asked for`);
 
-export { canvas, resize };
+export { canvas, resize, reportShaders };
 
 export function render() {
   const seconds = performance.now() / 1000;
