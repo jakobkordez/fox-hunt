@@ -4,7 +4,7 @@
 // The parts are the first modules main.js would run anyway, in its own order. Keep it so: some
 // draw from the world's one random source (`rng`), and a course looks the way it does by who draws first.
 
-import { explain } from './fail.js';
+import { explain, pictureLost } from './fail.js';
 
 const PARTS = [
   ['Setting the course', () => import('./world.js')],
@@ -14,6 +14,8 @@ const PARTS = [
   ['Hiding the foxes', () => import('./main.js')],
 ];
 const dots = document.querySelectorAll('#loadDots .chip');
+const early = () => pictureLost(false), view = document.getElementById('view');
+view.addEventListener('webglcontextlost', early);         // until main.js is there to hear of it
 try {
   for (const [i, [name, load]] of PARTS.entries()) {
     document.getElementById('loadStage').textContent = name;
@@ -21,4 +23,5 @@ try {
     await new Promise(done => setTimeout(done));       // not an animation frame: a hidden page has none
     await load();
   }
+  view.removeEventListener('webglcontextlost', early);
 } catch (error) { explain(error); }

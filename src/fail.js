@@ -12,10 +12,18 @@ export function showFailure(title, text, detail = '') {
   $('overlay').classList.remove('hide');
 }
 
+// The browser can take the picture away: a graphics driver restart, or too many pages with 3D.
+// Everything on the graphics card went with it, so the page has to be loaded again.
+export function pictureLost(racing) {
+  showFailure('The picture was lost', 'The browser took the graphics away from the game. The graphics driver may have restarted, or too many pages were using it. '
+    + (racing ? 'This run is over, but reloading gives you the same course.' : 'Reload to get it back, on the same course.'));
+}
+
 // Why the game did not start. A page that cannot have a WebGL 2 context is by far the likeliest
 // reason; it is only asked about once something has gone wrong, as asking takes time.
 export function explain(error) {
   console.error(error);
+  if ($('overlay').dataset.screen === 'failed') return;       // the picture was lost first, and the page says so
   let webgl = null;
   try { webgl = document.createElement('canvas').getContext('webgl2'); } catch { /* none, then */ }
   if (!webgl) showFailure('No 3D graphics', 'Fox Hunt draws its forest with WebGL 2, and this browser could not start it. '
