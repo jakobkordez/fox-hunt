@@ -12,7 +12,6 @@
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG, GAIT_STRIDE } from '../config.js';
 import { EXT, groundAt, poolAt, waterAt } from '../world.js';
 import { S, player, keys } from '../state.js';
@@ -114,14 +113,15 @@ const PLAIN = skinAt(SKIN.plain, 0.5, 0.5);
 // The six sides of a box, each from straight on; a rounded edge goes with the side it faces most.
 function box(g, w, h, d, on) {
   g = loose(g);
-  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
-  for (let i = 0; i < p.count; i += 3) {
-    const nx = n.getX(i) + n.getX(i + 1) + n.getX(i + 2), ny = n.getY(i) + n.getY(i + 1) + n.getY(i + 2), nz = n.getZ(i) + n.getZ(i + 1) + n.getZ(i + 2);
+  const P = g.attributes.position.array, N = g.attributes.normal.array, uv = g.attributes.uv.array;
+  for (let i = 0; i < P.length; i += 9) {
+    const nx = N[i] + N[i + 3] + N[i + 6], ny = N[i + 1] + N[i + 4] + N[i + 7], nz = N[i + 2] + N[i + 5] + N[i + 8];
     const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz), side = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
     const cell = side === 0 ? (nx > 0 ? on.right : on.left) : side === 1 ? on.top : (nz > 0 ? on.rear : on.front);
-    for (let k = i; k < i + 3; k++) {
-      const x = p.getX(k) / w, y = p.getY(k) / h + 0.5, z = p.getZ(k) / d;
-      uv.setXY(k, ...(!cell ? PLAIN : side === 0 ? skinAt(cell, 0.5 - Math.sign(nx) * z, y) : side === 1 ? skinAt(cell, 0.5 - z, 0.5 - x) : skinAt(cell, 0.5 + Math.sign(nz) * x, y)));
+    for (let k = i; k < i + 9; k += 3) {
+      const x = P[k] / w, y = P[k + 1] / h + 0.5, z = P[k + 2] / d, to = k / 3 * 2;
+      const [u, v] = !cell ? PLAIN : side === 0 ? skinAt(cell, 0.5 - Math.sign(nx) * z, y) : side === 1 ? skinAt(cell, 0.5 - z, 0.5 - x) : skinAt(cell, 0.5 + Math.sign(nz) * x, y);
+      uv[to] = u; uv[to + 1] = v;
     }
   }
   return g;
@@ -136,8 +136,8 @@ function wrap(g, cell, along = false) {
 }
 function plain(g) {
   g = loose(g);
-  const uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, ...PLAIN);
+  const uv = g.attributes.uv.array;
+  for (let i = 0; i < uv.length; i += 2) { uv[i] = PLAIN[0]; uv[i + 1] = PLAIN[1]; }
   return g;
 }
 const cyl = (r1, r2, h, seg = 16) => plain(new THREE.CylinderGeometry(r1, r2, h, seg));
@@ -153,19 +153,35 @@ function knurled(r1, r2, h, ridges) {
 
 // A receiver is put together from fixed parts, which end up as one mesh, and a few that move (knob,
 // switch, buttons, strap), which are made the same way and are a mesh each.
-const m4 = new THREE.Matrix4(), at = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), size = new THREE.Vector3();
+const at = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), size = new THREE.Vector3(), forNormals = new THREE.Matrix3();
 function kit(material) {
   const list = [];
   return {
     part(geo, { color, rough, metal }, x, y, z, rx = 0, ry = 0, rz = 0, scale = [1, 1, 1]) {
-      const g = geo.clone().applyMatrix4(m4.compose(at.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), size.set(...scale))), n = g.attributes.position.count;
-      const colors = new Float32Array(n * 3), surfaces = new Float32Array(n * 2);
-      for (let i = 0; i < n; i++) { color.toArray(colors, i * 3); surfaces[i * 2] = rough; surfaces[i * 2 + 1] = metal; }
-      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      g.setAttribute('surface', new THREE.BufferAttribute(surfaces, 2));
-      list.push(g);
+      list.push({ from: geo.attributes, wear: [color.r, color.g, color.b, rough, metal], m: new THREE.Matrix4().compose(at.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), size.set(...scale)) });
     },
-    mesh() { const m = new THREE.Mesh(mergeGeometries(list), material); m.receiveShadow = true; return m; },
+    // All the parts in one go, straight into the finished arrays: three.js's own merging takes several times as long.
+    mesh() {
+      const count = list.reduce((n, p) => n + p.from.position.count, 0), position = new Float32Array(count * 3), normal = new Float32Array(count * 3), color = new Float32Array(count * 3), uv = new Float32Array(count * 2), surface = new Float32Array(count * 2);
+      let at = 0;
+      for (const { from, wear: [r, g, b, rough, metal], m } of list) {
+        const P = from.position.array, N = from.normal.array, n = from.position.count, M = m.elements, K = forNormals.getNormalMatrix(m).elements;
+        uv.set(from.uv.array, at * 2);
+        for (let i = 0, o = at * 3, w = at * 2; i < n * 3; i += 3, o += 3, w += 2) {
+          const x = P[i], y = P[i + 1], z = P[i + 2], a = N[i], h = N[i + 1], c = N[i + 2];
+          position[o] = M[0] * x + M[4] * y + M[8] * z + M[12]; position[o + 1] = M[1] * x + M[5] * y + M[9] * z + M[13]; position[o + 2] = M[2] * x + M[6] * y + M[10] * z + M[14];
+          const nx = K[0] * a + K[3] * h + K[6] * c, ny = K[1] * a + K[4] * h + K[7] * c, nz = K[2] * a + K[5] * h + K[8] * c, l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+          normal[o] = nx * l; normal[o + 1] = ny * l; normal[o + 2] = nz * l;
+          color[o] = r; color[o + 1] = g; color[o + 2] = b; surface[w] = rough; surface[w + 1] = metal;
+        }
+        at += n;
+      }
+      const g = new THREE.BufferGeometry(), give = (name, array, per) => g.setAttribute(name, new THREE.BufferAttribute(array, per));
+      give('position', position, 3); give('normal', normal, 3); give('color', color, 3); give('uv', uv, 2); give('surface', surface, 2);
+      const mesh = new THREE.Mesh(g, material);
+      mesh.receiveShadow = true;
+      return mesh;
+    },
   };
 }
 

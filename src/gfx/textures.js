@@ -853,7 +853,7 @@ export const skinAt = ([x, y, w, h], u, v) => [(x + u * w) / SKIN_SIZE, 1 - (y +
 export const receiverSkin = ({ salt, body, cap, bare, panel, ink, label, print, tracer, name, kind, hammered, knob, toggle, socket, lamp, sweep }) => finish(makeCanvas(SKIN_SIZE, (ctx, size) => {
   const r = mulberry32(salt), TAU = 6.283;
   const within = ([x, y, w, h], paint) => { ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.translate(x, y); paint(w, h); ctx.restore(); };
-  const grain = (w, h, n, strength, long = 1) => { for (let i = 0; i < n; i++) { ctx.fillStyle = `rgba(${r() < 0.5 ? '255,255,255' : '0,0,0'},${r() * strength})`; ctx.fillRect(r() * w - long / 2, r() * h, long, 1 + r() * 1.6); } };
+  const grain = (w, h, n, strength, long = 1) => { for (let i = 0; i < n; i++) { if (i % 20 === 0) ctx.fillStyle = i % 40 ? '#fff' : '#000'; ctx.globalAlpha = r() * strength; ctx.fillRect(r() * w - long / 2, r() * h, long, 1 + r() * 1.6); } ctx.globalAlpha = 1; };
   // paint worn through: chips along the edges, most at the corners, and a few long scratches
   const wear = (w, h, chips, scratches) => {
     ctx.fillStyle = bare;
