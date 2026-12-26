@@ -10,6 +10,7 @@ import { groundAt, streams, crossings, CHANNEL } from '../world.js';
 import { scene } from './stage.js';
 import { rockMap, rockNormal } from './textures.js';
 import { dress } from './shading.js';
+import { weather } from './props.js';
 import { instances } from './instancing.js';
 
 const r = mulberry32((seed ^ 0x57ea3b0d) >>> 0);
@@ -61,16 +62,27 @@ instances(lump, rock, stones, (s, d, tint) => {
 // Everything of one material is one mesh: there are only a handful of crossings on a map.
 const concrete = dress(new THREE.MeshStandardMaterial({ map: rockMap, color: 0xcfcabd, roughness: 1, side: THREE.DoubleSide }), { canopy: 'full', key: 'concrete' });
 const dark = new THREE.MeshBasicMaterial({ color: 0x07090a, side: THREE.DoubleSide });
-const built = dress(new THREE.MeshStandardMaterial({ map: rockMap, normalMap: rockNormal, color: 0x8d897e, roughness: 0.95 }), { canopy: 'full', key: 'rock' });       // the same shader as the loose stones, darker
+const built = dress(weather(new THREE.MeshStandardMaterial({ color: 0x7e7d77, roughness: 0.95 })), { canopy: 'full', key: 'boulder' });       // the boulders' rock, with their moss and grain, and their shader
 const parts = { rock: [], concrete: [], dark: [] };
-const box = (w, h, d) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); return g; };
+// A roughly squared stone standing on y = 0: a box whose corners and edges are knocked about, no two alike.
+const hewn = (w, h, d) => {
+  const g = new THREE.BoxGeometry(w, h, d, Math.max(2, Math.round(w / 0.3)), 2, 2), p = g.attributes.position, one = r() * 100;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), jut = (a, b) => Math.sin(x * 11.3 + one * a) * Math.sin(z * 9.7 + y * 14.1 + one * b);
+    const corner = (Math.abs(x) > w * 0.45) + (Math.abs(y) > h * 0.45) + (Math.abs(z) > d * 0.45), k = corner === 3 ? 0.9 : corner === 2 ? 0.96 : 1;
+    p.setXYZ(i, x * k + jut(1, 2) * 0.03, y * (corner > 1 ? 0.93 : 1) + jut(3, 1) * h * 0.09 + h / 2, z * k + jut(2, 3) * 0.03);
+  }
+  return g;
+};
 // Put a piece at a mouth: `out` is the way the mouth faces (level), x runs across it and z out of it.
 const place = (list, g, at, out, x = 0, y = 0, z = 0, turn = 0) => {
   g.rotateY(turn);
   g.translate(x, y, z);
   g.rotateY(Math.atan2(out[0], out[1]));
   g.translate(at.x, at.y, at.z);
-  list.push(g.index ? g.toNonIndexed() : g);
+  g = g.index ? g.toNonIndexed() : g;
+  if (list === parts.rock) g.computeVertexNormals();   // split stone: each face flat
+  list.push(g);
 };
 for (const c of crossings) if (c.kind !== 'ford') {
   const run = Math.hypot(c.b.x - c.a.x, c.b.z - c.a.z) || 1, ax = (c.b.x - c.a.x) / run, az = (c.b.z - c.a.z) / run;
@@ -81,15 +93,24 @@ for (const c of crossings) if (c.kind !== 'ford') {
       place(parts.concrete, new THREE.CylinderGeometry(R, R, STICK + BACK, 16, 1, true).rotateX(Math.PI / 2), at, out, 0, R * 0.8, (STICK - BACK) / 2);
       place(parts.concrete, new THREE.RingGeometry(R * 0.84, R, 16), at, out, 0, R * 0.8, STICK);
       place(parts.dark, new THREE.CircleGeometry(R * 0.84, 16), at, out, 0, R * 0.8, STICK - 0.3);
-      for (const side of [-1, 1]) for (let n = 0; n < 3; n++) {            // rocks packed round it
-        const size = 0.2 + r() * 0.16;
-        place(parts.rock, lump.clone().scale(size, size * 0.9, size), at, out, side * (R + 0.1 + n * 0.3 + r() * 0.1), 0.05 + (n === 0 ? r() * 0.25 : 0), -0.1 - n * 0.12 + r() * 0.2, r() * 6.283);
+      // set in a low wall of rough stones that holds the bank back: some to either side, some across the top
+      for (const side of [-1, 1]) for (let n = 0; n < 2; n++) {
+        const w = 0.42 + r() * 0.16, x = side * (R + 0.2 + r() * 0.06);
+        place(parts.rock, hewn(w, 0.4, 0.42), at, out, x, -0.06 + n * 0.36, -0.12 - n * 0.06, (r() - 0.5) * 0.2);
       }
+      for (const x of [-0.3, 0.3]) place(parts.rock, hewn(0.62, 0.3, 0.44), at, out, x + (r() - 0.5) * 0.08, R * 1.8 - 0.04, -0.16, (r() - 0.5) * 0.16);
     } else {
       // a stone drain: two stones on edge and a slab across them, the dark between
       const GAP = 0.8, HIGH = 0.42;
-      for (const side of [-1, 1]) place(parts.rock, box(0.3, HIGH + 0.06, 0.7), at, out, side * (GAP / 2 + 0.13), -0.06, -0.15, (r() - 0.5) * 0.12);
-      place(parts.rock, box(GAP + 0.75, 0.17, 0.8), at, out, 0, HIGH - 0.02, -0.14, (r() - 0.5) * 0.08);
+      for (const side of [-1, 1]) {
+        place(parts.rock, hewn(0.32, HIGH + 0.26, 0.7), at, out, side * (GAP / 2 + 0.13), -0.24, -0.15, (r() - 0.5) * 0.12);
+        // and a rough stone or two beside them, stepping back into the bank
+        place(parts.rock, hewn(0.4 + r() * 0.12, HIGH + 0.2, 0.42), at, out, side * (GAP / 2 + 0.46), -0.28, -0.3 - r() * 0.1, side * 0.25 + (r() - 0.5) * 0.2);
+      }
+      const slab = 0.58 + r() * 0.2;                               // two flags side by side over the gap, bedded into the bank
+      place(parts.rock, hewn(slab, 0.18, 0.86), at, out, (slab - GAP - 0.62) / 2, HIGH - 0.03, -0.2, (r() - 0.5) * 0.06);
+      place(parts.rock, hewn(GAP + 0.6 - slab, 0.16, 0.8), at, out, slab / 2 + 0.01, HIGH - 0.03, -0.2, (r() - 0.5) * 0.06);
+      for (const x of [-0.42, 0.05, 0.46]) place(parts.rock, hewn(0.36 + r() * 0.12, 0.2, 0.3), at, out, x + (r() - 0.5) * 0.08, HIGH + 0.08, -0.52, (r() - 0.5) * 0.4);
       place(parts.dark, new THREE.PlaneGeometry(GAP, HIGH), at, out, 0, HIGH / 2, -0.4);
       for (const side of [-1, 1]) {
         const size = 0.17 + r() * 0.12;
