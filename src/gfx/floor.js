@@ -1,5 +1,5 @@
-// What lies on the forest floor: dead branches, leaves and needles in drifts, and moss.
-// Looks only: you run over all of it, it makes no sound and is not on the map.
+// What lies on the forest floor: dead branches, leaves and needles in drifts, moss, cones and
+// mushrooms. Looks only: you run over all of it, it makes no sound and is not on the map.
 //
 // It is far too much to lay out for the whole map at load (looking at every few metres of a Classic
 // map takes over a tenth of a second), and it is only seen from close by. So the ground is divided
@@ -12,20 +12,23 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, vegClass, marshAt, trailEdge, streamDist, poolAt, inBlock, trees, foxes } from '../world.js';
 import { warmUp } from './stage.js';
-import { treeAtlas, floorScatter } from './textures.js';
+import { treeAtlas, atlasTile, floorScatter } from './textures.js';
 import { instances } from './instancing.js';
 import { dress } from './shading.js';
 import { speciesOf, stem, paint } from './plants.js';
 
+const rnd = mulberry32(0xf1002);                 // shapes only; never the world's rng: that would change the course
 const plain = hex => { const k = new THREE.Color(hex); return out => out.copy(k); };
 
 // Each layer: how big its squares are, and at which distance and across what band it dissolves.
-const WOOD = { size: 70, fade: [42, 14] }, CARDS = { size: 28, fade: [16, 7] };
-for (const layer of [WOOD, CARDS]) layer.reach = layer.fade[0] + layer.fade[1] / 2 + layer.size * 0.71;    // a square whose middle is farther than this has nothing to show
-// A square is one draw a layer, whatever lies in it: a copy carries a number that picks its tile.
+const WOOD = { size: 70, fade: [42, 14] }, CARDS = { size: 28, fade: [16, 7] }, SMALL = { size: 24, fade: [12, 5] };
+for (const layer of [WOOD, CARDS, SMALL]) layer.reach = layer.fade[0] + layer.fade[1] / 2 + layer.size * 0.71;    // a square whose middle is farther than this has nothing to show
+// A square is one draw a layer, whatever lies in it: a copy carries a number that picks its tile, or its
+// shape out of several that are all in the geometry (the others shrink to nothing).
 const withShader = (material, edit) => { const dressed = material.onBeforeCompile; material.onBeforeCompile = (shader, renderer) => { dressed(shader, renderer); shader.vertexShader = edit(shader.vertexShader); }; return material; };
 const woody = (fade, key) => dress(new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true }), { canopy: 'full', fadeOut: fade, key });
 WOOD.material = woody(WOOD.fade, 'branch');
+SMALL.material = withShader(woody(SMALL.fade, 'small things'), text => 'attribute float shape, wanted;\n' + text.replace('#include <project_vertex>', 'if (shape != wanted) transformed *= 0.0;\n#include <project_vertex>'));
 CARDS.material = withShader(dress(new THREE.MeshLambertMaterial({ map: floorScatter, alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { canopy: 'full', smooth: true, fadeOut: CARDS.fade, key: 'litter' }),
   text => 'attribute float wanted;\n' + text.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = (vec2(mod(wanted, 2.0), wanted < 2.0 ? 1.0 : 0.0) + uv) * 0.5;'));
 
@@ -40,6 +43,22 @@ const branch = mergeGeometries([
   twig([-0.5, 0, -0.55], [0.2, 0.02, -0.75], 0.014, 0.006, dark), twig([0.75, 0, 0.85], [1.3, 0.02, 0.55], 0.013, 0.006, dark),
 ]);
 const card = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+
+// A few cones under one tree. A spruce's are long and pale brown, a pine's short and round.
+const cones = (length, width, count, from, to) => mergeGeometries([...Array(count)].map(() => {
+  const g = atlasTile(new THREE.SphereGeometry(0.5, 5, 3), 2), a = rnd() * 6.283, d = 0.25 + rnd() * 0.75, k = 0.8 + rnd() * 0.4;
+  g.scale(width * k, length * k, width * k);
+  paint(g, (out, x, y, z) => out.set(from).lerp(new THREE.Color(to), Math.max(0, Math.min(1, z / width / k + 0.5))));      // dark underneath once it lies down
+  return g.rotateX(-Math.PI / 2).rotateY(rnd() * 6.283).translate(Math.cos(a) * d, width * k * 0.4, Math.sin(a) * d);
+}));
+// Three mushrooms of different ages from one spot.
+const mushrooms = mergeGeometries([[0, 0, 0.16, 0.085], [0.13, 0.07, 0.11, 0.06], [-0.06, 0.14, 0.08, 0.042]].flatMap(([x, z, h, r]) => {
+  const cap = atlasTile(new THREE.SphereGeometry(r, 7, 2, 0, 6.283, 0, 1.75), 2), brown = new THREE.Color(0x86603f), pale = new THREE.Color(0xc2a67f);
+  return [
+    twig([x, -0.03, z], [x * 1.15, h, z * 1.15], r * 0.38, r * 0.27, plain(0xe6dcc4), 4),
+    paint(cap, (out, px, py) => out.copy(pale).lerp(brown, Math.max(0, Math.min(1, py / r * 2)))).scale(1, 0.72, 1).translate(x * 1.15, h * 0.93, z * 1.15),
+  ];
+}));
 
 // ── laying them down ──
 // Clear of trails, water, marsh, buildings and the mown corridors, with `room` metres to spare all
@@ -71,7 +90,7 @@ function treesBySquare(size) {
 }
 const near = (t, r, from, to) => { const a = r() * 6.283, d = from + r() * (to - from); return { x: t.x + Math.cos(a) * d, z: t.z + Math.sin(a) * d, turn: r() * 6.283, size: r(), hue: r() }; };
 const random = (cx, cz, salt) => mulberry32((seed ^ salt ^ Math.imul(cx + 4096, 73856093) ^ Math.imul(cz + 4096, 19349663)) >>> 0);
-// `wanted` of an item is its tile, where the layer has several.
+// `wanted` of an item is its tile or its shape, where the layer has several.
 const put = (layer, cx, cz, geometry, items, set) => {
   const middle = { x: (cx + 0.5) * layer.size, z: (cz + 0.5) * layer.size };                    // one patch a square, also for what reaches over its edge
   const choose = (mesh, list) => {
@@ -124,8 +143,28 @@ CARDS.lay = (cx, cz) => {
   });
 };
 
+// Cones under the conifers that shed them whole (a fir's fall apart on the tree), and mushrooms at the foot of a few trees.
+const SHAPES = { spruce: 0, pine: 1, mushrooms: 2 };
+const smallThings = mergeGeometries([cones(0.15, 0.05, 4, 0x4a3524, 0xa87b50), cones(0.075, 0.055, 5, 0x3d2e22, 0x94704e), mushrooms]
+  .map((g, i) => g.setAttribute('shape', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(i), 1))));
+SMALL.trees = treesBySquare(SMALL.size);
+SMALL.lay = (cx, cz) => {
+  const r = random(cx, cz, 0x7d19), list = [];
+  for (const t of SMALL.trees(cx, cz)) {
+    const kind = speciesOf(t);
+    if (kind in SHAPES) for (let i = 0; i < 2; i++) list.push({ ...near(t, r, 0.9, 3.4), wanted: SHAPES[kind] });
+    if (r() < 0.16) list.push({ ...near(t, r, 0.55, 1.5), wanted: SHAPES.mushrooms });
+  }
+  put(SMALL, cx, cz, smallThings, list.filter(it => free(it.x, it.z, 1.2)), (it, d, tint) => {
+    lay(d, it, 0);
+    d.scale.setScalar(0.8 + it.size * 0.5);
+    tint.setHSL(0.08, 0.25, 0.66 + it.hue * 0.3);
+    return true;
+  });
+};
+
 // Lay the squares that have come within reach, one a layer a frame.
-const layers = [WOOD, CARDS];
+const layers = [WOOD, CARDS, SMALL];
 for (const layer of layers) layer.laid = new Set();
 export function updateFloor(x, z) {
   for (const { size, reach, laid, lay } of layers) {
@@ -143,7 +182,7 @@ export function updateFloor(x, z) {
 // None of it is there until the game runs: ask for its shaders now.
 {
   const tint = new THREE.Color();
-  warmUp([[branch, WOOD], [card, CARDS]].map(([geometry, { material }]) => {
+  warmUp([[branch, WOOD], [smallThings, SMALL], [card, CARDS]].map(([geometry, { material }]) => {
     const one = new THREE.InstancedMesh(geometry, material, 1);
     one.setColorAt(0, tint);
     one.receiveShadow = true;
