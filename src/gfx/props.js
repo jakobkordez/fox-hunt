@@ -203,10 +203,12 @@ const BUILD = {
     }
     const heap = new THREE.IcosahedronGeometry(1, 3), hp = heap.attributes.position, huv = heap.attributes.uv;     // and a heap of it on the ground
     for (let i = 0; i < hp.count; i++) {
-      const x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i), lump = 1 + 0.09 * Math.sin(x * 7 + z * 3) + 0.06 * Math.sin(z * 9 - x * 4 + y * 5);
-      hp.setXYZ(i, x * 3.1 * lump, y * 1.5 * lump, z * 1.25 * lump); huv.setXY(i, x * 2.8 + z, y * 1.3 + z * 0.9);
+      const x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i), lump = 1 + 0.09 * Math.sin(x * 7 + z * 3) + 0.06 * Math.sin(z * 9 - x * 4 + y * 5) + 0.09 * Math.sin(x * 23 + z * 17) * Math.sin(y * 19 - z * 13 + x * 5);
+      const slump = 1.12 - 0.55 * Math.max(0, y) ** 1.5 + 0.12 * Math.max(0, 0.35 - Math.abs(y));                     // wide at the foot, drawn in towards the top
+      hp.setXYZ(i, x * 3.1 * lump * slump, y * 1.75 * lump, z * 1.25 * lump * slump); huv.setXY(i, x * 2.8 + z, y * 1.6 + z * 0.8);
     }
-    heap.computeVertexNormals();
+    const hn = heap.attributes.normal;               // lit as one soft heap: the ball's own normals, bent to its new shape, or its triangles would show as facets
+    for (let i = 0; i < hn.count; i++) { v3.set(hn.getX(i) / 3.1, hn.getY(i) / 1.5 + 0.25, hn.getZ(i) / 1.25).normalize(); hn.setXYZ(i, v3.x, v3.y, v3.z); }
     k.put(straw, heap, 0, 0, 0);
     k.put(planks, box(8, 0.1, 4.4, 1.4), 0, 4.1, 0);
     k.put(planks, gable(8, 4.4, 1.9, 1.4), 0, 4.15, 0);

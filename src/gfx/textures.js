@@ -963,18 +963,22 @@ export const firewoodMap = finish(makeCanvas(256, (ctx, size) => {
     }
   }
 }));
-// Hay: a mat of thin stalks, mostly hanging. Drawn a colour at a time, which is much the quickest.
+// Hay: loose stalks lying over one another, mostly hanging, with dark gaps between the bunches. Laid from the
+// deepest and darkest to the palest on top, each layer over a shadow of its own.
 export const hayMap = finish(makeCanvas(256, (ctx, size) => {
-  ctx.fillStyle = '#7d6a38'; ctx.fillRect(0, 0, size, size);
-  for (let tone = 0; tone < 18; tone++) {
-    const dark = tone % 3 === 0;
-    ctx.strokeStyle = `hsla(${42 + mason() * 14}, ${34 + mason() * 18}%, ${dark ? 18 + mason() * 12 : 46 + mason() * 24}%, .75)`; ctx.lineWidth = 0.9 + mason() * 1.3;
-    ctx.beginPath();
-    for (let i = 0; i < 130; i++) {
-      const x = mason() * size, y = mason() * size, a = 1.57 + (mason() - 0.5) * (mason() < 0.25 ? 3 : 1.1), len = 14 + mason() * 34, dx = Math.cos(a) * len, dy = Math.sin(a) * len;
-      for (const ox of [0, dx < 0 ? size : -size]) for (const oy of [0, -size]) { ctx.moveTo(x + ox, y + oy); ctx.lineTo(x + ox + dx, y + oy + dy); }      // what runs over an edge comes back in on the far side
+  const own = mulberry32(7253);
+  ctx.fillStyle = '#4c3a18'; ctx.fillRect(0, 0, size, size);
+  const LAYERS = 16, bunches = [...Array(110)].map(() => [own() * size, own() * size, 1.57 + (own() - 0.5) * 1.1]);
+  for (let n = 0; n < LAYERS; n++) {
+    const f = n / (LAYERS - 1), stalks = new Path2D();
+    for (let i = 0; i < 120 - f * 40; i++) {
+      const [bx, by, lie] = bunches[Math.floor(own() * bunches.length)], x = (bx + (own() + own() - 1) * 30 + size) % size, y = (by + (own() + own() - 1) * 40 + size) % size;
+      const a = lie + (own() - 0.5) * (own() < 0.2 ? 3 : 0.8), len = 18 + own() * 44, bend = (own() - 0.5) * 14, dx = Math.cos(a) * len, dy = Math.sin(a) * len;
+      for (const ox of [0, dx < 0 ? size : -size]) for (const oy of [0, dy < 0 ? size : -size]) { stalks.moveTo(x + ox, y + oy); stalks.quadraticCurveTo(x + ox + dx / 2 - dy / len * bend, y + oy + dy / 2 + dx / len * bend, x + ox + dx, y + oy + dy); }      // what runs over an edge comes back in on the far side
     }
-    ctx.stroke();
+    const wide = 1 + own() * 0.9;
+    ctx.save(); ctx.translate(1, 1.5); ctx.strokeStyle = 'rgba(48,34,12,.42)'; ctx.lineWidth = wide + 1; ctx.stroke(stalks); ctx.restore();
+    ctx.strokeStyle = `hsl(${35 + own() * 8}, ${56 + own() * 14}%, ${28 + f * 31 + own() * 8}%)`; ctx.lineWidth = wide; ctx.stroke(stalks);
   }
 }));
 // Barrier tape: half a metre red, half a metre white, the change between them on the slant.
