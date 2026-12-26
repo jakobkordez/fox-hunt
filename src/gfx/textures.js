@@ -571,53 +571,6 @@ export const flagMap = finish(makeCanvas(64, (ctx, size) => {
 }), { repeat: false });
 
 import { lap } from '../config.js';
-// ── the receivers' printed faces: the rear panel with its gain scale, and the name plates on the sides ──
-function plate(w, h, paint) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  paint(c.getContext('2d'), w, h);
-  return finish(c, { repeat: false });
-}
-function brushed(ctx, w, h, tone) {
-  ctx.fillStyle = tone; ctx.fillRect(0, 0, w, h);
-  for (let i = 0; i < h * 1.5; i++) { ctx.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '0,0,0'},${0.02 + rnd() * 0.05})`; ctx.fillRect(0, rnd() * h, w, 1); }
-}
-function screw(ctx, x, y, r) {
-  ctx.fillStyle = '#b9bdc0'; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
-  ctx.strokeStyle = '#3a3d40'; ctx.lineWidth = r * 0.35;
-  const a = rnd() * 3.14; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * r, y - Math.sin(a) * r); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.stroke();
-}
-// Where the knob, the switch, the socket and the lamp sit is given as fractions of the panel from
-// its top left, so the print lines up with the parts. `sweep` is how far the knob turns each way.
-export const receiverPanel = ({ tone, ink, knob, toggle, socket, lamp, sweep, controls = true }) => plate(416, 304, (ctx, w, h) => {
-  brushed(ctx, w, h, tone);
-  ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineWidth = 3; ctx.strokeRect(9, 9, w - 18, h - 18);
-  for (const [x, y] of [[22, 22], [w - 22, 22], [22, h - 22], [w - 22, h - 22]]) screw(ctx, x, y, 8);
-  if (!controls) {                                 // the front: a serial plate
-    ctx.fillRect(w * 0.2, h * 0.4, w * 0.6, 5); ctx.fillRect(w * 0.2, h * 0.52, w * 0.38, 5);
-    ctx.font = 'bold 44px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('3.5 MHz', w / 2, h * 0.32);
-    return;
-  }
-  const kx = knob[0] * w, ky = knob[1] * h, kr = knob[2] * w;
-  for (let i = 0; i <= 10; i++) {                  // the gain scale
-    const a = sweep * (1 - i / 5), long = i % 5 === 0, sx = -Math.sin(a), sy = -Math.cos(a);
-    ctx.lineWidth = long ? 7 : 4;
-    ctx.beginPath(); ctx.moveTo(kx + sx * kr * 1.1, ky + sy * kr * 1.1); ctx.lineTo(kx + sx * kr * (long ? 1.36 : 1.25), ky + sy * kr * (long ? 1.36 : 1.25)); ctx.stroke();
-  }
-  ctx.font = 'bold 24px sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('FOX', toggle[0] * w - 44, toggle[1] * h - 20); ctx.fillText('FIN', toggle[0] * w + 44, toggle[1] * h - 20);
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(socket[0] * w, socket[1] * h, 23, 0, 6.283); ctx.stroke();
-  ctx.beginPath(); ctx.arc(lamp[0] * w, lamp[1] * h, 15, 0, 6.283); ctx.stroke();
-});
-export const receiverName = ({ band, ink, name, note }) => plate(640, 128, (ctx, w, h) => {
-  brushed(ctx, w, h, band);
-  ctx.fillStyle = ink; ctx.textBaseline = 'middle';
-  ctx.font = 'bold 86px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(name, 26, h * 0.54);
-  ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'right';
-  note.forEach((line, i) => ctx.fillText(line, w - 24, h * (0.34 + 0.36 * i)));
-  ctx.fillRect(0, 0, w, 7); ctx.fillRect(0, h - 7, w, 7);
-});
 // a hammered paint finish: a fine mottle of lighter and darker dimples
 export const hammerMap = finish(makeCanvas(128, (ctx, size) => {
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
@@ -882,6 +835,140 @@ export const bankPlants = finish(makeCanvas(1024, ctx => {
       leaf(x, y, 74 + r() * 34, 0.66 + r() * 0.26, r() * 6.283, 92 + r() * 14, 24 + i / 11 * 14 + r() * 6);
     }
   });
+}), { repeat: false });
+
+// ── the receivers' skins: one picture for each, with everything that is printed, painted or worn on
+// it. SKIN says where each piece lies in it, [x, y, width, height] in pixels from the top left; the
+// plain white corner is for the parts that have only a colour. Nothing here may tell of the signal. ──
+const SKIN_SIZE = 1024;
+export const SKIN = {
+  right: [0, 0, 704, 180], left: [0, 180, 704, 180], top: [0, 360, 704, 240], rear: [0, 608, 416, 304], front: [424, 608, 264, 192],
+  cap: [704, 0, 320, 250], winding: [704, 256, 320, 128], tube: [704, 384, 320, 216], dial: [704, 608, 128, 128], grip: [840, 608, 184, 304],
+  strap: [704, 744, 128, 168], ring: [424, 808, 264, 104], plain: [960, 920, 64, 64],
+};
+// Where a point of a piece is as a texture coordinate, from its left and its bottom edge (0 to 1).
+export const skinAt = ([x, y, w, h], u, v) => [(x + u * w) / SKIN_SIZE, 1 - (y + (1 - v) * h) / SKIN_SIZE];
+// `knob`, `toggle`, `socket` and `lamp` are fractions of the rear panel from its top left (the knob's
+// with its radius), so that the print lines up with the parts. `sweep` is how far the knob turns each way.
+export const receiverSkin = ({ salt, body, cap, bare, panel, ink, label, print, tracer, name, kind, hammered, knob, toggle, socket, lamp, sweep }) => finish(makeCanvas(SKIN_SIZE, (ctx, size) => {
+  const r = mulberry32(salt), TAU = 6.283;
+  const within = ([x, y, w, h], paint) => { ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.translate(x, y); paint(w, h); ctx.restore(); };
+  const grain = (w, h, n, strength, long = 1) => { for (let i = 0; i < n; i++) { if (i % 20 === 0) ctx.fillStyle = i % 40 ? '#fff' : '#000'; ctx.globalAlpha = r() * strength; ctx.fillRect(r() * w - long / 2, r() * h, long, 1 + r() * 1.6); } ctx.globalAlpha = 1; };
+  // paint worn through: chips along the edges, most at the corners, and a few long scratches
+  const wear = (w, h, chips, scratches) => {
+    ctx.fillStyle = bare;
+    for (let i = 0; i < chips; i++) {
+      const upright = r() < h / (w + h), along = r() < 0.6 ? r() ** 3 * 0.5 : r() * 0.5, f = r() < 0.5 ? along : 1 - along, far = r() < 0.5;
+      const x = upright ? (far ? w : 0) : f * w, y = upright ? f * h : (far ? h : 0), long = 2 + r() * r() * 17, deep = 1.5 + r() * 4;
+      ctx.globalAlpha = 0.35 + r() * 0.5;
+      ctx.beginPath(); ctx.ellipse(x, y, upright ? deep : long, upright ? long : deep, 0, 0, TAU); ctx.fill();
+    }
+    ctx.strokeStyle = bare;
+    for (let i = 0; i < scratches; i++) {
+      const x = r() * w, y = r() * h, a = (r() - 0.5) * 1.1 + (r() < 0.25 ? 1.5 : 0), l = 14 + r() * 70;
+      ctx.globalAlpha = 0.1 + r() * 0.28; ctx.lineWidth = 0.7 + r() * 0.9;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  };
+  const painted = (w, h) => {
+    ctx.fillStyle = body; ctx.fillRect(0, 0, w, h);
+    if (hammered) { ctx.globalCompositeOperation = 'multiply'; for (let x = 0; x < w; x += 128) for (let y = 0; y < h; y += 128) ctx.drawImage(hammerMap.image, x, y); ctx.globalCompositeOperation = 'source-over'; }
+    grain(w, h, 500, hammered ? 0.05 : 0.11);
+  };
+  const text = (words, x, y, px, align = 'left', weight = 'bold') => { ctx.font = `${weight} ${px}px sans-serif`; ctx.textAlign = align; ctx.fillText(words, x, y); return ctx.measureText(words).width; };
+  // a printed foil label, with a corner that has begun to lift and what rubbing has taken off the print
+  const foil = (x, y, w, h, paint) => {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(1, 2, w, h);
+    ctx.fillStyle = label; ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(w - 16, 0); ctx.lineTo(w, 11); ctx.lineTo(w, h - 5); ctx.lineTo(w - 5, h); ctx.lineTo(5, h); ctx.lineTo(0, h - 5); ctx.lineTo(0, 5); ctx.fill(); ctx.save(); ctx.clip();
+    grain(w, h, 110, 0.12, 60);
+    ctx.fillStyle = print; paint();
+    ctx.strokeStyle = label; for (let i = 0; i < 9; i++) { ctx.lineWidth = 0.8 + r() * 1.4; ctx.beginPath(); const a = r() * w, b = r() * h; ctx.moveTo(a, b); ctx.lineTo(a + 20 + r() * 50, b + (r() - 0.5) * 26); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.moveTo(w - 16, 0); ctx.lineTo(w, 11); ctx.lineTo(w - 13, 11); ctx.fill();
+    ctx.restore();
+  };
+  ctx.textBaseline = 'middle';
+  within(SKIN.right, (w, h) => {                     // the side you see: the name, and the red line of the loud side with its word
+    painted(w, h);
+    foil(64, 20, 470, 84, () => {
+      const x = 18 + text(name, 18, 45, 60) + 14;
+      ctx.fillRect(x, 14, 3, 56); text(kind, x + 14, 29, 20); text('80 m  3.5 MHz', x + 14, 58, 20);
+    });
+    ctx.fillStyle = '#b3201f'; ctx.fillRect(64, 116, w - 128, 34);
+    ctx.fillStyle = '#efe9dc'; text('SENSE', 78, 134, 26); text('LOUD SIDE', 200, 134, 20);
+    wear(w, h, 110, 20);
+  });
+  within(SKIN.left, (w, h) => {
+    painted(w, h);
+    foil(112, 34, 480, 112, () => {
+      text(name, 20, 46, 62); text(kind, 460, 31, 20, 'right'); text('80 m  3.5 MHz', 460, 60, 20, 'right');
+      ctx.fillRect(20, 82, 440, 2); text('No. 0' + (salt % 90 + 10), 20, 97, 18); text('9 V', 460, 97, 18, 'right');
+    });
+    wear(w, h, 110, 24);
+  });
+  within(SKIN.top, (w, h) => { painted(w, h); wear(w, h, 110, 26); });
+  const soft = (x, y, from, to, dark) => { const g = ctx.createRadialGradient(x, y, from, x, y, to); g.addColorStop(0, `rgba(0,0,0,${dark})`); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(x - to, y - to, to * 2, to * 2); };
+  within(SKIN.rear, (w, h) => {
+    ctx.fillStyle = panel; ctx.fillRect(0, 0, w, h); grain(w, h, 420, 0.07, 170);
+    const [kx, ky, kr] = [knob[0] * w, knob[1] * h, knob[2] * w];
+    ctx.strokeStyle = ink; ctx.lineWidth = 2.5; ctx.strokeRect(8, 8, w - 16, h - 16);
+    for (let i = 0; i <= 16; i++) {                  // the gain scale: a line for every 4 dB, the longest at the ends and at 0 dB
+      const a = sweep * (1 - i / 8), long = i % 16 === 0 || i === 10, sx = -Math.sin(a), sy = -Math.cos(a), out = long ? 1.4 : i % 2 ? 1.21 : 1.29;
+      ctx.lineWidth = long ? 6.5 : 3.5;
+      ctx.beginPath(); ctx.moveTo(kx + sx * kr * 1.1, ky + sy * kr * 1.1); ctx.lineTo(kx + sx * kr * out, ky + sy * kr * out); ctx.stroke();
+    }
+    ctx.fillStyle = ink;
+    text('GAIN', kx, h - 25, 21, 'center'); text('–', kx - kr * 1.12, h - 38, 30, 'center'); text('+', kx + kr * 1.12, h - 38, 28, 'center');
+    const [tx, ty, px, py, lx, ly] = [toggle[0] * w, toggle[1] * h, socket[0] * w, socket[1] * h, lamp[0] * w, lamp[1] * h];
+    text('FOX', tx - 36, ty - 38, 22, 'center'); text('FIN', tx + 34, ty - 38, 22, 'center');
+    text('PHONES', px + 8, h - 20, 17, 'center');
+    ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(px, py, 42, 0, TAU); ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(lx, ly, 15, 0, TAU); ctx.stroke();
+    soft(kx, ky + 6, kr * 0.9, kr * 1.25, 0.6); soft(tx, ty + 3, 24, 44, 0.5); soft(px, py + 4, 30, 52, 0.5);
+    wear(w, h, 26, 9);
+  });
+  within(SKIN.front, (w, h) => {                     // the maker's plate
+    ctx.fillStyle = panel; ctx.fillRect(0, 0, w, h); grain(w, h, 260, 0.07, 120);
+    ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 2; ctx.strokeRect(6, 6, w - 12, h - 12);
+    text(name, w / 2, 50, 38, 'center'); text('ARDF RECEIVER', w / 2, 86, 21, 'center'); ctx.fillRect(32, 106, w - 64, 2);
+    text('3.500 – 3.600 MHz', w / 2, 126, 19, 'center'); text('9 V  12 mA', w / 2, 153, 19, 'center');
+    for (const [x, y] of [[18, 18], [w - 18, 18], [18, h - 18], [w - 18, h - 18]]) { ctx.fillStyle = '#a9adb0'; ctx.beginPath(); ctx.arc(x, y, 7, 0, TAU); ctx.fill(); ctx.fillStyle = '#26282a'; ctx.fillRect(x - 5, y - 1, 10, 2); }
+    wear(w, h, 22, 6);
+  });
+  within(SKIN.cap, (w, h) => {                       // the end pieces: rubbed pale along the edges and dull with handling
+    ctx.fillStyle = cap; ctx.fillRect(0, 0, w, h); grain(w, h, 700, 0.1);
+    for (let i = 0; i < 12; i++) { const x = r() * w, y = r() * h, R = 20 + r() * 60, g = ctx.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, 'rgba(30,24,16,.3)'); g.addColorStop(1, 'rgba(30,24,16,0)'); ctx.fillStyle = g; ctx.fillRect(x - R, y - R, R * 2, R * 2); }
+    wear(w, h, 120, 26);
+  });
+  within(SKIN.winding, (w, h) => {                   // the coil: turn beside turn of enamelled wire
+    for (let x = 0; x < w; x += 8) { const g = ctx.createLinearGradient(x, 0, x + 8, 0), light = r() * 7; g.addColorStop(0, '#2a1208'); g.addColorStop(0.45, strokeColour(22, 56, 40 + light)); g.addColorStop(1, '#37180b'); ctx.fillStyle = g; ctx.fillRect(x, 0, 8, h); }
+  });
+  within(SKIN.tube, (w, h) => {                      // the rod's tube, along the picture: glass fibre, grubby towards the clamps, with a mark at its middle
+    ctx.fillStyle = '#c9c3b0'; ctx.fillRect(0, 0, w, h);
+    grain(w, h, 340, 0.08, 90); grain(w, h, 160, 0.06);
+    for (const f of [0.03, 0.23, 0.38, 0.6, 0.77, 0.97]) { const x = f * w, g = ctx.createLinearGradient(x - 20, 0, x + 20, 0); g.addColorStop(0, 'rgba(52,42,26,0)'); g.addColorStop(0.5, 'rgba(52,42,26,.42)'); g.addColorStop(1, 'rgba(52,42,26,0)'); ctx.fillStyle = g; ctx.fillRect(x - 20, 0, 40, h); }
+    ctx.globalAlpha = 0.6; ctx.fillStyle = '#77705f'; for (let i = 0; i < 24; i++) ctx.fillRect(r() * w, r() * h, 3 + r() * 14, 1); ctx.globalAlpha = 1;
+  });
+  within(SKIN.dial, (w, h) => {                      // the knob's cap: turned metal, with the line of its pointer
+    ctx.fillStyle = '#b4b8bb'; ctx.fillRect(0, 0, w, h);
+    for (let R = 2; R < 64; R += 1.5) { ctx.strokeStyle = `rgba(${r() < 0.5 ? '255,255,255' : '0,0,0'},${r() * 0.2})`; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(w / 2, h / 2, R, 0, TAU); ctx.stroke(); }
+    ctx.fillStyle = '#15171a'; ctx.fillRect(w / 2 - 6, 0, 12, 40);
+  });
+  within(SKIN.grip, (w, h) => {                      // rubber with a pattern of small diamonds, polished where it is held
+    ctx.fillStyle = '#1c1d1f'; ctx.fillRect(0, 0, w, h);
+    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(0,0,0,.6)';
+    for (let i = -h; i < w; i += 8) for (const s of [1, -1]) { ctx.beginPath(); ctx.moveTo(s > 0 ? i : w - i, 0); ctx.lineTo(s > 0 ? i + h : w - i - h, h); ctx.stroke(); }
+    grain(w, h, 300, 0.09);
+  });
+  within(SKIN.strap, (w, h) => {                     // webbing: along the picture, with a coloured thread at each edge
+    ctx.fillStyle = '#25272a'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = tracer; ctx.fillRect(0, h * 0.12, w, h * 0.13); ctx.fillRect(0, h * 0.75, w, h * 0.13);
+    for (let x = 0; x < w; x += 3) { ctx.fillStyle = `rgba(0,0,0,${0.2 + r() * 0.25})`; ctx.fillRect(x, 0, 1.4, h); }
+  });
+  within(SKIN.ring, (w, h) => { ctx.fillStyle = '#b9bdc1'; ctx.fillRect(0, 0, w, h); grain(w, h, 420, 0.13, 70); wear(w, h, 0, 10); });
+  within(SKIN.plain, (w, h) => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); });
 }), { repeat: false });
 
 lap('textures');

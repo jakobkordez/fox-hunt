@@ -133,6 +133,14 @@ See README.md for the file map.
   shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
   (that also takes `test=1` out of the address).
 - `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
+- The receiver model (`src/gfx/receiverModel.js`) shows what the player has set (gain, sense, foxes or beacon)
+  and nothing of the signal, in either mode: Simulation has only ears. Its bob and lag are for the eye:
+  `moveReceiver(dt)`, called in `update()`, reads the state and writes none of it. Keep the sideways turn
+  (`LAG.yaw`, 1.5°) small, or it would seem to point where the null is not.
+- All that is printed, painted or worn on a receiver is one picture, `receiverSkin()` at the end of
+  `src/gfx/textures.js`, laid out by `SKIN`. Both use one shader, which also works out the receiver's shadow on
+  itself from plain shapes (`shades` in `rod` and `loop`: change them with the body). It is drawn in front of
+  everything by its depth, so nothing in the world can cut into it, or cover it.
 - `?quality=auto|high|medium|low` sets how much the picture may cost (`src/gfx/quality.js`; the row
   "Graphics" in the settings, and the choice is remembered, so say `&quality=high` when comparing views).
   `high` is the full picture. Lower levels have fewer pixels, a smaller shadow square, thinner grass
