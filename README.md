@@ -10,9 +10,17 @@ Play it: <https://fox-hunt-two.vercel.app/>
 
 Status: prototype.
 
-![A log cabin at a crossing of forest paths, with the receiver in view, the compass and the map](docs/forest-cabin.jpg)
+![A path along the edge of a wood above a misty valley in the morning, with the receiver in the hand, the clock, the compass and the map](docs/forest-trail.jpg)
 
-![The big map open over a marsh: paths, thickets, open land, contours, start and finish](docs/map.jpg)
+*A run in Arcade: fox 2 is on air, and the yellow bar shows how strongly the receiver hears it.*
+
+![The big map: two green bearings cross at fox 3, which is circled, and two red ones cross where fox 1 must be](docs/map.jpg)
+
+*The big map. The two green bearings crossed at fox 3, which has been found. The two red ones say where to look for fox 1.*
+
+![A view from an open hilltop over wooded valleys with mist in them, and mountains behind](docs/valleys.jpg)
+
+*The land seen from the highest point of a Classic course.*
 
 There are two modes:
 
@@ -93,7 +101,7 @@ Graphics, receiver and test mode are also in the settings, which are remembered.
 ## How it is made
 
 [Three.js](https://threejs.org) draws the picture, WebAudio makes the sound, and Vite is the dev server
-and bundler. There are no image, model or sound files: every texture is painted, every shape built and
+and bundler. The game uses no image, model or sound files: every texture is painted, every shape built and
 every sound synthesised by the code. The terrain, the paths, the trees and the places of the foxes all
 come from the seed, so the same seed and format always give the same course.
 
