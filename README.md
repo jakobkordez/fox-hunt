@@ -58,6 +58,7 @@ dependencies. Vite is the dev server and bundler.
 | `src/hud.js` | clock, compass, meters |
 | `src/state.js` | everything that changes while you play |
 | `src/main.js` | input, race flow, frame loop |
+| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind in JS and in GLSL agree |
 
 For automated checks, `?mute=1` silences the page and `window.ardf` exposes the game state and a
 deterministic `update(dt)` step.

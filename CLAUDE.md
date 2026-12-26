@@ -25,6 +25,15 @@ See README.md for the file map.
 - Keep numbers that depend on the seed out of shader text (use a uniform): a new course would
   otherwise have to compile its shaders again. The height of the valley floor travels as the fog's
   density for this reason; the real density is `HAZE_DENSITY` in `src/gfx/stage.js`.
+- `npm test` (Node, no browser, a few seconds) makes the world for five seeds in both formats and
+  compares every piece of it (heights, ground, foxes, trails, trees, pools, the next `rng` value …)
+  with `test/snapshots.json`; it names each piece that moved, and checks a few rules (five foxes, on
+  the map, off the trails, apart; no NaN). Run it after any change to `src/world.js` or `src/config.js`.
+  A difference means seeds now give another course: that has to be intended. If it is, and only the
+  pieces you meant to change are listed, `npm run test:update` rewrites the snapshot; commit it with
+  the change. A change to the pools also shows in `ground in marshes` and `stream levels`.
+- New data exported by `src/world.js` has to be added to `pieces` in `test/worldCase.js`; the test says so.
+- `npm run check:shaders` checks that the JS and the GLSL wind (below) still give the same numbers.
 - Do not `import()` a source module from the page yourself: after an edit the dev server hands
   out a second copy, and everything it builds (every tree, for one) is then in the scene twice.
 - Grass is planted a couple of squares per frame, so call `render()` about 40 times after moving
@@ -42,7 +51,7 @@ See README.md for the file map.
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
 - The wind is `gustAt(x, z, t)` in `src/gfx/shading.js`, once in JS and once in GLSL with the same
-  numbers: change both. In a shader, `windIn(instanceMatrix)` is its direction for a turned copy.
+  numbers: change both (`npm run check:shaders` compares them). In a shader, `windIn(instanceMatrix)` is its direction for a turned copy.
 - `window.ardf.life` (`src/gfx/life.js`) moves the leaves, butterflies and birds on without waiting:
   `life.step(seconds)`, then `render()`; `life.counts` says what is alive, `life.meshes` hides a kind.
   Midges and wind run on the wall clock in the shaders: replace `performance.now` in the page to
