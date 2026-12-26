@@ -6,8 +6,10 @@ import * as THREE from 'three';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors } from '../world.js';
 import { scene, place } from './stage.js';
-import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, groundDetail, treeAtlas, atlasTile, flagMap } from './textures.js';
+import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, groundDetail, treeAtlas, atlasTile, flagMap, roundShade } from './textures.js';
 import { instances } from './instancing.js';
+import { dress } from './shading.js';
+import { mulberry32, lap } from '../config.js';
 
 const matte = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 const add = (group, geo, mat, x, y, z) => {
@@ -223,31 +225,106 @@ cabins.forEach((c, i) => {
   }
 }
 
-// ── boulders: lumpy, weathered, mossy on top ──
+// ── boulders: blocks split along flat faces, weathered round at the edges, sunk into the ground ──
+// Rock that has lain in the open: moss on top and on the north-west side, which the sun does not
+// reach, pale rounds of lichen where it does, and a dark damp foot. It goes by the way a surface
+// faces in the world, so copies turned differently each have their moss on the right side.
+// The grain is laid on from the three sides of the world and blended, so the shapes need no UVs, no
+// seam shows, and two copies of a shape do not have the same markings.
+// `foot` is the height in the shape's own measure up to which it is damp. To be passed to dress(),
+// whose noise and world position it uses.
+export function weather(material, foot = -1e6) {
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { uFoot: { value: foot }, uRock: { value: rockMap } });
+    shader.vertexShader = 'varying float vRockY;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockY = position.y;');
+    shader.fragmentShader = /* glsl */`
+      uniform float uFoot;
+      uniform sampler2D uRock;
+      varying float vRockY;
+      float rockGrain(vec3 p, vec3 w) {               // 0 to 1, about 0.5 in the middle
+        float g = texture2D(uRock, p.zy).g * w.x + texture2D(uRock, p.xz).g * w.y + texture2D(uRock, p.xy).g * w.z;
+        return clamp((sqrt(g) - 0.565) * 5.0 + 0.5, 0.0, 1.0);
+      }
+      ${shader.fragmentShader}`.replace('#include <normal_fragment_maps>', /* glsl */`
+      #include <normal_fragment_maps>
+      {
+        vec3 at = vCanopyPos, face = inverseTransformDirection(normal, viewMatrix), w = pow(abs(face), vec3(4.0));
+        w /= w.x + w.y + w.z;
+        float coarse = rockGrain(at * 0.55, w), grain = rockGrain(at * 2.3 + 0.37, w), specks = rockGrain(at * 1.15 + 0.71, w);
+        // bumps: the slope of the grain across the surface, as three.js does for a bump map
+        float high = coarse * 0.05 + grain * 0.016;
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+        float det = dot(sx, r1);
+        normal = normalize(abs(det) * normal - sign(det) * (dFdx(high) * r1 + dFdy(high) * r2));
+        vec3 fine = inverseTransformDirection(normal, viewMatrix);
+
+        float n = 0.5 + 1.6 * (dressNoise(at.xz * 1.5) * 0.4 + dressNoise(at.xy * 1.5 + 9.0) * 0.3 + dressNoise(at.zy * 1.5 + 21.0) * 0.3 - 0.5);      // broad patches
+        diffuseColor.rgb *= (0.5 + coarse) * (0.65 + 0.7 * grain) * (0.75 + 0.5 * n);
+        diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.03, 0.0, abs(coarse - 0.42));                    // fine cracks
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.34) * (0.7 + 0.6 * grain), smoothstep(0.72, 0.88, specks) * smoothstep(0.75, 0.4, n) * 0.55);      // lichen
+        float shaded = dot(face.xz, vec2(-0.604, -0.797));                         // towards the north-west
+        float moss = smoothstep(0.62, 0.78, face.y * 0.46 + fine.y * 0.14 + shaded * 0.3 + n * 0.42 + (specks - 0.5) * 0.16 + (grain - 0.5) * 0.12 + 0.05);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.04, 0.062, 0.012), vec3(0.13, 0.17, 0.035), grain), moss * 0.94);
+        diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(uFoot - 0.3, uFoot + 0.12, vRockY + (n - 0.5) * 0.25));
+      }`);
+  };
+  return material;
+}
 {
-  const mat = new THREE.MeshStandardMaterial({ map: rockMap, normalMap: rockNormal, roughness: 0.95, vertexColors: true });
-  const shapes = [1.3, 2.9, 4.7].map(s => {
-    const g = mergeVertices(new THREE.IcosahedronGeometry(1, 3).deleteAttribute('normal')), p = g.attributes.position;
+  const mat = dress(weather(new THREE.MeshStandardMaterial({ color: 0x7e7d77, roughness: 0.95 }), 0.24), { canopy: 'full', key: 'boulder' });
+  const own = mulberry32(6011), v = new THREE.Vector3();
+  // Each shape is a ball cut by flat faces: how tall it is, how many faces, how sharp their edges,
+  // the lean of its top, and a cleft through some.
+  const shapes = [
+    { tall: 0.85, faces: 9, edge: 30 },                       // a block
+    { tall: 0.7, faces: 15, edge: 16 },                        // a worn dome
+    { tall: 1.0, faces: 8, edge: 38, lean: 0.3 },             // a tooth, leaning
+    { tall: 0.78, faces: 10, edge: 32, cleft: 0.34 },          // split by frost
+    { tall: 0.62, faces: 8, edge: 38, lean: -0.22 },          // a low slab
+  ].map(({ tall, faces, edge, lean = 0, cleft = 0 }) => {
+    const cuts = [...Array(faces)].map((_, i) => {             // faces spread evenly over its upper half, then nudged: none is undercut
+      const y = Math.max(0, 1 - 1.3 * (i + 0.5) / faces + (own() - 0.5) * 0.16), a = i * 2.39996 + (own() - 0.5) * 0.7, s = Math.sqrt(Math.max(0, 1 - y * y));
+      return { n: new THREE.Vector3(Math.cos(a) * s, y, Math.sin(a) * s).normalize(), h: 0.74 + own() * 0.24 };
+    });
+    const split = own() * 6.283, cx = Math.cos(split), cz = Math.sin(split), wave = own() * 6.283;
+    const g = mergeVertices(new THREE.IcosahedronGeometry(1, 8).deleteAttribute('normal').deleteAttribute('uv')), p = g.attributes.position;
+    let wide = 0, rings = 0, top = 0;
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const lump = 1 + 0.2 * Math.sin(x * 2.3 + s) * Math.sin(y * 1.9 + s * 2) * Math.sin(z * 2.6 + s * 3) + 0.1 * Math.sin(x * 5.1 + s * 4) * Math.sin(z * 4.7 + y * 3.3);
-      p.setXYZ(i, x * lump, Math.max(-0.45, y * lump * 0.8), z * lump);
+      v.fromBufferAttribute(p, i);
+      let sum = 0;
+      for (const { n, h } of cuts) sum += Math.max(0, (v.x * n.x + Math.max(0, v.y) * n.y + v.z * n.z) / h) ** edge;
+      let r = sum ** (-1 / edge);
+      r *= 1 + 0.035 * Math.sin(v.x * 5.1 + wave) * Math.sin(v.y * 4.3 + wave * 2) + 0.018 * Math.sin(v.x * 13 + v.y * 9) * Math.sin(v.z * 12 - v.y * 7 + wave);
+      if (cleft) r *= 1 - cleft * Math.exp(-(((v.x * cx + v.z * cz) - 0.2 - 0.12 * v.y) ** 2) / 0.009) * Math.max(0, Math.min(1, v.y * 1.6 + 0.5));
+      if (v.y < 0) { const out = Math.max(0.05, 1 - v.y * v.y) ** -0.56; v.x *= out; v.z *= out; }      // widest below the ground: it is the top of something bigger
+      v.multiplyScalar(r);
+      if (Math.abs(v.y) < 0.25) { wide += Math.hypot(v.x, v.z); rings++; }
+      top = Math.max(top, v.y);
+      p.setXYZ(i, v.x + lean * Math.max(0, v.y) ** 1.5, v.y, v.z);
     }
+    const across = rings / wide;                               // as wide as the round you cannot run through
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * across, p.getY(i) * (p.getY(i) > 0 ? tall / top : 0.75) + 0.2, p.getZ(i) * across);
     g.computeVertexNormals();
-    const n = g.attributes.normal, c = new Float32Array(p.count * 3), stone = new THREE.Color(0xa9a7a0), moss = new THREE.Color(0x4c5a2c), out = new THREE.Color();
-    for (let i = 0; i < p.count; i++) {
-      out.copy(stone).lerp(moss, Math.max(0, Math.min(0.85, (n.getY(i) - 0.45) * 2.2 + 0.25 * Math.sin(p.getX(i) * 6 + p.getZ(i) * 5))));
-      c[i * 3] = out.r; c[i * 3 + 1] = out.g; c[i * 3 + 2] = out.b;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     return g;
   });
+  const lie = new THREE.Vector3(), turn = new THREE.Quaternion();
   boulders.forEach((b, i) => {
-    const mesh = place(new THREE.Mesh(shapes[i % shapes.length], mat), b.x, groundAt(b.x, b.z) + b.r * 0.2, b.z);
-    mesh.scale.set(b.r, b.r, b.r * 1.1); mesh.rotation.y = b.x;
+    const mesh = place(new THREE.Mesh(shapes[i % shapes.length], mat), b.x, groundAt(b.x, b.z), b.z);
+    mesh.scale.set(b.r, b.r, b.r * 1.05);
+    // on a slope it leans with the ground, a good part of the way, so that its lower side is not left in the air
+    lie.set(groundAt(b.x - b.r, b.z) - groundAt(b.x + b.r, b.z), 2.6 * b.r, groundAt(b.x, b.z - b.r) - groundAt(b.x, b.z + b.r)).normalize();
+    mesh.quaternion.setFromUnitVectors(UP, lie).multiply(turn.setFromAxisAngle(UP, b.x));
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
   });
+  // the ground is dark where it closes round the rock (the same patches as in contact.js)
+  const patch = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  instances(patch, new THREE.MeshBasicMaterial({ color: 0x05080b, alphaMap: roundShade, opacity: 0.75, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), boulders, (b, d) => {
+    lie.set(groundAt(b.x - b.r, b.z) - groundAt(b.x + b.r, b.z), 2 * b.r, groundAt(b.x, b.z - b.r) - groundAt(b.x, b.z + b.r)).normalize();
+    d.position.set(b.x, groundAt(b.x, b.z) + 0.05, b.z);
+    d.quaternion.setFromUnitVectors(UP, lie);
+    d.scale.set(b.r * 3.3, 1, b.r * 3.3);
+  }, { far: 100, size: 120, receive: false });
 }
 
 // ── fences: weathered posts with two rails ──
@@ -334,5 +411,4 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   });
 }
 
-import { lap } from '../config.js';
 lap('props');
