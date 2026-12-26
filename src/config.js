@@ -9,6 +9,7 @@ export const MUTED = params.has('mute');
 // URL parameter for the same thing, the URL wins.
 export const stored = name => { try { return localStorage.getItem('foxhunt:' + name); } catch { return null; } };
 export const keep = (name, value) => { try { localStorage.setItem('foxhunt:' + name, value); } catch { /* storage off */ } };
+export const forget = name => { try { localStorage.removeItem('foxhunt:' + name); } catch { /* storage off */ } };
 const storedNumber = (name, min, max, otherwise) => { const v = parseFloat(stored(name)); return v >= min && v <= max ? v : otherwise; };
 // Which receiver you carry, which is a look only: ?rx=rod|loop.
 export const keepReceiver = rx => keep('receiver', rx);

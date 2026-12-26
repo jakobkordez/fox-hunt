@@ -12,8 +12,9 @@ import { S, player, forward } from './state.js';
 // The race clock is the audio clock, so the transmitter cycle and the sound never drift apart.
 export const clock = () => S.audio ? S.audio.ctx.currentTime : 0;
 
+// The cycle starts with the race, so it goes by the run's time: after a refresh the same fox is on air.
 export function activeFox() {
-  const t = S.audio ? (((clock() - S.audio.t0) % CYCLE) + CYCLE) % CYCLE : 0;
+  const t = (((clock() - S.raceStart) % CYCLE) + CYCLE) % CYCLE;
   const index = Math.min(CFG.foxCount - 1, Math.floor(t / CFG.slotSeconds));
   return { index, remaining: CFG.slotSeconds - (t - index * CFG.slotSeconds) };
 }

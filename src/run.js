@@ -1,0 +1,63 @@
+// The run in progress, kept in the browser (`foxhunt:run`) so that a refresh, a crash or a lost picture
+// does not end it. Only one is kept. What is only for the eye or the ear (bob, breath) is not in it.
+
+import { CFG, HALF, FOX_CODES, seed, formatName, stored, keep, forget } from './config.js';
+import { foxes } from './world.js';
+import { S, player, bearings } from './state.js';
+import { clock } from './receiver.js';
+
+const VERSION = 1;              // count up when the shape below changes: older ones are then thrown away
+const EVERY = 5;                // seconds between two saves while running
+
+let on = false;                 // whether there is a run here to keep. Once it has ended, leaving the page must not save it again
+let last = 0;                   // the run time at the last save
+const runTime = () => Math.max(0, clock() - S.raceStart);
+
+export function follow() { on = true; }                  // from Start or Resume on
+export function clear() { on = false; forget('run'); }
+
+// Says whether the run is safe: false if there is none, or the browser keeps nothing.
+export function save() {
+  if (!on || (S.state !== 'running' && S.state !== 'paused')) return false;
+  last = runTime();
+  const text = JSON.stringify({
+    version: VERSION, seed, format: formatName, mode: S.mode, time: last,
+    player: { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch },
+    stamina: S.stamina, exhausted: S.exhausted, gain: S.gainDb, channel: S.channel,
+    assisted: S.assisted, tested: S.tested, punches: S.punches, bearings,
+  });
+  keep('run', text);
+  return stored('run') === text;
+}
+export function saveNowAndThen() { if (Math.abs(runTime() - last) >= EVERY) save(); }
+
+// The saved run, whatever course it belongs to; null if there is none or it makes no sense.
+const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
+const sound = r => r?.version === VERSION && within(r.seed, 0, 0xffffffff) && ['sprint', 'classic'].includes(r.format)
+  && ['arcade', 'sim'].includes(r.mode) && within(r.time, 0, 1e7)
+  && within(r.player?.x, -1e4, 1e4) && within(r.player.z, -1e4, 1e4) && Number.isFinite(r.player.yaw) && within(r.player.pitch, -1.2, 1.2)
+  && within(r.stamina, 0, 1) && within(r.gain, CFG.gainMin, CFG.gainMax) && ['foxes', 'beacon'].includes(r.channel)
+  && [r.exhausted, r.assisted, r.tested].every(v => typeof v === 'boolean')
+  && Array.isArray(r.punches) && r.punches.every(p => FOX_CODES.includes(p?.code) && within(p.t, 0, r.time))
+  && new Set(r.punches.map(p => p.code)).size === r.punches.length
+  && Array.isArray(r.bearings) && r.bearings.every(b => [b?.x, b?.z, b?.yaw].every(Number.isFinite) && typeof b.color === 'string');
+export function saved() {
+  try { const r = JSON.parse(stored('run')); return sound(r) ? r : null; } catch { return null; }
+}
+
+// At load: takes up the saved run if it is one on this course, as a pause. Says whether it did.
+export function restore() {
+  const r = saved();
+  if (!r) { forget('run'); return false; }
+  if (r.seed !== seed || r.format !== formatName) return false;      // it waits for its own course
+  const at = v => Math.max(-HALF, Math.min(HALF, v));
+  Object.assign(player, { x: at(r.player.x), z: at(r.player.z), yaw: r.player.yaw, pitch: r.player.pitch });
+  Object.assign(S, { state: 'paused', mode: r.mode, stamina: r.stamina, exhausted: r.exhausted, gainDb: r.gain, channel: r.channel,
+    assisted: r.assisted, tested: r.tested, punches: r.punches });
+  for (const p of r.punches) foxes.find(f => f.code === p.code).found = true;
+  bearings.push(...r.bearings);
+  // There is no sound yet, and without it the clock stands at 0: the run began that long before.
+  S.raceStart = -r.time;
+  last = r.time; on = true;
+  return true;
+}
