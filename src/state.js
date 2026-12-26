@@ -1,10 +1,10 @@
 // Everything that changes while you play. Modules share it through these objects.
 
-import { initialMode, initialReceiver, TEST } from './config.js';
+import { initialMode, initialReceiver, initialTest } from './config.js';
 import { start, startHeading } from './world.js';
 
 export const S = {
-  state: 'menu',         // menu | running | paused | finished
+  state: 'menu',         // menu | running | paused | finished | lost (the picture is gone)
   mode: initialMode,     // arcade | sim
   // receiver
   rx: initialReceiver,   // rod | loop: which one you carry, a look only
@@ -15,7 +15,7 @@ export const S = {
   rxAngle: 0,            // how far the receiver is turned right now, -90° … +90° in radians
   // body
   stamina: 1, exhausted: false, breath: 0, breathPhase: 0,
-  test: TEST,            // test mode: endless stamina and a much faster sprint
+  test: initialTest,            // test mode: endless stamina and a much faster sprint
   tested: false,         // it was on at some point in this run, so the result does not count
   stepDist: 0, bobT: 0, bobAmp: 0,
   // race

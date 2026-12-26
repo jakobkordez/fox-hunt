@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fox Hunt — ARDF prototype</title>
+<title>Fox Hunt</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23fff' d='M1 1h14v14z'/%3E%3Cpath fill='%23f07a1c' d='M1 1v14h14z'/%3E%3C/svg%3E">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #101510; color: #eef3e6;
     font-family: system-ui, "Segoe UI", sans-serif; }
@@ -80,32 +81,124 @@
   #hud:has(#map.large) #toast { top: calc(3vmin - .82em); }
   #hud:has(#map.large) #crosshair { display: none; }
 
-  #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: rgba(10, 16, 10, .78); overflow: auto; }
+  /* The menus: one sheet down the left side (the start, pause and result screens, and what is shown
+     while the game loads or when it cannot run), and beside it a pane for reading and settings.
+     #overlay[data-screen] says which screen is up, and .on… marks what belongs to which. Sized in em
+     by the same rule as the HUD, whose plates they are the larger relatives of: off-white is what is
+     chosen or can be pressed, yellow shows where the keyboard is. */
+  #overlay { position: fixed; inset: 0; display: flex; font-size: min(7px + .95vh, 4px + .86vw); line-height: 1.45;
+    background: linear-gradient(90deg, rgba(11,17,12,.55), rgba(11,17,12,.12) 70%);
+    --ink: #0b110c; --paper: #eef3e6; --quiet: rgba(238,243,230,.74); --line: rgba(238,243,230,.2); --signal: #ffd34d; --warn: #ff9a6b; --course: #e65bbd; }
+  #overlay[data-screen=paused] { background: rgba(11,17,12,.6); }
+  #overlay[data-screen=failed] { background: #101510; }                /* a lost picture is a white one */
   #overlay.hide { display: none; }
-  .card { max-width: 600px; margin: 16px; padding: 22px 28px; background: #18211a; border: 1px solid #34452f;
-    border-radius: 10px; }
-  .card h1 { margin: 0 0 2px; font-size: 28px; }
-  .card .sub { margin: 0 0 12px; opacity: .7; font-size: 13px; }
-  .card #result { font-size: 19px; font-weight: 600; margin: 0 0 12px; color: #ffd34d; }
-  .card #result:empty, .card #counted:empty, .card #splits:empty, .card #best:empty { display: none; }
-  .card #splits, .card #best { font-variant-numeric: tabular-nums; }
-  .formats { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 13px; }
-  .formats button { padding: 5px 12px; font-size: 13px; background: #1f2a20; }
-  .formats button.on { background: #2f4a25; border-color: #ffd34d; cursor: default; }
-  .card p { margin: 0 0 10px; line-height: 1.45; font-size: 14px; }
-  .card table { border-collapse: collapse; margin: 4px 0 14px; font-size: 13px; }
-  .card td { padding: 2px 14px 2px 0; vertical-align: top; }
-  .card td:first-child { white-space: nowrap; color: #ffd34d; }
-  .btns { display: flex; gap: 10px; flex-wrap: wrap; }
-  button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 6px; border: 1px solid #55703f;
-    background: #2f4a25; color: #fff; cursor: pointer; }
-  button:hover { background: #3c5e30; }
-  button.alt { background: #1f2a20; }
-  .note { font-size: 12px !important; opacity: .7; margin-top: 12px !important; }
+  body.menus #hud { z-index: 1; }                                      /* only its messages show then, over the menus */
+  body.menus #hud > :not(#toast) { visibility: hidden; }
+  body.menus #hud #keysHint { visibility: hidden; }
+  #overlay:not([data-screen=loading]) .onLoading, #overlay:not([data-screen=menu]) .onMenu, #overlay:not([data-screen=paused]) .onPaused,
+  #overlay:not([data-screen=menu], [data-screen=paused]) .onEither,
+  #overlay:not([data-screen=finished]) .onFinished, #overlay:not([data-screen=failed]) .onFailed,
+  #overlay:is([data-screen=loading], [data-screen=failed]) .onReady { display: none; }
+  #overlay p { margin: 0; }
+  #overlay .quiet { color: var(--quiet); }
+  #overlay :is(button, input) { font: inherit; color: inherit; }
+  #overlay button { padding: .5em 1em; border: 0; border-radius: .4em; background: rgba(238,243,230,.12); font-weight: 600; cursor: pointer; }
+  #overlay button:hover { background: rgba(238,243,230,.22); }
+  #overlay button.go { background: var(--paper); color: var(--ink); }
+  #overlay button.go:hover { background: #fff; }
+  #overlay :is(button, input, h1):focus-visible { outline: .16em solid var(--signal); outline-offset: .16em; }
+  #overlay h1:focus-visible { outline: 0; }
+
+  #sheet { flex: none; box-sizing: border-box; width: 30em; height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 1.25em;
+    padding: 2.2em 1.8em 1.4em; background: rgba(11,17,12,.92); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  #title { margin: 0; font-size: 3em; line-height: 1.08; font-weight: 700; letter-spacing: -.02em; }
+  #sub { margin-top: .35em !important; }
+  #sheet h2 { margin: 0 0 .45em; font-size: .92em; font-weight: 600; color: var(--quiet); }
+  #sheet .end { margin-top: auto; }
+  .stack { display: flex; flex-direction: column; gap: .6em; }
+  .side { display: flex; gap: .5em; }
+  .side > * { flex: 1; }
+  #overlay button.big { width: 100%; padding: .55em 1em; font-size: 1.3em; }
+
+  /* a choice between a few things: the chosen one is outlined and has a mark */
+  #overlay .choice { position: relative; display: flex; flex-direction: column; padding: .55em .8em .65em; text-align: left; font-weight: 400; font-size: 1em; line-height: 1.35; }
+  .choice b { font-size: 1.12em; }
+  .choice span { font-size: .92em; color: var(--quiet); }
+  .choice .bestTime { margin-top: auto; padding-top: .35em; font-variant-numeric: tabular-nums; color: var(--paper); }
+  #overlay [aria-pressed=true] { background: rgba(238,243,230,.2); box-shadow: inset 0 0 0 .13em var(--paper); }
+  .choice[aria-pressed=true]::after { content: ''; position: absolute; right: .85em; top: .8em; width: .7em; height: .32em; border: solid var(--paper); border-width: 0 0 .17em .17em; transform: rotate(-45deg); }
+
+  #courseForm { display: flex; gap: .5em; }
+  #overlay input[type=text] { flex: 1; min-width: 0; box-sizing: border-box; padding: .5em .7em; border: 0; border-radius: .4em; background: rgba(0,0,0,.4);
+    box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; user-select: text; }
+  #courseGo[hidden] { display: none; }
+  #courseSays { margin-top: .4em !important; font-size: .92em; }
+  #courseSays.wrong { color: var(--warn); }
+  .testNote { display: flex; align-items: center; justify-content: space-between; gap: .8em; padding: .35em .35em .35em .8em; border-radius: .4em; background: #a83722; font-size: .92em; }
+  .testNote[hidden] { display: none !important; }
+
+  #menuNav { display: flex; border-top: 1px solid var(--line); padding-top: .8em; margin: 0 -.6em; }
+  #overlay #menuNav button { flex: auto; padding: .4em .6em; background: none; white-space: nowrap; font-size: .96em; }
+  #overlay #menuNav button:hover { background: rgba(238,243,230,.12); }
+  #overlay #menuNav button[aria-expanded=true] { background: rgba(238,243,230,.2); }
+
+  /* while the world is built: five foxes go out into the forest, one for each part of the work */
+  #loadDots { display: flex; gap: .4em; margin-bottom: .7em; }
+  #loadDots .chip { font-size: 1.1em; opacity: .28; }
+  #loadDots .chip.out { opacity: 1; }
+  #loadDots .chip.now { animation: calling .5s ease-in-out infinite alternate; }        /* opacity only: it goes on while the page is busy */
+  @keyframes calling { from { opacity: .28; } to { opacity: 1; } }
+
+  .onFailed { gap: 1.2em !important; }
+  #failText { font-size: 1.1em; }
+  #failDetail { overflow-wrap: anywhere; }
+
+  /* the result */
+  #result { display: flex; gap: 2.2em; font-variant-numeric: tabular-nums; }
+  #result b { display: block; font-size: 3em; line-height: 1.1; font-weight: 600; }
+  #result small { font-size: .5em; font-weight: 600; color: var(--quiet); }
+  #counted:empty, #best:empty, #overrun:empty, #modeNote:empty { display: none; }
+  #overrun { color: var(--warn); }
+  #splits { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  #splits td { padding: .22em 0; border-top: 1px solid var(--line); }
+  #splits td:first-child { width: 2.2em; }
+  #splits td:nth-last-child(-n+2) { text-align: right; }
+  #splits tr.missed td { color: var(--quiet); }
+  #splits .chip { font-size: .92em; vertical-align: middle; }
+  #splits .missed .chip { background: none; box-shadow: inset 0 0 0 .14em var(--fox); }
+
+  /* the pane beside the sheet: one of four, over the view */
+  .pane { flex: 0 1 46em; box-sizing: border-box; max-height: calc(100% - 2em); margin: 1em; padding: 1.2em 1.6em 1.4em; align-self: flex-start; overflow: auto;
+    background: rgba(11,17,12,.88); border-radius: .4em; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .pane[hidden] { display: none; }
+  .pane > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: .8em; }
+  .pane h2 { margin: 0; font-size: 1.5em; line-height: 1.2; letter-spacing: -.01em; }
+  .pane h3 { margin: 0 0 .3em; font-size: 1em; }
+  #guide ol { margin: 0; padding: 0; list-style: none; display: grid; gap: .75em; }
+  #guide li { display: grid; grid-template-columns: 8.4em 1fr; gap: 1.2em; align-items: center; }
+  #guide svg { display: block; width: 100%; border-radius: .3em; background: rgba(238,243,230,.08); }
+  #guide .last { margin-top: .9em; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1em 2.4em; }
+  .cols dl { margin: 0; display: grid; grid-template-columns: 7.6em 1fr; gap: .4em .8em; }
+  .cols dt { white-space: nowrap; } .cols dd { margin: 0; }
+  #legend dl { grid-template-columns: 3em 1fr; align-items: center; }
+  #legend svg { display: block; width: 3em; height: 1.7em; border-radius: .2em; background: #fbf9f0; }
+
+  .setting { display: grid; grid-template-columns: 9.5em 1fr; gap: .2em 1.2em; align-items: center; padding: .7em 0; border-top: 1px solid var(--line); }
+  .setting > .quiet { grid-column: 2; font-size: .92em; }
+  .setting output { min-width: 4em; text-align: right; font-variant-numeric: tabular-nums; }
+  .setting .slide { display: flex; align-items: center; gap: .8em; }
+  .setting input[type=range] { flex: 1; height: 1.4em; margin: 0; accent-color: var(--paper); cursor: pointer; }
+  .developer { margin-top: .6em; padding: .7em 1em; border: 1px dashed rgba(255,154,107,.6); border-radius: .4em; }
 </style>
 </head>
-<body class="arcade">
+<body class="arcade menus">
+<script>
+  // Only for the game's own file not arriving; whatever goes wrong after that is boot.js's to tell.
+  addEventListener('error', e => {
+    if (e.target.tagName === 'SCRIPT') document.getElementById('loadStage').textContent = 'The game did not arrive. Check the connection and reload the page.';
+  }, true);
+</script>
 <canvas id="view"></canvas>
 
 <div id="hud">
@@ -147,65 +240,160 @@
   <div id="toast" class="plate"></div>
 </div>
 
-<div id="overlay">
-  <div class="card">
-    <h1 id="title">Fox Hunt</h1>
-    <p class="sub">ARDF prototype · 80 m band · course <span id="seedLabel"></span></p>
-    <p id="result"></p>
-    <p id="counted"></p>
-    <p id="splits"></p>
-    <p id="best"></p>
-    <div class="formats" id="formats">
-      <span>Format</span>
-      <button data-course="sprint">Sprint · 12 s turns · 800 m map</button>
-      <button data-course="classic">Classic · 60 s turns · 1600 m map</button>
+<div id="overlay" data-screen="loading">
+  <main id="sheet">
+    <header>
+      <h1 id="title" tabindex="-1">Fox Hunt</h1>
+      <p id="sub" class="quiet">Radio direction finding in the forest</p>
+    </header>
+
+    <div class="onLoading" role="status">
+      <div id="loadDots"><span class="chip now" style="--fox:#d62828">1</span><span class="chip" style="--fox:#1d6fd6">2</span><span class="chip" style="--fox:#168a40">3</span><span class="chip" style="--fox:#a3169a">4</span><span class="chip" style="--fox:#c77700">5</span></div>
+      <p id="loadStage" class="quiet">Fetching the game</p>
+      <noscript>Fox Hunt needs JavaScript. Allow it for this page and load it again.</noscript>
     </div>
-    <div class="formats" id="receivers">
-      <span>Receiver</span>
-      <button data-rx="rod">Ferrite rod</button>
-      <button data-rx="loop">Loop</button>
-      <span style="opacity:.6">they work the same · V swaps</span>
+
+    <div class="onFailed stack">
+      <p id="failText"></p>
+      <button class="go big" onclick="location.reload()">Reload</button>
+      <p id="failDetail" class="quiet"></p>
     </div>
-    <div class="formats" id="qualities">
-      <span>Graphics</span>
-      <button data-quality="auto">Auto</button>
-      <button data-quality="high">High</button>
-      <button data-quality="medium">Medium</button>
-      <button data-quality="low">Low</button>
-      <span style="opacity:.6" id="qualityNow"></span>
+
+    <div class="testNote onEither" hidden><span>Test mode is on: this run will not count.</span><button data-test-off>Turn off</button></div>
+
+    <section class="onMenu">
+      <h2><label for="courseSeed">Course</label></h2>
+      <form id="courseForm">
+        <input type="text" id="courseSeed" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="courseSays">
+        <button id="courseGo" hidden>Go</button>
+        <button type="button" data-new>New course</button>
+      </form>
+      <p id="courseSays" class="quiet"></p>
+    </section>
+    <section class="onMenu">
+      <h2>Format</h2>
+      <div class="side" id="formats">
+        <button class="choice" data-value="sprint"><b>Sprint</b><span>12 s a fox, 800 m map</span></button>
+        <button class="choice" data-value="classic"><b>Classic</b><span>60 s a fox, 1600 m map</span></button>
+      </div>
+    </section>
+
+    <button class="go big onPaused" data-start>Resume</button>
+    <section class="onEither">
+      <h2>Mode</h2>
+      <div class="side" id="modes">
+        <button class="choice" data-value="arcade"><b>Arcade</b><span>Meters and a live map</span><span class="bestTime"></span></button>
+        <button class="choice" data-value="sim"><b>Simulation</b><span>Clock, compass, ears</span><span class="bestTime"></span></button>
+      </div>
+    </section>
+    <p class="onPaused quiet" id="modeNote"></p>
+    <button class="go big onMenu" data-start>Start</button>
+    <div class="onPaused"><button data-new>New course</button></div>
+
+    <section class="onFinished stack">
+      <div id="result"></div>
+      <p id="overrun"></p>
+      <p id="counted"></p>
+      <p id="best"></p>
+    </section>
+    <table class="onFinished" id="splits"></table>
+    <div class="onFinished side"><button class="go" data-again>Run this course again</button><button data-new>New course</button></div>
+
+    <nav id="menuNav" class="onReady end">
+      <button data-pane="guide">How to play</button>
+      <button data-pane="keyTable">Keys</button>
+      <button data-pane="legend">Map symbols</button>
+      <button data-pane="settings">Settings</button>
+    </nav>
+  </main>
+
+  <section class="pane" id="guide" aria-label="How to play" hidden>
+    <header><h2>How to play</h2><button data-close>Close</button></header>
+    <ol>
+      <li><svg viewBox="0 0 120 62" aria-hidden="true"><g opacity="0.45"><rect x="9" y="16" width="18" height="18" rx="4" fill="#d62828"/><text x="18" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">1</text></g><g opacity="0.45"><rect x="30" y="16" width="18" height="18" rx="4" fill="#1d6fd6"/><text x="39" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">2</text></g><g opacity="1"><rect x="51" y="16" width="18" height="18" rx="4" fill="#168a40"/><text x="60" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">3</text></g><g opacity="0.45"><rect x="72" y="16" width="18" height="18" rx="4" fill="#a3169a"/><text x="81" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">4</text></g><g opacity="0.45"><rect x="93" y="16" width="18" height="18" rx="4" fill="#c77700"/><text x="102" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">5</text></g><path d="M32 46h9m4 0h9" stroke="#ffd34d" stroke-width="3.5"/><path d="M61 46h9m4 0h9m4 0h9" stroke="#ffd34d" stroke-width="3.5" opacity=".6"/><path d="M103 46h3m3 0h3m3 0h3" stroke="#ffd34d" stroke-width="3.5"/></svg><div><h3>Listen</h3><p>Five hidden foxes take turns on one frequency, <span id="slotLabel">12</span> seconds each. The dits at the end of a call are its number: one for fox 1, five for fox 5.</p></div></li>
+      <li><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60 16V56" stroke="#fff" stroke-opacity=".35" stroke-dasharray="2 3"/><circle cx="45" cy="38" r="15" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><circle cx="75" cy="38" r="15" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(60 38) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3>Turn until the tone fades</h3><p>In that null the fox is straight ahead of you, or straight behind.</p></div></li>
+      <li><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60.0 25.0L65.6 25.9L70.5 28.4L74.4 32.2L76.7 36.9L77.5 41.9L76.8 46.5L74.8 50.4L72.0 53.3L68.9 54.9L65.8 55.4L63.3 55.0L61.5 54.1L60.5 53.1L60.1 52.3L60.0 52.0L59.9 52.3L59.5 53.1L58.5 54.1L56.7 55.0L54.2 55.4L51.1 54.9L48.0 53.3L45.2 50.4L43.2 46.5L42.5 41.9L43.3 36.9L45.6 32.2L49.5 28.4L54.4 25.9Z" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(60 52) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3>Ahead or behind?</h3><p>Hold the left mouse button: loud means ahead. Hold the right one: loud means behind.</p></div></li>
+      <li><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M20 50 112 4M98 54 62 2" stroke="#d62828" stroke-width="2"/><path transform="translate(20 50) rotate(63)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><path transform="translate(98 54) rotate(-35)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="71.0" y="15.0" width="13" height="13" rx="3" fill="#d62828"/><text x="77.5" y="25.1" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3>Draw the bearing, then another</h3><p><kbd>Space</kbd> draws it on the map (<kbd>Tab</kbd>). From a second place, the fox is where the lines cross. In Simulation you first click where you think you are.</p></div></li>
+      <li><svg viewBox="0 0 120 62" aria-hidden="true"><g fill="none" stroke="#e65bbd" stroke-width="2.5"><circle cx="24" cy="34" r="9"/><path d="M36 33 76 26" stroke-dasharray="6 4"/><circle cx="94" cy="24" r="8"/><circle cx="94" cy="24" r="14"/></g><text x="24" y="38.5" fill="#e65bbd" font-size="12" font-weight="700" text-anchor="middle">B</text></svg><div><h3>Run home</h3><p>Any order will do. Then press <kbd>B</kbd> for the finish beacon, run to it and follow the tapes. More foxes beats a faster time; over the limit does not count.</p></div></li>
+    </ol>
+    <p class="last quiet">Wear headphones. The tone is quiet far away: turn the gain up, and down again as you get close.</p>
+  </section>
+  <section class="pane" id="keyTable" aria-label="Keys" hidden>
+    <header><h2>Keys</h2><button data-close>Close</button></header>
+    <div class="cols">
+      <section><h3>Running</h3>
+        <dl>
+          <dt><kbd>W A S D</kbd></dt><dd>run</dd>
+          <dt><kbd>Shift</kbd></dt><dd>sprint; stand still to rest</dd>
+          <dt><kbd>Mouse</kbd></dt><dd>look and turn</dd>
+          <dt><kbd>← →</kbd></dt><dd>turn slowly, for a fine null</dd>
+        </dl></section>
+      <section><h3>Receiver</h3>
+        <dl>
+          <dt><kbd>LMB</kbd> <kbd>F</kbd></dt><dd>loud if the fox is ahead</dd>
+          <dt><kbd>RMB</kbd> <kbd>G</kbd></dt><dd>loud if it is behind</dd>
+          <dt><kbd>Wheel</kbd> <kbd>Q E</kbd></dt><dd>gain</dd>
+          <dt><kbd>B</kbd></dt><dd>foxes or finish beacon</dd>
+          <dt><kbd>V</kbd></dt><dd>swap receiver, a look only</dd>
+        </dl></section>
+      <section><h3>Map</h3>
+        <dl>
+          <dt><kbd>Tab</kbd></dt><dd>big map</dd>
+          <dt><kbd>Space</kbd> <kbd>MMB</kbd></dt><dd>plot a bearing ahead</dd>
+          <dt><kbd>Z</kbd></dt><dd>undo the last bearing</dd>
+        </dl></section>
+      <section><h3>Game</h3>
+        <dl>
+          <dt><kbd>Esc</kbd></dt><dd>close the map, or pause</dd>
+          <dt><kbd>H</kbd></dt><dd>list of keys</dd>
+          <dt><kbd>T</kbd></dt><dd>Arcade ⇄ Simulation</dd>
+          <dt><kbd>− +</kbd></dt><dd>volume</dd>
+          <dt><kbd>R</kbd></dt><dd>new course</dd>
+          <dt><kbd>X</kbd></dt><dd>test mode</dd>
+        </dl></section>
     </div>
-    <p>Five hidden foxes take turns on one frequency, <b id="slotLabel">12</b> seconds each, round and round:
-      MOE, MOI, MOS, MOH, MO5 (one to five dits at the end). With the receiver's rod pointing forward (or its loop facing you),
-      turn until the tone <b>fades to a null</b>: the fox is straight ahead or straight behind. To tell which,
-      use the two <b>sense</b> buttons: the left one is loud if the fox is ahead, the right one if it is behind.</p>
-    <p>Leave along the start corridor, find the foxes in any order, then tune to the <b>finish beacon</b> (B on the map),
-      run to it and follow the taped corridor to the finish line. Time limit <b id="limitLabel">25</b> minutes;
-      the shortest way round is about <b id="lengthLabel">2</b> km. More foxes beats a faster time.</p>
-    <table>
-      <tr><td>W A S D, Shift</td><td>run, sprint (sprinting and climbing drain stamina; stand to recover)</td></tr>
-      <tr><td>Mouse, ← →</td><td>turn (arrow keys turn slowly, for fine nulls)</td></tr>
-      <tr><td>Left mouse, F</td><td>sense, receiver turns left: red arrow forward, loud when the fox is ahead</td></tr>
-      <tr><td>Right mouse, G</td><td>sense, receiver turns right: red arrow backward, loud when the fox is behind</td></tr>
-      <tr><td>Wheel, Q / E · B</td><td>receiver gain · fox frequency ⇄ finish beacon</td></tr>
-      <tr><td>Space, middle mouse</td><td>plot a bearing on the map, along where you are looking</td></tr>
-      <tr><td>Tab · Esc</td><td>open and close the big map · close the map, or pause when it is closed</td></tr>
-      <tr><td>Z · T · R · − +</td><td>undo bearing · toggle assists · new course · volume</td></tr>
-      <tr><td>V</td><td>swap receiver: ferrite rod ⇄ loop (they look different and work the same)</td></tr>
-      <tr><td>H</td><td>show or hide the list of keys during a race</td></tr>
-      <tr><td>X</td><td>test mode: endless stamina, a much faster sprint and every fox shown on the map (the run is not kept as a best)</td></tr>
-    </table>
-    <div class="btns">
-      <button data-mode="arcade" id="btnA">Start · Arcade</button>
-      <button data-mode="sim" id="btnS" class="alt">Start · Simulation</button>
+  </section>
+  <section class="pane" id="legend" aria-label="Map symbols" hidden>
+    <header><h2>Map symbols</h2><button data-close>Close</button></header>
+    <div class="cols">
+      <section><h3>Ground</h3>
+        <dl>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true" style=background:#ffd678></svg></dt><dd>open land</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"></svg></dt><dd>forest, good running</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true" style=background:#9dd08a></svg></dt><dd>thicket, slow</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M4 0V27" stroke="#80c470" stroke-width="3"/><path d="M14 0V27" stroke="#80c470" stroke-width="3"/><path d="M24 0V27" stroke="#80c470" stroke-width="3"/><path d="M34 0V27" stroke="#80c470" stroke-width="3"/><path d="M44 0V27" stroke="#80c470" stroke-width="3"/></svg></dt><dd>ferns</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 4H48" stroke="#2c84d6" stroke-width="2.5"/><path d="M0 11H48" stroke="#2c84d6" stroke-width="2.5"/><path d="M0 18H48" stroke="#2c84d6" stroke-width="2.5"/><path d="M0 25H48" stroke="#2c84d6" stroke-width="2.5"/></svg></dt><dd>marsh</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 20C16 4 30 24 48 8" fill="none" stroke="#1f7fd6" stroke-width="4"/></svg></dt><dd>stream; a filled patch is a pool</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 22C14 4 32 4 48 18M10 27C18 14 30 14 38 27" fill="none" stroke="#c47c3e" stroke-width="2"/></svg></dt><dd>contour, every 5 m</dd>
+        </dl></section>
+      <section><h3>Made by people</h3>
+        <dl>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 14H48" stroke="#111" stroke-width="4"/></svg></dt><dd>road</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 14H48" stroke="#111" stroke-width="3" stroke-dasharray="9 5"/></svg></dt><dd>path</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 17H48M10 17l4-7M24 17l4-7M38 17l4-7" stroke="#111" stroke-width="2"/></svg></dt><dd>fence</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><rect x="7" y="7" width="13" height="13" fill="#111"/><rect x="28" y="8" width="14" height="11" fill="#b9b9b9" stroke="#111" stroke-width="2"/></svg></dt><dd>building; grey is an open barn</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M16 7H32M24 7V21" stroke="#111" stroke-width="3.5"/></svg></dt><dd>hunting stand</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M17 7 31 21M31 7 17 21" stroke="#111" stroke-width="3.5"/></svg></dt><dd>log stack</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><circle cx="24" cy="14" r="5" fill="#111"/></svg></dt><dd>boulder</dd>
+        </dl></section>
+      <section><h3>The course</h3>
+        <dl>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M24 4 35 22H13Z" fill="none" stroke="#c0168f" stroke-width="3"/></svg></dt><dd>start</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 14H48" stroke="#c0168f" stroke-width="3.5" stroke-dasharray="9 6"/></svg></dt><dd>taped corridor</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><circle cx="17" cy="15" r="7.5" fill="none" stroke="#c0168f" stroke-width="3"/><text x="28" y="14" font-size="14" font-weight="700" fill="#c0168f">B</text></svg></dt><dd>finish beacon</dd>
+          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><g fill="none" stroke="#c0168f" stroke-width="2.6"><circle cx="24" cy="13.5" r="5.5"/><circle cx="24" cy="13.5" r="10.5"/></g></svg></dt><dd>finish</dd>
+        </dl></section>
     </div>
-    <p class="note"><b>Map</b>: yellow is open land, white is forest, green is thicket, green stripes are fern patches.
-      Blue lines are streams, blue hatching is marsh. Black lines are a road (solid), paths (dashed) and fences (ticked).
-      Black shapes are buildings (grey with an outline: an open hay barn), T is a hunting stand, × a log stack.
-      Brown contours every 5 m.</p>
-    <p class="note"><b>Arcade</b>: signal and stamina meters, antenna pattern on the compass, on-air display, found foxes and your position on the map.
-      <b>Simulation</b>: a clock, a compass and your ears. No position on the map — to plot a bearing you click
-      where you think you are. Headphones recommended.</p>
-  </div>
+  </section>
+  <section class="pane" id="settings" aria-label="Settings" hidden>
+    <header><h2>Settings</h2><button data-close>Close</button></header>
+    <div class="setting"><span>Graphics</span><div class="side" id="setQuality"><button data-value="auto">Auto</button><button data-value="high">High</button><button data-value="medium">Medium</button><button data-value="low">Low</button></div><span class="quiet" id="qualityNow"></span></div>
+    <div class="setting"><label for="setVolume">Volume</label><div class="slide"><input type="range" id="setVolume" min="0" max="100" step="1"><output id="volumeNow" for="setVolume"></output></div><span class="quiet" id="volumeNote"></span></div>
+    <div class="setting"><label for="setMouse">Mouse sensitivity</label><div class="slide"><input type="range" id="setMouse" min="-2" max="2" step="0.125"><output id="mouseNow" for="setMouse"></output></div></div>
+    <div class="setting"><span>Receiver</span><div class="side" id="setReceiver"><button data-value="rod">Ferrite rod</button><button data-value="loop">Loop</button></div><span class="quiet">They look different and work the same.</span></div>
+    <div class="setting"><span>Key list at the start</span><div class="side" id="setKeys"><button data-value="on">Show</button><button data-value="off">Hide</button></div><span class="quiet">Up for the first 25 seconds of a race. H brings it back at any time.</span></div>
+    <div class="setting developer"><span>Test mode</span><div class="side" id="setTest"><button data-value="off">Off</button><button data-value="on">On</button></div><span class="quiet">For developing the game: endless stamina, a very fast sprint, every fox on the map. A run with it is not kept as a best.</span></div>
+  </section>
 </div>
 
 <script type="module" src="/src/main.js"></script>

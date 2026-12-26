@@ -2,41 +2,17 @@
 // meters. The page is only touched when a value has changed, and the compass is only redrawn when
 // it would look different.
 
-import { CFG, FOX_CODES, FOX_COLORS, COURSE_COLOR, seed, formatName, query, keepReceiver } from './config.js';
-import { foxes, course } from './world.js';
+import { CFG, FOX_CODES, FOX_COLORS, COURSE_COLOR, stored, keep } from './config.js';
+import { foxes } from './world.js';
 import { S, player } from './state.js';
 import { activeFox, antennaPattern, clock } from './receiver.js';
 import { surfaceAt } from './body.js';
-import { quality, follow } from './gfx/quality.js';
 
 export const $ = id => document.getElementById(id);
 export const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
-$('seedLabel').textContent = '#' + seed;
-$('limitLabel').textContent = course.limitMin;
-$('slotLabel').textContent = CFG.slotSeconds;
-$('lengthLabel').textContent = (course.length / 1000).toFixed(1);
-for (const b of document.querySelectorAll('#formats button')) {   // switching format builds a new course
-  b.classList.toggle('on', b.dataset.course === formatName);
-  b.addEventListener('click', () => { if (b.dataset.course !== formatName) location.href = location.pathname + query(seed, S.mode, b.dataset.course); });
-}
 $('foxDots').innerHTML = foxes.map((f, i) => `<span class="chip dot" id="dot${i}" style="--fox:${f.color}">${i + 1}</span>`).join('');
-
-// Which receiver you carry changes nothing but what you see, so it can be swapped at any time.
-export function setReceiver(rx) {
-  S.rx = rx; keepReceiver(rx);
-  for (const b of document.querySelectorAll('#receivers button')) b.classList.toggle('on', b.dataset.rx === rx);
-}
-for (const b of document.querySelectorAll('#receivers button')) b.addEventListener('click', () => setReceiver(b.dataset.rx));
-setReceiver(S.rx);
-
-// How much the picture may cost: held at a level, or left to find its own.
-for (const b of document.querySelectorAll('#qualities button')) b.addEventListener('click', () => quality.set(b.dataset.quality));
-follow(() => {
-  for (const b of document.querySelectorAll('#qualities button')) b.classList.toggle('on', b.dataset.quality === quality.mode);
-  $('qualityNow').textContent = quality.mode === 'auto' ? `now ${quality.level} · goes down if the game runs slowly` : '';
-});
 
 let toastTimer = 0;
 export function showToast(text) {
@@ -52,12 +28,14 @@ const style = (id, prop, value) => { if (changed(id + prop, value)) $(id).style.
 
 // The list of keys: up for the start of a race, then only when H asks for it. Putting it away with
 // H during that time is remembered, so whoever knows the keys is not shown them on every course.
-const KEYS_SECONDS = 25, KEYS_KEY = 'foxhunt:keys';
-let keysWanted = null;                               // true or false once H has been pressed
-try { if (localStorage.getItem(KEYS_KEY) === 'off') keysWanted = false; } catch { /* storage off */ }
+// The settings have a switch for the same thing.
+const KEYS_SECONDS = 25;
+export const keysAtStart = () => stored('keys') !== 'off';
+let keysWanted = keysAtStart() ? null : false;       // null: by the clock; true or false once H has been pressed
+export function setKeysAtStart(on) { keep('keys', on ? 'on' : 'off'); keysWanted = on ? null : false; }
 const showKeys = on => { if (changed('keys', on)) $('keysHint').classList.toggle('show', on); };
 export function toggleKeys() {
-  if (keysWanted === null && shown.keys) try { localStorage.setItem(KEYS_KEY, 'off'); } catch { /* storage off */ }
+  if (keysWanted === null && shown.keys) keep('keys', 'off');
   showKeys(keysWanted = !shown.keys);
 }
 

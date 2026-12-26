@@ -1,0 +1,184 @@
+// Everything outside the race: the start, pause and result screens, and the panes beside them (how
+// to play, keys, map symbols, settings). The markup and its style are in index.html;
+// #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
+
+import { CFG, FORMAT, FOX_CODES, FOX_COLORS, MUTED, seed, formatName, query, stored, keep, keepReceiver, keepTest } from './config.js';
+import { course } from './world.js';
+import { S } from './state.js';
+import { clock } from './receiver.js';
+import { $, fmt, keysAtStart, setKeysAtStart } from './hud.js';
+import { quality, follow } from './gfx/quality.js';
+
+const overlay = $('overlay'), all = selector => overlay.querySelectorAll(selector);
+const other = s => location.href = location.pathname + s;          // another course is another page
+
+// ── the best run on this course, for each mode ──
+const bestKey = mode => `${formatName}:${seed}:${mode}`;
+export const readBest = mode => { try { return JSON.parse(stored(bestKey(mode))); } catch { return null; } };
+export const keepBest = (mode, run) => keep(bestKey(mode), JSON.stringify(run));
+
+// ── rows of buttons of which one is chosen ──
+function choice(id, now, choose) {
+  const buttons = $(id).querySelectorAll('button');
+  const show = () => { const value = now(); for (const b of buttons) b.setAttribute('aria-pressed', b.dataset.value === value); };
+  for (const b of buttons) b.addEventListener('click', () => { choose(b.dataset.value); show(); });
+  show();
+  return show;
+}
+
+// ───────────────────────── The screens ─────────────────────────
+let chosen = S.mode;                     // the mode Start and Resume will use. In a pause, trying the other one here costs nothing until then
+const showModes = choice('modes', () => chosen, mode => { chosen = mode; });
+export const chosenMode = () => chosen;
+export function chooseMode(mode) {
+  chosen = mode; showModes();
+  $('modeNote').textContent = S.assisted ? '' : 'Resume in Arcade, and the run counts as Arcade.';
+}
+
+choice('formats', () => formatName, name => { if (name !== formatName) other(query(seed, chosen, name)); });
+$('slotLabel').textContent = CFG.slotSeconds;
+
+const HEADING = {
+  menu: () => ['Fox Hunt', 'Radio direction finding in the forest'],
+  paused: () => ['Paused', `${fmt(Math.max(0, clock() - S.raceStart))} of ${course.limitMin}:00 · ${FORMAT.label} · course ${seed}`],
+  finished: null,                        // showResult() writes it
+};
+export function showScreen(name) {
+  overlay.dataset.screen = name;
+  if (HEADING[name]) [$('title').textContent, $('sub').textContent] = HEADING[name]();
+  for (const b of $('modes').children) {
+    const best = readBest(b.dataset.value);
+    b.lastElementChild.textContent = name === 'paused' ? '' : best ? `Best ${best.found} of ${CFG.foxCount} in ${fmt(best.time)}` : 'No result yet';
+  }
+  chooseMode(S.mode);
+  document.body.classList.add('menus');
+  overlay.classList.remove('hide');
+  // Enter goes on. Not after a race: a key still held down at the finish would press the button.
+  (name === 'finished' ? $('title') : overlay.querySelector(`[data-start].${name === 'menu' ? 'onMenu' : 'onPaused'}`)).focus({ preventScroll: true });
+}
+export function hideMenus() {
+  openPane(null);
+  document.body.classList.remove('menus');
+  overlay.classList.add('hide');
+  document.activeElement?.blur();        // or the button just pressed goes on hearing the keyboard
+}
+
+// `run`: { found, time, over, mode (what it counts as), was (the best before it, or null), better }
+export function showResult({ found, time, over, mode, was, better }) {
+  $('title').textContent = over ? 'Over the time limit' : found === CFG.foxCount ? 'Clean run' : 'Finished';
+  $('sub').textContent = `${FORMAT.label} · ${mode === 'sim' ? 'Simulation' : 'Arcade'}${S.tested ? ' · test run' : ''} · course ${seed}`;
+  $('result').innerHTML = `<div><b>${found}<small> / ${CFG.foxCount}</small></b><span class="quiet">foxes</span></div>`
+    + ` <div><b>${fmt(time)}</b><span class="quiet">of ${course.limitMin}:00</span></div>`;
+  $('overrun').textContent = over ? 'Not classified: the run took longer than the limit.' : '';
+  $('counted').textContent = mode === S.mode ? '' : 'Counted as Arcade: the assists were on for part of the run.';
+  $('best').textContent = over ? '' : S.tested ? 'Test mode was on, so this run is not kept as a best.' : !was ? 'First classified run on this course.'
+    : better ? `New best on this course. It was ${was.found} foxes in ${fmt(was.time)}.`
+    : `Your best on this course: ${was.found} foxes in ${fmt(was.time)}.`;
+  const chip = i => `<span class="chip" style="--fox:${FOX_COLORS[i]}">${i + 1}</span>`;
+  let before = 0;
+  const leg = t => { const l = t - before; before = t; return `+${fmt(l)}`; };
+  const rows = S.punches.map(({ code, t }) => `<tr><td>${chip(FOX_CODES.indexOf(code))}</td><td>${code}</td><td class="quiet">${leg(t)}</td><td>${fmt(t)}</td></tr>`);
+  FOX_CODES.forEach((code, i) => { if (!S.punches.some(p => p.code === code)) rows.push(`<tr class="missed"><td>${chip(i)}</td><td>${code}</td><td></td><td>not found</td></tr>`); });
+  $('splits').innerHTML = rows.join('') + `<tr><td colspan="2">Finish</td><td class="quiet">${leg(time)}</td><td>${fmt(time)}</td></tr>`;
+}
+
+// ── the course: its number, typed or pasted; a whole link works too ──
+const seedField = $('courseSeed'), says = $('courseSays');
+const facts = `About ${(course.length / 1000).toFixed(1)} km the shortest way, ${course.limitMin} minutes allowed.`;
+function sayCourse(wrong) { says.textContent = wrong ?? facts; says.classList.toggle('wrong', !!wrong); }
+seedField.value = seed;
+sayCourse();
+// Drawing the page anew after "back", the browser may put an old number in the field.
+addEventListener('pageshow', () => { seedField.value = seed; $('courseGo').hidden = true; });
+seedField.addEventListener('focus', () => seedField.select());
+seedField.addEventListener('input', () => { $('courseGo').hidden = seedField.value.trim() === String(seed); sayCourse(); });
+$('courseForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const typed = seedField.value.trim(), inLink = typed.match(/[?&]seed=(\d+)/), number = inLink?.[1] ?? typed.match(/^#?\s*(\d+)$/)?.[1];
+  if (!number || Number(number) > 0xffffffff) { sayCourse('Type a number up to 4294967295, or paste a link.'); return; }
+  const part = (name, values) => { const v = typed.match(new RegExp(`[?&]${name}=(\\w+)`))?.[1]; return inLink && values.includes(v) ? v : undefined; };
+  const format = part('course', ['sprint', 'classic']);
+  if (Number(number) === seed && (format ?? formatName) === formatName) { seedField.value = seed; $('courseGo').hidden = true; return; }
+  other(query(Number(number), part('mode', ['arcade', 'sim']) ?? chosen, format));
+});
+
+// ───────────────────────── The panes ─────────────────────────
+// How to play stands open until it has been closed, or a race started, once.
+let open = null;
+const navFor = id => overlay.querySelector(`#menuNav [data-pane=${id}]`);
+export function openPane(id) {
+  if (open === 'guide' && id !== 'guide') keep('guide', 'seen');
+  if (open) { $(open).hidden = true; navFor(open).setAttribute('aria-expanded', false); }
+  open = id;
+  if (id === 'settings') showSettings();
+  if (id) { $(id).hidden = false; $(id).scrollTop = 0; navFor(id).setAttribute('aria-expanded', true); }
+}
+export function closePane() {            // Esc; says whether there was one to close
+  if (!open) return false;
+  const back = navFor(open);
+  openPane(null);
+  back.focus();
+  return true;
+}
+for (const b of all('#menuNav button')) {
+  b.setAttribute('aria-expanded', false); b.setAttribute('aria-controls', b.dataset.pane);
+  b.addEventListener('click', () => openPane(open === b.dataset.pane ? null : b.dataset.pane));
+}
+for (const b of all('[data-close]')) b.addEventListener('click', closePane);
+if (stored('guide') !== 'seen') openPane('guide');
+
+// ───────────────────────── Settings ─────────────────────────
+// Each takes effect at once and is remembered. The keys that change the same things come here too.
+const showQuality = choice('setQuality', () => quality.mode, mode => quality.set(mode));
+follow(() => {
+  showQuality();
+  $('qualityNow').textContent = quality.mode === 'auto' ? `Now at ${quality.level[0].toUpperCase() + quality.level.slice(1)}. Goes down if the game runs slowly.` : 'Held here, however fast the game runs.';
+});
+
+// The slider moves in equal steps of loudness, as the keys do: 1% at one end, 100% at the other.
+const volume = $('setVolume');
+export function setVolume(v) {
+  CFG.volume = Math.max(0.01, Math.min(1, v));
+  if (S.audio) S.audio.master.gain.value = MUTED ? 0 : CFG.volume;
+  keep('volume', CFG.volume);
+  showVolume();
+}
+function showVolume() {
+  volume.value = 50 * Math.log10(CFG.volume * 100);
+  $('volumeNow').textContent = volume.ariaValueText = `${Math.round(CFG.volume * 100)}%`;
+}
+volume.addEventListener('input', () => setVolume(10 ** (volume.value / 50) / 100));
+$('volumeNote').textContent = MUTED ? 'This page is silent whatever is set here (?mute in its address).' : 'Also the − and + keys.';
+
+// Mouse sensitivity goes in doublings; the middle is 1, which is CFG.mouseSens as it stands.
+const mouse = $('setMouse');
+function showMouse() {
+  mouse.value = Math.log2(CFG.mouseScale);
+  $('mouseNow').textContent = mouse.ariaValueText = `${CFG.mouseScale.toFixed(2)}×`;
+}
+mouse.addEventListener('input', () => { CFG.mouseScale = 2 ** mouse.value; keep('mouse', CFG.mouseScale); showMouse(); });
+
+// Which receiver you carry changes nothing but what you see, so it can be swapped at any time.
+export function setReceiver(rx) { S.rx = rx; keepReceiver(rx); showReceiver(); }
+const showReceiver = choice('setReceiver', () => S.rx, setReceiver);
+keepReceiver(S.rx);
+
+const showKeysSetting = choice('setKeys', () => keysAtStart() ? 'on' : 'off', v => setKeysAtStart(v === 'on'));
+
+export function setTest(on) {
+  S.test = on;
+  if (on && (S.state === 'running' || S.state === 'paused')) S.tested = true;
+  keepTest(on);
+  showTest();
+}
+const showTestSetting = choice('setTest', () => S.test ? 'on' : 'off', v => setTest(v === 'on'));
+function showTest() {
+  $('testTag').style.display = S.test ? 'block' : 'none';
+  $('sheet').querySelector('.testNote').hidden = !S.test;
+  showTestSetting();
+}
+$('sheet').querySelector('[data-test-off]').addEventListener('click', () => setTest(false));
+showTest();
+
+function showSettings() { showVolume(); showMouse(); showKeysSetting(); }
+showSettings();
