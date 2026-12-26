@@ -408,42 +408,60 @@ const snag = {
 };
 
 // A tree too far away to tell apart is a picture of itself. Each shape has its picture taken once,
-// at load, from the side and without light, all of them into one texture; a far tree is that
-// picture on two crossed cards, lit as one rounded thing. So a far wood has the outlines, the gaps
-// and the colours of the trees it will turn into as you come closer, for four triangles a tree.
+// at load, from two sides at right angles and without light, all of them into one texture (the second
+// side in its right half); a far tree is those two pictures on two crossed cards, lit as one rounded
+// thing. So a far wood has the outlines, the gaps and the colours of the trees it will turn into as you
+// come closer, for four triangles a tree.
 const PICTURE = { half: 6, low: -0.5, high: 11.5, px: 256, cols: 6 };       // what is in the frame, in metres, and how big a picture
 function takePictures(shapes) {
-  const { half, low, high, px, cols } = PICTURE, W = cols * px, H = Math.ceil(shapes.length / cols) * px;
+  const { half, low, high, px, cols } = PICTURE, W = 2 * cols * px, H = Math.ceil(shapes.length / cols) * px;
   const target = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace });
   const eye = new THREE.OrthographicCamera(-half, half, high, low, 0, 40), studio = new THREE.Scene();
   const unlit = new THREE.MeshBasicMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
+  unlit.onBeforeCompile = shader => {              // the far side of a leaf card is darker, as it is on the tree itself (`volume` in shading.js)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.74;');
+  };
   const before = { target: renderer.getRenderTarget(), auto: renderer.autoClear, colour: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
-  eye.position.set(0, 0, 20);
   renderer.setRenderTarget(target); renderer.setClearColor(0x22331a, 0); renderer.clear();       // leaf-coloured where there is nothing, so edges do not go dark
   renderer.autoClear = false;
   target.scissorTest = true;
   const where = shapes.map((geo, i) => {
     const x = (i % cols) * px, y = Math.floor(i / cols) * px, mesh = new THREE.Mesh(geo, unlit);
-    target.viewport.set(x, y, px, px); target.scissor.set(x, y, px, px);
-    renderer.setRenderTarget(target);
-    studio.add(mesh); renderer.render(studio, eye); studio.remove(mesh);
+    studio.add(mesh);
+    for (const side of [0, 1]) {                   // as each of the two cards faces
+      eye.position.set(side * 20, 0, (1 - side) * 20); eye.rotation.y = side * Math.PI / 2;
+      target.viewport.set(x + side * W / 2, y, px, px); target.scissor.set(x + side * W / 2, y, px, px);
+      renderer.setRenderTarget(target);
+      renderer.render(studio, eye);
+    }
+    studio.remove(mesh);
     return [x / W, y / H, px / W, px / H];
   });
   renderer.setRenderTarget(before.target); renderer.autoClear = before.auto; renderer.setClearColor(before.colour, before.alpha);
   unlit.dispose();
   return { map: target.texture, where };
 }
-// Two upright cards at right angles, to carry a picture. Their normals lean up and outwards, so
-// the side of the tree towards the sun is the brighter one.
+// Two upright cards at right angles, to carry the two pictures: the second one's `uv` is 2 further on, to tell
+// it by. Their normals are worked out in the shader (ROUND).
 const crossedCards = (() => {
   const { half, low, high } = PICTURE;
   return mergeGeometries([0, Math.PI / 2].map(turn => {
-    const g = new THREE.PlaneGeometry(2 * half, high - low), p = g.attributes.position, n = g.attributes.normal;
+    const g = new THREE.PlaneGeometry(2 * half, high - low), uv = g.attributes.uv;
     g.translate(0, (high + low) / 2, 0);
-    for (let i = 0; i < p.count; i++) { const out = p.getX(i) / half * 0.9, l = Math.hypot(out, 0.55); n.setXYZ(i, out / l, 0.55 / l, 0); }
+    if (turn) for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + 2);
     return g.rotateY(turn);
   }));
 })();
+// The side of a tree that you see faces you, bulges out to the left and right and leans up a little: with the sun
+// behind you it is bright, and against the sun it is dark. The cards are lit as that, from wherever you look.
+const ROUND = /* glsl */`
+  vec3 objectNormal = vec3(0.0, 1.0, 0.0);
+  #ifdef USE_INSTANCING
+    vec3 toEye = cameraPosition - instanceMatrix[3].xyz;
+    vec2 eyeward = normalize(vec2(dot(instanceMatrix[0].xyz, toEye), dot(instanceMatrix[2].xyz, toEye))), across = vec2(eyeward.y, -eyeward.x);
+    vec2 bulge = across * dot(position.xz, across) * ${(0.9 / PICTURE.half).toFixed(4)} + eyeward * 0.25;
+    objectNormal = normalize(vec3(bulge.x, 0.55, bulge.y));
+  #endif`;
 // Each species: its shapes, which of them a tree takes (`edge` is true at the edge of the forest,
 // `r` is the tree's own number from 0 to 1), how far it may lean, and whether it is drawn from far away.
 const SPECIES = {
@@ -542,9 +560,16 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
   };
   crossedCards.computeBoundingSphere(); crossedCards.computeBoundingBox();
   for (const lod of [FOREST, THICKET]) {
-    const cards = new THREE.MeshLambertMaterial({ map: pictures.map, alphaTest: 0.3, side: THREE.DoubleSide });
+    const cards = new THREE.MeshLambertMaterial({ map: pictures.map, alphaTest: 0.1, side: THREE.DoubleSide });
     cards.onBeforeCompile = shader => {
-      shader.vertexShader = 'attribute vec4 picture;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = picture.xy + uv * picture.zw;');
+      shader.vertexShader = 'attribute vec4 picture;\n' + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\n  float second = step(1.5, uv.x);\n  vMapUv = picture.xy + vec2(second * 0.5, 0.0) + (uv - vec2(second * 2.0, 0.0)) * picture.zw;');
+      // The two cards fill each other's gaps, so each is a little thinner than its picture. Not at the trunk, where they
+      // meet: that is solid, or it would show as a dotted line.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
+        #include <map_fragment>
+        float aside = abs(fract(vMapUv.x * ${(2 * PICTURE.cols).toFixed(1)}) - 0.5) * ${(2 * PICTURE.half).toFixed(1)};       // metres
+        diffuseColor.a = mix(min(1.0, diffuseColor.a * 1.8 - 0.1), mix(diffuseColor.a, 1.0 - sqrt(max(0.0, 1.0 - diffuseColor.a)), 0.75), smoothstep(0.1, 0.4, aside));`);
     };
     lod.simple = dress(cards, { volume: 'card', canopy: 'low', leaves: true, fadeIn: lod.fade, patch: lod.size, reach: lod.reach, key: 'far' });
     const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape })));
