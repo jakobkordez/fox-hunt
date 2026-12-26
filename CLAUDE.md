@@ -136,10 +136,13 @@ See README.md for the file map.
   of the banks likewise); `render()` some 40 times after a jump, as for the grass. What lies
   where follows the trees: `speciesOf`, and `soilAt` (`src/world.js`) for the colour of the ground.
 - The soil itself, within 26 m, is `forestSoil` (`src/gfx/textures.js`: needles in one half, leaves in the other,
-  2 m a repeat), laid by the ground's shader where the mesh's `soil` attribute says forest (`src/gfx/terrain.js`).
+  2 m a repeat), laid by the ground's shader where the mesh's `soil` attribute says so (`src/gfx/terrain.js`; four bytes: how much, all of it in
+  forest and thicket and most in a marsh, how much of it is leaves, how near a stream, one spare). It runs down to the last half metre of a stream's bank,
+  which is wet earth. On a slope over 0.3 it is laid along the slope, not from above, and from about 0.5 bare earth shows through it.
   From 47 m on the ground takes a second colour, `afar` (woods by their undergrowth, meadows as dark as their grass),
   and the land outside the map (`beyond`) is mottled like crowns and sinks into the colour under the horizon
   (`landAfar`, `landBeyond`): judge a change to the ground's colours from both near and far.
+- Far meadows have a grain of their own where you see them face-on, across a valley (`faceOn` in `landAfar`); seen along the ground they keep the old, coarser tufts.
 - `window.ardf.life` (`src/gfx/life.js`) moves the leaves, butterflies and birds on without waiting:
   `life.step(seconds)`, then `render()`; `life.counts` says what is alive, `life.meshes` hides a kind.
   Midges and wind run on the wall clock in the shaders: replace `performance.now` in the page to
