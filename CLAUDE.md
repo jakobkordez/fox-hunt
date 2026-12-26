@@ -93,7 +93,7 @@ See README.md for the file map.
   versions, stand inside the change-over band, where both are in the scene, and set each material's `uFade` by hand.
 - Leaves part at the camera: `part` in `dress()` (`src/gfx/shading.js`) thins a material out within
   about 1.3 m of the eye (`part: true` for tree leaves, sparing bark; `part: 'all'` for the thicket
-  brush). Grass and other tufts follow the slope at their foot (up to a slope of 1.2); the brush does not.
+  brush). Grass and other tufts follow the slope at their foot (up to a slope of 1.2), and so does the brush.
 - Each tile of the tree atlas (`src/gfx/textures.js`) but birch bark draws from a random source of
   its own. The `skip()` calls stand for what the old tiles drew from the common one: leave them, or
   every texture painted after the atlas changes.

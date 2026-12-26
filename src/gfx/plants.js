@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
 import { scene, clock, renderer, warmUp, warmShadows, shadowShows } from './stage.js';
-import { treeAtlas, atlasTile, BOUGH_FOOT, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, fernFrond } from './textures.js';
+import { treeAtlas, atlasTile, BOUGH_FOOT, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
 import { dress, fadingShadow, MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
 import { follow, quality, SHARES } from './quality.js';
@@ -739,21 +739,36 @@ const tuftGeo = (() => {
   for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
   return g;
 })();
-// A bush of thicket brush is two such cards too, but each folded down the middle, and no two of the
-// four halves in line: from no side is it a flat plate, and from none a cross.
+// A bush of thicket brush is three tall cards round one middle and two low, wide ones across its foot. Each is
+// twisted, its top edge turned against its foot, so that from no side is the whole of it seen edge-on, and leans its own
+// way. The low ones are twisted only a little: `dress()` takes out what is seen edge-on, and half a card gone leaves a straight cut.
+// The bush is lit as a rounded thing: bright on top and towards the sun.
+const BRUSH_FOOT = 1.85;         // how far the low cards reach across, next to the tall ones
 const brushGeo = (() => {
-  const g = mergeGeometries([[0.15, 2.85, 0.2], [1.85, 4.6, -0.26]].map(([right, left, lean], i) => {
-    const card = new THREE.PlaneGeometry(1, 1, 2, 1).translate(0, 0.5, 0), p = card.attributes.position, uv = card.attributes.uv;
+  //  turn, twist, width, height, how far its top leans out, its tile, and whether that is turned over
+  const cards = [[0.2, 0.5, 1, 1, 0.16, 0, false], [1.3, -0.45, 1, 0.94, -0.2, 1, false], [2.35, 0.4, 1.05, 0.72, 0.24, 0, true], [0.75, 0.1, BRUSH_FOOT, 0.5, 0.2, 2, false], [2.2, -0.1, 1.7, 0.42, -0.22, 2, true]];
+  const g = mergeGeometries(cards.map(([turn, twist, wide, high, lean, tile, over]) => {
+    const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), p = card.attributes.position, uv = card.attributes.uv, n = card.attributes.normal, [l, b, r, t] = BRUSH_TILES[tile];
     for (let k = 0; k < p.count; k++) {
-      const x = p.getX(k), a = x < 0 ? left : right, out = Math.abs(x), tilt = p.getY(k) ? lean : 0, across = (right + left) / 2;
-      p.setX(k, Math.cos(a) * out + Math.cos(across) * tilt); p.setZ(k, Math.sin(a) * out + Math.sin(across) * tilt);
-      if (i) uv.setX(k, 1 - uv.getX(k));             // the second one is the picture turned over
+      const up = p.getY(k), x = p.getX(k) * wide, a = turn + twist * (up - 0.5), u = over ? 1 - uv.getX(k) : uv.getX(k);
+      uv.setXY(k, l + (r - l) * u, b + (t - b) * uv.getY(k));
+      p.setXYZ(k, Math.cos(a) * x - Math.sin(turn) * lean * (up - 0.3), up * high, Math.sin(a) * x + Math.cos(turn) * lean * (up - 0.3));
+      const out = new THREE.Vector3(p.getX(k) * 0.9, 0.75, p.getZ(k) * 0.9).normalize();
+      n.setXYZ(k, out.x, out.y, out.z);
     }
     return card;
-  })), n = g.attributes.normal;
-  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  }));
   return g;
 })();
+// How tall, how wide and of what green the bush at a place is. Bushes go by clumps a few metres across, from
+// waist-high scrub to young trees twice your height; a few shoot up out of their clump. (`size`, `hue`: its own numbers.)
+function brushAt({ px, pz, size, hue }, tint) {
+  const clump = noise(px / 4.5 + 210, pz / 4.5 + 270), own = (size * 7.31 + hue * 3.17) % 1, kind = noise(px / 13 + 330, pz / 13 + 390);
+  const h = 0.95 + 2.1 * THREE.MathUtils.smoothstep(clump, 0.3, 0.72) + (hue - 0.5) * 0.7 + (own > 0.88 ? 0.9 : 0);
+  tint.setHSL(0.155 + kind * 0.1 + size * 0.03, 0.24, 0.78 + own * 0.2);
+  return { w: Math.min(0.95 + size * 0.65 + h * 0.4, 2 * (trailEdge(px, pz) + 0.35) / BRUSH_FOOT), h,       // its foot stays off the trails
+    lean: 0.05 + own * 0.3 };
+}
 // A leafy plant of the forest floor is no tuft: three sprays of leaves that slope down and outwards
 // from its middle, so from above it is a patch of leaves and from the side a low mound.
 const moundGeo = (() => {
@@ -782,6 +797,7 @@ function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low =
   m.userData.tuft = { uFrom: { value: from }, uTo: { value: to }, uWide: { value: 1 }, uGrid: { value: grid } };
   m.onBeforeCompile = shader => {
     shader.uniforms.uClock = clock;
+    if (part) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal *= faceDirection;');      // brush is lit alike on both sides of a card
     Object.assign(shader.uniforms, m.userData.tuft);      // numbers, not text: tufts that differ only in these share a shader
     shader.vertexShader = 'uniform float uClock, uFrom, uTo, uWide, uGrid;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
       #include <begin_vertex>
@@ -930,10 +946,10 @@ function* plantSquare(cx, cz) {
     for (let n = 0; n < order.length; n++) {
       if (n % 400 === 0) yield;
       const t = order[n];
-      let w, h, kind = null;
+      let w, h, kind = null, lean = 0;
       // It stands upright, but its foot lies along the slope: on a level foot, half of it would be in the hill and half in the air.
-      const y = groundAt(t.px, t.pz), slope = (x, z) => Math.max(-1.2, Math.min(1.2, (groundAt(x, z) - y) / 0.3)), sx = list === brush ? 0 : slope(t.px + 0.3, t.pz), sz = list === brush ? 0 : slope(t.px, t.pz + 0.3);
-      if (list === brush) { w = 1.3 + t.size * 1.1; h = 1.3 + t.hue * 1.4; tint.setHSL(0.2 + t.size * 0.09, 0.22, 0.74 + t.hue * 0.24); }
+      const y = groundAt(t.px, t.pz), step = list === brush ? 0.9 : 0.3, slope = (x, z) => Math.max(-1.2, Math.min(1.2, (groundAt(x, z) - y) / step)), sx = slope(t.px + step, t.pz), sz = slope(t.px, t.pz + step);
+      if (list === brush) ({ w, h, lean } = brushAt(t, tint));
       else if (list === herbs) { w = 0.5 + t.size * 0.4; h = 0.14 + t.size * 0.16; tint.setHSL(0.19 + t.hue * 0.1, 0.2, 0.56 + t.size * 0.3); }
       else {
         if (list === grass || t.thin) { kind = KIND.thin; w = 0.4 + t.size * 0.4; h = 0.12 + t.size * 0.14; tint.copy(SHADE_GRASS).multiplyScalar(0.88 + t.hue * 0.24); }        // the canopy's shade does the rest
@@ -943,16 +959,26 @@ function* plantSquare(cx, cz) {
       }
       dummy.position.set(t.px, y - 0.02, t.pz); dummy.rotation.set(0, t.hue * 6.283, 0); dummy.scale.set(w, h, w);
       dummy.updateMatrix();
-      if (list !== brush) {
-        const e = dummy.matrix.elements;
-        e[1] = sx * e[0] + sz * e[2]; e[9] = sx * e[8] + sz * e[10];
-      }
+      const e = dummy.matrix.elements;
+      e[1] = sx * e[0] + sz * e[2]; e[9] = sx * e[8] + sz * e[10];
+      if (list === brush) { const way = t.size * 6.283; e[4] = Math.cos(way) * lean * h; e[6] = Math.sin(way) * lean * h; }       // it leans, its foot staying where it is
       mesh.setMatrixAt(n, dummy.matrix);
       mesh.setColorAt(n, tint);
     }
     yield;
     mesh.computeBoundingSphere();
     mesh.receiveShadow = true;
+    if (list === brush) {           // three.js's ball round the bushes is loose, and looser the taller they are: a closer one, or squares are drawn that nobody sees
+      const { center } = mesh.boundingSphere, e = mesh.instanceMatrix.array, box = new THREE.Box3(), at = new THREE.Vector3();
+      const middle = i => at.set(e[i + 12], e[i + 13] + e[i + 5] / 2, e[i + 14]);
+      for (let i = 0; i < e.length; i += 16) box.expandByPoint(middle(i));
+      box.getCenter(center);
+      mesh.boundingSphere.radius = 0;
+      for (let i = 0; i < e.length; i += 16) {
+        const w = Math.hypot(e[i], e[i + 2]), wide = Math.max(w * 0.9, w * 0.6 + Math.hypot(e[i + 4], e[i + 6]));       // to the leaves of its foot, or of its leaning top
+        mesh.boundingSphere.radius = Math.max(mesh.boundingSphere.radius, middle(i).distanceTo(center) + Math.hypot(wide, e[i + 5] / 2));
+      }
+    }
     if (list === brush) { mesh.castShadow = true; mesh.customDepthMaterial = brushShadow; }      // head-high, so it shades the ground and its neighbours
     if (thin) mesh.userData.drawn = Object.fromEntries(SHARES.map(share => [share, list.filter(t => ownShare(t) < share).length]));
     meshes.push(mesh);

@@ -624,50 +624,68 @@ export const herbTop = finish(makeCanvas(256, (ctx, size) => {
   }
 }), { repeat: false });
 
-// ── thicket brush: woody stems from the foot to the top of the card, set all the way up with side
-// twigs and small pointed leaves. A few leafy twigs are drawn and stamped all over it: filling each
-// of its thousands of leaves would take a tenth of a second. It draws from a source of its own ──
-export const brushTuft = finish(makeCanvas(1024, (ctx, size) => {
-  const own = mulberry32(31337), stems = [], twigs = [], STEMS = 11, KINDS = 9, LONG = 90;
-  for (let s = 0; s < STEMS; s++) {
-    const x0 = size * (0.4 + own() * 0.2), x1 = size * (0.07 + 0.86 * (s + own()) / STEMS), top = size * (0.03 + own() * 0.27), bow = (own() - 0.5) * size * 0.26;
-    const at = f => [(1 - f) * (1 - f) * x0 + 2 * f * (1 - f) * ((x0 + x1) / 2 + bow) + f * f * x1, size + (top - size) * f];
-    stems.push(at);
-    for (let f = 0.03 + own() * 0.03, side = own() < 0.5 ? -1 : 1; f < 1.03; f += 0.03 + own() * 0.026, side = -side) {
-      const [x, y] = at(Math.min(f, 0.97)), [xa, ya] = at(Math.min(f, 0.97) + 0.02), a = Math.atan2(ya - y, xa - x) + (f < 0.97 ? side * (0.5 + own() * 0.6) : 0), long = (0.75 + own() * 0.55) * (1.2 - f * 0.35);
-      const tx = x + Math.cos(a) * long * 118, ty = y + Math.sin(a) * long * 118;                // it must not run off the card, which would cut it straight
-      if (Math.min(x, tx) > 14 && Math.max(x, tx) < size - 14 && ty > 14) twigs.push([x, y, a, long, side]);
-    }
-  }
+// ── thicket brush: young hazel and hornbeam as it grows up in the light. A few leafy twigs are drawn and
+// stamped all over the stems: filling each of the thousands of leaves would take a tenth of a second.
+// Three pictures on one sheet (BRUSH_TILES: left, bottom, right, top, from 0 to 1): two shrubs whose stems end at
+// very different heights, one or two far above the rest, and below them a strip of low growth, brambles
+// and shoots, with a ragged top. It draws from a source of its own ──
+export const BRUSH_TILES = [[0, 0.34, 0.5, 1], [0.5, 0.34, 1, 1], [0, 0, 1, 0.33]];
+export const brushTuft = finish(makeCanvas(1536, (ctx, size) => {
+  const own = mulberry32(31337), KINDS = 9, LONG = 90;
   // A twig along x from the middle of the left edge, with leaves of `lo` to `hi` lightness on both sides.
   const twig = (lo, hi) => makeCanvas(128, (c, w) => {
-    const mid = w / 2, sag = (own() - 0.5) * 18, y = d => mid + sag * (d / LONG) ** 2;
-    c.strokeStyle = strokeColour(28, 24, 15 + own() * 9); c.lineWidth = 3; c.lineCap = 'round';
+    const mid = w / 2, sag = (own() - 0.5) * 22, y = d => mid + sag * (d / LONG) ** 2;
+    c.strokeStyle = strokeColour(30, 20, 20 + own() * 9); c.lineWidth = 2.6; c.lineCap = 'round';
     c.beginPath(); c.moveTo(0, mid); c.quadraticCurveTo(LONG / 2, mid, LONG, y(LONG)); c.stroke();
-    for (let d = 12, side = 1; d < LONG + 9; d += 6 + own() * 6, side = -side) {
-      const last = d >= LONG, l = 23 + own() * 11, wide = l * (0.42 + own() * 0.2), hue = 78 + own() * 32, sat = 34 + own() * 18, light = lo + own() * (hi - lo);
-      c.save(); c.translate(Math.min(d, LONG), y(Math.min(d, LONG)) + (own() - 0.5) * 8); c.rotate(last ? 0 : side * (0.5 + own() * 0.7));
+    for (let d = 10, side = 1; d < LONG + 9; d += 5.5 + own() * 6, side = -side) {
+      const last = d >= LONG, l = 20 + own() * 11, wide = l * (0.42 + own() * 0.22), hue = 68 + own() * 28, sat = 26 + own() * 14, light = lo + own() * (hi - lo);
+      c.save(); c.translate(Math.min(d, LONG), y(Math.min(d, LONG)) + (own() - 0.5) * 8); c.rotate(last ? 0 : side * (0.5 + own() * 0.8));
       c.fillStyle = strokeColour(hue, sat, light); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(l * 0.42, wide, l, 0); c.quadraticCurveTo(l * 0.42, -wide, 0, 0); c.fill();
-      c.fillStyle = strokeColour(hue, sat, light * 1.2); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(l * 0.42, wide, l, 0); c.fill();     // one half of a leaf catches more light, which also draws its midrib
+      c.fillStyle = strokeColour(hue, sat, light * 1.1); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(l * 0.42, wide, l, 0); c.fill();     // the halves of a leaf differ a little, which also draws its midrib
       c.restore();
     }
   });
-  const stamp = (kinds, stray) => {
-    for (const [x, y, a, long, side] of twigs) {
-      const turn = a + (own() - 0.5) * stray, c = Math.cos(turn) * long, n = Math.sin(turn) * long;
-      ctx.setTransform(c, n, -n * side, c * side, x, y); ctx.drawImage(kinds[Math.floor(own() * KINDS)], 0, -64);
-    }
-    ctx.resetTransform();
+  const kindsOf = (lo, hi) => Array.from({ length: KINDS }, () => twig(lo, hi)), shaded = kindsOf(12, 20), lit = kindsOf(22, 37);
+  // `tops` is how high each stem goes, from left to right, as a share of the tile; `leafy` is the size of its twigs;
+  // `lift` is how far above the ground a stem may begin, so that the foot of the tile is ragged too.
+  const shrub = ([l, b, r, t], tops, narrow, leafy, lift = 0) => {
+    // The stems stand a little above the foot of the tile: leaves hang below them, and nothing ends in a straight line.
+    const x = l * size, w = (r - l) * size, foot = (1 - b) * size - 34, h = (t - b) * size - 34, stems = [], twigs = [];
+    tops.forEach((top, s) => {
+      const end = 0.09 + 0.82 * (s + 0.2 + own() * 0.6) / tops.length, start = 0.5 + (end - 0.5) * narrow, bow = (own() - 0.5) * 0.2, from = own() * lift, high = h * Math.min(0.96 - from, top * (0.94 + own() * 0.1));
+      const at = f => [x + w * ((1 - f) * (1 - f) * start + 2 * f * (1 - f) * ((start + end) / 2 + bow) + f * f * end), foot - h * from - high * f];
+      stems.push(at);
+      const every = 24 * leafy / high;
+      for (let f = every, side = own() < 0.5 ? -1 : 1; f < 1 + every; f += every * (0.8 + own() * 0.6), side = -side) {
+        const g = Math.min(f, 0.97), [px, py] = at(g), [xa, ya] = at(g + 0.02), a = Math.atan2(ya - py, xa - px) + (f < 0.97 ? side * (0.45 + own() * 0.8) : 0), long = leafy * (0.7 + own() * 0.55) * (1.2 - f * 0.45);
+        const tx = px + Math.cos(a) * long * 118, ty = py + Math.sin(a) * long * 118;                // it must not run off its tile, which would cut it straight
+        if (Math.min(px, tx) > x + 12 && Math.max(px, tx) < x + w - 12 && ty > foot - h + 12 && ty < foot + 8) twigs.push([px, py, a, long, side]);
+      }
+    });
+    const stamp = (kinds, stray) => {
+      for (const [px, py, a, long, side] of twigs) {
+        const turn = a + (own() - 0.5) * stray, c = Math.cos(turn) * long, n = Math.sin(turn) * long;
+        ctx.setTransform(c, n, -n * side, c * side, px, py); ctx.drawImage(kinds[Math.floor(own() * KINDS)], 0, -64);
+      }
+      ctx.resetTransform();
+    };
+    const wood = share => {                        // a stem gets thinner as it rises
+      ctx.lineCap = 'round';
+      for (const at of stems) for (let f = 0.1, front = own() < share; front && f < 1; f += 0.1) {
+        ctx.strokeStyle = strokeColour(30, 18, 24 + own() * 8); ctx.lineWidth = (8 - 5.5 * f) * leafy;
+        ctx.beginPath(); ctx.moveTo(...at(f - 0.1)); ctx.lineTo(...at(f)); ctx.stroke();
+      }
+    };
+    ctx.save(); ctx.beginPath(); ctx.rect(x, foot - h, w, h + 32); ctx.clip();
+    stamp(shaded, 0.9); wood(1); stamp(lit, 0.25); wood(0.3);                    // the shaded twigs behind, then the stems, then the lit twigs, and a few stems in front of them
+    const dusk = ctx.createLinearGradient(0, foot, 0, foot - h * 0.5);             // little light gets down to the foot
+    dusk.addColorStop(0, 'rgba(14, 16, 8, 0.6)'); dusk.addColorStop(1, 'rgba(14, 16, 8, 0)');
+    ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = dusk; ctx.fillRect(x, foot - h, w, h + 32);
+    ctx.restore();
   };
-  const wood = share => {                        // a stem gets thinner as it rises
-    ctx.lineCap = 'round';
-    for (const at of stems) for (let f = 0.1, front = own() < share; front && f < 1; f += 0.1) {
-      ctx.strokeStyle = strokeColour(28, 24, 18 + own() * 5); ctx.lineWidth = 9.5 - 6 * f;
-      ctx.beginPath(); ctx.moveTo(...at(f - 0.1)); ctx.lineTo(...at(f)); ctx.stroke();
-    }
-  };
-  const kindsOf = (lo, hi) => Array.from({ length: KINDS }, () => twig(lo, hi)), shaded = kindsOf(8, 15), lit = kindsOf(14, 30);
-  stamp(shaded, 0.9); wood(1); stamp(lit, 0.2); wood(0.35);                    // the shaded twigs behind, then the stems, then the lit twigs, and a few stems in front of them
+  shrub(BRUSH_TILES[0], [0.42, 0.6, 0.5, 0.72, 0.97, 0.66, 0.8, 0.55, 0.38], 0.45, 0.64);
+  shrub(BRUSH_TILES[1], [0.36, 0.55, 0.86, 0.6, 0.7, 0.5, 1, 0.62, 0.44], 0.5, 0.64);
+  shrub(BRUSH_TILES[2], Array.from({ length: 26 }, (_, s) => (0.4 + own() * 0.55) * (0.55 + 0.45 * Math.sin(Math.PI * (s + 0.5) / 26))), 0.86, 0.6, 0.24);
   pass(12925);
 }), { repeat: false });
 
