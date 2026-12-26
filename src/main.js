@@ -11,7 +11,7 @@ import { initAudio, beep, updateSound } from './audio.js';
 import { canvas, resize, render, renderStats, reportShaders, stage, life } from './scene.js';
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
-import { $, showToast, dropToast, drawCompass, updateHud, toggleKeys } from './hud.js';
+import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
 import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
@@ -63,7 +63,7 @@ addEventListener('keydown', e => {
   if (!running && (e.ctrlKey || e.metaKey || e.altKey)) return;      // in a menu, Ctrl+V and the like are the browser's
   if (e.repeat) { if (running && e.code === 'KeyQ') setGain(-CFG.gainStep); if (running && e.code === 'KeyE') setGain(CFG.gainStep); return; }
   keys.add(e.code);
-  if (!/^(Key[RWASDFG]|Shift|Arrow)/.test(e.code)) forgetR();        // moving and listening go on while you make up your mind
+  if (e.code !== asked && !/^(Key[WASDFG]|Shift|Arrow)/.test(e.code)) forgetAsked();        // moving and listening go on while you make up your mind
   if (LESSON && S.state !== 'lost' && NOT_IN_LESSON[e.code]) { if (running && !e.ctrlKey && !e.metaKey) showToast(NOT_IN_LESSON[e.code], true); return; }
   switch (e.code) {
     // the receiver and the map, which are only on the screen during a race
@@ -82,11 +82,12 @@ addEventListener('keydown', e => {
     case 'Minus': case 'NumpadSubtract': turnVolume(1 / 1.4); break;
     case 'Equal': case 'NumpadAdd': turnVolume(1.4); break;
     case 'KeyT':                                   // where there is a choice of mode on the screen, T presses the other button
-      if (running) setMode(S.mode === 'arcade' ? 'sim' : 'arcade');
+      if (running) { if (S.mode === 'arcade') setMode('sim'); else if (S.assisted || sure('KeyT')) setMode('arcade'); }
       else if (['menu', 'paused'].includes(screen())) $('modes').querySelector('[aria-pressed=false]').click();
       break;
     case 'KeyR': if (!e.ctrlKey && !e.metaKey) askNewCourse(); break;
     case 'KeyX':                                   // where the page shows what it did: the mark in a race, the note under Start and Resume, the switch in the settings
+      if (running && !S.test && !S.tested && !sure('KeyX')) break;
       if (running || ['menu', 'paused'].includes(screen()) || !$('settings').hidden) setTest(!S.test);
       break;
     case 'KeyV': setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Receiver: ferrite rod' : 'Receiver: loop'); break;
@@ -122,9 +123,18 @@ canvas.addEventListener('mousedown', e => {
 });
 addEventListener('mouseup', e => { if (e.button === 0) mouseSenseL = false; if (e.button === 2) mouseSenseR = false; });
 
+// While a race runs without the mouse, a message says how to get it back, and stays. It comes at once when the
+// browser refuses or the mouse has been let go, and otherwise after half a second, as the browser takes a moment to answer.
+const LOOK_WAIT = 500, MAP_CLOSED = 'Map closed · click to look around';
+let heldAt = 0;                    // when the mouse was last where it belongs; -Infinity: say it now
+function tellLook() {
+  const now = performance.now();
+  if (document.pointerLockElement === canvas || S.placing || !canvas.requestPointerLock) heldAt = now;
+  standToast(now - heldAt > LOOK_WAIT ? 'Click to look around' : '');
+}
 // The browser may refuse: it does for about a second after Esc, for one. The race goes on, and the next click asks again.
 function lockPointer() {
-  const refused = () => { if (S.state === 'running' && !S.placing) showToast('Click to look around', true); };
+  const refused = () => { heldAt = -Infinity; };
   try { canvas.requestPointerLock()?.catch?.(refused); } catch { /* ignore */ }
 }
 // Esc releases the mouse, and the browser does not let a page stop that. With the big map open it
@@ -137,6 +147,7 @@ document.addEventListener('pointerlockchange', () => {
     // The browser answers late: by now a menu may be up, or a bearing being placed, and both need the cursor.
     // So does an Esc still held down: letting go of the key would end the lock, and look like another Esc.
     if (S.state !== 'running' || S.placing || keys.has('Escape')) giveMouseBack();
+    else { standToast(''); dropToast(MAP_CLOSED); }
     return;
   }
   released = performance.now();
@@ -144,14 +155,14 @@ document.addEventListener('pointerlockchange', () => {
   letGo = false;
   keys.delete('Escape');           // the browser may keep the end of that key press to itself
   if (S.state !== 'running' || S.placing) return;
-  if (ours) { showToast('Click to look around', true); return; }
-  if (mapIsLarge()) { setMapLarge(false); showToast('Map closed · click to look around', true); } else pause();
+  if (ours) { heldAt = -Infinity; return; }
+  if (mapIsLarge()) { setMapLarge(false); showToast(MAP_CLOSED, true); } else pause();
 });
 // Esc as a key press. While the mouse is held it is the release above that counts, even in a browser that sends both.
 function escape() {
   if (S.state !== 'running') { closePane(); return; }
   // The mouse is not asked for here: Chrome would give it, and take it away again when the key comes up.
-  if (S.placing) { endPlacing(false); showToast('Click to look around', true); return; }
+  if (S.placing) { endPlacing(false); heldAt = -Infinity; return; }
   if (document.pointerLockElement === canvas || performance.now() - released < 300) return;
   if (mapIsLarge()) setMapLarge(false); else pause();
 }
@@ -175,6 +186,7 @@ function begin(m) {
   if (S.state === 'lost') return;
   if (S.state === 'finished') { newCourse(); return; }
   setMode(m);
+  heldAt = performance.now();
   lockPointer();
   if (!S.audio) {                  // the first click on this page: the clock starts here, and a run from before a refresh began earlier
     const ran = 0 - S.raceStart;
@@ -188,7 +200,7 @@ function begin(m) {
   if (m === 'arcade') S.assisted = true;
   if (S.test) S.tested = true;
   run.follow();
-  forgetR(); forgetLesson();
+  forgetAsked(); putBack(); forgetLesson();
   hideMenus();
 }
 function pause() {
@@ -196,14 +208,14 @@ function pause() {
   S.state = 'paused';
   S.audio?.ctx.suspend();
   run.save();
-  forgetR();
+  forgetAsked();
   showScreen('paused');
 }
 function finishRace() {
   S.finalTime = clock() - S.raceStart;
   S.state = 'finished';
   run.clear();
-  forgetR();
+  forgetAsked();
   if (S.placing) endPlacing(false);
   beep(1320, 0.5);
   setTimeout(() => S.audio?.ctx.suspend(), 900);
@@ -226,21 +238,52 @@ function newCourse() {
   endRun();
   location.href = location.pathname + query((Math.random() * 1e9) >>> 0, chosenMode());
 }
-// R would end a run at one touch, so while there is one it has to be pressed twice. With the picture lost
-// the page asks for a reload, and R is what one would press for it.
-const ASK_R = 'Press R again for a new course · this run ends', ASK_MS = 3000;
-let askedR = -Infinity;
+// Some keys would spoil a run at one touch, so while there is one they have to be pressed twice. Only one is asked about at a time.
+const ASK = {
+  KeyR: 'Press R again for a new course · this run ends',
+  KeyT: 'Press T again for Arcade · this run then counts as Arcade',
+  KeyX: 'Press X again for test mode · this run will not count',
+}, ASK_MS = 3000;
+let asked = null, askedAt = 0;
+function sure(key) {                // says whether this is the second time
+  const again = asked === key && performance.now() - askedAt < ASK_MS;
+  forgetAsked();
+  if (again) return true;
+  asked = key; askedAt = performance.now();
+  showToast(ASK[key], false, ASK_MS);
+  return false;
+}
+function forgetAsked() {
+  if (!asked) return;
+  dropToast(ASK[asked]);
+  asked = null;
+}
+// With the picture lost the page asks for a reload, and R is what one would press for it.
 function askNewCourse() {
   if (S.state === 'lost') { location.reload(); return; }
-  if (!racing() || performance.now() - askedR < ASK_MS) { newCourse(); return; }
-  askedR = performance.now();
-  showToast(ASK_R, false, ASK_MS);
+  if (!racing() || sure('KeyR')) newCourse();
 }
-function forgetR() {
-  if (askedR === -Infinity) return;
-  askedR = -Infinity;
-  dropToast(ASK_R);
+// The pause screen's buttons that end the run ask too, in their own words. Any other click or key puts the words back.
+let askedButton = null, itsWords = '', askedButtonTimer = 0;
+function sureClick(button) {
+  if (!racing() || askedButton === button) return true;
+  askedButton = button; itsWords = button.textContent;
+  button.textContent = 'Click again to end run';
+  askedButtonTimer = setTimeout(putBack, ASK_MS);
+  return false;
 }
+function putBack() {
+  if (!askedButton) return;
+  clearTimeout(askedButtonTimer);
+  askedButton.textContent = itsWords;
+  askedButton = null;
+}
+addEventListener('click', e => { if (e.target !== askedButton) putBack(); }, true);
+addEventListener('keydown', e => {
+  if (!askedButton) return;
+  if (e.target !== askedButton || !['Enter', 'NumpadEnter', 'Space'].includes(e.code)) putBack();
+  else if (e.repeat) e.preventDefault();             // Enter held down would press it again
+}, true);
 // The lesson is another page. A run in progress has been saved by the pause and waits, unless the browser keeps
 // nothing (storage off or full): then the first click only says that the run would be lost.
 const ASK_LESSON = 'This run cannot be saved here · click again to leave it for the lesson', ASK_LESSON_MS = 5000;
@@ -256,11 +299,11 @@ function openLesson() {
 function forgetLesson() { askedLesson = -Infinity; dropToast(ASK_LESSON); }
 const onClick = (selector, fn) => { for (const b of document.querySelectorAll(selector)) b.addEventListener('click', fn); };
 onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) begin(chosenMode()); });     // the mouse and the sound may only be taken inside the click
-onClick('[data-new]', newCourse);
+onClick('[data-new]', e => { if (sureClick(e.currentTarget)) newCourse(); });
 onClick('[data-lesson]', openLesson);
 onClick('[data-first-run]', () => { location.href = location.pathname + query((Math.random() * 1e9) >>> 0, 'arcade', 'sprint'); });
 onClick('[data-home]', () => { if (S.state === 'paused') track('lesson-left', { step: stepNumber() }); location.href = location.pathname + HOME; });
-onClick('[data-again]', () => { endRun(); location.href = location.pathname + query(seed, chosenMode()); });
+onClick('[data-again]', e => { if (!sureClick(e.currentTarget)) return; endRun(); location.href = location.pathname + query(seed, chosenMode()); });
 onClick('#modes button', () => { if (S.state === 'menu') setMode(chosenMode()); });
 
 // The picture lost (fail.js), now or already while loading (boot.js): there is no race without it.
@@ -277,6 +320,16 @@ const showFound = i => $('dot' + i).classList.add('found');
 if (restored) {
   foxes.forEach((f, i) => { if (f.found) showFound(i); });
   updateHud(receiverLevel());                      // hidden behind the pause screen, but right from the first moment of Resume
+}
+
+// Arcade says so before the finish ends a run with foxes missing: once each time you come near.
+let finishTold = false;
+function tellFinish() {
+  const d = Math.hypot(finish.x - player.x, finish.z - player.z), left = CFG.foxCount - S.punches.length;
+  if (d > 60) finishTold = false;
+  if (finishTold || d > 25 || !left || S.mode !== 'arcade') return;
+  finishTold = true;
+  showToast(`The finish ends your run · ${left} ${left === 1 ? 'fox' : 'foxes'} left`, true, 4000);
 }
 
 // ───────────────────────── Loop ─────────────────────────
@@ -305,6 +358,8 @@ function update(dt) {
   });
   if (LESSON ? teach(dt) : Math.hypot(finish.x - player.x, finish.z - player.z) < CFG.finishRadius) { finishRace(); return; }
 
+  if (!LESSON) tellFinish();
+  tellLook();
   run.saveNowAndThen();
   const rx = receiverLevel();
   updateSound(rx, dt);

@@ -3,7 +3,7 @@
 // it would look different.
 
 import { CFG, LESSON, FOX_CODES, FOX_COLORS, COURSE_COLOR, stored, keep } from './config.js';
-import { foxes } from './world.js';
+import { foxes, course } from './world.js';
 import { S, player } from './state.js';
 import { activeFox, antennaPattern, clock } from './receiver.js';
 
@@ -18,14 +18,27 @@ $('foxDots').innerHTML = foxes.map((f, i) => `<span class="chip dot" id="dot${i}
 
 // Messages show over the menus too, as some keys work in both. One that is only about the running race
 // (`ofRace`) goes at once when a menu comes up, and does not come back on Resume.
-let toastTimer = 0;
-export function showToast(text, ofRace = false, ms = 1800) {
+// `standing` is one that stays for as long as it is true: any other takes its place, and then it comes back.
+let toastTimer = 0, standing = '';                   // toastTimer: 0 when no other message is up
+function putToast(text, ofRace) {
   const toast = $('toast');
   toast.textContent = text; toast.classList.add('show'); toast.classList.toggle('ofRace', ofRace);
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), ms);
 }
-export function dropToast(text) { if ($('toast').textContent === text) $('toast').classList.remove('show'); }
-export function dropRaceToast() { if ($('toast').classList.contains('ofRace')) $('toast').classList.remove('show'); }
+function endToast() {
+  clearTimeout(toastTimer); toastTimer = 0;
+  if (standing) putToast(standing, true); else $('toast').classList.remove('show');
+}
+export function showToast(text, ofRace = false, ms = 1800) {
+  putToast(text, ofRace);
+  clearTimeout(toastTimer); toastTimer = setTimeout(endToast, ms);
+}
+export function dropToast(text) { if (toastTimer && $('toast').textContent === text) endToast(); }
+export function dropRaceToast() { standing = ''; if ($('toast').classList.contains('ofRace')) endToast(); }
+export function standToast(text) {                   // '' for none
+  if (text === standing) return;
+  standing = text;
+  if (!toastTimer) endToast();
+}
 
 const shown = {};                                    // what is on the screen now, by name
 const changed = (name, value) => shown[name] !== value && (shown[name] = value, true);
@@ -92,9 +105,23 @@ export function drawCompass() {
   cctx.fillStyle = '#fff'; cctx.beginPath(); cctx.moveTo(0, -(R - 20)); cctx.lineTo(9, -(R - 2)); cctx.lineTo(-9, -(R - 2)); cctx.closePath(); cctx.fill();
 }
 
+// The time limit: a message as each of these is reached, and a colour on the clock. What has been said goes by the
+// run's time, so a run taken up again after a refresh is not told twice: the first look at the clock says nothing.
+const LIMIT = course.limitMin * 60, LIMIT_SAYS = ['', '5 minutes left', '1 minute left', 'Over the time limit · this run no longer counts'];
+let limitTold = null;
+function tellLimit(time) {
+  const now = time > LIMIT ? 3 : time >= LIMIT - 60 ? 2 : time >= LIMIT - 300 ? 1 : 0;
+  if (changed('limit', now)) { $('time').classList.toggle('late', now === 1 || now === 2); $('time').classList.toggle('over', now === 3); }
+  if (limitTold !== null && now > limitTold) showToast(LIMIT_SAYS[now], true, 4000);
+  limitTold = Math.max(limitTold ?? 0, now);
+}
+
 export function updateHud(rx) {
   const time = Math.max(0, clock() - S.raceStart), deg = Math.round(degrees(-player.yaw)) % 360;      // the race starts a moment after the button is pressed
   text('time', fmt(time));
+  if (!LESSON) tellLimit(time);
+  style('testTag', 'display', S.test || S.tested ? 'block' : 'none');
+  text('testTag', S.test ? 'Test mode · X turns it off' : 'Test run · does not count');
   showKeys(keysWanted ?? (time < KEYS_SECONDS && !LESSON));
   text('heading', `${String(deg).padStart(3, '0')}° ${CARDINALS[Math.round(deg / 45) % 8]}`);
   text('gain', `${S.gainDb > 0 ? '+' : ''}${S.gainDb} dB`);

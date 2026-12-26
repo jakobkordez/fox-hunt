@@ -62,7 +62,7 @@ $('slotLabel').textContent = CFG.slotSeconds;
 
 const HEADING = {
   menu: () => LESSON ? ['First lesson', 'Find one fox, step by step'] : ['Fox Hunt', 'Radio direction finding in the forest'],
-  paused: () => ['Paused', LESSON ? 'First lesson' : `${fmt(Math.max(0, clock() - S.raceStart))} of ${course.limitMin}:00 · ${FORMAT.label} · course ${seed}`],
+  paused: () => ['Paused', LESSON ? 'First lesson' : `${S.punches.length} of ${CFG.foxCount} foxes found · ${fmt(Math.max(0, clock() - S.raceStart))} of ${course.limitMin}:00\n${FORMAT.label} · course ${seed}`],
   finished: LESSON ? () => ['Lesson done', 'You found a fox and the finish'] : null,      // of a race, showResult() writes it
 };
 export function showScreen(name) {
@@ -218,7 +218,6 @@ export function setTest(on) {
 }
 const showTestSetting = choice('setTest', () => S.test ? 'on' : 'off', v => setTest(v === 'on'));
 function showTest() {
-  $('testTag').style.display = S.test ? 'block' : 'none';
   $('sheet').querySelector('.testNote').hidden = !S.test;
   sayRun();
   showTestSetting();
