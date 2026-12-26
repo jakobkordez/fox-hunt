@@ -9,6 +9,20 @@ import { follow } from './quality.js';
 
 // ── canopy map: how much of the sky the trees close off, over the whole ground ──
 const N = 512, CELL = 2 * EXT / N;
+// Every point of `to` is the mean of the nine round it in `from`, or of as many as there are at the border.
+function soften(from, to, n) {
+  const some = (x, z) => {
+    let v = 0, count = 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const px = x + dx, pz = z + dz;
+      if (px >= 0 && pz >= 0 && px < n && pz < n) { v += from[pz * n + px]; count++; }
+    }
+    return v / count;
+  };
+  for (let k = 0; k < n; k++) { to[k] = some(k, 0); to[(n - 1) * n + k] = some(k, n - 1); to[k * n] = some(0, k); to[k * n + n - 1] = some(n - 1, k); }
+  for (let z = 1; z < n - 1; z++) for (let i = z * n + 1, end = z * n + n - 1; i < end; i++)
+    to[i] = (from[i - n - 1] + from[i - n] + from[i - n + 1] + from[i - 1] + from[i] + from[i + 1] + from[i + n - 1] + from[i + n] + from[i + n + 1]) / 9;
+}
 export const canopyMap = (() => {
   const sum = new Float32Array(N * N);
   for (const t of trees) {
@@ -19,19 +33,12 @@ export const canopyMap = (() => {
       if (x >= 0 && z >= 0 && x < N && z < N) sum[z * N + x] += area * w;
     }
   }
-  let a = sum.map(v => Math.min(1, v * 1.5)), b = new Float32Array(N * N);
-  for (let pass = 0; pass < 2; pass++) {             // soften: the shade of a wood has no hard edge
-    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-      let v = 0, n = 0;
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-        const px = x + dx, pz = z + dz;
-        if (px >= 0 && pz >= 0 && px < N && pz < N) { v += a[pz * N + px]; n++; }
-      }
-      b[z * N + x] = v / n;
-    }
-    [a, b] = [b, a];
-  }
-  const tex = new THREE.DataTexture(Uint8Array.from(a, v => Math.round(v * 255)), N, N, THREE.RedFormat);
+  let a = new Float32Array(N * N), b = new Float32Array(N * N);
+  for (let i = 0; i < a.length; i++) a[i] = Math.min(1, sum[i] * 1.5);
+  for (let pass = 0; pass < 2; pass++) { soften(a, b, N); [a, b] = [b, a]; }       // the shade of a wood has no hard edge
+  const bytes = new Uint8Array(N * N);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = Math.round(a[i] * 255);
+  const tex = new THREE.DataTexture(bytes, N, N, THREE.RedFormat);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
@@ -41,7 +48,6 @@ const shared = {
   uCanopy: { value: canopyMap }, uCanopyScale: { value: 1 / (2 * EXT) }, uWind: clock,
   uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up }, uShadowHalf: shadowBox.half,
 };
-const f = v => v.toFixed(2);
 
 export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass on it
 
@@ -96,15 +102,18 @@ function liveFade([distance, band], reach) {
 export function dress(material, o = {}) {
   const before = material.onBeforeCompile;
   if (o.leaves || o.smooth) material.alphaToCoverage = true;
-  const fade = o.fadeOut ?? o.fadeIn, uFade = fade && liveFade(fade, o.reach);
+  const fade = o.fadeOut ?? o.fadeIn, uFade = fade && liveFade(fade, o.reach), uPatch = { value: o.patch };
+  if (o.fadeOut && !o.patch) material.userData.gone = fade[0] + fade[1] / 2;        // each copy is gone at this distance from you, at full reach
   if (o.reach) material.userData.reach = { name: o.reach, end: o.fadeIn ? 'near' : 'far' };
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
     Object.assign(shader.uniforms, shared);
     if (fade) shader.uniforms.uFade = uFade;       // where it begins, and how wide it is
+    if (o.patch) shader.uniforms.uPatch = uPatch;
     shader.vertexShader = /* glsl */`
       uniform float uWind;
       ${fade ? 'uniform vec2 uFade;' : ''}
+      ${o.patch ? 'uniform float uPatch;' : ''}
       ${GUST}
       varying vec3 vCanopyPos;
       varying float vCanopyH, vFadeD;
@@ -113,7 +122,7 @@ export function dress(material, o = {}) {
         #include <begin_vertex>
         #ifdef USE_INSTANCING
           vec3 dressRoot = instanceMatrix[3].xyz;
-          vFadeD = distance(${o.patch ? `(floor(dressRoot.xz / ${f(o.patch)}) + 0.5) * ${f(o.patch)}` : 'dressRoot.xz'}, cameraPosition.xz);
+          vFadeD = distance(${o.patch ? '(floor(dressRoot.xz / uPatch) + 0.5) * uPatch' : 'dressRoot.xz'}, cameraPosition.xz);
           ${o.sway ? /* glsl */`
             // The whole tree leans and rocks, and its leaves shiver: all of it more while a gust passes.
             float swayH = max(0.0, position.y - 1.2), swayT = uWind * 0.8 + dressRoot.x * 0.05 + dressRoot.z * 0.04, swayG = gustAt(dressRoot.xz);
@@ -201,7 +210,9 @@ export function dress(material, o = {}) {
       }`);
     shader.fragmentShader = fs;
   };
-  material.customProgramCacheKey = () => JSON.stringify(o) + (before ? before.toString() : '');
+  // Materials that differ only in what is a uniform share one shader. `key` stays, for what `before` puts in the text.
+  const text = JSON.stringify({ ...o, reach: undefined, patch: !!o.patch, fadeOut: !!o.fadeOut, fadeIn: !!o.fadeIn }) + (before ? before.toString() : '');
+  material.customProgramCacheKey = () => text;
   return material;
 }
 

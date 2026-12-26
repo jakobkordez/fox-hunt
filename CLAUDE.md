@@ -45,7 +45,8 @@ See README.md for the file map.
 - `npm run check:shaders` checks that the JS and the GLSL wind (below) still give the same numbers, and the clouds too.
 - Do not `import()` a source module from the page yourself: after an edit the dev server hands
   out a second copy, and everything it builds (every tree, for one) is then in the scene twice.
-- Grass is planted a couple of squares per frame, so call `render()` about 40 times after moving
+- Grass is planted a little in every frame (`plantSquare` is a generator; what is needed at once is
+  finished at once, two squares a frame), so call `render()` about 40 times after moving
   the player before judging a screenshot. Hide `#hud` for a clear view (the map, compass,
   crosshair and toast are inside it).
 - Shadows fall to the north-west (the sun is low in the south-east); look that way to check them.
@@ -55,6 +56,16 @@ See README.md for the file map.
 - The trails are one mesh (`src/gfx/terrain.js`, `PIECE`, `REACH`, `STRIDE`): its index holds only the
   pieces within 460 m of the player and is rebuilt every 20 m gone, so jump the player and `render()`
   before judging a far view. Road, path and small path share one material; the kind picks the look.
+- A patch is filled when you first come near it, during the race: `set` in `instances()` may draw no
+  random numbers and depend on nothing but its item, and what a patch needs at load (a shader, a
+  texture) must show in the first patch of its kind, which is filled at once. `cull()` looks at a patch
+  again only after you have gone `due` metres, so whether it shows may depend on your place and the level only.
+- What casts a shadow is drawn for it only while the shadow can fall in view: `cull()` and
+  `updateGrass()` set `castShadow` every frame by `shadowShows(ball)` (`src/gfx/stage.js`), after
+  `look()` has taken up where the camera is. Anything new that moves the camera must do so before `look()`.
+- To compare two versions pixel by pixel, hold `performance.now` and `requestAnimationFrame` before the
+  modules run, give both the same frames, `render()` and `readPixels` at once. A few pixels may differ
+  where crossing cards are equally far away: which is drawn first goes by which patch was filled first.
 - Streams run in a channel cut by the same code that benches the trails (end of `src/world.js`).
   Each stream point has `bed`, `y` (water level), `under` and `ford`; `world.crossings` lists where
   a stream meets a trail (`pipe` under a road, `slab` drain under a path, `ford` on a small path).
@@ -77,7 +88,8 @@ See README.md for the file map.
 - The wind is `gustAt(x, z, t)` in `src/gfx/shading.js`, once in JS and once in GLSL with the same
   numbers: change both (`npm run check:shaders` compares them). In a shader, `windIn(instanceMatrix)` is its direction for a turned copy.
 - The forest floor's litter (`src/gfx/floor.js`) is laid square by square as you come near, one square
-  a layer a frame, and stays laid; `render()` some 40 times after a jump, as for the grass. What lies
+  a layer a frame, and dropped when you are 60 m out of its reach (`drop` in `instancing.js`; the plants
+  of the banks likewise); `render()` some 40 times after a jump, as for the grass. What lies
   where follows the trees: `speciesOf`, and `soilAt` (`src/world.js`) for the colour of the ground.
 - `window.ardf.life` (`src/gfx/life.js`) moves the leaves, butterflies and birds on without waiting:
   `life.step(seconds)`, then `render()`; `life.counts` says what is alive, `life.meshes` hides a kind.
@@ -117,7 +129,7 @@ See README.md for the file map.
   stands still. `ardf.begin(ardf.S.mode)` goes on.
 - What a run counts as (`S.assisted`, `S.tested`) is marked only while `S.state` is `running`, or on Resume. T in a
   pause or on the start screen presses the other mode button, and does nothing where those are not shown.
-- Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `volume`,
+- Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `auto`, `volume`,
   `mouse` (times `CFG.mouseSens`), `receiver`, `keys`, `test`, `guide` (`seen` once How to play has been closed
   or a race started; until then it stands open), and `<format>:<seed>:<mode>` for a best run. The browser
   keeps them between test runs: clear what you changed, `foxhunt:test` above all.
@@ -149,7 +161,10 @@ See README.md for the file map.
 - `window.ardf.quality`: `level`, `mode`, `settings`, `set(mode)`, and `feed(ms, hidden)`, which takes the
   time of one race frame: call it with made-up times to drive the automatic mode. That mode goes down
   a level after 3 s under 40 frames a second (plus 2 s it ignores at the start and after a change), and
-  tries the next level up after 45 s of full speed, each level once only.
+  tries the next level up after 45 s of full speed, each level once only. If the lowest is slow too, it
+  goes to the highest one that was as fast (a 30 Hz cap, a slow processor) and takes that for full speed.
+  Where it settled is `foxhunt:auto` (`medium`, or `high 33.3` with the ms a frame took), and the next
+  page starts there: clear it after driving `feed`. `quality.set('auto')` starts again from `high`.
 - A level may change nothing that needs a new shader, and `follow(fn)` is how a module hears of a
   change. For a material that dissolves with distance, `reach` in `dress()` shrinks the fade and the
   range `instances()` draws it in together.

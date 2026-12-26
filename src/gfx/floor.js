@@ -5,7 +5,7 @@
 // map takes over a tenth of a second), and it is only seen from close by. So the ground is divided
 // into squares, and a square is laid the first time you come near it, one a frame. What lies there
 // depends only on the square, so it is the same whichever way you come. From then on instances()
-// has it, and takes it out of the scene and puts it back like everything else.
+// has it, until you have gone far away: then the square is dropped, and laid again if you come back.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -13,7 +13,7 @@ import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, vegClass, marshAt, trailEdge, streamDist, poolAt, inBlock, trees, foxes } from '../world.js';
 import { warmUp } from './stage.js';
 import { treeAtlas, atlasTile, floorScatter } from './textures.js';
-import { instances } from './instancing.js';
+import { instances, drop } from './instancing.js';
 import { dress } from './shading.js';
 import { speciesOf, stem, paint } from './plants.js';
 
@@ -97,7 +97,7 @@ const put = (layer, cx, cz, geometry, items, set) => {
     mesh.geometry = new THREE.BufferGeometry().copy(geometry);
     mesh.geometry.setAttribute('wanted', new THREE.InstancedBufferAttribute(Float32Array.from(list, it => it.wanted), 1));
   };
-  if (items.length) instances(geometry, layer.material, items, set, { far: layer.reach, exact: true, size: layer.size, at: () => middle, each: items[0].wanted === undefined ? null : choose });
+  return !items.length ? [] : instances(geometry, layer.material, items, set, { far: layer.reach, exact: true, size: layer.size, at: () => middle, each: items[0].wanted === undefined ? null : choose });
 };
 
 // Dead branches: one every few metres, more of them in one place than in another.
@@ -108,7 +108,7 @@ WOOD.lay = (cx, cz) => {
     const k = it.k = 0.55 + it.size * it.size * 0.9;
     if (roll < 0.3 + 0.7 * noise(it.x / 17 + 210, it.z / 17 + 270) && freeAlong(it.x, it.z, it.turn, 1.3 * k, 0.9 * k)) list.push(it);
   }
-  put(WOOD, cx, cz, branch, list, (it, d, tint) => {
+  return put(WOOD, cx, cz, branch, list, (it, d, tint) => {
     lay(d, it, 0.03 * it.k);
     if (it.over) d.quaternion.multiply(about.setFromAxisAngle(slope.set(1, 0, 0), Math.PI));
     d.scale.setScalar(it.k);
@@ -134,7 +134,7 @@ CARDS.lay = (cx, cz) => {
     const it = { x: (cx + (i + r()) / n) * CARDS.size, z: (cz + (j + r()) / n) * CARDS.size, turn: r() * 6.283, size: r(), hue: r() };
     if (r() < 0.75) list.push({ ...it, wanted: TILES[speciesOf({ x: it.x, z: it.z, cls: 1, sat: 0.5, hue: 0.5 })] ?? 0 });
   }
-  put(CARDS, cx, cz, card, list.filter(it => free(it.x, it.z, 0.9)), (it, d, tint) => {
+  return put(CARDS, cx, cz, card, list.filter(it => free(it.x, it.z, 0.9)), (it, d, tint) => {
     lay(d, it, 0.015 + it.hue * 0.02);
     const across = it.wanted === 3 ? 0.6 + it.size * 0.7 : 1 + it.size * 0.7;
     d.scale.set(across, 1, across);
@@ -155,7 +155,7 @@ SMALL.lay = (cx, cz) => {
     if (kind in SHAPES) for (let i = 0; i < 2; i++) list.push({ ...near(t, r, 0.9, 3.4), wanted: SHAPES[kind] });
     if (r() < 0.16) list.push({ ...near(t, r, 0.55, 1.5), wanted: SHAPES.mushrooms });
   }
-  put(SMALL, cx, cz, smallThings, list.filter(it => free(it.x, it.z, 1.2)), (it, d, tint) => {
+  return put(SMALL, cx, cz, smallThings, list.filter(it => free(it.x, it.z, 1.2)), (it, d, tint) => {
     lay(d, it, 0);
     d.scale.setScalar(0.8 + it.size * 0.5);
     tint.setHSL(0.08, 0.25, 0.66 + it.hue * 0.3);
@@ -163,20 +163,25 @@ SMALL.lay = (cx, cz) => {
   });
 };
 
-// Lay the squares that have come within reach, one a layer a frame.
-const layers = [WOOD, CARDS, SMALL];
-for (const layer of layers) layer.laid = new Set();
-export function updateFloor(x, z) {
+// Lay the squares that have come within reach, one a layer a frame. One that is still a few metres
+// out of reach waits for a frame in which nothing else is being laid or planted (`busy`).
+const layers = [WOOD, CARDS, SMALL], EARLY = 4, FORGET = 60;         // metres
+for (const layer of layers) layer.laid = new Map();
+export function updateFloor(x, z, busy) {
   for (const { size, reach, laid, lay } of layers) {
-    const cx0 = Math.floor(x / size), cz0 = Math.floor(z / size), n = Math.ceil(reach / size);
+    const cx0 = Math.floor(x / size), cz0 = Math.floor(z / size), n = Math.ceil(reach / size), away = (cx, cz) => Math.hypot((cx + 0.5) * size - x, (cz + 0.5) * size - z);
     search: for (let dz = -n; dz <= n; dz++) for (let dx = -n; dx <= n; dx++) {
       const cx = cx0 + dx, cz = cz0 + dz, key = cx + 1000 * cz;
-      if (laid.has(key) || Math.hypot((cx + 0.5) * size - x, (cz + 0.5) * size - z) > reach + 4) continue;     // a little early, so it is there before it shows
-      laid.add(key);
-      lay(cx, cz);
+      if (laid.has(key)) continue;
+      const far = away(cx, cz);
+      if (far > reach + EARLY || (busy && far > reach)) continue;
+      laid.set(key, { cx, cz, patches: lay(cx, cz) });
+      busy = true;
+      for (const [old, square] of laid) if (away(square.cx, square.cz) > reach + FORGET) { drop(square.patches, 'wanted' in (square.patches[0]?.mesh.geometry.attributes ?? {})); laid.delete(old); }
       break search;
     }
   }
+  return busy;
 }
 
 // None of it is there until the game runs: ask for its shaders now.

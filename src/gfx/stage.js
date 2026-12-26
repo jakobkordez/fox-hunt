@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { TEST } from '../config.js';
-import { heightRange } from '../world.js';
+import { heightRange, GH } from '../world.js';
 import { follow, quality } from './quality.js';
 
 export const canvas = document.getElementById('view');
@@ -130,6 +130,24 @@ function aimSun(p) {
     .addScaledVector(lightUp, snap(p.dot(lightUp)))
     .addScaledVector(SUN_DIR, p.dot(SUN_DIR));
   sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 260);
+}
+
+// Whether the shadow of a thing inside `ball` can fall on anything in the picture: the ball, drawn out
+// away from the sun until it is under the lowest ground there is, against the sides of what you see.
+// Most of what stands round you throws its shadow somewhere else, and need not be drawn for it.
+const seen = new THREE.Frustum(), seenMatrix = new THREE.Matrix4(), LOWEST = GH.reduce((a, b) => Math.min(a, b)) - 5, BLUR = 1.5;      // metres to spare: for channels and pools, and for a soft edge. (heightRange leaves out the land round the course)
+export function look() {                         // call once the camera is where it will be for the frame
+  camera.updateWorldMatrix(false, false);
+  seen.setFromProjectionMatrix(seenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+}
+export function shadowShows({ center: { x, y, z }, radius }) {
+  const r = radius + BLUR, long = Math.max(0, (y + r - LOWEST) / SUN_DIR.y);
+  for (let i = 0; i < 6; i++) {
+    if (i === 4) continue;                       // the far side of the view: the shadows do not reach that far
+    const { normal: n, constant } = seen.planes[i], here = n.x * x + n.y * y + n.z * z + constant;
+    if (Math.max(here, here - long * (n.x * SUN_DIR.x + n.y * SUN_DIR.y + n.z * SUN_DIR.z)) < -r) return false;
+  }
+  return true;
 }
 
 // ── clouds, and the shade they throw. The clouds are noise on a flat layer (`cloudCover`): the sky
