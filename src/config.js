@@ -25,8 +25,15 @@ lap('page and libraries');
 export const TEST = params.has('test');          // ?test=1 starts in test mode (X, or the settings, switch it), and has shader errors read as they happen
 export const initialTest = TEST || stored('test') === 'on';
 let testInUrl = TEST;
-// Switching test mode off takes it out of the page's address too, or the next course would start with it again.
-export function keepTest(on) { keep('test', on ? 'on' : 'off'); testInUrl &&= on; }
+// Switching test mode off takes it out of the page's address too, or a reload or the next course would start with it again.
+export function keepTest(on) {
+  keep('test', on ? 'on' : 'off');
+  if (on || !testInUrl) return;
+  testInUrl = false;
+  const url = new URL(location.href);
+  url.searchParams.delete('test');
+  try { history.replaceState(null, '', url); } catch { /* file:// */ }
+}
 
 // The two race formats. Both have five foxes taking turns on one frequency. The distances are the
 // course-setting rules: how far a fox must be from the start, from the other foxes and from the

@@ -107,7 +107,16 @@ See README.md for the file map.
   and `.onMenu`, `.onPaused`, `.onEither` (those two), `.onFinished` … mark what belongs to which. Beside
   it, one `.pane` at a time: `guide`, `keyTable`, `legend`, `settings` (`[data-pane=…]` opens it, Esc closes it).
   While a menu is up the HUD is hidden, all but its messages. `ardf.begin(mode)` starts a race from any
-  of them without clicking; by hand it is `[data-start]`, `[data-new]`, `[data-again]`.
+  of them without clicking; by hand it is `[data-start]`, `[data-new]`, `[data-again]`. On the start screen
+  `[data-start]` first looks at the course field (`takeCourse()`): with another course typed there it opens that
+  one's start screen, with nonsense it says so, and neither starts a race. `begin()` does not look at the field.
+- Leaving the page pauses a running race: on `blur` of the window, and when the tab turns hidden. Only the
+  event counts, not how the page is when it loads, so a pane that is hidden or unfocused all along runs on. A pane
+  that had the focus (a `computer` click gives it) or was on screen can lose it half-way: then
+  `ardf.S.state` is `paused` and `ardf.S.left` is true (false for a pause by Esc), and the race clock
+  stands still. `ardf.begin(ardf.S.mode)` goes on.
+- What a run counts as (`S.assisted`, `S.tested`) is marked only while `S.state` is `running`, or on Resume. T in a
+  pause or on the start screen presses the other mode button, and does nothing where those are not shown.
 - Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `volume`,
   `mouse` (times `CFG.mouseSens`), `receiver`, `keys`, `test`, `guide` (`seen` once How to play has been closed
   or a race started; until then it stands open), and `<format>:<seed>:<mode>` for a best run. The browser
@@ -121,7 +130,8 @@ See README.md for the file map.
   `ardf.stage.renderer.forceContextLoss()`. A lost picture is not taken back, only reloaded.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
 - Test mode (`?test=1`, the X key, or the settings): endless stamina, a 14 m/s sprint and every fox
-  shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done.
+  shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
+  (that also takes `test=1` out of the address).
 - `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
 - `?quality=auto|high|medium|low` sets how much the picture may cost (`src/gfx/quality.js`; the row
   "Graphics" in the settings, and the choice is remembered, so say `&quality=high` when comparing views).

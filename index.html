@@ -67,10 +67,10 @@
   #heading { display: inline-block; padding: 0 .6em; margin-bottom: .3em; font-weight: 600; }
   #compass { display: block; width: 8em; height: 8em; }
   #map { width: 17em; height: 17em; border-radius: .4em; box-shadow: 0 0 0 1px rgba(11,17,12,.7), 0 .2em 1em rgba(0,0,0,.4);
-    background: #f4f1e4; pointer-events: auto; }
+    background: #f4f1e4; }
   #map.large { --size: min(90vmin, 100vw - 2 * (var(--side) + var(--edge))); position: fixed; left: 50%; top: 50%; width: var(--size); height: var(--size);
     transform: translate(-50%, -50%); }
-  body.placing #map { cursor: crosshair; }
+  body.placing #map { cursor: crosshair; pointer-events: auto; }       /* any other click on it is one on the forest, and takes the mouse */
 
   /* where you are looking: two short strokes, open in the middle */
   #crosshair { position: absolute; left: 50%; top: 50%; width: 2px; height: 26px; margin: -13px 0 0 -1px; opacity: .8;
@@ -94,7 +94,7 @@
   #overlay.hide { display: none; }
   body.menus #hud { z-index: 1; }                                      /* only its messages show then, over the menus */
   body.menus #hud > :not(#toast) { visibility: hidden; }
-  body.menus #hud #keysHint { visibility: hidden; }
+  body.menus #hud #keysHint { visibility: hidden; transition: none; }  /* at once: its fade would show over the menu */
   #overlay:not([data-screen=loading]) .onLoading, #overlay:not([data-screen=menu]) .onMenu, #overlay:not([data-screen=paused]) .onPaused,
   #overlay:not([data-screen=menu], [data-screen=paused]) .onEither,
   #overlay:not([data-screen=finished]) .onFinished, #overlay:not([data-screen=failed]) .onFailed,

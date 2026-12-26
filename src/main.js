@@ -11,8 +11,8 @@ import { initAudio, beep, updateSound } from './audio.js';
 import { canvas, resize, render, renderStats, reportShaders, stage, life } from './scene.js';
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, drawCompass, updateHud, toggleKeys } from './hud.js';
-import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
-import { showFailure } from './fail.js';
+import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
+import { pictureLost } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
 
 const { foxes, finish, course } = world;
@@ -31,7 +31,7 @@ function plotBearing() {
     S.placing = { yaw: player.yaw }; S.ghost = null;
     document.body.classList.add('placing');
     setMapLarge(true);
-    document.exitPointerLock?.();
+    if (document.pointerLockElement === canvas) { letGo = performance.now(); document.exitPointerLock(); }
   }
 }
 function endPlacing(relock) {
@@ -74,14 +74,24 @@ addEventListener('keydown', e => {
     case 'Escape': escape(); break;
     case 'Minus': case 'NumpadSubtract': turnVolume(1 / 1.4); break;
     case 'Equal': case 'NumpadAdd': turnVolume(1.4); break;
-    case 'KeyT': setMode(S.mode === 'arcade' ? 'sim' : 'arcade'); break;
+    case 'KeyT':                                   // where there is a choice of mode on the screen, T presses the other button
+      if (running) setMode(S.mode === 'arcade' ? 'sim' : 'arcade');
+      else if (['menu', 'paused'].includes(screen())) $('modes').querySelector('[aria-pressed=false]').click();
+      break;
     case 'KeyR': if (!e.ctrlKey && !e.metaKey) newCourse(); break;
-    case 'KeyX': setTest(!S.test); break;
+    case 'KeyX': if (screen() !== 'failed') setTest(!S.test); break;
     case 'KeyV': setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Ferrite-rod receiver' : 'Loop receiver'); break;
   }
 });
 addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); mouseSenseL = mouseSenseR = false; });
+// Leaving the page (another window, another tab) pauses the race. Only the leaving itself counts: a
+// page that was never in front, as in automated checks, runs on.
+function leave() {
+  keys.clear(); mouseSenseL = mouseSenseR = false;
+  if (S.state === 'running') { pause(); S.left = true; }
+}
+addEventListener('blur', leave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
 addEventListener('wheel', e => { if (S.state === 'running') setGain(-Math.sign(e.deltaY) * CFG.gainStep); }, { passive: true });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
@@ -110,10 +120,14 @@ function lockPointer() {
 // Esc releases the mouse, and the browser does not let a page stop that. With the big map open it
 // only closes the map and the race goes on (the next click takes the mouse back); otherwise it pauses.
 let released = -Infinity;
+let letGo = -Infinity;             // when the game itself last let the mouse go, to place a bearing: that release may come late, and is no Esc
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement === canvas) return;
   released = performance.now();
+  const ours = released - letGo < 1000;
+  letGo = -Infinity;
   if (S.state !== 'running' || S.placing) return;
+  if (ours) { showToast('Click to look around'); return; }
   if (mapIsLarge()) { setMapLarge(false); showToast('Map closed · click to look around'); } else pause();
 });
 // Esc as a key press. While the mouse is held it is the release above that counts, even in a browser that sends both.
@@ -126,10 +140,11 @@ function escape() {
 
 // ───────────────────────── Race flow ─────────────────────────
 const racing = () => S.state === 'running' || S.state === 'paused';
+const screen = () => $('overlay').dataset.screen;                 // the menu that is up; during a race, the last one that was
 function setMode(m) {
   if (S.placing) endPlacing(true);
   S.mode = m;
-  if (m === 'arcade' && racing()) S.assisted = true;
+  if (m === 'arcade' && S.state === 'running') S.assisted = true;
   document.body.classList.toggle('arcade', m === 'arcade');
   chooseMode(m);
   try { history.replaceState(null, '', query(seed, m)); } catch { /* file:// */ }
@@ -143,11 +158,15 @@ function begin(m) {
   lockPointer();
   if (!S.audio) S.audio = initAudio();
   S.audio.ctx.resume();
-  if (S.state === 'menu') { S.raceStart = S.audio.t0; S.assisted = m === 'arcade'; }
-  S.state = 'running';
+  if (S.state === 'menu') S.raceStart = S.audio.t0;
+  S.state = 'running'; S.left = false;
+  // What a run counts as goes by what was on while it was run. Whatever was only tried in a menu costs nothing.
+  if (m === 'arcade') S.assisted = true;
+  if (S.test) S.tested = true;
   hideMenus();
 }
 function pause() {
+  if (S.placing) endPlacing(false);
   S.state = 'paused';
   S.audio?.ctx.suspend();
   showScreen('paused');
@@ -170,23 +189,22 @@ function finishRace() {
   showScreen('finished');
 }
 function newCourse() {
-  location.href = location.pathname + query((Math.random() * 1e9) >>> 0, S.mode);
+  location.href = location.pathname + query((Math.random() * 1e9) >>> 0, chosenMode());
 }
 const onClick = (selector, fn) => { for (const b of document.querySelectorAll(selector)) b.addEventListener('click', fn); };
-onClick('[data-start]', () => begin(chosenMode()));               // the mouse and the sound may only be taken inside the click
+onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) begin(chosenMode()); });     // the mouse and the sound may only be taken inside the click
 onClick('[data-new]', newCourse);
 onClick('[data-again]', () => { location.href = location.pathname + query(seed, S.mode); });
 onClick('#modes button', () => { if (S.state === 'menu') setMode(chosenMode()); });
 
-// The browser can take the picture away: a graphics driver restart, or too many pages with 3D.
-// Everything on the graphics card went with it, so the page has to be loaded again.
+// The picture lost (fail.js), now or already while loading (boot.js): there is no race without it.
+if (screen() === 'failed') S.state = 'lost';
 canvas.addEventListener('webglcontextlost', () => {
   const wasRacing = racing();
   S.state = 'lost';
   S.audio?.ctx.suspend();
   document.exitPointerLock?.();
-  showFailure('The picture was lost', 'The browser took the graphics away from the game. The graphics driver may have restarted, or too many pages were using it. '
-    + (wasRacing ? 'This run is over, but reloading gives you the same course.' : 'Reload to get it back, on the same course.'));
+  pictureLost(wasRacing);
 });
 
 // ───────────────────────── Loop ─────────────────────────
