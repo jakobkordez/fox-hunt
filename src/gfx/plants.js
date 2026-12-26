@@ -51,17 +51,34 @@ export function stem(from, to, r0, r1, shade, { tile = shade.tile ?? 2, span = 2
   g.translate(a.x, a.y, a.z);
   return paint(atlasTile(g, tile), shade);
 }
-// A trunk widens into the ground, and a thick one shows a few roots.
+// A root of a thick tree: out from the foot at a low angle as far as it would show on level ground, then steeply down, so
+// that its end is in the ground on the steepest slope a tree stands on. It is open underneath, where nobody sees it.
+function root(c, s, from, knee, to, thick, shade) {
+  const ends = [[from, 0.3, thick * 0.4], [knee, 0.08, thick * 0.32], [to, -1.3, 0]], p = [], n = [], uv = [], index = [];
+  ends.forEach(([out, y, r], ring) => {
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 3 - 0.5) * 4.4, side = Math.sin(a), up = Math.cos(a), lie = ring === 2 ? 0.9 : ring * 0.5;        // which way is outward turns over the bend
+      p.push(c * (out + up * r * lie) - s * side * r, y + up * r * (1 - lie * 0.5), s * (out + up * r * lie) + c * side * r);
+      n.push(c * up * lie - s * side, up * (1 - lie * 0.5), s * up * lie + c * side); uv.push(i / 3, 1 - ring / 2);
+      if (ring && i < 3) { const b = ring * 4 + i; index.push(b - 4, b - 3, b); if (ring === 1) index.push(b - 3, b + 1, b); }
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  for (const [name, list, size] of [['position', p, 3], ['normal', n, 3], ['uv', uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+  g.setIndex(index); g.normalizeNormals();
+  return paint(atlasTile(g, shade.tile ?? 2), shade);
+}
+// A trunk widens into the ground, and a thick one shows a few roots. Both go on far below it, for the lower side on a slope.
 function trunk(height, rBase, rTop, shade, span = 2, rooted = rBase >= 0.19) {
   if (!rooted) return stem([0, 0, 0], [0, height, 0], rBase, rTop, shade, { span });
   const waist = rBase + (rTop - rBase) * 0.95 / height, parts = [];        // the foot curves out below a metre, in two steps
   const low = y => (0.95 - y) / Math.min(span, 2);                         // the bark runs on over the joins
   parts.push(stem([0, 0.95, 0], [0, height, 0], waist, rTop, shade, { span }),
     stem([0, 0.25, 0], [0, 0.95, 0], rBase * 1.2, waist, shade, { span: 99, v: [low(0.25), 0] }),
-    stem([0, -0.1, 0], [0, 0.25, 0], rBase * 1.6, rBase * 1.2, shade, { span: 99, v: [low(-0.1), low(0.25)] }));
+    stem([0, -1.3, 0], [0, 0.25, 0], rBase * 2.2, rBase * 1.2, shade, { span: 99, v: [1, low(0.25)] }));
   for (let i = 0; i < 3 && rBase >= 0.24; i++) {
-    const a = (i + rnd() * 0.7) / 3 * 6.283, c = Math.cos(a), s = Math.sin(a), reach = rBase * (3.2 + rnd() * 1.4);
-    parts.push(stem([c * rBase * 0.9, 0.3, s * rBase * 0.9], [c * reach, -0.14, s * reach], rBase * 0.4, rBase * 0.1, shade, { span: 99, sides: 5 }));
+    const a = (i + rnd() * 0.7) / 3 * 6.283, c = Math.cos(a), s = Math.sin(a), from = rBase * 0.9, long = rBase * (3.2 + rnd() * 1.4) - from;
+    parts.push(root(c, s, from, from + long * 0.3, from + long * 0.54, rBase, shade));
   }
   return mergeGeometries(parts);
 }
@@ -735,6 +752,14 @@ function thinLeaves(geo) {
   geo.index.needsUpdate = true;                    // the old order went to the graphics card when the pictures were taken
   return share => geo.setDrawRange(0, ends[Math.min(cards.length, Math.max(FEWEST, Math.round(cards.length * share)))]);
 }
+// The ball round a tree goes by what is above the ground: what its foot has below it would only have more trees and shadows drawn.
+const ballAbove = geo => {
+  const top = new THREE.BufferGeometry();
+  top.setAttribute('position', new THREE.BufferAttribute(geo.attributes.position.array.map((v, i) => i % 3 === 1 ? Math.max(v, -0.17) : v), 3));
+  top.computeBoundingSphere();
+  geo.boundingSphere = top.boundingSphere;
+  return geo;
+};
 const nearLists = new Map(), farLists = new Map();
 export const treeCount = {};
 for (const t of trees) {
@@ -750,7 +775,7 @@ for (const t of trees) {
 for (const { spec, shape, lod, list } of nearLists.values()) {
   spec.stand ??= standFor(spec);
   spec.built ??= {};
-  instances(spec.built[shape] ??= spec.shapes[shape](), spec.far ? lod.detailed : foliage, list, spec.stand,
+  instances(spec.built[shape] ??= ballAbove(spec.shapes[shape]()), spec.far ? lod.detailed : foliage, list, spec.stand,
     spec.far ? { far: lod.to, exact: true, size: lod.size, shadow: lod.shadow, crowd: true, order: lod === POLES ? ORDER.poles : ORDER.trees } : { far: lod.to + 80, size: lod.size, shadow: true, crowd: true, order: ORDER.trees });
 }
 // Every far tree in a patch is one draw, whatever its shape: each copy carries the corner and size
@@ -1038,6 +1063,7 @@ instances(tuftGeo, tuftMaterial(sedgeTuft, 150, 170), reeds, (r, d, tint) => {
 // square by square as you come near and removed when you have left. The brush is what makes a
 // thicket slow: head-high and too close together to run between, it has to be pushed through.
 const SQUARE = 24, REACH = 50, STEP = 0.38, UNDER_TREES = 0.68;   // a planting point every STEP metres; under trees only this share of them is used
+const BRUSH_SLOPE = 0.25;        // how far a bush is slanted to follow the ground
 const BRUSH_FADE = [45, 11];     // the distance at which brush dissolves, and the width of the band it does so in
 const grassMaterial = tuftMaterial(grassTuft, 13, 50, true), meadowMaterial = tuftMaterial(meadowPlants, 13, 50, true, undefined, false, undefined, MEADOW_GRID);      // under trees; on open land and in marshes
 const herbMaterial = tuftMaterial(herbTop, 26, 50, false, undefined, true), brushMaterial = tuftMaterial(brushTuft, 0, 0, false, BRUSH_FADE, false, 'all'), brushShadow = fadingShadow(brushTuft, 0.5, BRUSH_FADE);
@@ -1140,8 +1166,13 @@ function* plantSquare(cx, cz) {
       const t = order[n];
       let w, h, kind = null, lean = 0;
       // It stands upright, but its foot lies along the slope: on a level foot, half of it would be in the hill and half in the air.
-      const y = groundAt(t.px, t.pz), step = list === brush ? 0.9 : 0.3, slope = (x, z) => Math.max(-1.2, Math.min(1.2, (groundAt(x, z) - y) / step)), sx = slope(t.px + step, t.pz), sz = slope(t.px, t.pz + step);
-      if (list === brush) ({ w, h, lean } = brushAt(t, tint));
+      const y = groundAt(t.px, t.pz), step = list === brush ? 0.9 : 0.3, slope = (x, z) => Math.max(-1.2, Math.min(1.2, (groundAt(x, z) - y) / step)), across = slope(t.px + step, t.pz), along = slope(t.px, t.pz + step);
+      let sx = across, sz = along, sink = 0.02;
+      if (list === brush) {                        // leaves drawn out along a steep slope look combed: a bush follows it only so far, and stands deeper instead, its top where it was
+        ({ w, h, lean } = brushAt(t, tint));
+        const steep = Math.hypot(sx, sz);
+        if (steep > BRUSH_SLOPE) { sx *= BRUSH_SLOPE / steep; sz *= BRUSH_SLOPE / steep; sink += (steep - BRUSH_SLOPE) * w * 0.6; h += sink; }
+      }
       else if (list === herbs) { w = 0.5 + t.size * 0.4; h = 0.14 + t.size * 0.16; tint.setHSL(0.19 + t.hue * 0.1, 0.2, 0.56 + t.size * 0.3); }
       else {
         if (list === grass || t.thin) { kind = KIND.thin; w = 0.4 + t.size * 0.4; h = 0.12 + t.size * 0.14; tint.copy(SHADE_GRASS).multiplyScalar(0.88 + t.hue * 0.24); }        // the canopy's shade does the rest
@@ -1149,7 +1180,7 @@ function* plantSquare(cx, cz) {
         if (list === open && !t.thin) w *= Math.sqrt(1 + sx * sx + sz * sz);       // there is more ground to cover on a slope than the planting points, laid out on the level, allow for
         if (list === open) { tint.r += kind[0]; tint.g += kind[1]; tint.b += kind[2]; }
       }
-      dummy.position.set(t.px, y - 0.02, t.pz); dummy.rotation.set(0, t.hue * 6.283, 0); dummy.scale.set(w, h, w);
+      dummy.position.set(t.px, y - sink, t.pz); dummy.rotation.set(0, t.hue * 6.283, 0); dummy.scale.set(w, h, w);
       dummy.updateMatrix();
       const e = dummy.matrix.elements;
       e[1] = sx * e[0] + sz * e[2]; e[9] = sx * e[8] + sz * e[10];

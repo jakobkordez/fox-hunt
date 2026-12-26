@@ -8,34 +8,37 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seed, mulberry32, lap } from '../config.js';
 import { groundAt, streams, crossings, trailEdge, inBlock, CHANNEL } from '../world.js';
 import { scene } from './stage.js';
-import { rockMap, rockNormal } from './textures.js';
+import { rockMap } from './textures.js';
 import { dress } from './shading.js';
 import { weather } from './props.js';
 import { instances } from './instancing.js';
 
 const r = mulberry32((seed ^ 0x57ea3b0d) >>> 0);
-const rock = dress(new THREE.MeshStandardMaterial({ map: rockMap, normalMap: rockNormal, roughness: 0.95 }), { canopy: 'full', key: 'rock' });
+const rock = dress(weather(new THREE.MeshStandardMaterial({ map: rockMap, color: 0xc8c4b8, roughness: 0.95 }), 0.04, 3), { canopy: 'full', key: 'boulder' });       // the boulders' rock and their shader, with finer markings, and damp at the foot. (`weather` does not lay on the `map` by itself: it is named so that the stones' shadows use a shader there is.)
 
-// ── stones: a lump a metre across before it is scaled, flatter than it is wide ──
+// ── stones: a lump a metre across before it is scaled, flatter than it is wide, with a few faces worn flat ──
 const lump = (() => {
   const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, bump = mulberry32(77);
   const knobs = [...Array(7)].map(() => { const a = bump() * 6.283, u = bump() * 2 - 1, s = Math.sqrt(1 - u * u); return [Math.cos(a) * s, u, Math.sin(a) * s, 0.12 + bump() * 0.2]; });
+  const flats = [[0.1, 0.98, 0.17, 0.72], [0.8, 0.35, 0.49, 0.74], [-0.62, 0.42, 0.66, 0.7], [-0.72, 0.3, -0.62, 0.78], [0.45, 0.5, -0.74, 0.7]];
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    let k = 0.82;
+    let k = 0.82, cut = 9;
     for (const [kx, ky, kz, size] of knobs) k += size * Math.max(0, x * kx + y * ky + z * kz) ** 3;
+    for (const [kx, ky, kz, far] of flats) { const d = x * kx + y * ky + z * kz; if (d > 0.1) cut = Math.min(cut, far / d); }
+    k = Math.min(k, cut);
     p.setXYZ(i, x * k, y * k * 0.62, z * k);
   }
   // The faces share no corners, so each would be lit as a flat facet: round the light off over them.
   g.computeVertexNormals();
   const n = g.attributes.normal, corner = new Map(), at = i => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`, sum = new THREE.Vector3(), own = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) { const k = at(i); corner.set(k, (corner.get(k) ?? new THREE.Vector3()).add(own.fromBufferAttribute(n, i))); }
-  for (let i = 0; i < p.count; i++) { sum.copy(corner.get(at(i))).normalize().multiplyScalar(4).add(own.fromBufferAttribute(n, i)).normalize(); n.setXYZ(i, sum.x, sum.y, sum.z); }
+  for (let i = 0; i < p.count; i++) { sum.copy(corner.get(at(i))).normalize().multiplyScalar(2.2).add(own.fromBufferAttribute(n, i)).normalize(); n.setXYZ(i, sum.x, sum.y, sum.z); }
   return g;
 })();
 
 const GREY = new THREE.Color(0x9a968c), MOSSY = new THREE.Color(0x6f7f48), WET = new THREE.Color(0x858176);
-const stones = [];
+const stones = [];                               // `y` is the middle of a stone: half of it is in the ground
 // Along a stream: on its bed, where they stand out of the water, and on its banks.
 for (const pts of streams) pts.forEach((p, i) => {
   if (p.under || i < 5 || i > pts.length - 6) return;
@@ -43,7 +46,7 @@ for (const pts of streams) pts.forEach((p, i) => {
   for (let n = r() < 0.55 ? 1 + Math.floor(r() * 2.4) : 0; n > 0; n--) {
     const side = (r() * 2 - 1) * (CHANNEL.flat + CHANNEL.bank * 0.8), along = (r() - 0.5) * 1.4, size = 0.09 + r() * r() * (p.ford ? 0.12 : 0.36);
     const x = p.x + dx * along - dz * side, z = p.z + dz * along + dx * side;
-    stones.push({ x, y: groundAt(x, z) + size * 0.16, z, sx: size * (0.8 + r() * 0.5), sy: size * (0.7 + r() * 0.6), sz: size * (0.8 + r() * 0.5), turn: r() * 6.283, tip: (r() - 0.5) * 0.5, moss: Math.abs(side) > 1.1 ? r() : 0, wet: Math.abs(side) < 1.2 });
+    stones.push({ x, y: groundAt(x, z) + size * 0.02, z, sx: size * (0.8 + r() * 0.5), sy: size * (0.7 + r() * 0.6), sz: size * (0.8 + r() * 0.5), turn: r() * 6.283, tip: (r() - 0.5) * 0.5, moss: Math.abs(side) > 1.1 ? r() : 0, wet: Math.abs(side) < 1.2 });
   }
 });
 // Round its head, where it comes out of the ground: a half ring of old, mossy ones above it.
@@ -53,7 +56,7 @@ for (const pts of streams) {
   for (let n = 0; n < 9; n++) {
     const turn = down + Math.PI + (n / 8 - 0.5) * 4 + (r2() - 0.5) * 0.3, d = 0.55 + r2() * 0.5, size = 0.16 + r2() * r2() * 0.34, x = a.x + Math.cos(turn) * d, z = a.z + Math.sin(turn) * d;
     if (trailEdge(x, z) < size + 0.4 || inBlock(x, z, size + 0.4)) continue;
-    stones.push({ x, y: groundAt(x, z) + size * 0.12, z, sx: size * (0.8 + r2() * 0.5), sy: size * (0.7 + r2() * 0.5), sz: size * (0.8 + r2() * 0.5), turn: r2() * 6.283, tip: (r2() - 0.5) * 0.5, moss: 0.4 + r2() * 0.6, wet: d < 0.7 });
+    stones.push({ x, y: groundAt(x, z), z, sx: size * (0.8 + r2() * 0.5), sy: size * (0.7 + r2() * 0.5), sz: size * (0.8 + r2() * 0.5), turn: r2() * 6.283, tip: (r2() - 0.5) * 0.5, moss: 0.4 + r2() * 0.6, wet: d < 0.7 });
   }
 }
 // A ford: a line of flat-topped stones across the water beside the path, a stride apart.
@@ -75,7 +78,7 @@ for (const c of crossings) if (c.kind === 'ford') {
     const water = waterLevel(x, z);
     if (groundAt(x, z) > water + 0.05) continue;                    // that one would be on the bank
     const size = 0.26 + r() * 0.07;
-    stones.push({ x, y: water + 0.07 - size * 0.4, z, sx: size, sy: size * 0.65, sz: size * (0.8 + r() * 0.25), turn: r() * 6.283, tip: 0, moss: 0, wet: false });
+    stones.push({ x, y: water + 0.07 - size * 0.4, z, sx: size, sy: size * 0.82, sz: size * (0.8 + r() * 0.25), turn: r() * 6.283, tip: 0, moss: 0, wet: false });
   }
 }
 instances(lump, rock, stones, (s, d, tint) => {
