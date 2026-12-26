@@ -15,7 +15,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { CFG, GAIT_STRIDE } from '../config.js';
 import { EXT, groundAt, poolAt, waterAt } from '../world.js';
 import { S, player, keys } from '../state.js';
-import { camera, place } from './stage.js';
+import { camera, ORDER, place } from './stage.js';
 import { canopyMap } from './shading.js';
 import { receiverSkin, SKIN, skinAt } from './textures.js';
 
@@ -179,7 +179,7 @@ function kit(material) {
       const g = new THREE.BufferGeometry(), give = (name, array, per) => g.setAttribute(name, new THREE.BufferAttribute(array, per));
       give('position', position, 3); give('normal', normal, 3); give('color', color, 3); give('uv', uv, 2); give('surface', surface, 2);
       const mesh = new THREE.Mesh(g, material);
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = true; mesh.renderOrder = ORDER.receiver;
       return mesh;
     },
   };

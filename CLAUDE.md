@@ -64,6 +64,11 @@ See README.md for the file map.
   crosshair and toast are inside it).
 - Shadows fall to the north-west (the sun is low in the south-east); look that way to check them.
   Facing the sun is `player.yaw = 3.79`: that is where the sun shafts and the warm haze show.
+- Solid things are drawn from near to far (`ORDER` in `src/gfx/stage.js`, as `renderOrder`): receiver, near trees, far trees, the rest, then sky and
+  hills, whose shaders put them at the far end of the depth (`FARTHEST`). The picture does not depend on it, the cost does: give a new
+  kind of thing its place there. Making `sky` and `hills` the first again costs some 5 % of a frame in a wood.
+- The near trees (`crowd: true` in `instances()`) are also sorted within their patch, by `needOf()` in `src/gfx/stage.js`: a copy out of view is not drawn,
+  one whose shadow is out of view is not drawn into the shadow map (looked at again after 2 m or 4°, with that much to spare). So `mesh.count` and the order of the copies change as you turn: do not go by an index.
 - Patches of repeated shapes (`src/gfx/instancing.js`) are taken out of the scene while they are out
   of range, so walking the scene finds only the ones being drawn.
 - The trails are one mesh (`src/gfx/terrain.js`, `PIECE`, `REACH`, `STRIDE`): its index holds only the
@@ -216,6 +221,7 @@ See README.md for the file map.
 - `gl.finish()` does not wait for the GPU here: time it with `EXT_disjoint_timer_query_webgl2`.
   The graphics card slows its clock when it has little to do, and waits for the processor: times then differ by a factor of two. Before each query draw
   some 18 ms of something fixed and heavy in the same context, time that too, and take only samples in which it took as long as ever: then runs agree within 1 or 2 %.
+  If something else uses the card at the same time, whatever disturbs a sample adds to it: take 80 or more in turn, and compare the fastest tenth.
 - The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`: course 396 in Arcade, and
   one fox on air all the time (`S.onlyFox`, null in a real run). Drive it like a run (`ardf.keys`, key events, `ardf.update`) and read
   `#lessonStep`, `#lessonSays`. It must leave `foxhunt:run` and the bests alone; `seed`, `mode` and `course` in its address are the course it goes

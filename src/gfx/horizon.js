@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { noise } from '../config.js';
-import { scene, SUN_DIR, hazeTowards, aroundCamera, farClouds, SUN_THROUGH_FAR_CLOUDS } from './stage.js';
+import { scene, ORDER, FARTHEST, SUN_DIR, hazeTowards, aroundCamera, farClouds, SUN_THROUGH_FAR_CLOUDS } from './stage.js';
 
 const R = 1000, STEPS = 900, DEG = Math.PI / 180;
 
@@ -40,15 +40,17 @@ function range(order, { low, high, wave, rough, sharp, colour, fade, foot, away 
   g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
   g.setAttribute('bare', new THREE.Float32BufferAttribute(bare, 1));
   g.setIndex(idx);
-  const material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
-  if (away) material.onBeforeCompile = shader => {
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false, side: THREE.DoubleSide });
+  const behindAll = shader => { shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n  ${FARTHEST}`); };
+  material.onBeforeCompile = !away ? behindAll : shader => {
+    behindAll(shader);
     Object.assign(shader.uniforms, farClouds, { uAway: { value: away / R } });
     shader.vertexShader = `uniform float uAway;\nattribute float bare;\n${SUN_THROUGH_FAR_CLOUDS}\n` + shader.vertexShader.replace('#include <color_vertex>',
       '#include <color_vertex>\n  vColor.rgb *= mix( 1.0, sunThroughClouds( cameraPosition + position * uAway ), bare );');
   };
   const mesh = new THREE.Mesh(g, material);
   mesh.frustumCulled = false;
-  mesh.renderOrder = -9 + order;                 // after the sky, farthest range first, before the world
+  mesh.renderOrder = ORDER.hills + order;        // after the sky, farthest range first
   scene.add(mesh);
   aroundCamera.push(mesh);
 }

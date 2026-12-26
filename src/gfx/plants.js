@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
-import { scene, clock, renderer, warmUp, warmShadows, shadowShows } from './stage.js';
+import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
 import { dress, fadingShadow, MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
@@ -681,7 +681,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
   spec.stand ??= standFor(spec);
   spec.built ??= {};
   instances(spec.built[shape] ??= spec.shapes[shape](), spec.far ? lod.detailed : foliage, list, spec.stand,
-    spec.far ? { far: lod.to, exact: true, size: lod.size, shadow: true } : { far: lod.to + 80, size: lod.size, shadow: true });
+    spec.far ? { far: lod.to, exact: true, size: lod.size, shadow: true, crowd: true, order: lod === POLES ? ORDER.poles : ORDER.trees } : { far: lod.to + 80, size: lod.size, shadow: true, crowd: true, order: ORDER.trees });
 }
 // Every far tree in a patch is one draw, whatever its shape: each copy carries the corner and size
 // of its own picture in the texture.
@@ -718,7 +718,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape })));
     const shape = lod === POLES ? narrowCards : crossedCards;
     instances(shape, lod.simple, list, (it, d, tint) => it.spec.stand(it.t, d, tint),
-      { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, each: ownPicture(shape) });   // always there: it hides itself where the detailed one shows
+      { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, order: lod === POLES ? ORDER.farPoles : ORDER.farTrees, each: ownPicture(shape) });   // always there: it hides itself where the detailed one shows
   }
 }
 

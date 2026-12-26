@@ -5,7 +5,7 @@
 // that many hidden things cost more, each frame, than drawing the ones that show.
 
 import * as THREE from 'three';
-import { scene, shadowShows } from './stage.js';
+import { scene, camera, shadowShows, needOf, STEP, TURN } from './stage.js';
 import { quality } from './quality.js';
 
 const patches = [], casting = new Set(), dummy = new THREE.Object3D(), tint = new THREE.Color(), middle = new THREE.Vector3();
@@ -44,9 +44,12 @@ function ballRound(mesh, balls) {
 // `thin: [name, order]` lets a patch have fewer copies the farther it is, by the distances of that `name` in quality.js
 // (`thin`). `order(item)`, from 0 to 1 and always the same, says which: the highest go first. One comes in as
 // you come nearer by growing to its full width over GROW metres, in quarters: it is not suddenly there.
+// `order` is when they are drawn (ORDER in stage.js).
+// `crowd` has the copies that are out of view left out one by one, and those whose shadow is out of view left out of the shadows
+// (arrange(), below): for big patches of things with many triangles, that cast a shadow. Not together with `thin`.
 // Gives back the patches, for drop().
 const LEAD = 12, GROW = 8;
-export function instances(geo, mat, items, set, { near = 0, far = 400, size = 160, at = it => it, shadow = false, receive = true, exact = false, thin = null, each = null } = {}) {
+export function instances(geo, mat, items, set, { near = 0, far = 400, size = 160, at = it => it, shadow = false, receive = true, exact = false, thin = null, order = 0, crowd = false, each = null } = {}) {
   const buckets = new Map(), made = [];
   for (const it of items) {
     const p = at(it), key = Math.floor(p.x / size) + ',' + Math.floor(p.z / size);
@@ -76,14 +79,19 @@ export function instances(geo, mat, items, set, { near = 0, far = 400, size = 16
     });
     ballRound(mesh, balls);
     each?.(mesh, list);
-    mesh.castShadow = !!shadow; mesh.receiveShadow = receive;
+    mesh.castShadow = !!shadow; mesh.receiveShadow = receive; mesh.renderOrder = order;
     if (shadow.isMaterial) mesh.customDepthMaterial = shadow;
+    if (crowd) {
+      Object.assign(patch, { balls, cast: list.length, show: list.length });
+      mesh.onBeforeShadow = () => { mesh.count = patch.cast; };
+      mesh.onAfterShadow = () => { mesh.count = patch.show; };
+    }
     mesh.matrixAutoUpdate = false;                 // it never moves: the copies carry their own places
     Object.assign(patch, { mesh, fill: null, x0, x1, z0, z1 });
   };
   for (const [key, list] of buckets) {
     const [cx, cz] = key.split(',').map(Number), margin = exact ? 0 : size * 0.75;
-    const patch = { mesh: null, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near, far, margin, reach: name, end, thin: thin?.[0], order: null, wide: null, gone, casts: !!shadow, shown: false, due: 0, x0: 0, x1: 0, z0: 0, z1: 0, fill: () => fill(patch, list) };
+    const patch = { mesh: null, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near, far, margin, reach: name, end, thin: thin?.[0], order: null, wide: null, crowd, balls: null, need: null, cast: 0, show: 0, at: -1, gone, casts: !!shadow, shown: false, due: 0, x0: 0, x1: 0, z0: 0, z1: 0, fill: () => fill(patch, list) };
     if (!made.length) { patch.fill(); patch.shown = true; scene.add(patch.mesh); if (shadow) casting.add(patch); }       // the first patch is in the scene from the start, so that warmUp() (stage.js) sees one of each kind
     made.push(patch); patches.push(patch);
   }
@@ -119,10 +127,35 @@ function thinOut(p, [full, end, least], off) {
   return off < full ? full - off + 0.5 : off > end + GROW ? off - end - GROW + 0.5 : GROW / 8;
 }
 
+// Put the copies of a patch in order: first those whose shadow may fall in view, then the others that are in view themselves, then
+// the rest. The shadows are drawn from the first lot, the picture from the first two. Most stay where they are: only what is
+// out of its place changes places and goes to the graphics card.
+const swap = (a, i, j, n) => { for (let k = 0; k < n; k++) { const v = a[i * n + k]; a[i * n + k] = a[j * n + k]; a[j * n + k] = v; } };
+function arrange(p) {
+  const { mesh, balls } = p, n = balls.length / 4, need = p.need ??= new Uint8Array(n), at = mesh.instanceMatrix, colour = mesh.instanceColor;
+  const { center: c, radius } = mesh.boundingSphere;
+  let cast = 0, show = 0, first = -1, last = 0;
+  if (!needOf(c.x, c.y, c.z, radius)) { mesh.visible = mesh.castShadow = false; return; }        // all of it is out of view
+  for (let i = 0; i < n; i++) { const w = need[i] = needOf(balls[i * 4], balls[i * 4 + 1], balls[i * 4 + 2], balls[i * 4 + 3]); if (w === 2) cast++; if (w) show++; }
+  for (let i = 0; i < show; i++) {
+    const want = i < cast ? 2 : 1;
+    if (need[i] === want) continue;
+    let j = n - 1;                                 // the last such one lies where it does not belong
+    while (need[j] !== want) j--;
+    swap(need, i, j, 1); swap(balls, i, j, 4); swap(at.array, i, j, 16); if (colour) swap(colour.array, i, j, 3);
+    if (first < 0) first = i;
+    last = Math.max(last, j);
+  }
+  if (first >= 0) for (const a of colour ? [at, colour] : [at]) { a.addUpdateRange(first * a.itemSize, (last - first + 1) * a.itemSize); a.needsUpdate = true; }
+  p.cast = cast; mesh.count = p.show = show; mesh.visible = show > 0; mesh.castShadow = cast > 0;
+}
+
 // Which patches to draw. A patch is looked at again only once you have gone as far as it takes for
 // anything about it to change (`due`): there are thousands, and nearly all are a long way from that.
-// Those that cast shadows are asked every frame whether any of it falls where you look.
+// Those that cast shadows are asked every frame whether any of it falls where you look, a crowd each time you have gone STEP or turned by TURN.
 let travelled = 0, atX = NaN, atZ = NaN, reachThen = null;
+let round = 0, aspect = 0;                       // how often the crowds have been put in order
+const stood = new THREE.Vector3(NaN), faced = new THREE.Vector3(), facing = new THREE.Vector3();
 export function cull(x, z) {
   const { reach, thin } = quality.settings, again = reach !== reachThen || !(travelled < 1e6);
   if (again) { travelled = 0; reachThen = reach; } else travelled += Math.hypot(x - atX, z - atZ);
@@ -150,7 +183,12 @@ export function cull(x, z) {
     if (show === p.shown) continue;
     p.shown = show;
     if (show) scene.add(p.mesh); else scene.remove(p.mesh);
-    if (p.casts) if (show) casting.add(p); else casting.delete(p);
+    if (p.casts) if (show) { casting.add(p); p.at = -1; } else casting.delete(p);
   }
-  for (const p of casting) p.mesh.castShadow = shadowShows(p.mesh.boundingSphere);
+  facing.setFromMatrixColumn(camera.matrixWorld, 2);
+  if (again || !(stood.distanceTo(camera.position) < STEP) || facing.angleTo(faced) > TURN || camera.aspect !== aspect) { round++; aspect = camera.aspect; stood.copy(camera.position); faced.copy(facing); }
+  for (const p of casting) {
+    if (!p.crowd) p.mesh.castShadow = shadowShows(p.mesh.boundingSphere);
+    else if (p.at !== round) { p.at = round; arrange(p); }
+  }
 }
