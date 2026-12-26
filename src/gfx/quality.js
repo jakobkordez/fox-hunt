@@ -16,7 +16,7 @@ import { initialQuality, keepQuality } from '../config.js';
 //           thickets (from there on they are pictures), what fills the forest at eye level, and ferns.
 //           A whole patch of trees changes at once, by the distance to its middle: much under half
 //           for the forest, or 0.6 for thickets, and the corner of a patch beside you would be pictures
-// splash    the share of the drops your feet throw up in water and marsh
+// splash    the share of the drops your feet throw up in water
 // motes     the share of the specks that light up in the sunbeams of a wood
 // glow      the glow round bright things and the sun shafts
 // grade     the grading; without it (and the glow) the picture is not copied at all

@@ -227,7 +227,7 @@ if (midges) {
 }
 
 // ── water underfoot ── Each step in a stream, a ford or a pool throws a few drops forward and up,
-// and leaves a ring spreading behind you; marsh ground gives a little mud. An insect touches a pool
+// and leaves a ring spreading behind you. (Marsh ground gives nothing: mud was tried, and the grass hides it.) An insect touches a pool
 // now and then. The steps are the ones body.js counts (`S.stepDist` starts over at each).
 const treesOver = (x, z) => {                    // how much of the sky the trees close off here, 0 to 1
   const { data, width } = canopyMap.image, i = Math.floor((x / EXT + 1) / 2 * width), j = Math.floor((z / EXT + 1) / 2 * width);
@@ -267,7 +267,7 @@ function quads(n, vertexShader, fragmentShader) {
     if (n) at.needsUpdate = own.needsUpdate = true;
   } };
 }
-// A drop is drawn as a streak along the way it goes. own: its velocity, and how light it is (below 0: mud).
+// A drop is drawn as a streak along the way it goes. own: its velocity, and how light it is.
 const dropQuads = quads(72, /* glsl */`
   attribute vec4 at, own;
   varying vec2 vAt; varying float vLight;
@@ -284,9 +284,9 @@ const dropQuads = quads(72, /* glsl */`
   void main() {
     float r = dot(vAt, vAt);
     if (r > 1.0) discard;
-    // a drop of water shows the sky in its upper half and the dark bank in its lower; mud is only dark
+    // a drop of water shows the sky in its upper half and the dark bank in its lower
     vec3 water = mix(vec3(0.16, 0.2, 0.2), vec3(0.72, 0.82, 0.92), smoothstep(-0.5, 0.5, vAt.y)) * vLight;
-    gl_FragColor = vec4(vLight < 0.0 ? vec3(0.05, 0.04, 0.027) : water, (1.0 - r * r) * (vLight < 0.0 ? 0.95 : 0.65));
+    gl_FragColor = vec4(water, (1.0 - r * r) * 0.65);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`);
@@ -317,15 +317,15 @@ function ring(x, z, water, wide, strong, life) {
   const it = rings.find(q => !q.alive);
   if (it) Object.assign(it, water, { alive: true, x, z, y: water.y + 0.012, wide, strong, life, age: 0, light: lightAt(x, z) });
 }
-function splash(x, z, dx, dz, hard, water) {     // `water` null: mud
-  const y = water ? water.y : groundAt(x, z), n = Math.round((water ? 13 + 12 * hard : 6) * quality.settings.splash), light = water ? 0.8 * lightAt(x, z) : -1;
+function splash(x, z, dx, dz, hard, water) {
+  const n = Math.round((13 + 12 * hard) * quality.settings.splash), light = 0.8 * lightAt(x, z);
   for (let i = 0; i < n; i++) {
     const it = drops.find(q => !q.alive);
     if (!it) return;
-    const go = water ? between(1.2, 5 + 1.8 * hard) : between(0.8, 3), aside = between(-1.3, 1.3);
-    Object.assign(it, { alive: true, age: 0, water, light: light * between(0.8, 1.15), size: water ? 0.0035 + 0.0085 * roll() ** 2 : between(0.007, 0.018),
-      x: x + between(-0.12, 0.12), z: z + between(-0.12, 0.12), y: y + 0.03,
-      vx: dx * go - dz * aside, vz: dz * go + dx * aside, vy: water ? 1.3 + (2.2 + 1.2 * hard) * roll() ** 1.4 : between(1.3, 2.7) });
+    const go = between(1.2, 5 + 1.8 * hard), aside = between(-1.3, 1.3);
+    Object.assign(it, { alive: true, age: 0, water, light: light * between(0.8, 1.15), size: 0.0035 + 0.0085 * roll() ** 2,
+      x: x + between(-0.12, 0.12), z: z + between(-0.12, 0.12), y: water.y + 0.03,
+      vx: dx * go - dz * aside, vz: dz * go + dx * aside, vy: 1.3 + (2.2 + 1.2 * hard) * roll() ** 1.4 });
   }
 }
 const step = { dist: 0, x: player.x, z: player.z, side: 1, still: 0 };
@@ -335,10 +335,9 @@ function moveWater(dt) {
     const [fx, fz] = forward(), dx = moved < 5 ? (player.x - step.x) / moved : fx, dz = moved < 5 ? (player.z - step.z) / moved : fz;
     step.side = -step.side;
     const x = player.x + dx * 0.4 - dz * 0.14 * step.side, z = player.z + dz * 0.4 + dx * 0.14 * step.side;
-    const under = surfaceAt(x, z).name, hard = S.exhausted ? 0 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0.5;
-    const water = under === 'water' ? waterHere(x, z) : null;
+    const hard = S.exhausted ? 0 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0.5;
+    const water = surfaceAt(x, z).name === 'water' ? waterHere(x, z) : null;
     if (water) { splash(x, z, dx, dz, hard, water); ring(x, z, water, 0.8 + 0.5 * hard, 0.5 + 0.25 * hard, 1.7); }
-    else if (under === 'marsh') splash(x, z, dx, dz, hard, null);
     step.still = 1.5;
   }
   if (S.stepDist < step.dist || moved > 5) { step.x = player.x; step.z = player.z; }
@@ -357,9 +356,9 @@ function moveWater(dt) {
   for (const d of drops) if (d.alive) {
     d.age += dt; d.vy -= 9.8 * dt;
     d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
-    if (d.y < (d.water ? d.water.y : groundAt(d.x, d.z)) || d.age > 0.8) {
+    if (d.y < d.water.y || d.age > 0.8) {
       d.alive = false;
-      if (d.water && roll() < 0.22 && surfaceAt(d.x, d.z).name === 'water') ring(d.x, d.z, d.water, 0.22, 0.4, 0.7);       // where it falls back in
+      if (roll() < 0.22 && surfaceAt(d.x, d.z).name === 'water') ring(d.x, d.z, d.water, 0.22, 0.4, 0.7);       // where it falls back in
     }
   }
   for (const q of rings) if (q.alive) { q.age += dt; q.x += q.fx * dt; q.z += q.fz * dt; if (q.age > q.life) q.alive = false; }
