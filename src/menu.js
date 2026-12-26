@@ -2,7 +2,7 @@
 // to play, keys, map symbols, settings). The markup and its style are in index.html;
 // #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
 
-import { CFG, FORMAT, FOX_CODES, FOX_COLORS, MUTED, seed, formatName, query, stored, keep, keepReceiver, keepTest } from './config.js';
+import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, seed, formatName, query, stored, keep, keepReceiver, keepTest } from './config.js';
 import { course } from './world.js';
 import { S } from './state.js';
 import { clock } from './receiver.js';
@@ -35,7 +35,7 @@ export function chooseMode(mode) {
   $('modeNote').textContent = S.assisted ? '' : 'Resume in Arcade, and the run counts as Arcade.';
 }
 
-choice('formats', () => formatName, name => { if (name !== formatName) other(query(seed, chosen, name)); });
+choice('formats', () => formatName, name => takeCourse(name));
 $('slotLabel').textContent = CFG.slotSeconds;
 
 const HEADING = {
@@ -82,25 +82,40 @@ export function showResult({ found, time, over, mode, was, better }) {
   $('splits').innerHTML = rows.join('') + `<tr><td colspan="2">Finish</td><td class="quiet">${leg(time)}</td><td>${fmt(time)}</td></tr>`;
 }
 
-// ── the course: its number, typed or pasted; a whole link works too ──
+// ── the course: its number, typed or pasted; a whole link works too. Start, Go, Enter and the Format
+// buttons all take what is in the field. Another course is another page, so they open that one's start screen ──
 const seedField = $('courseSeed'), says = $('courseSays');
 const facts = `About ${(course.length / 1000).toFixed(1)} km the shortest way, ${course.limitMin} minutes allowed.`;
 function sayCourse(wrong) { says.textContent = wrong ?? facts; says.classList.toggle('wrong', !!wrong); }
-seedField.value = seed;
-sayCourse();
+function resetCourse() { seedField.value = seed; $('courseGo').hidden = true; sayCourse(); }
+resetCourse();
 // Drawing the page anew after "back", the browser may put an old number in the field.
-addEventListener('pageshow', () => { seedField.value = seed; $('courseGo').hidden = true; });
-seedField.addEventListener('focus', () => seedField.select());
-seedField.addEventListener('input', () => { $('courseGo').hidden = seedField.value.trim() === String(seed); sayCourse(); });
-$('courseForm').addEventListener('submit', e => {
-  e.preventDefault();
+addEventListener('pageshow', resetCourse);
+// What the field asks for: a number and a format, and a mode if a link names one; null if it makes no sense.
+function typedCourse() {
   const typed = seedField.value.trim(), inLink = typed.match(/[?&]seed=(\d+)/), number = inLink?.[1] ?? typed.match(/^#?\s*(\d+)$/)?.[1];
-  if (!number || Number(number) > 0xffffffff) { sayCourse('Type a number up to 4294967295, or paste a link.'); return; }
+  if (!number || Number(number) > 0xffffffff) return null;
   const part = (name, values) => { const v = typed.match(new RegExp(`[?&]${name}=(\\w+)`))?.[1]; return inLink && values.includes(v) ? v : undefined; };
-  const format = part('course', ['sprint', 'classic']);
-  if (Number(number) === seed && (format ?? formatName) === formatName) { seedField.value = seed; $('courseGo').hidden = true; return; }
-  other(query(Number(number), part('mode', ['arcade', 'sim']) ?? chosen, format));
+  return { number: Number(number), format: part('course', ['sprint', 'classic']) ?? formatName, mode: part('mode', ['arcade', 'sim']) };
+}
+// Says whether the course asked for is the one that is loaded. If it is another, that one's page is opened.
+export function takeCourse(format) {
+  const want = typedCourse();
+  if (!want) { sayCourse('Type a number up to 4294967295, or paste a link.'); seedField.focus(); return false; }
+  format ??= want.format;
+  if (want.number === seed && format === formatName) { resetCourse(); return true; }
+  other(query(want.number, chosen, format));
+  return false;
+}
+seedField.addEventListener('focus', () => seedField.select());
+seedField.addEventListener('input', () => {
+  const want = typedCourse(), same = want?.number === seed && want.format === formatName;
+  $('courseGo').hidden = same;
+  sayCourse();
+  if (!same) says.textContent = want ? `Not loaded yet: Start or Go opens course ${want.number}${want.format === formatName ? '' : `, ${FORMATS[want.format].label}`}.` : 'Type a course number, or paste a link.';
+  if (want?.mode && want.mode !== chosen) $('modes').querySelector(`[data-value=${want.mode}]`).click();      // a link's mode is chosen where you can see it
 });
+$('courseForm').addEventListener('submit', e => { e.preventDefault(); takeCourse(); });
 
 // ───────────────────────── The panes ─────────────────────────
 // How to play stands open until it has been closed, or a race started, once.

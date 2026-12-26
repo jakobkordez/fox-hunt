@@ -11,7 +11,7 @@ import { initAudio, beep, updateSound } from './audio.js';
 import { canvas, resize, render, renderStats, reportShaders, stage, life } from './scene.js';
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, drawCompass, updateHud, toggleKeys } from './hud.js';
-import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
+import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
 import { showFailure } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
 
@@ -173,7 +173,7 @@ function newCourse() {
   location.href = location.pathname + query((Math.random() * 1e9) >>> 0, S.mode);
 }
 const onClick = (selector, fn) => { for (const b of document.querySelectorAll(selector)) b.addEventListener('click', fn); };
-onClick('[data-start]', () => begin(chosenMode()));               // the mouse and the sound may only be taken inside the click
+onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) begin(chosenMode()); });     // the mouse and the sound may only be taken inside the click
 onClick('[data-new]', newCourse);
 onClick('[data-again]', () => { location.href = location.pathname + query(seed, S.mode); });
 onClick('#modes button', () => { if (S.state === 'menu') setMode(chosenMode()); });
