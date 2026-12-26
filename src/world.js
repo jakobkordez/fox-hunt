@@ -968,7 +968,7 @@ lap('world: marsh pools');
 // groundAt() and the ground mesh pick it up.
 export const CHANNEL = { flat: 0.7, bank: 1.4, depth: 0.45, water: 0.16 };   // half the bed's width, the width of each bank, how deep it is cut, how deep the water lies in it
 export const benchCells = new Uint8Array(GN * GN);  // 1 for every cell of the ground grid that a bench or a channel reaches into
-export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a, b (where the stream goes in and comes out, for a drain), dir (downstream), along (the trail's direction), level (the trail's height) }
+export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a, b (where the stream goes in and comes out, for a drain, and the way `out` of it; null where it runs on into the next drain), dir (downstream), along (the trail's direction), level (the trail's height) }
 {
   const TRAIL = 0, SMALL = 1, STREAM = 2;
   const lines = trails.map(t => ({ kind: t.type.half < 0.5 ? SMALL : TRAIL, type: t.type, pts: t.pts, flat: t.type.half + BENCH.margin, bank: BENCH.bank, h: t.pts.map(p => baseAt(p.x, p.z)) }));
@@ -1016,6 +1016,7 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     if (best) best.large = large ? large.out : Infinity;
     return best;
   };
+  const drains = [];
   for (const pts of streams) {
     const n = pts.length;
     let bed = Infinity;
@@ -1063,13 +1064,8 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       const record = { x: middle.x, y: middle.bed, z: middle.z, dir: [(to.x - from.x) / flow, (to.z - from.z) / flow], along: [(t1.x - t0.x) / tl, (t1.z - t0.z) / tl], level: middle.trail.level, half: line.type.half };
       if (flag === 'ford') crossings.push({ kind: 'ford', ...record });
       else if (i > 0 && last < n - 1) {
-        // The drain's two mouths: where the stream passes half-way up the trail's bank, going in and coming out.
-        const mouth = (inside, outside) => {
-          const half = line.bank / 2, end = outside.trail ? outside.trail.large : outside.out;      // a small path beside the mouth does not count
-          const f = inside.out >= half || end === inside.out ? 0 : Math.max(0, Math.min(1, (half - inside.out) / (end - inside.out)));
-          return { x: inside.x + (outside.x - inside.x) * f, y: inside.bed + (outside.bed - inside.bed) * f, z: inside.z + (outside.z - inside.z) * f };
-        };
-        crossings.push({ kind: line.type.name === 'road' ? 'pipe' : 'slab', ...record, a: mouth(pts[i], pts[i - 1]), b: mouth(pts[last], pts[last + 1]) });
+        const c = { kind: line.type.name === 'road' ? 'pipe' : 'slab', ...record, a: null, b: null };      // its mouths are set below, once the ground is what it will be
+        crossings.push(c); drains.push([c, pts, i, last]);
       }
       i = last;
     }
@@ -1121,6 +1117,33 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     const t = (in1 - 1) / (OUT - 1);               // outside it the hollow runs out into the land as it lies
     return Math.min(ground, floor + (ground - floor) * t * t * (3 - 2 * t));
   };
+
+  // ── the drains' mouths ──
+  // The ground is drawn in cells of a quarter of the grid (src/gfx/terrain.js), so the foot of a trail's bank
+  // reaches further out than groundAt() has it. A mouth stands where the ground as drawn is down on the
+  // stream's bed, for the width of the opening and a step out from it; the drain is as long as that takes.
+  const CELL = GRID / 4, corner = (i, j) => groundAt(-EXT + i * CELL, -EXT + j * CELL);
+  const asDrawn = (x, z) => {
+    const gx = (x + EXT) / CELL, gz = (z + EXT) / CELL, i = Math.floor(gx), j = Math.floor(gz), u = gx - i, w = gz - j, b = corner(i, j + 1), d = corner(i + 1, j);
+    if (u + w <= 1) { const a = corner(i, j); return a + (d - a) * u + (b - a) * w; }
+    const c = corner(i + 1, j + 1);
+    return c + (b - c) * (1 - u) + (d - c) * (1 - w);
+  };
+  for (const [c, pts, first, last] of drains) for (const [name, from, way] of [['a', first, -1], ['b', last, 1]]) {
+    const line = [];                               // the stream from the last point under the trail outwards, every 0.1 m
+    for (let i = from; line.length < 50 && pts[i + way] && (i === from || !pts[i].under); i += way) {
+      const p = pts[i], q = pts[i + way], l = dist(p, q) || 1, steps = Math.max(1, Math.round(l / 0.1));
+      for (let k = 0; k < steps; k++) { const f = k / steps; line.push({ x: p.x + (q.x - p.x) * f, y: p.bed + (q.bed - p.bed) * f, z: p.z + (q.z - p.z) * f, out: [(q.x - p.x) / l, (q.z - p.z) / l] }); }
+    }
+    const over = line.map(({ x, y, z, out: [ox, oz] }) => Math.max(...[-0.3, 0, 0.3].map(s => asDrawn(x - oz * s, z + ox * s) - y)));      // how high the ground stands in the opening
+    let best = 0, least = Infinity;
+    for (let k = 0; k < line.length - 4 && least > 0.04; k++) {
+      const high = Math.max(over[k], over[k + 2], over[k + 4], (over[Math.max(0, k - 3)] ?? 0) - 0.15);
+      if (high < least - 0.005) { least = high; best = k; }
+    }
+    const m = line[best], ahead = line[Math.min(line.length - 1, best + 8)], back = line[Math.max(0, best - 5)], l = Math.hypot(ahead.x - back.x, ahead.z - back.z) || 1;
+    c[name] = least > 0.1 ? null : { x: m.x, y: m.y, z: m.z, out: [(ahead.x - back.x) / l, (ahead.z - back.z) / l] };       // `out`: the way it faces. Null: it runs straight on into the drain of the next trail, and never comes to light between
+  }
 }
 // Ferns were planted before the pools were made: none stands in the water. (Trees may, a few to a marsh.)
 {

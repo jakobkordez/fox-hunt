@@ -91,8 +91,8 @@ const dark = new THREE.MeshBasicMaterial({ color: 0x07090a, side: THREE.DoubleSi
 const built = dress(weather(new THREE.MeshStandardMaterial({ color: 0x7e7d77, roughness: 0.95 })), { canopy: 'full', key: 'boulder' });       // the boulders' rock, with their moss and grain, and their shader
 const parts = { rock: [], concrete: [], dark: [] };
 // A roughly squared stone standing on y = 0: a box whose corners and edges are knocked about, no two alike.
-const hewn = (w, h, d) => {
-  const g = new THREE.BoxGeometry(w, h, d, Math.max(2, Math.round(w / 0.3)), 2, 2), p = g.attributes.position, one = r() * 100;
+const hewn = (w, h, d, n = 2) => {               // n: into how many pieces an edge is cut, at the least
+  const g = new THREE.BoxGeometry(w, h, d, Math.max(n, Math.round(w / 0.3)), n, n), p = g.attributes.position, one = r() * 100;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), jut = (a, b) => Math.sin(x * 11.3 + one * a) * Math.sin(z * 9.7 + y * 14.1 + one * b);
     const corner = (Math.abs(x) > w * 0.45) + (Math.abs(y) > h * 0.45) + (Math.abs(z) > d * 0.45), k = corner === 3 ? 0.9 : corner === 2 ? 0.96 : 1;
@@ -111,11 +111,24 @@ const place = (list, g, at, out, x = 0, y = 0, z = 0, turn = 0) => {
   list.push(g);
 };
 for (const c of crossings) if (c.kind !== 'ford') {
-  const run = Math.hypot(c.b.x - c.a.x, c.b.z - c.a.z) || 1, ax = (c.b.x - c.a.x) / run, az = (c.b.z - c.a.z) / run;
-  for (const [at, out] of [[c.a, [-ax, -az]], [c.b, [ax, az]]]) {
+  for (const at of [c.a, c.b]) if (at) {
+    // The mouth stands at the foot of the bank, clear of it. Behind it, as far as the bank does not cover the
+    // drain yet, its roof goes on, with rough stones packed down either side of it.
+    const { out } = at, high = c.kind === 'pipe' ? 0.68 : 0.5, run = Math.hypot(c.x - at.x, c.z - at.z) || 1;
+    const spot = (x, z) => [at.x + out[0] * z + out[1] * x, at.z + out[1] * z - out[0] * x];
+    // Each row is a little lower over the bed than the one before it, and lower still where it comes near the trail, which lies no higher than its own level.
+    for (let z = -0.74, top = high; z > -4; z -= 0.4) {
+      const floor = (c.y - at.y) * Math.min(1, (-0.74 - z) / run);           // the bed falls on its way under the trail, or has come down from there
+      const bare = (x, up) => { const [px, pz] = spot(x, z); return groundAt(px, pz) < at.y + floor + up && trailEdge(px, pz) > 0.4; };
+      for (const side of [-1, 1]) for (const [x, h] of [[0.48, top], [0.84, top - high * 0.45]])
+        if (bare(side * x, h - 0.1)) place(parts.rock, hewn(0.34 + r() * 0.16, h + 0.2, 0.42 + r() * 0.12, 1), at, out, side * (x + r() * 0.1), floor - 0.2 - r() * 0.1, z, (r() - 0.5) * 0.7);
+      if (bare(0, top + 0.02)) place(parts.rock, hewn(0.82 + r() * 0.26, top + 0.25, 0.46, 1), at, out, (r() - 0.5) * 0.16, floor - 0.17, z, (r() - 0.5) * 0.2);
+      const level = c.level - at.y - floor - 0.14 + Math.max(0, trailEdge(...spot(0, z - 0.4)) - 0.5) * 0.35;
+      top = Math.max(0.3, top - 0.14, Math.min(top - 0.05, level));
+    }
     if (c.kind === 'pipe') {
       // the end of a concrete pipe standing out of the bank, with its wall's thickness and the dark inside it
-      const R = 0.36, STICK = 0.45, BACK = 1.3;
+      const R = 0.36, STICK = 0.35, BACK = 0.75;
       place(parts.concrete, new THREE.CylinderGeometry(R, R, STICK + BACK, 16, 1, true).rotateX(Math.PI / 2), at, out, 0, R * 0.8, (STICK - BACK) / 2);
       place(parts.concrete, new THREE.RingGeometry(R * 0.84, R, 16), at, out, 0, R * 0.8, STICK);
       place(parts.dark, new THREE.CircleGeometry(R * 0.84, 16), at, out, 0, R * 0.8, STICK - 0.3);
