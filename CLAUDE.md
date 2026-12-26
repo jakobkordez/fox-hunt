@@ -166,11 +166,12 @@ See README.md for the file map.
 - The run in progress is saved as `foxhunt:run` (`src/run.js`): on a pause, when a fox is found, on `pagehide`, when the
   picture is lost, and every 5 s of a race. A page that opens the same seed and format comes up `paused` in it, in the saved mode
   whatever the address says; `S.raceStart` is then minus the time run, until the first `begin()` starts the sound. It goes at the
-  finish and with a new course; another course's start screen leaves it alone. What a run gains that the player would miss has to be
+  finish, with a new course and with "Start this course again" in a pause; another course's start screen leaves it alone. What a run gains that the player would miss has to be
   added to `save()`, `sound()` and `restore()`, and `VERSION` counted up. `ardf.run` has `save()`, `saved()` and `clear()` (which
   also stops the saving until the next `begin()`). Clear `foxhunt:run` after tests, or the next page starts in that run.
 - R in a run (`running` or `paused`) only asks; a second R within 3 s opens the new course. Keys other than those for moving
-  and listening, a pause and Resume forget the first. Where no run is on, R is immediate.
+  and listening, a pause and Resume forget the first. Where no run is on, R is immediate;
+  on the screen for a lost picture it reloads the page.
 - The page starts at `src/boot.js`, which imports the game in five parts with a pause after each, so that the
   loading screen can be drawn. The parts must stay a beginning of the order in which `src/main.js` would
   run the modules anyway: `rng` is shared, and drawing from it in another order gives other colours.

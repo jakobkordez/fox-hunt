@@ -63,7 +63,7 @@ addEventListener('keydown', e => {
   if (e.repeat) { if (running && e.code === 'KeyQ') setGain(-CFG.gainStep); if (running && e.code === 'KeyE') setGain(CFG.gainStep); return; }
   keys.add(e.code);
   if (!/^(Key[RWASDFG]|Shift|Arrow)/.test(e.code)) forgetR();        // moving and listening go on while you make up your mind
-  if (LESSON && NOT_IN_LESSON[e.code]) { if (running && !e.ctrlKey && !e.metaKey) showToast(NOT_IN_LESSON[e.code], true); return; }
+  if (LESSON && S.state !== 'lost' && NOT_IN_LESSON[e.code]) { if (running && !e.ctrlKey && !e.metaKey) showToast(NOT_IN_LESSON[e.code], true); return; }
   switch (e.code) {
     // the receiver and the map, which are only on the screen during a race
     case 'KeyQ': if (running) setGain(-CFG.gainStep); break;
@@ -186,7 +186,7 @@ function begin(m) {
   if (m === 'arcade') S.assisted = true;
   if (S.test) S.tested = true;
   run.follow();
-  forgetR();
+  forgetR(); forgetLesson();
   hideMenus();
 }
 function pause() {
@@ -223,10 +223,12 @@ function newCourse() {
   endRun();
   location.href = location.pathname + query((Math.random() * 1e9) >>> 0, chosenMode());
 }
-// R would end a run at one touch, so while there is one it has to be pressed twice.
+// R would end a run at one touch, so while there is one it has to be pressed twice. With the picture lost
+// the page asks for a reload, and R is what one would press for it.
 const ASK_R = 'Press R again for a new course · this run ends', ASK_MS = 3000;
 let askedR = -Infinity;
 function askNewCourse() {
+  if (S.state === 'lost') { location.reload(); return; }
   if (!racing() || performance.now() - askedR < ASK_MS) { newCourse(); return; }
   askedR = performance.now();
   showToast(ASK_R, false, ASK_MS);
@@ -236,13 +238,26 @@ function forgetR() {
   askedR = -Infinity;
   dropToast(ASK_R);
 }
+// The lesson is another page. A run in progress has been saved by the pause and waits, unless the browser keeps
+// nothing (storage off or full): then the first click only says that the run would be lost.
+const ASK_LESSON = 'This run cannot be saved here · click again to leave it for the lesson', ASK_LESSON_MS = 5000;
+let askedLesson = -Infinity;
+function openLesson() {
+  if (racing() && !run.save() && performance.now() - askedLesson >= ASK_LESSON_MS) {
+    askedLesson = performance.now();
+    showToast(ASK_LESSON, false, ASK_LESSON_MS);
+    return;
+  }
+  location.href = `${location.pathname}${query(seed, chosenMode())}&lesson=1`;
+}
+function forgetLesson() { askedLesson = -Infinity; dropToast(ASK_LESSON); }
 const onClick = (selector, fn) => { for (const b of document.querySelectorAll(selector)) b.addEventListener('click', fn); };
 onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) begin(chosenMode()); });     // the mouse and the sound may only be taken inside the click
 onClick('[data-new]', newCourse);
-onClick('[data-lesson]', () => { location.href = `${location.pathname}${query(seed, chosenMode())}&lesson=1`; });       // a running race has been saved by the pause, and waits
+onClick('[data-lesson]', openLesson);
 onClick('[data-first-run]', () => { location.href = location.pathname + query((Math.random() * 1e9) >>> 0, 'arcade', 'sprint'); });
 onClick('[data-home]', () => { location.href = location.pathname + HOME; });
-onClick('[data-again]', () => { endRun(); location.href = location.pathname + query(seed, S.mode); });
+onClick('[data-again]', () => { endRun(); location.href = location.pathname + query(seed, chosenMode()); });
 onClick('#modes button', () => { if (S.state === 'menu') setMode(chosenMode()); });
 
 // The picture lost (fail.js), now or already while loading (boot.js): there is no race without it.

@@ -2,10 +2,11 @@
 // to play, keys, map symbols, settings). The markup and its style are in index.html;
 // #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
 
-import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, LESSON, seed, formatName, query, stored, keep, keepReceiver, keepTest } from './config.js';
+import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, LESSON, isHome, seed, formatName, query, stored, keep, keepReceiver, keepTest } from './config.js';
 import { course } from './world.js';
 import { S } from './state.js';
 import { clock } from './receiver.js';
+import { saved } from './run.js';
 import { $, fmt, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
 import { paintSymbols, contourStep } from './map.js';
@@ -33,6 +34,14 @@ document.body.classList.toggle('lesson', LESSON);
 const suggested = !LESSON && stored('guide') !== 'seen', startButton = overlay.querySelector('.onMenu[data-start]'), lessonButton = overlay.querySelector('.onMenu[data-lesson]');
 startButton.classList.toggle('go', !suggested); lessonButton.classList.toggle('go', suggested);
 if (LESSON) startButton.textContent = 'Start the lesson';
+// A run may be waiting on the course the lesson goes back to. Only one is kept, so a run started on a new course
+// would take its place: the way back then says so, and comes first at the end of the lesson.
+if (LESSON && isHome(saved())) {
+  for (const b of all('[data-home]')) b.textContent = 'Back to your run';
+  const fresh = overlay.querySelector('[data-first-run]'), back = fresh.parentElement.querySelector('[data-home]');
+  fresh.before(back);
+  fresh.classList.remove('go'); back.classList.add('go');
+}
 
 // ───────────────────────── The screens ─────────────────────────
 let chosen = S.mode;                     // the mode Start and Resume will use. In a pause, trying the other one here costs nothing until then
