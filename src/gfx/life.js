@@ -1,13 +1,17 @@
 // Small things that move: leaves coming down in the forest, midges dancing over the marsh pools,
-// butterflies in the meadows, a bird of prey circling overhead and now and then a passing flock.
+// butterflies in the meadows, a bird of prey circling overhead and now and then a passing flock;
+// and water that answers your feet, with drops thrown up and rings spreading.
 // Looks only: nothing here makes a sound or touches the game. The midges move in their shader; the
 // rest is moved by script, a few dozen instances in all.
 
 import * as THREE from 'three';
 import { mulberry32 } from '../config.js';
-import { groundAt, vegClass, marshAt, trailEdge, streamDist, inBlock, eachTreeNear, pools } from '../world.js';
+import { EXT, groundAt, vegClass, marshAt, trailEdge, streamDist, inBlock, eachTreeNear, pools, poolAt, streams } from '../world.js';
+import { S, player, keys, forward } from '../state.js';
+import { surfaceAt } from '../body.js';
 import { scene, renderer, clock, SUN_DIR } from './stage.js';
-import { dress, gustAt, WIND } from './shading.js';
+import { dress, gustAt, WIND, canopyMap } from './shading.js';
+import { quality } from './quality.js';
 import { speciesOf } from './plants.js';
 
 const roll = mulberry32(0x6c1fe1ea), between = (a, b) => a + (b - a) * roll();      // never the world's rng: that would change the course
@@ -174,6 +178,7 @@ function moveFlock(dt) {
 
 // ── midges ── a swarm over every marsh pool. Their colour is between the bright sky and the dark
 // ground, so they show against both; towards the sun they light up.
+const swarmOver = new Map();                     // pool → the spot its swarm dances over
 const SWARM = 60, seen = { value: 1 }, buffer = new THREE.Vector2();
 const midges = pools.length && new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
   transparent: true, depthWrite: false,
@@ -210,6 +215,7 @@ if (midges) {
   const at = [], own = [];
   for (const p of pools) {
     const a = roll() * 6.283, x = p.x + Math.cos(a) * p.rz * 0.3, z = p.z + Math.sin(a) * p.rz * 0.3;
+    swarmOver.set(p, { x, z });
     for (let n = 0; n < SWARM; n++) { at.push(x, p.level + 1.6, z); own.push(between(-1, 1), between(-1, 1), between(-1, 1), roll()); }
   }
   midges.geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
@@ -219,9 +225,154 @@ if (midges) {
   scene.add(midges);
 }
 
+// ── water underfoot ── Each step in a stream, a ford or a pool throws a few drops forward and up,
+// and leaves a ring spreading behind you; marsh ground gives a little mud. An insect touches a pool
+// now and then. The steps are the ones body.js counts (`S.stepDist` starts over at each).
+const treesOver = (x, z) => {                    // how much of the sky the trees close off here, 0 to 1
+  const { data, width } = canopyMap.image, i = Math.floor((x / EXT + 1) / 2 * width), j = Math.floor((z / EXT + 1) / 2 * width);
+  return i >= 0 && j >= 0 && i < width && j < width ? data[j * width + i] / 255 : 0;
+};
+const lightAt = (x, z) => 1 - 0.6 * treesOver(x, z);
+// The open water at (x, z): its level and which way it runs, or null.
+function waterHere(x, z) {
+  let best = 1.3 * 1.3, here = null;
+  for (const pts of streams) for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z);
+    if (d < best && !p.under) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      best = d; here = { y: p.y, fx: (b.x - a.x) / l * 0.5, fz: (b.z - a.z) / l * 0.5 };
+    }
+  }
+  if (here || !poolAt(x, z)) return here;
+  let pool = null, least = Infinity;
+  for (const p of pools) { const d = Math.hypot(p.x - x, p.z - z); if (d < least) { least = d; pool = p; } }
+  return { y: pool.level, fx: 0, fz: 0 };
+}
+// Quads placed by two attributes of four numbers each instead of a matrix; what they mean is up to the shader.
+function quads(n, vertexShader, fragmentShader) {
+  const g = new THREE.InstancedBufferGeometry(), at = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), own = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('at', at.setUsage(THREE.DynamicDrawUsage)); g.setAttribute('own', own.setUsage(THREE.DynamicDrawUsage));
+  g.instanceCount = 0;
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader, fragmentShader }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;                          // after the water, before the midges
+  scene.add(mesh);
+  // draw the ones that are alive: `put(thing, at, own, offset)` writes one
+  return { mesh, show(things, put) {
+    let n = 0;
+    for (const it of things) if (it.alive) put(it, at.array, own.array, 4 * n++);
+    g.instanceCount = n; mesh.visible = n > 0;
+    if (n) at.needsUpdate = own.needsUpdate = true;
+  } };
+}
+// A drop is drawn as a streak along the way it goes. own: its velocity, and how light it is (below 0: mud).
+const dropQuads = quads(72, /* glsl */`
+  attribute vec4 at, own;
+  varying vec2 vAt; varying float vLight;
+  void main() {
+    vAt = position.xy; vLight = own.w;
+    vec4 view = viewMatrix * vec4(at.xyz, 1.0);
+    vec2 go = (viewMatrix * vec4(own.xyz, 0.0)).xy;
+    float speed = length(go);
+    vec2 along = speed > 0.01 ? go / speed : vec2(0.0, 1.0);
+    view.xy += along * position.y * (at.w + speed * 0.007) + vec2(-along.y, along.x) * position.x * at.w;
+    gl_Position = projectionMatrix * view;
+  }`, /* glsl */`
+  varying vec2 vAt; varying float vLight;
+  void main() {
+    float r = dot(vAt, vAt);
+    if (r > 1.0) discard;
+    // a drop of water shows the sky in its upper half and the dark bank in its lower; mud is only dark
+    vec3 water = mix(vec3(0.16, 0.2, 0.2), vec3(0.72, 0.82, 0.92), smoothstep(-0.5, 0.5, vAt.y)) * vLight;
+    gl_FragColor = vec4(vLight < 0.0 ? vec3(0.05, 0.04, 0.027) : water, (1.0 - r * r) * (vLight < 0.0 ? 0.95 : 0.65));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`);
+// A ring lies on the water. at: its middle and how wide it has got; own: its strength, the light on it, the width of its waves.
+const ringQuads = quads(28, /* glsl */`
+  attribute vec4 at, own;
+  varying vec2 vAt, vEye; varying vec4 vOwn;
+  void main() {
+    float reach = at.w + own.z * 1.5;
+    vAt = position.xy * reach / own.z; vOwn = vec4(own.xyz, at.w / own.z);        // in widths of a wave
+    vec3 p = at.xyz + vec3(position.x, 0.0, position.y) * reach;
+    vEye = cameraPosition.xz - p.xz;
+    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  }`, /* glsl */`
+  varying vec2 vAt, vEye; varying vec4 vOwn;
+  void main() {
+    // two or three small waves; the sides that lean to you show the dark water, the others the sky
+    float r = length(vAt), off = r - vOwn.w, slope = cos(off * 5.0) * exp(-off * off * 1.8);
+    float to = dot(vAt / max(r, 0.001), normalize(vEye)), lean = slope * (abs(to) * 0.75 + 0.25) * (to < 0.0 ? -1.0 : 1.0);
+    vec3 c = lean > 0.0 ? vec3(0.62, 0.73, 0.82) * vOwn.y : vec3(0.012, 0.018, 0.016);
+    gl_FragColor = vec4(c, min(1.0, abs(lean)) * vOwn.x * (0.75 + 0.25 * sin(atan(vAt.y, vAt.x) * 3.0 + vOwn.w)));      // no ring on running water is even all the way round
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`);
+const drops = Array.from({ length: 72 }, () => ({ alive: false })), rings = Array.from({ length: 28 }, () => ({ alive: false }));
+// `wide`: how far it gets, in metres. `strong`: how plain it is, 0 to 1.
+function ring(x, z, water, wide, strong, life) {
+  const it = rings.find(q => !q.alive);
+  if (it) Object.assign(it, water, { alive: true, x, z, y: water.y + 0.012, wide, strong, life, age: 0, light: lightAt(x, z) });
+}
+function splash(x, z, dx, dz, hard, water) {     // `water` null: mud
+  const y = water ? water.y : groundAt(x, z), n = Math.round((water ? 13 + 12 * hard : 6) * quality.settings.splash), light = water ? 0.8 * lightAt(x, z) : -1;
+  for (let i = 0; i < n; i++) {
+    const it = drops.find(q => !q.alive);
+    if (!it) return;
+    const go = water ? between(1.2, 5 + 1.8 * hard) : between(0.8, 3), aside = between(-1.3, 1.3);
+    Object.assign(it, { alive: true, age: 0, water, light: light * between(0.8, 1.15), size: water ? 0.0035 + 0.0085 * roll() ** 2 : between(0.007, 0.018),
+      x: x + between(-0.12, 0.12), z: z + between(-0.12, 0.12), y: y + 0.03,
+      vx: dx * go - dz * aside, vz: dz * go + dx * aside, vy: water ? 1.3 + (2.2 + 1.2 * hard) * roll() ** 1.4 : between(1.3, 2.7) });
+  }
+}
+const step = { dist: 0, x: player.x, z: player.z, side: 1, still: 0 };
+function moveWater(dt) {
+  const moved = Math.hypot(player.x - step.x, player.z - step.z);
+  if (S.stepDist < step.dist && moved > 0.05) {  // a foot came down
+    const [fx, fz] = forward(), dx = moved < 5 ? (player.x - step.x) / moved : fx, dz = moved < 5 ? (player.z - step.z) / moved : fz;
+    step.side = -step.side;
+    const x = player.x + dx * 0.4 - dz * 0.14 * step.side, z = player.z + dz * 0.4 + dx * 0.14 * step.side;
+    const under = surfaceAt(x, z).name, hard = S.exhausted ? 0 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0.5;
+    const water = under === 'water' ? waterHere(x, z) : null;
+    if (water) { splash(x, z, dx, dz, hard, water); ring(x, z, water, 0.8 + 0.5 * hard, 0.5 + 0.25 * hard, 1.7); }
+    else if (under === 'marsh') splash(x, z, dx, dz, hard, null);
+    step.still = 1.5;
+  }
+  if (S.stepDist < step.dist || moved > 5) { step.x = player.x; step.z = player.z; }
+  step.dist = S.stepDist;
+  // standing in it: a slow ring now and then
+  if ((step.still -= dt) <= 0) {
+    step.still = between(3, 5.5);
+    const water = surfaceAt(player.x, player.z).name === 'water' ? waterHere(player.x, player.z) : null;
+    if (water) ring(player.x, player.z, water, 1.5, 0.35, 3.2);
+  }
+  // on the pools, under the midges: two or three a minute each
+  for (const [p, spot] of swarmOver) if (Math.hypot(p.x - near.x, p.z - near.z) < 32 && roll() < dt * 2.5 / 60) {
+    const x = spot.x + between(-0.8, 0.8), z = spot.z + between(-0.8, 0.8);
+    if (poolAt(x, z)) ring(x, z, { y: p.level, fx: 0, fz: 0 }, between(0.35, 0.6), 0.45, 1.9);
+  }
+  for (const d of drops) if (d.alive) {
+    d.age += dt; d.vy -= 9.8 * dt;
+    d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    if (d.y < (d.water ? d.water.y : groundAt(d.x, d.z)) || d.age > 0.8) {
+      d.alive = false;
+      if (d.water && roll() < 0.22 && surfaceAt(d.x, d.z).name === 'water') ring(d.x, d.z, d.water, 0.22, 0.4, 0.7);       // where it falls back in
+    }
+  }
+  for (const q of rings) if (q.alive) { q.age += dt; q.x += q.fx * dt; q.z += q.fz * dt; if (q.age > q.life) q.alive = false; }
+  dropQuads.show(drops, (d, at, own, o) => { at[o] = d.x; at[o + 1] = d.y; at[o + 2] = d.z; at[o + 3] = d.size; own[o] = d.vx; own[o + 1] = d.vy; own[o + 2] = d.vz; own[o + 3] = d.light; });
+  ringQuads.show(rings, (q, at, own, o) => {
+    const t = q.age / q.life, out = 1 - (1 - t) * (1 - t);                                  // fast at first, then slower
+    at[o] = q.x; at[o + 1] = q.y; at[o + 2] = q.z; at[o + 3] = 0.05 + q.wide * out;
+    own[o] = q.strong * Math.min(1, q.age * 12) * (1 - t) ** 1.3; own[o + 1] = q.light; own[o + 2] = 0.05 + 0.1 * q.wide * (0.4 + 0.6 * out);
+  });
+}
+
 function tick(dt) {
   now += dt;
-  moveLeaves(dt); moveFlies(dt); moveHawk(dt); moveFlock(dt);
+  moveLeaves(dt); moveFlies(dt); moveHawk(dt); moveFlock(dt); moveWater(dt);
   birdMesh.count = 2 + flock.size * 2;
   birdMesh.instanceMatrix.needsUpdate = true;
 }
@@ -239,7 +390,7 @@ export function updateLife(seconds, x, z) {
 // number of seconds without waiting for them; the rest is what is alive and where.
 export const life = {
   step(dt) { for (let left = dt; left > 1e-6; left -= 1 / 30) tick(Math.min(left, 1 / 30)); },
-  get counts() { return { leaves: leaves.filter(l => l.alive).length, butterflies: flies.filter(f => f.alive).length, flock: flock.size, swarms: pools.length, midges: pools.length * SWARM }; },
-  leaves, butterflies: flies, hawk, flock,
-  meshes: { leaves: leafMesh, butterflies: flyMesh, birds: birdMesh, midges },
+  get counts() { return { leaves: leaves.filter(l => l.alive).length, butterflies: flies.filter(f => f.alive).length, flock: flock.size, drops: drops.filter(d => d.alive).length, rings: rings.filter(q => q.alive).length, swarms: pools.length, midges: pools.length * SWARM }; },
+  leaves, butterflies: flies, hawk, flock, drops, rings,
+  meshes: { leaves: leafMesh, butterflies: flyMesh, birds: birdMesh, midges, drops: dropQuads.mesh, rings: ringQuads.mesh },
 };
