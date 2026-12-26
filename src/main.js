@@ -1,6 +1,6 @@
 // Entry point: input, the race flow (start, pause, finish) and the frame loop.
 
-import { CFG, FOX_COLORS, COURSE_COLOR, PENCIL, seed, query } from './config.js';
+import { CFG, FOX_COLORS, COURSE_COLOR, PENCIL, LESSON, HOME, seed, query } from './config.js';
 import * as world from './world.js';
 import * as plants from './gfx/plants.js';
 import { FINISH } from './gfx/finish.js';
@@ -16,6 +16,7 @@ import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, t
 import { pictureLost } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
 import * as run from './run.js';
+import { teach } from './lesson.js';
 
 const { foxes, finish, course } = world;
 
@@ -51,6 +52,7 @@ mapEl.addEventListener('mousedown', e => {
 });
 
 // ───────────────────────── Keyboard and mouse ─────────────────────────
+const NOT_IN_LESSON = { KeyR: 'No new course in the lesson · Esc to leave it', KeyT: 'The lesson stays in Arcade', KeyX: 'No test mode in the lesson' };
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement && e.target.type === 'text' && e.code !== 'Escape') return;    // typing a course number
   const running = S.state === 'running';
@@ -61,6 +63,7 @@ addEventListener('keydown', e => {
   if (e.repeat) { if (running && e.code === 'KeyQ') setGain(-CFG.gainStep); if (running && e.code === 'KeyE') setGain(CFG.gainStep); return; }
   keys.add(e.code);
   if (!/^(Key[RWASDFG]|Shift|Arrow)/.test(e.code)) forgetR();        // moving and listening go on while you make up your mind
+  if (LESSON && NOT_IN_LESSON[e.code]) { if (running && !e.ctrlKey && !e.metaKey) showToast(NOT_IN_LESSON[e.code], true); return; }
   switch (e.code) {
     // the receiver and the map, which are only on the screen during a race
     case 'KeyQ': if (running) setGain(-CFG.gainStep); break;
@@ -158,6 +161,7 @@ function setMode(m) {
   if (m === 'arcade' && S.state === 'running') S.assisted = true;
   document.body.classList.toggle('arcade', m === 'arcade');
   chooseMode(m);
+  if (LESSON) return;              // its address holds the course to go back to
   try { history.replaceState(null, '', query(seed, m)); } catch { /* file:// */ }
 }
 const restored = run.restore();   // before the first picture, which then shows where you were
@@ -199,6 +203,7 @@ function finishRace() {
   beep(1320, 0.5);
   setTimeout(() => S.audio?.ctx.suspend(), 900);
   document.exitPointerLock?.();
+  if (LESSON) { showScreen('finished'); return; }            // no result, and nothing to keep
   const found = S.punches.length, time = S.finalTime, over = time > course.limitMin * 60;
   // A run is a Simulation run only if the assists were off all the way from the start.
   const mode = S.assisted ? 'arcade' : 'sim';
@@ -231,6 +236,9 @@ function forgetR() {
 const onClick = (selector, fn) => { for (const b of document.querySelectorAll(selector)) b.addEventListener('click', fn); };
 onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) begin(chosenMode()); });     // the mouse and the sound may only be taken inside the click
 onClick('[data-new]', newCourse);
+onClick('[data-lesson]', () => { location.href = `${location.pathname}${query(seed, chosenMode())}&lesson=1`; });       // a running race has been saved by the pause, and waits
+onClick('[data-first-run]', () => { location.href = location.pathname + query((Math.random() * 1e9) >>> 0, 'arcade', 'sprint'); });
+onClick('[data-home]', () => { location.href = location.pathname + HOME; });
 onClick('[data-again]', () => { endRun(); location.href = location.pathname + query(seed, S.mode); });
 onClick('#modes button', () => { if (S.state === 'menu') setMode(chosenMode()); });
 
@@ -241,7 +249,7 @@ canvas.addEventListener('webglcontextlost', () => {
   S.state = 'lost';
   S.audio?.ctx.suspend();
   document.exitPointerLock?.();
-  pictureLost(wasRacing, kept);
+  pictureLost(wasRacing && !LESSON, kept);
 });
 
 const showFound = i => $('dot' + i).classList.add('found');
@@ -274,7 +282,7 @@ function update(dt) {
     beep(1760, 0.12);
     showToast(S.mode === 'arcade' ? `Fox ${i + 1} (${f.code}) found` : 'Fox found', true);
   });
-  if (Math.hypot(finish.x - player.x, finish.z - player.z) < CFG.finishRadius) { finishRace(); return; }
+  if (LESSON ? teach(dt) : Math.hypot(finish.x - player.x, finish.z - player.z) < CFG.finishRadius) { finishRace(); return; }
 
   run.saveNowAndThen();
   const rx = receiverLevel();

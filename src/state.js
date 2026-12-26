@@ -10,6 +10,7 @@ export const S = {
   rx: initialReceiver,   // rod | loop: which one you carry, a look only
   gainDb: 0,
   channel: 'foxes',      // foxes | beacon
+  onlyFox: null,         // the first lesson: the one fox that sends, without a pause. null: they take turns
   sense: false,
   senseDir: 0,           // which sense button is held: +1 left (receiver turns left), -1 right, 0 none
   rxAngle: 0,            // how far the receiver is turned right now, -90° … +90° in radians

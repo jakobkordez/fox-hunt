@@ -2,8 +2,15 @@
 
 // ── URL: ?seed=…&mode=arcade|sim&course=sprint|classic, plus ?mute=1 to keep the page silent for automated checks ──
 const params = new URLSearchParams(location.search);
-export const seed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : ((Math.random() * 1e9) >>> 0);
-export const initialMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
+const askedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : ((Math.random() * 1e9) >>> 0);
+const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
+// ?lesson=1 is the first lesson (src/lesson.js). It has a course of its own, a Sprint in Arcade; the course in the
+// address is then the one the player came from, and goes back to (`HOME`). This seed has a fox 181 m from the start
+// over easy ground, behind you as you start; what else the lesson needs to know it works out from the world.
+export const LESSON = params.has('lesson');
+const LESSON_SEED = 396;
+export const seed = LESSON ? LESSON_SEED : askedSeed;
+export const initialMode = LESSON ? 'arcade' : askedMode;
 export const MUTED = params.has('mute');
 // What the player has chosen is remembered in localStorage, under foxhunt:<name>. Where there is a
 // URL parameter for the same thing, the URL wins.
@@ -24,7 +31,7 @@ export const laps = [];
 export const lap = name => laps.push([name, Math.round(performance.now())]);
 lap('page and libraries');
 export const TEST = params.has('test');          // ?test=1 starts in test mode (X, or the settings, switch it), and has shader errors read as they happen
-export const initialTest = TEST || stored('test') === 'on';
+export const initialTest = !LESSON && (TEST || stored('test') === 'on');
 let testInUrl = TEST;
 // Switching test mode off takes it out of the page's address too, or a reload or the next course would start with it again.
 export function keepTest(on) {
@@ -49,9 +56,11 @@ export const FORMATS = {
     cabins: 6, boulders: 60, junctions: 30, links: 28, spurs: 22, streams: 9, marshes: 6, fences: 10, hills: 6, gullies: 3, stands: 8, logStacks: 12,
   },
 };
-export const formatName = params.get('course') === 'classic' ? 'classic' : 'sprint';
+const askedFormat = params.get('course') === 'classic' ? 'classic' : 'sprint';
+export const formatName = LESSON ? 'sprint' : askedFormat;
 export const FORMAT = FORMATS[formatName];
 export const query = (s, m, c = formatName) => `?seed=${s}&mode=${m}&course=${c}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}`;
+export const HOME = query(askedSeed, askedMode, askedFormat);
 
 export const CFG = {
   worldSize: FORMAT.worldSize,       // metres, square

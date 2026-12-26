@@ -83,6 +83,17 @@
   #hud:has(#map.large) #toast { top: calc(2.5vmin - .82em); }
   #hud:has(#map.large) #crosshair { display: none; }
 
+  /* The first lesson: what to do now, top middle. With the big map up it goes to the left column, or
+     where the map is wider than what lies between the columns (see below) across the strip over it. */
+  body.lesson .notLesson, body:not(.lesson) .inLesson { display: none !important; }
+  #lesson { position: absolute; left: 50%; top: var(--edge); transform: translateX(-50%); width: min(38em, 100vw - 2 * var(--edge)); padding: .5em .9em .65em;
+    background: rgba(11,17,12,.72); }
+  #lesson p { margin: .1em 0 0; font-size: 1.12em; line-height: 1.4; }
+  #lesson #lessonHint { font-size: 1em; margin-top: .4em; color: var(--signal); }
+  #lessonHint:empty { display: none; }
+  #hud:has(#map.large) #lesson { left: var(--edge); transform: none; width: 17em; }
+  body.lesson #toast { top: 32% !important; }
+
   /* A window too narrow for the body between the receiver and the compass (under 900 px): it goes on
      top of the map. With the big map up only the compass is in that corner, and the body fits beside it.
      The big map may then be as wide as the window, between the clock and the compass, if it is larger
@@ -92,6 +103,8 @@
     #hud:has(#map.large) #body { right: auto; left: calc(var(--edge) + 17.6em); bottom: var(--edge); width: min(17.2em, 100vw - 28.2em); }
     #map.large { --size: max(17em, var(--between), min(100vw - 2 * var(--edge), 100vh - 23.2em)); }
     #hud:has(#map.large) #keysHint { visibility: hidden; transition: none; }
+    #hud:has(#map.large) #lesson { --between: min(90vmin, 100vw - 2 * (var(--side) + var(--edge)), 100vh - 6vmin - 1.7em - 2px);
+      width: clamp(17em, (min(100vw - 2 * var(--edge), 100vh - 23.2em) - max(17em, var(--between))) * 999, 100vw - 2 * var(--edge)); }
   }
 
   /* The menus: one sheet down the left side (the start, pause and result screens, and what is shown
@@ -191,6 +204,8 @@
   #guide li { display: grid; grid-template-columns: 8.4em 1fr; gap: 1.2em; align-items: center; }
   #guide svg { display: block; width: 100%; border-radius: .3em; background: rgba(238,243,230,.08); }
   #guide .last { margin-top: .9em; }
+  #guide .lead { display: flex; align-items: center; gap: 1.2em; margin-bottom: 1.1em; }
+  #guide .lead button { flex: none; width: 8.4em; padding: .5em 0; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1em 2.4em; }
   .cols dl { margin: 0; display: grid; grid-template-columns: 7.6em 1fr; gap: .4em .8em; }
   .cols dt { white-space: nowrap; } .cols dd { margin: 0; }
@@ -226,7 +241,7 @@
 <div id="hud">
   <div id="crosshair"></div>
   <div id="race">
-    <div id="clock" class="plate"><span id="time">00:00</span><span id="foxDots" class="arcadeOnly"></span></div>
+    <div id="clock" class="plate notLesson"><span id="time">00:00</span><span id="foxDots" class="arcadeOnly"></span></div>
     <div id="testTag">Test mode · X turns it off</div>
     <div id="keysHint" class="plate">
       <div><span><kbd>W A S D</kbd></span><span>run</span></div>
@@ -239,14 +254,15 @@
       <div><span><kbd>Space</kbd></span><span>draw bearing</span></div>
       <div><span><kbd>Z</kbd></span><span>undo last bearing</span></div>
       <div><span><kbd>Tab</kbd></span><span>big map</span></div>
-      <div><span><kbd>T</kbd></span><span>Arcade / Simulation</span></div>
+      <div class="notLesson"><span><kbd>T</kbd></span><span>Arcade / Simulation</span></div>
       <div><span><kbd>V</kbd></span><span>swap receiver</span></div>
-      <div><span><kbd>X</kbd></span><span>test mode on / off</span></div>
-      <div><span><kbd>R</kbd></span><span>new course (twice)</span></div>
+      <div class="notLesson"><span><kbd>X</kbd></span><span>test mode on / off</span></div>
+      <div class="notLesson"><span><kbd>R</kbd></span><span>new course (twice)</span></div>
       <div><span><kbd>− +</kbd></span><span>volume</span></div>
       <div><span><kbd>H</kbd></span><span>show / hide this</span></div>
     </div>
   </div>
+  <div id="lesson" class="plate inLesson" role="status"><span id="lessonStep" class="label"></span><p id="lessonSays"></p><p id="lessonHint"></p></div>
   <div id="radio" class="plate">
     <span id="senseTag">SENSE</span>
     <div class="row"><span id="freq">3.550 MHz</span><span id="tuned" class="end">foxes</span></div>
@@ -283,7 +299,11 @@
 
     <div class="testNote onEither" hidden><span>Test mode is on: this run will not count.</span><button data-test-off>Turn off</button></div>
 
-    <section class="onMenu">
+    <section class="onMenu inLesson stack">
+      <p>About five minutes on a real course. A line at the top of the screen says what to do, and goes on when you have done it. There is no time limit, and you cannot do anything wrong.</p>
+      <p>Wear headphones: you find a fox by listening.</p>
+    </section>
+    <section class="onMenu notLesson">
       <h2><label for="courseSeed">Course</label></h2>
       <form id="courseForm">
         <input type="text" id="courseSeed" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="courseSays">
@@ -292,7 +312,7 @@
       </form>
       <p id="courseSays" class="quiet"></p>
     </section>
-    <section class="onMenu">
+    <section class="onMenu notLesson">
       <h2>Format</h2>
       <div class="side" id="formats">
         <button class="choice" data-value="sprint"><b>Sprint</b><span>12 s a fox, 800 m map</span></button>
@@ -301,25 +321,36 @@
     </section>
 
     <button class="go big onPaused" data-start>Resume</button>
-    <section class="onEither">
+    <section class="onEither notLesson">
       <h2>Mode</h2>
       <div class="side" id="modes">
         <button class="choice" data-value="arcade"><b>Arcade</b><span>Shows signal and position</span><span class="bestTime"></span></button>
         <button class="choice" data-value="sim"><b>Simulation</b><span>Map, compass and ears</span><span class="bestTime"></span></button>
       </div>
     </section>
-    <p class="onPaused quiet" id="modeNote"></p>
+    <p class="onPaused quiet notLesson" id="modeNote"></p>
     <button class="go big onMenu" data-start>Start</button>
-    <div class="onPaused"><button data-new>New course</button></div>
+    <button class="big onMenu notLesson" data-lesson>First lesson</button>
+    <div class="onPaused notLesson"><button data-new>New course</button></div>
+    <div class="onPaused inLesson"><button data-home>Leave the lesson</button></div>
+    <div class="onMenu inLesson"><button data-home>Back to the start screen</button></div>
 
-    <section class="onFinished stack">
+    <section class="onFinished inLesson stack">
+      <p>That is how every fox is found: the null, the sense buttons, two bearings that cross, and a run to the flag.</p>
+      <p>In a real run there are five foxes, and they take turns: each sends for 12 seconds in Sprint, or 60 in Classic, then you wait until it comes round again. The number of short beeps at the end of a call is the number of the fox.</p>
+      <p>There is also a time limit. Find as many foxes as you can, in any order, and reach the finish before it is up.</p>
+      <p>The lesson was in Arcade. Simulation takes away the Signal bar and your position on the map: you have the map, the compass and your ears.</p>
+    </section>
+    <div class="onFinished inLesson side"><button class="go" data-first-run>Start a run</button><button data-home>Back to the start screen</button></div>
+
+    <section class="onFinished notLesson stack">
       <div id="result"></div>
       <p id="overrun"></p>
       <p id="counted"></p>
       <p id="best"></p>
     </section>
-    <table class="onFinished" id="splits"></table>
-    <div class="onFinished side"><button class="go" data-again>Run this course again</button><button data-new>New course</button></div>
+    <table class="onFinished notLesson" id="splits"></table>
+    <div class="onFinished notLesson side"><button class="go" data-again>Run this course again</button><button data-new>New course</button></div>
 
     <nav id="menuNav" class="onReady end">
       <button data-pane="guide">How to play</button>
@@ -331,6 +362,7 @@
 
   <section class="pane" id="guide" aria-label="How to play" hidden>
     <header><h2>How to play</h2><button data-close>Close</button></header>
+    <p class="lead notLesson"><button data-lesson>First lesson</button><span>Learn it by doing it: find one fox, step by step, in about five minutes.</span></p>
     <ol>
       <li><svg viewBox="0 0 120 62" aria-hidden="true"><g opacity="0.45"><rect x="9" y="16" width="18" height="18" rx="4" fill="#d62828"/><text x="18" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">1</text></g><g opacity="0.45"><rect x="30" y="16" width="18" height="18" rx="4" fill="#1d6fd6"/><text x="39" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">2</text></g><g opacity="1"><rect x="51" y="16" width="18" height="18" rx="4" fill="#168a40"/><text x="60" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">3</text></g><g opacity="0.45"><rect x="72" y="16" width="18" height="18" rx="4" fill="#a3169a"/><text x="81" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">4</text></g><g opacity="0.45"><rect x="93" y="16" width="18" height="18" rx="4" fill="#c77700"/><text x="102" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">5</text></g><path d="M32 46h9m4 0h9" stroke="#ffd34d" stroke-width="3.5"/><path d="M61 46h9m4 0h9m4 0h9" stroke="#ffd34d" stroke-width="3.5" opacity=".6"/><path d="M103 46h3m3 0h3m3 0h3" stroke="#ffd34d" stroke-width="3.5"/></svg><div><h3>Listen</h3><p>Five hidden radio transmitters, the foxes, take turns sending Morse code, <span id="slotLabel">12</span> seconds each. Count the short beeps at the end of each call: one for fox&nbsp;1, five for fox&nbsp;5.</p></div></li>
       <li><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60 16V56" stroke="#fff" stroke-opacity=".35" stroke-dasharray="2 3"/><circle cx="45" cy="38" r="15" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><circle cx="75" cy="38" r="15" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(60 38) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3>Turn until the tone fades</h3><p>The receiver turns with you. The tone is loud with the fox to your side and nearly gone when the fox is straight ahead or straight behind. That quiet spot is the null.</p></div></li>
@@ -428,7 +460,7 @@
     <div class="setting"><label for="setMouse">Mouse sensitivity</label><div class="slide"><input type="range" id="setMouse" min="-2" max="2" step="0.125"><output id="mouseNow" for="setMouse"></output></div></div>
     <div class="setting"><span>Receiver</span><div class="side" id="setReceiver"><button data-value="rod">Ferrite rod</button><button data-value="loop">Loop</button></div><span class="quiet">They look different but work the same.</span></div>
     <div class="setting"><span>Key list at the start</span><div class="side" id="setKeys"><button data-value="on">Show</button><button data-value="off">Hide</button></div><span class="quiet">Up for the first 25 seconds of a run. H shows or hides it at any time.</span></div>
-    <div class="setting developer"><span>Test mode</span><div class="side" id="setTest"><button data-value="off">Off</button><button data-value="on">On</button></div><span class="quiet">For developing the game: endless stamina, a very fast sprint, every fox on the map. A run with it does not count.</span></div>
+    <div class="setting developer notLesson"><span>Test mode</span><div class="side" id="setTest"><button data-value="off">Off</button><button data-value="on">On</button></div><span class="quiet">For developing the game: endless stamina, a very fast sprint, every fox on the map. A run with it does not count.</span></div>
   </section>
 </div>
 

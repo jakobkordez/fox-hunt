@@ -2,7 +2,7 @@
 // to play, keys, map symbols, settings). The markup and its style are in index.html;
 // #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
 
-import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, seed, formatName, query, stored, keep, keepReceiver, keepTest } from './config.js';
+import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, LESSON, seed, formatName, query, stored, keep, keepReceiver, keepTest } from './config.js';
 import { course } from './world.js';
 import { S } from './state.js';
 import { clock } from './receiver.js';
@@ -27,6 +27,13 @@ function choice(id, now, choose) {
   return show;
 }
 
+// ── the first lesson: the same screens, with other things on them (.inLesson, .notLesson). Until How to play
+// has been closed or a race started, once, the start screen suggests it before Start ──
+document.body.classList.toggle('lesson', LESSON);
+const suggested = !LESSON && stored('guide') !== 'seen', startButton = overlay.querySelector('.onMenu[data-start]'), lessonButton = overlay.querySelector('.onMenu[data-lesson]');
+startButton.classList.toggle('go', !suggested); lessonButton.classList.toggle('go', suggested);
+if (LESSON) startButton.textContent = 'Start the lesson';
+
 // ───────────────────────── The screens ─────────────────────────
 let chosen = S.mode;                     // the mode Start and Resume will use. In a pause, trying the other one here costs nothing until then
 const showModes = choice('modes', () => chosen, mode => { chosen = mode; sayRun(); });
@@ -45,9 +52,9 @@ choice('formats', () => formatName, name => takeCourse(name));
 $('slotLabel').textContent = CFG.slotSeconds;
 
 const HEADING = {
-  menu: () => ['Fox Hunt', 'Radio direction finding in the forest'],
-  paused: () => ['Paused', `${fmt(Math.max(0, clock() - S.raceStart))} of ${course.limitMin}:00 · ${FORMAT.label} · course ${seed}`],
-  finished: null,                        // showResult() writes it
+  menu: () => LESSON ? ['First lesson', 'Find one fox, step by step'] : ['Fox Hunt', 'Radio direction finding in the forest'],
+  paused: () => ['Paused', LESSON ? 'First lesson' : `${fmt(Math.max(0, clock() - S.raceStart))} of ${course.limitMin}:00 · ${FORMAT.label} · course ${seed}`],
+  finished: LESSON ? () => ['Lesson done', 'You found a fox and the finish'] : null,      // of a race, showResult() writes it
 };
 export function showScreen(name) {
   overlay.dataset.screen = name;
@@ -61,10 +68,11 @@ export function showScreen(name) {
   dropRaceToast();
   overlay.classList.remove('hide');
   // Enter goes on. Not after a race: a key still held down at the finish would press the button.
-  (name === 'finished' ? $('title') : overlay.querySelector(`[data-start].${name === 'menu' ? 'onMenu' : 'onPaused'}`)).focus({ preventScroll: true });
+  (name === 'finished' ? $('title') : name === 'menu' ? (suggested ? lessonButton : startButton) : overlay.querySelector('[data-start].onPaused')).focus({ preventScroll: true });
 }
 export function hideMenus() {
   openPane(null);
+  if (LESSON) keep('guide', 'seen');
   document.body.classList.remove('menus');
   overlay.classList.add('hide');
   document.activeElement?.blur();        // or the button just pressed goes on hearing the keyboard
@@ -153,7 +161,7 @@ for (const b of all('#menuNav button')) {
   b.addEventListener('click', () => openPane(open === b.dataset.pane ? null : b.dataset.pane));
 }
 for (const b of all('[data-close]')) b.addEventListener('click', closePane);
-if (stored('guide') !== 'seen') openPane('guide');
+if (suggested) openPane('guide');
 
 // ───────────────────────── Settings ─────────────────────────
 // Each takes effect at once and is remembered. The keys that change the same things come here too.

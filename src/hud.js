@@ -2,7 +2,7 @@
 // meters. The page is only touched when a value has changed, and the compass is only redrawn when
 // it would look different.
 
-import { CFG, FOX_CODES, FOX_COLORS, COURSE_COLOR, stored, keep } from './config.js';
+import { CFG, LESSON, FOX_CODES, FOX_COLORS, COURSE_COLOR, stored, keep } from './config.js';
 import { foxes } from './world.js';
 import { S, player } from './state.js';
 import { activeFox, antennaPattern, clock } from './receiver.js';
@@ -30,12 +30,12 @@ export function dropRaceToast() { if ($('toast').classList.contains('ofRace')) $
 
 const shown = {};                                    // what is on the screen now, by name
 const changed = (name, value) => shown[name] !== value && (shown[name] = value, true);
-const text = (id, value) => { if (changed(id, value)) $(id).textContent = value; };
+export const text = (id, value) => { if (changed(id, value)) $(id).textContent = value; };
 const style = (id, prop, value) => { if (changed(id + prop, value)) $(id).style.setProperty(prop, value); };
 
 // The list of keys: up for the start of a race, then only when H asks for it. Putting it away with
 // H during that time is remembered, so whoever knows the keys is not shown them on every course.
-// The settings have a switch for the same thing.
+// The settings have a switch for the same thing. In the first lesson only H brings it up.
 const KEYS_SECONDS = 25;
 export const keysAtStart = () => stored('keys') !== 'off';
 let keysWanted = keysAtStart() ? null : false;       // null: by the clock; true or false once H has been pressed
@@ -97,7 +97,7 @@ const GROUND = { gravel: 'Road', dirt: 'Path', grass: 'Open land', forest: 'Fore
 export function updateHud(rx) {
   const time = Math.max(0, clock() - S.raceStart), deg = Math.round(degrees(-player.yaw)) % 360;      // the race starts a moment after the button is pressed
   text('time', fmt(time));
-  showKeys(keysWanted ?? time < KEYS_SECONDS);
+  showKeys(keysWanted ?? (time < KEYS_SECONDS && !LESSON));
   text('heading', `${String(deg).padStart(3, '0')}° ${CARDINALS[Math.round(deg / 45) % 8]}`);
   text('gain', `${S.gainDb > 0 ? '+' : ''}${S.gainDb} dB`);
   style('gainMark', 'transform', `translateX(${(S.gainDb - CFG.gainMin) / (CFG.gainMax - CFG.gainMin) * 100}%)`);
@@ -112,7 +112,7 @@ export function updateHud(rx) {
   text('airChip', beacon ? 'B' : String(on.index + 1));
   style('airChip', '--fox', beacon ? COURSE_COLOR : FOX_COLORS[on.index]);
   text('airName', beacon ? 'Beacon · MO' : `Fox ${on.index + 1} · ${FOX_CODES[on.index]}`);
-  text('airTime', beacon ? 'continuous' : `${Math.ceil(on.remaining)} s`);
+  text('airTime', beacon || S.onlyFox !== null ? 'continuous' : `${Math.ceil(on.remaining)} s`);
   const db = 20 * Math.log10(Math.max(rx.level, 1e-4));           // -40 … 0 dB on the bar
   style('meter', 'transform', `scaleX(${Math.round(Math.max(0, Math.min(1, (db + 40) / 40)) * 200) / 200})`);
   style('stamina', 'transform', `scaleX(${Math.round(S.stamina * 200) / 200})`);
