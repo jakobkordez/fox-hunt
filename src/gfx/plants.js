@@ -132,7 +132,7 @@ function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, po
 // middle of the crown, its leaves more or less level, instead of lying any way round.
 // `wood` puts branches under the foliage: [colour, every how many-th card gets one, the points on the
 // trunk or its limbs that they can leave from]; each runs from the nearest one below to the foot of its card.
-function crownCards(tile, count, size, centre, radii, light, { hang = false, grown = tile === 1 || tile === 7, wood = null, depth = [0.3, 0.9], tint = [1, 1, 1] } = {}) {
+function crownCards(tile, count, size, centre, radii, light, { hang = false, grown = tile === 1 || tile === 7 || tile === 9, wood = null, depth = [0.3, 0.9], tint = [1, 1, 1] } = {}) {
   const parts = [], out = new THREE.Vector3(), flat = new THREE.Vector3(), side = new THREE.Vector3(), turn = new THREE.Matrix4(), foot = new THREE.Vector3();
   count = Math.round(count * (hang ? 3 : 2)); size *= 0.7;   // many small sprays read as leaves; a few big ones read as cards
   for (let i = 0; i < count; i++) {

@@ -370,24 +370,35 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
   // [7] oak: darker, denser, bigger leaves
   tile(7, mulberry32(1107), () => leafyBranch(0.4, [31, 17], lobed, [72, 96], '#4d4335', [[10, 19, 9, 34], [19, 36, 16, 12]]));
   skip(21978);
-  // [9] pine: tufts of long needles packed into a rounded mass, blue-green, the ones underneath in
-  // shade and the ones on top in the light, with a ragged edge of needle ends
-  tile(9, common, () => {
+  // [9] pine: a branch that forks and forks again, with a brush of long needles at the end of every
+  // twig, blue-green, the shaded ones behind and the ones in the light in front, sky between them
+  tile(9, mulberry32(1109), () => {
     ctx.lineCap = 'round';
-    const tufts = [...Array(52)].map(() => { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * T * 0.35; return [T * 0.5 + Math.cos(a) * r * 1.12, T * 0.5 + Math.sin(a) * r * 0.86]; })
-      .sort((p, q) => q[1] - p[1]);                // the lowest first, so the upper ones lie over them
-    ctx.strokeStyle = '#4f3d2e'; ctx.lineWidth = 7;
-    for (let k = 0; k < 7; k++) { const [x, y] = tufts[Math.floor(rnd() * tufts.length)]; ctx.beginPath(); ctx.moveTo(T * 0.5, T * 0.66); ctx.lineTo(x, y); ctx.stroke(); }
-    for (const [cx, cy] of tufts) {
-      const high = 1 - cy / T;
-      for (let i = 0; i < 150; i++) {
-        const n = rnd() * 6.283, len = 24 + rnd() * 34, front = i >= 95;
-        ctx.strokeStyle = strokeColour(106 + rnd() * 38, 20 + rnd() * 18, (front ? 21 : 10) + rnd() * 11 + high * 12);
-        ctx.lineWidth = 1.8 + rnd() * 2.2;
-        ctx.beginPath(); ctx.moveTo(cx + (rnd() - 0.5) * 12, cy + (rnd() - 0.5) * 12); ctx.lineTo(cx + Math.cos(n) * len, cy + Math.sin(n) * len * 0.85); ctx.stroke();
+    const wood = [], tufts = [], grow = (x, y, a, len, wide, depth) => {
+      const x1 = x + Math.cos(a) * len, y1 = y + Math.sin(a) * len;
+      wood.push([x, y, x1, y1, wide]);
+      if (depth === 2) { tufts.push([x1, y1, a, 1], [(x + x1) / 2, (y + y1) / 2, a, 0.85]); return; }
+      const n = depth ? 3 : 7;
+      for (let i = 0; i < n; i++) {
+        const f = depth ? 0.5 + 0.5 * (i + own() * 0.6) / n : 0.24 + 0.76 * (i + own() * 0.4) / n, turn = ((i % 2) * 2 - 1) * (0.55 + own() * 0.55) * (i === n - 1 ? 0.3 : 1);
+        grow(x + (x1 - x) * f, y + (y1 - y) * f, a + turn, depth ? 34 + own() * 36 : T * 0.3 * (1.15 - 0.6 * f) * (0.75 + own() * 0.45), wide * 0.6, depth + 1);
       }
-    }
+    };
+    grow(T / 2, T + 4, -1.571, T * 0.66, 9, 0);
+    const brush = ([x, y, a, k], light, many) => {
+      for (let g = 0; g < 3; g++) {
+        ctx.strokeStyle = strokeColour(108 + own() * 34, 20 + own() * 16, light + g * 4 + own() * 4 + (1 - y / T) * 10); ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let i = 0; i < many; i++) { const n = a + (own() + own() - 1) * 2.3, l = k * (24 + own() * 26); ctx.moveTo(x + (own() - 0.5) * 8, y + (own() - 0.5) * 8); ctx.lineTo(Math.max(3, Math.min(T - 3, x + Math.cos(n) * l)), Math.max(3, y + Math.sin(n) * l)); }
+        ctx.stroke();
+      }
+    };
+    for (const t of tufts) brush([t[0] + (own() - 0.5) * 30, t[1] + (own() - 0.5) * 30, t[2], t[3]], 9, 22);
+    ctx.strokeStyle = '#5b422f';
+    for (const [x, y, x1, y1, wide] of wood) { ctx.lineWidth = Math.max(2.5, wide); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x1, y1); ctx.stroke(); }
+    for (const t of tufts) brush(t, 17, 20);
   });
+  skip(62511);
 }
 export const treeAtlas = finish(treeCanvas, { repeat: false });
 // Move a geometry's UVs (0…1) into one tile of the atlas, with a small margin against bleeding.
