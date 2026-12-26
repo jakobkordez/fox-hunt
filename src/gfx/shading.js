@@ -48,7 +48,6 @@ const shared = {
   uCanopy: { value: canopyMap }, uCanopyScale: { value: 1 / (2 * EXT) }, uWind: clock,
   uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up }, uShadowHalf: shadowBox.half,
 };
-const f = v => v.toFixed(2);
 
 export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass on it
 
@@ -103,16 +102,18 @@ function liveFade([distance, band], reach) {
 export function dress(material, o = {}) {
   const before = material.onBeforeCompile;
   if (o.leaves || o.smooth) material.alphaToCoverage = true;
-  const fade = o.fadeOut ?? o.fadeIn, uFade = fade && liveFade(fade, o.reach);
+  const fade = o.fadeOut ?? o.fadeIn, uFade = fade && liveFade(fade, o.reach), uPatch = { value: o.patch };
   if (o.fadeOut && !o.patch) material.userData.gone = fade[0] + fade[1] / 2;        // each copy is gone at this distance from you, at full reach
   if (o.reach) material.userData.reach = { name: o.reach, end: o.fadeIn ? 'near' : 'far' };
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
     Object.assign(shader.uniforms, shared);
     if (fade) shader.uniforms.uFade = uFade;       // where it begins, and how wide it is
+    if (o.patch) shader.uniforms.uPatch = uPatch;
     shader.vertexShader = /* glsl */`
       uniform float uWind;
       ${fade ? 'uniform vec2 uFade;' : ''}
+      ${o.patch ? 'uniform float uPatch;' : ''}
       ${GUST}
       varying vec3 vCanopyPos;
       varying float vCanopyH, vFadeD;
@@ -121,7 +122,7 @@ export function dress(material, o = {}) {
         #include <begin_vertex>
         #ifdef USE_INSTANCING
           vec3 dressRoot = instanceMatrix[3].xyz;
-          vFadeD = distance(${o.patch ? `(floor(dressRoot.xz / ${f(o.patch)}) + 0.5) * ${f(o.patch)}` : 'dressRoot.xz'}, cameraPosition.xz);
+          vFadeD = distance(${o.patch ? '(floor(dressRoot.xz / uPatch) + 0.5) * uPatch' : 'dressRoot.xz'}, cameraPosition.xz);
           ${o.sway ? /* glsl */`
             // The whole tree leans and rocks, and its leaves shiver: all of it more while a gust passes.
             float swayH = max(0.0, position.y - 1.2), swayT = uWind * 0.8 + dressRoot.x * 0.05 + dressRoot.z * 0.04, swayG = gustAt(dressRoot.xz);
@@ -209,7 +210,9 @@ export function dress(material, o = {}) {
       }`);
     shader.fragmentShader = fs;
   };
-  material.customProgramCacheKey = () => JSON.stringify(o) + (before ? before.toString() : '');
+  // Materials that differ only in what is a uniform share one shader. `key` stays, for what `before` puts in the text.
+  const text = JSON.stringify({ ...o, reach: undefined, patch: !!o.patch, fadeOut: !!o.fadeOut, fadeIn: !!o.fadeIn }) + (before ? before.toString() : '');
+  material.customProgramCacheKey = () => text;
   return material;
 }
 
