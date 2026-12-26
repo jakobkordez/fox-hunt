@@ -18,7 +18,7 @@ hosted anywhere; `npm run preview` serves that build locally.
 
 ## Playing
 
-The start screen lists the controls, and H lists the keys during a race. In short: the receiver's ferrite rod gives a sharp null when
+How to play, the keys and the map symbols open from the start and pause screens, and H lists the keys during a race. In short: the receiver's ferrite rod gives a sharp null when
 it points at the fox (or directly away), and the two sense buttons tell you which of the two it is.
 
 - **Arcade** shows a signal meter, the antenna pattern, who is on air and your position on the map.
@@ -28,8 +28,9 @@ it points at the fox (or directly away), and the two sense buttons tell you whic
 
 A course is fully described by its URL: `?seed=…&course=sprint|classic&mode=arcade|sim`.
 
-Graphics are on Auto: full detail, and a step down if the game runs slowly. The start screen has a
-row to hold it at High, Medium or Low, and so does the URL: `?quality=auto|high|medium|low`.
+Settings (graphics, volume, mouse sensitivity, receiver, key list, test mode) open from the same two
+screens and are remembered. Graphics are on Auto: full detail, and a step down if the game runs slowly.
+Hold it at High, Medium or Low there, or in the URL: `?quality=auto|high|medium|low`.
 
 ## Code
 
@@ -60,6 +61,9 @@ dependencies. Vite is the dev server and bundler.
 | `src/audio.js` | Morse keying, receiver audio, footsteps, ambience |
 | `src/body.js` | movement, collisions, stamina |
 | `src/map.js` | the orienteering map |
+| `src/boot.js` | where the page starts: brings the game in part by part and shows how far it is |
+| `src/fail.js` | the screen that says why the game cannot run |
+| `src/menu.js` | start, pause and result screens, how to play, settings |
 | `src/hud.js` | the HUD: clock, compass, receiver readouts, meters, list of keys |
 | `src/state.js` | everything that changes while you play |
 | `src/main.js` | input, race flow, frame loop |

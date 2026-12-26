@@ -5,22 +5,28 @@ const params = new URLSearchParams(location.search);
 export const seed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : ((Math.random() * 1e9) >>> 0);
 export const initialMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 export const MUTED = params.has('mute');
-// Which receiver you carry, which is a look only: ?rx=rod|loop picks one, and the last choice is remembered.
-const RX_KEY = 'foxhunt:receiver';
-const storedReceiver = () => { try { return localStorage.getItem(RX_KEY); } catch { return null; } };
-export const keepReceiver = rx => { try { localStorage.setItem(RX_KEY, rx); } catch { /* storage off */ } };
-export const initialReceiver = ['rod', 'loop'].includes(params.get('rx')) ? params.get('rx') : storedReceiver() === 'loop' ? 'loop' : 'rod';
-// How much the picture may cost (src/gfx/quality.js): ?quality=auto|high|medium|low, and the last choice is remembered.
-const QUALITY_KEY = 'foxhunt:quality', QUALITIES = ['auto', 'high', 'medium', 'low'];
-const storedQuality = () => { try { return localStorage.getItem(QUALITY_KEY); } catch { return null; } };
-export const keepQuality = q => { try { localStorage.setItem(QUALITY_KEY, q); } catch { /* storage off */ } };
-export const initialQuality = [params.get('quality'), storedQuality()].find(q => QUALITIES.includes(q)) ?? 'auto';
+// What the player has chosen is remembered in localStorage, under foxhunt:<name>. Where there is a
+// URL parameter for the same thing, the URL wins.
+export const stored = name => { try { return localStorage.getItem('foxhunt:' + name); } catch { return null; } };
+export const keep = (name, value) => { try { localStorage.setItem('foxhunt:' + name, value); } catch { /* storage off */ } };
+const storedNumber = (name, min, max, otherwise) => { const v = parseFloat(stored(name)); return v >= min && v <= max ? v : otherwise; };
+// Which receiver you carry, which is a look only: ?rx=rod|loop.
+export const keepReceiver = rx => keep('receiver', rx);
+export const initialReceiver = ['rod', 'loop'].includes(params.get('rx')) ? params.get('rx') : stored('receiver') === 'loop' ? 'loop' : 'rod';
+// How much the picture may cost (src/gfx/quality.js): ?quality=auto|high|medium|low.
+const QUALITIES = ['auto', 'high', 'medium', 'low'];
+export const keepQuality = q => keep('quality', q);
+export const initialQuality = [params.get('quality'), stored('quality')].find(q => QUALITIES.includes(q)) ?? 'auto';
 
 // How long each stage of loading took: laps[i] = [what had just finished, milliseconds since the page opened].
 export const laps = [];
 export const lap = name => laps.push([name, Math.round(performance.now())]);
 lap('page and libraries');
-export const TEST = params.has('test');          // ?test=1 starts in test mode (the X key switches it in game)
+export const TEST = params.has('test');          // ?test=1 starts in test mode (X, or the settings, switch it), and has shader errors read as they happen
+export const initialTest = TEST || stored('test') === 'on';
+let testInUrl = TEST;
+// Switching test mode off takes it out of the page's address too, or the next course would start with it again.
+export function keepTest(on) { keep('test', on ? 'on' : 'off'); testInUrl &&= on; }
 
 // The two race formats. Both have five foxes taking turns on one frequency. The distances are the
 // course-setting rules: how far a fox must be from the start, from the other foxes and from the
@@ -37,7 +43,7 @@ export const FORMATS = {
 };
 export const formatName = params.get('course') === 'classic' ? 'classic' : 'sprint';
 export const FORMAT = FORMATS[formatName];
-export const query = (s, m, c = formatName) => `?seed=${s}&mode=${m}&course=${c}${MUTED ? '&mute=1' : ''}${TEST ? '&test=1' : ''}`;
+export const query = (s, m, c = formatName) => `?seed=${s}&mode=${m}&course=${c}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}`;
 
 export const CFG = {
   worldSize: FORMAT.worldSize,       // metres, square
@@ -51,14 +57,15 @@ export const CFG = {
   limitPace: 1.3,        // m/s along the shortest route that still makes the time limit
   wpm: 12,
   toneHz: 700,
-  volume: 0.12,          // master output level, 0 … 1 (the - and + keys change it in game)
+  volume: storedNumber('volume', 0.01, 1, 0.12),   // master output level (the - and + keys and the settings change it)
   worldVolume: 0.8,      // footsteps, wind, birds and breathing, relative to the receiver
   runSpeed: 3.8,         // m/s, steady run in open forest on the flat
   sprintSpeed: 5.6,      // m/s with Shift held
   testSprint: 14,        // m/s with Shift held in test mode, for getting round the map quickly
   walkSpeed: 2.0,        // m/s when exhausted
   keyTurnRate: 0.45,     // rad/s for arrow keys
-  mouseSens: 0.0018,     // rad per pixel
+  mouseSens: 0.0018,     // rad per pixel, times the player's own setting:
+  mouseScale: storedNumber('mouse', 0.25, 4, 1),
   punchRadius: 2.5,      // metres
   finishRadius: 4,
   gainMin: -40, gainMax: 24, gainStep: 2,   // dB
