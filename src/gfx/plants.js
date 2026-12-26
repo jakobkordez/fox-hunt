@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
-import { groundAt, heightRange, vegClass, marshAt, fernNoise, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
+import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
 import { scene, clock, renderer, warmUp, warmShadows } from './stage.js';
 import { treeAtlas, atlasTile, grassTuft, hayTuft, flowerTuft, sedgeTuft, herbTop, brushTuft, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
@@ -367,7 +367,7 @@ export function speciesOf(t) {
   }
   if ((streamDist(x, z) < 10 || marshAt(x, z)) && roll < 0.7) return 'willow';
   if (roll > 0.982) return 'snag';
-  const ground = noise(x / 90 + 900, z / 90 + 950) + (t.sat - 0.5) * 0.35;      // rich to poor
+  const ground = soilAt(x, z) + (t.sat - 0.5) * 0.35;      // rich to poor
   const mix = noise(x / 60 + 500, z / 60 + 550) + (t.hue - 0.5) * 0.3;
   const high = (groundAt(x, z) - heightRange.min) / (heightRange.max - heightRange.min);
   if (ground < 0.44) return roll < 0.1 ? 'birch' : mix > 0.56 ? 'oak' : 'beech';

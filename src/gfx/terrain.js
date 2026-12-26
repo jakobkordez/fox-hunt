@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { rng, noise } from '../config.js';
-import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
+import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
 import { scene } from './stage.js';
 import { dress, MEADOW } from './shading.js';
 import { groundDetail, groundNormal, turfDetail, waterNormal } from './textures.js';
@@ -39,6 +39,10 @@ dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
   const tint = [MEADOW, new THREE.Color(0x5a5236), new THREE.Color(0x454a2c)];   // meadow, forest floor, thicket
   const mud = new THREE.Color(0x24231a), marsh = new THREE.Color(0x3f4a33), fern = new THREE.Color(0x44592b), scree = new THREE.Color(0x7c705c), c = new THREE.Color();
   const moss = new THREE.Color(0x4b5e2a), litter = new THREE.Color(0x4a3f2c), earth = new THREE.Color(0x6f5d45), gravel = new THREE.Color(0x77705f);
+  // What the trees drop on it: copper leaves under beech and oak, rust-red needles under pine, dark
+  // brown ones under spruce and fir. Trees of two kinds mingle where their soils meet, and so do these.
+  const leafFall = new THREE.Color(0x6b5433), pineNeedles = new THREE.Color(0x6d5140), darkNeedles = new THREE.Color(0x463d2f), under = new THREE.Color();
+  const ramp = (v, from, to) => { const k = Math.max(0, Math.min(1, (v - from) / (to - from))); return k * k * (3 - 2 * k); };
   // How far the benches and channels have moved the ground, at every point a finer cell could
   // have a corner (NaN where none has been). Each is worked out once: the slope they give the
   // ground is read off its neighbours. Plain tables, because they are read half a million times.
@@ -76,11 +80,15 @@ dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
     if (benched) { sx += bx; sz += bz; bank = Math.sqrt(bx * bx + bz * bz); }      // how the bench tilts the ground here
     const cls = vegClass(x, z), l = Math.hypot(sx, 1, sz);
     const wetland = marshAt(x, z);
-    c.copy(wetland ? marsh : cls === 1 && fernNoise(x, z) ? fern : tint[cls]);
+    const ferny = cls === 1 && !wetland && fernNoise(x, z);
+    c.copy(wetland ? marsh : ferny ? fern : tint[cls]);
     if (cls === 1) {                                 // the forest floor is a patchwork: moss here, old needles and leaves there
       const patch = noise(x / 22 + 60, z / 22 + 90), speck = noise(x / 7 + 13, z / 7 + 29);
-      c.lerp(moss, Math.max(0, Math.min(0.75, (patch - 0.4) * 2.6)));
-      c.lerp(litter, Math.max(0, Math.min(0.6, (speck - 0.52) * 2.4)));
+      const soil = soilAt(x, z), leafy = ramp(soil, 0.52, 0.36), piny = ramp(soil, 0.58, 0.74);
+      under.copy(darkNeedles).lerp(leafFall, leafy).lerp(pineNeedles, piny);
+      if (!wetland) c.lerp(under, ferny ? 0.4 : 0.8);
+      c.lerp(moss, Math.max(0, Math.min(wetland ? 0.75 : 0.5 - 0.2 * leafy, (patch - 0.44) * 2.2)));
+      c.lerp(litter, Math.max(0, Math.min(0.3, (speck - 0.52) * 1.6)));
     }
     c.lerp(scree, Math.max(0, Math.min(0.7, (steep - 0.48) * 3)));
     c.lerp(earth, Math.max(0, Math.min(0.8, (bank - 0.15) * 2)));          // the cut and the fill of a bench are bare earth
