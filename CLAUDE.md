@@ -91,6 +91,7 @@ See README.md for the file map.
 - A stream's line is put right only after everything that keeps away from streams has its place ("The streams' lines and ends"
   in `src/world.js`): steps are smoothed and ends cut back from trails. `streamDist` is then the new line and `laidDist` the
   first one, which later planting must ask, or trees move. One without room for a pool in its marsh is led on to one (`leadOn()`).
+- Boulders that overlap are moved apart after everything is planted ("Boulders apart" in `src/world.js`); `obstacles` holds the same boulders in the same order.
 - A building is moved off trails last (after the trees), counting a trail's whole width; a dead-end path that still runs into one is cut short.
 - The strip of stream water (`src/gfx/terrain.js`) is drawn narrower than the channel: its edge is measured
   against the ground as drawn (`drawnAt`, whose cells are 1.25 m wide), or the ground would cut it off in a
@@ -102,6 +103,7 @@ See README.md for the file map.
 - Marsh pools are hollows in the same pass (`world.pools`: an ellipse and a water `level` each;
   `poolAt(x, z)`). They draw from a random source of their own, so adding or changing them
   moves nothing else a seed gives but what is named at `npm test` above. A stream that ends in a marsh runs into one (`stream.pool`).
+  A fence that meets one is cut back from its water at the very end of `src/world.js` (planting asks where the fences first ran), so a change to the pools may show in the fences too.
 - The forest is planted twice in `src/world.js`: the first trees draw from `rng` (leave them, all else hangs on it), and at the end of the file
   come the stands (`standAt`, `CFG.stands`): tall trees and thin poles (`pole: true`, dense where `standAt` is high; `pole: false` for the tall
   ones), from a source of their own, so changing them moves only `trees` at `npm test`. All block you, and leave 0.4 m to spare between trunks.

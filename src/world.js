@@ -485,23 +485,22 @@ lap('world: buildings');
 export const fenceLines = [];    // runs of points 1 m apart, for the map and for distance queries
 export const fencePosts = [];    // { x, z }
 export const fenceRails = [];    // [postA, postB]
-const fenceIndex = new PointIndex(10);
+let fenceIndex = new PointIndex(10);
+function setFence(run) {
+  if (run.length < 5) return;                      // too short to be a fence
+  fenceLines.push(run);
+  let prev = null;
+  run.forEach((p, j) => {
+    fenceIndex.add(p.x, p.z, null);
+    if (j % 3 && j !== run.length - 1) return;
+    fencePosts.push(p);
+    if (prev) fenceRails.push([prev, p]);
+    prev = p;
+  });
+}
 function layFence(corners, yard) {
   let run = [];
-  const flush = () => {
-    if (run.length > 4) {
-      fenceLines.push(run);
-      let prev = null;
-      run.forEach((p, j) => {
-        fenceIndex.add(p.x, p.z, null);
-        if (j % 3 && j !== run.length - 1) return;
-        fencePosts.push(p);
-        if (prev) fenceRails.push([prev, p]);
-        prev = p;
-      });
-    }
-    run = [];
-  };
+  const flush = () => { setFence(run); run = []; };
   for (let s = 0; s + 1 < corners.length; s++) {
     const p = corners[s], q = corners[s + 1], n = Math.max(1, Math.round(dist(p, q)));
     for (let j = 0, m = s + 2 === corners.length ? n + 1 : n; j < m; j++) {       // the last stretch runs right to its end
@@ -573,9 +572,10 @@ while (foxes.length < CFG.foxCount) {
   foxes.push({ ...p, found: false, code: FOX_CODES[foxes.length], color: FOX_COLORS[foxes.length] });
 }
 export const boulders = [];
+const boulderFits = q => trailEdge(q.x, q.z) > 4 && cabins.every(c => dist(q, c) > 12) && clearOf(q, 10) && corridorDist(q.x, q.z) > 5
+  && foxes.every(f => dist(q, f) > 6) && streamDist(q.x, q.z) > 4 && fenceDist(q.x, q.z) > 3 && !inBlock(q.x, q.z, 5);
 for (let i = 0; i < CFG.boulderCount; i++) {
-  const b = pick(q => trailEdge(q.x, q.z) > 4 && cabins.every(c => dist(q, c) > 12) && clearOf(q, 10) && corridorDist(q.x, q.z) > 5
-    && foxes.every(f => dist(q, f) > 6) && streamDist(q.x, q.z) > 4 && fenceDist(q.x, q.z) > 3 && !inBlock(q.x, q.z, 5), HALF - 20);
+  const b = pick(boulderFits, HALF - 20);          // two may overlap: see "Boulders apart"
   b.r = 0.9 + rng() * 1.5;
   boulders.push(b);
 }
@@ -1064,3 +1064,41 @@ export const standAt = (x, z) => noise(x / 44 + 1300, z / 44 + 1350) * 0.72 + no
   }
 }
 lap('world: stands');
+// ───────────────────────── Boulders apart ─────────────────────────
+// Where two boulders overlap, the smaller is moved away from the other, as straight as it can be, to a
+// place that would have done for it from the start, clear of the trees and pools that have come since.
+// One with no such place near by is left out. Done last and without a random number, so nothing else about a seed's world depends on it.
+const gone = [];
+for (const a of boulders) for (const b of boulders) if (a !== b && !gone.includes(a) && !gone.includes(b) && b.r <= a.r && dist(a, b) < a.r + b.r) {
+  const way = Math.atan2(b.z - a.z, b.x - a.x), clear = o => (o.r + b.r) * 1.35 + 0.3;      // a rock is drawn up to 1.35 r wide
+  const fits = q => boulderFits(q) && Math.max(Math.abs(q.x), Math.abs(q.z)) < HALF - 20 && boulders.every(o => o === b || dist(o, q) >= clear(o) - 1e-6)
+    && !trees.some(t => within(q.x, q.z, t, b.r * 0.95 + 1.1))           // room for you between it and any trunk
+    && [0, 1, 2, 3, 4, 5, 6, 7, 8].every(i => { const r = i && b.r * 1.35, t = i * Math.PI / 4; return poolReach(q.x + Math.cos(t) * r, q.z + Math.sin(t) * r) >= POOL.shore * POOL.shore; });
+  let to = null;
+  for (let turn = 0; turn < 13 && !to; turn++) for (let far = 0; far < 5 && !to; far += 0.25) {       // straight away, or up to a right angle to either side
+    const t = way + (turn % 2 ? 1 : -1) * Math.ceil(turn / 2) * Math.PI / 12, q = { x: a.x + Math.cos(t) * (clear(a) + far), z: a.z + Math.sin(t) * (clear(a) + far) };
+    if (fits(q)) to = q;
+  }
+  if (!to) { gone.push(b); continue; }
+  const o = obstacles[boulders.indexOf(b)];
+  o.x = b.x = to.x; o.z = b.z = to.z;
+}
+for (const b of gone) { const i = boulders.indexOf(b); boulders.splice(i, 1); obstacles.splice(i, 1); }      // the ones after it then take each other's shapes (src/gfx/props.js)
+lap('world: boulders apart');
+// ───────────────────────── Fences at the pools ─────────────────────────
+// The fences were laid before there were pools. One that meets a pool's water ends a metre short of it
+// and goes on at the far shore. This comes last: all that was planted asked where the fences first ran.
+{
+  const laid = fenceLines.splice(0);
+  fencePosts.length = fenceRails.length = 0;
+  fenceIndex = new PointIndex(10);
+  for (const run of laid) {
+    const wet = [];                                // where its line runs through water, or a rail would hang over it
+    const look = (a, b) => { for (let t = 0; t <= 1; t += 1 / 16) { const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; if (poolAt(x, z)) wet.push({ x, z }); } };
+    run.forEach((p, j) => { if (j) look(run[j - 1], p); if (j % 3 === 0) look(p, run[Math.min(j + 3, run.length - 1)]); });
+    let from = 0;
+    run.forEach((p, j) => { if (wet.some(w => within(w.x, w.z, p, 1))) { setFence(run.slice(from, j)); from = j + 1; } });
+    setFence(from ? run.slice(from) : run);
+  }
+}
+lap('world: fences at the pools');
