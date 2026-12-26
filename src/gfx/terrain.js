@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { rng, noise } from '../config.js';
 import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
-import { scene } from './stage.js';
+import { scene, camera } from './stage.js';
 import { dress, MEADOW } from './shading.js';
 import { groundDetail, groundNormal, turfDetail, waterNormal } from './textures.js';
 
@@ -201,8 +201,13 @@ lap('terrain: ground');
 lap('terrain: land beyond');
 // ── ribbons draped on the ground, fading out at both edges ──
 // lines: { pts, half, color }. `soft` is the width of the fade outside the nominal edge.
+// All of them together are one mesh, of which only the pieces near you are drawn: its index is put
+// together again from those pieces each time you have gone some way (`near(x, z)`). The pieces are
+// PIECE points long and share their corners, so they meet without a seam, and they are always put
+// together in the same order, so where two lines cross, the same one always lies on top.
+const PIECE = 32, REACH = 460, STRIDE = 20;      // points in a piece; metres to the farthest thing drawn; metres you go before it is looked at again
 function ribbons(lines, material, lift, soft) {
-  const pos = [], colr = [], uv = [], idx = [], c = new THREE.Color();
+  const pos = [], colr = [], uv = [], idx = [], pieces = [], c = new THREE.Color();
   for (const { pts, half, color } of lines) {
     const base = pos.length / 3;
     let run = 0;
@@ -216,7 +221,9 @@ function ribbons(lines, material, lift, soft) {
         const x = p.x + nx * s, z = p.z + nz * s;
         pos.push(x, groundAt(x, z) + lift, z); colr.push(c.r, c.g, c.b, alpha * ends); uv.push(s / TILE * 2.5, run / TILE * 2.5);
       }
-      if (i) for (let j = 0; j < 4; j++) { const o = base + i * 5 + j; idx.push(o - 5, o - 4, o, o - 4, o + 1, o); }
+      if (i) for (let j = 0; j < 4; j++) { const o = base + i * 5 + j; idx.push(o - 5, o, o - 4, o - 4, o, o + 1); }
+      if (i % PIECE === 0) { if (i) pieces.at(-1).to = idx.length; pieces.push({ from: idx.length, points: [] }); }
+      pieces.at(-1).points.push(p); pieces.at(-1).to = idx.length;
     });
   }
   const g = new THREE.BufferGeometry();
@@ -225,9 +232,25 @@ function ribbons(lines, material, lift, soft) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
+  for (const piece of pieces) {                    // a circle round each piece
+    const mid = piece.points[piece.points.length >> 1];
+    Object.assign(piece, { x: mid.x, z: mid.z, r: Math.max(...piece.points.map(p => Math.hypot(p.x - mid.x, p.z - mid.z))) + 4, points: null });
+  }
+  const all = Uint32Array.from(idx), drawn = new THREE.BufferAttribute(all.slice(), 1).setUsage(THREE.DynamicDrawUsage);
+  g.setIndex(drawn);
   const mesh = new THREE.Mesh(g, material);
   mesh.receiveShadow = true;
+  mesh.frustumCulled = false;                      // there is always a part of it round you
   scene.add(mesh);
+  let atX = Infinity, atZ = Infinity;
+  mesh.userData.near = (x, z) => {
+    if (Math.hypot(x - atX, z - atZ) < STRIDE) return;
+    atX = x; atZ = z;
+    let n = 0;
+    for (const { from, to, x: px, z: pz, r } of pieces) if (Math.hypot(px - x, pz - z) - r < REACH + STRIDE) { drawn.array.set(all.subarray(from, to), n); n += to - from; }
+    drawn.clearUpdateRanges(); drawn.addUpdateRange(0, n); drawn.needsUpdate = true;
+    g.setDrawRange(0, n);
+  };
   return mesh;
 }
 const flat = { vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true };
@@ -301,9 +324,10 @@ streamMaterial.onBeforeCompile = shader => {
 
 // Trails: packed earth and gravel, worn into the ground cover.
 const trailMaterial = dress(grainAtThreeScales(new THREE.MeshLambertMaterial({
-  ...flat, map: groundDetail, normalMap: groundNormal, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  ...flat, side: THREE.FrontSide, map: groundDetail, normalMap: groundNormal, polygonOffsetFactor: -3, polygonOffsetUnits: -3,      // only ever seen from above
 })), { canopy: 'full', key: 'trail' });
-ribbons(trails.map(t => ({ pts: t.pts, half: t.type.half, color: t.type.color })), trailMaterial, 0.07, 0.45).renderOrder = 2;
+const trailMesh = ribbons(trails.map(t => ({ pts: t.pts, half: t.type.half, color: t.type.color })), trailMaterial, 0.07, 0.45);
+trailMesh.renderOrder = 2;
 
 // Marsh pools: level water lying in the hollows the world has made for it. Each sheet reaches as
 // far as a pool's shore can be. The ground, whose finest cells are over a metre wide, would cut it
@@ -338,12 +362,12 @@ if (pools.length) {
   scene.add(sheet);
 }
 
-// Being see-through and two-sided, these three are drawn whole and twice a frame, back and then
-// front, and the trails alone are a tenth of the picture's triangles. You only ever see them from
-// above, so the lower quality levels draw just that side: the back of the trails and streams, as
-// their strips happen to be wound, and the front of the pools. (See scene.js.)
+// Being see-through and two-sided, streams and pools are drawn whole and twice a frame, back and
+// then front. You only ever see them from above, so the lower quality levels draw just that side:
+// the back of the streams, as their strips happen to be wound, and the front of the pools. (See
+// scene.js. The trails are one-sided at every level.)
 export function drawSides({ bothSides }) {
-  for (const [material, above] of [[trailMaterial, THREE.BackSide], [streamMaterial, THREE.BackSide], [waterMaterial, THREE.FrontSide]]) {
+  for (const [material, above] of [[streamMaterial, THREE.BackSide], [waterMaterial, THREE.FrontSide]]) {
     material.side = bothSides ? THREE.DoubleSide : above;
     material.needsUpdate = true;
   }
@@ -352,6 +376,7 @@ export function drawSides({ bothSides }) {
 export function animateTerrain(seconds) {
   waterNormal.offset.set(seconds * 0.03, seconds * 0.11);
   flow.value = seconds;
+  trailMesh.userData.near(camera.position.x, camera.position.z);
 }
 
 import { lap } from '../config.js';
