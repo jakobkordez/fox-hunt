@@ -28,11 +28,16 @@ function choice(id, now, choose) {
 
 // ───────────────────────── The screens ─────────────────────────
 let chosen = S.mode;                     // the mode Start and Resume will use. In a pause, trying the other one here costs nothing until then
-const showModes = choice('modes', () => chosen, mode => { chosen = mode; });
+const showModes = choice('modes', () => chosen, mode => { chosen = mode; sayRun(); });
 export const chosenMode = () => chosen;
 export function chooseMode(mode) {
-  chosen = mode; showModes();
-  $('modeNote').textContent = S.assisted ? '' : 'Resume in Arcade, and the run counts as Arcade.';
+  chosen = mode; showModes(); sayRun();
+}
+// The pause screen's one line on what the run counts as. While test mode is on, its own note says so.
+function sayRun() {
+  $('modeNote').textContent = S.tested && !S.test ? 'Test mode was on during this run, so it will not count.'
+    : !S.assisted ? 'Resume in Arcade, and the run counts as Arcade.'
+    : chosen === 'sim' ? 'The assists were on during this run, so it counts as Arcade.' : '';
 }
 
 choice('formats', () => formatName, name => takeCourse(name));
@@ -182,7 +187,7 @@ const showKeysSetting = choice('setKeys', () => keysAtStart() ? 'on' : 'off', v 
 
 export function setTest(on) {
   S.test = on;
-  if (on && (S.state === 'running' || S.state === 'paused')) S.tested = true;
+  if (on && S.state === 'running') S.tested = true;
   keepTest(on);
   showTest();
 }
@@ -190,6 +195,7 @@ const showTestSetting = choice('setTest', () => S.test ? 'on' : 'off', v => setT
 function showTest() {
   $('testTag').style.display = S.test ? 'block' : 'none';
   $('sheet').querySelector('.testNote').hidden = !S.test;
+  sayRun();
   showTestSetting();
 }
 $('sheet').querySelector('[data-test-off]').addEventListener('click', () => setTest(false));

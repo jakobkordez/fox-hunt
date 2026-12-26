@@ -74,9 +74,12 @@ addEventListener('keydown', e => {
     case 'Escape': escape(); break;
     case 'Minus': case 'NumpadSubtract': turnVolume(1 / 1.4); break;
     case 'Equal': case 'NumpadAdd': turnVolume(1.4); break;
-    case 'KeyT': setMode(S.mode === 'arcade' ? 'sim' : 'arcade'); break;
+    case 'KeyT':                                   // where there is a choice of mode on the screen, T presses the other button
+      if (running) setMode(S.mode === 'arcade' ? 'sim' : 'arcade');
+      else if (['menu', 'paused'].includes(screen())) $('modes').querySelector('[aria-pressed=false]').click();
+      break;
     case 'KeyR': if (!e.ctrlKey && !e.metaKey) newCourse(); break;
-    case 'KeyX': setTest(!S.test); break;
+    case 'KeyX': if (screen() !== 'failed') setTest(!S.test); break;
     case 'KeyV': setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Ferrite-rod receiver' : 'Loop receiver'); break;
   }
 });
@@ -126,10 +129,11 @@ function escape() {
 
 // ───────────────────────── Race flow ─────────────────────────
 const racing = () => S.state === 'running' || S.state === 'paused';
+const screen = () => $('overlay').dataset.screen;                 // the menu that is up; during a race, the last one that was
 function setMode(m) {
   if (S.placing) endPlacing(true);
   S.mode = m;
-  if (m === 'arcade' && racing()) S.assisted = true;
+  if (m === 'arcade' && S.state === 'running') S.assisted = true;
   document.body.classList.toggle('arcade', m === 'arcade');
   chooseMode(m);
   try { history.replaceState(null, '', query(seed, m)); } catch { /* file:// */ }
@@ -143,8 +147,11 @@ function begin(m) {
   lockPointer();
   if (!S.audio) S.audio = initAudio();
   S.audio.ctx.resume();
-  if (S.state === 'menu') { S.raceStart = S.audio.t0; S.assisted = m === 'arcade'; }
+  if (S.state === 'menu') S.raceStart = S.audio.t0;
   S.state = 'running';
+  // What a run counts as goes by what was on while it was run. Whatever was only tried in a menu costs nothing.
+  if (m === 'arcade') S.assisted = true;
+  if (S.test) S.tested = true;
   hideMenus();
 }
 function pause() {
@@ -170,7 +177,7 @@ function finishRace() {
   showScreen('finished');
 }
 function newCourse() {
-  location.href = location.pathname + query((Math.random() * 1e9) >>> 0, S.mode);
+  location.href = location.pathname + query((Math.random() * 1e9) >>> 0, chosenMode());
 }
 const onClick = (selector, fn) => { for (const b of document.querySelectorAll(selector)) b.addEventListener('click', fn); };
 onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) begin(chosenMode()); });     // the mouse and the sound may only be taken inside the click
