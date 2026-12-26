@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { rng, noise } from '../config.js';
-import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
+import { GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
 import { scene, camera } from './stage.js';
 import { dress, MEADOW, meadowAt, meadowTint, tawnyAt, canopyMap } from './shading.js';
 import { groundNormal, turfDetail, forestSoil, waterNormal, trailSurface, trailBumps, foamMap, pebbleMap } from './textures.js';
@@ -30,7 +30,46 @@ groundMaterial.onBeforeCompile = shader => {
       diffuseColor.rgb = mix(diffuseColor.rgb, soilColour, bySoil);
     }`);
   if (!shader.fragmentShader.includes('0.8 * vSoil.x')) console.warn('ground: the shader has changed, the forest soil will look embossed');
+  landAfar(shader);
+  landBeyond(shader);
 };
+// Beyond the grass and the small things planted round you, the bare ground would show as it is painted for close
+// to: a brown floor under trees like pins, a lawn. So from 47 m on (nothing changes nearer; the grass ends at 50) it turns into its
+// colour from far off, `afar`: green undergrowth in the woods, the shade between the blades on open land. `afar.a`
+// is how much of it is woods. Those are mottled by brush and shade, meadows flecked by tufts.
+function landAfar(shader) {
+  shader.vertexShader = 'attribute vec4 afar;\nvarying vec2 vAfar;\n' + shader.vertexShader.replace('#include <project_vertex>', /* glsl */`
+    #include <project_vertex>
+    vAfar = vec2(smoothstep(47.2, 64.0, distance((modelMatrix * vec4(transformed, 1.0)).xz, cameraPosition.xz)), afar.a);
+    vColor.rgb = mix(vColor.rgb, afar.rgb, vAfar.x);`);
+  shader.fragmentShader = 'varying vec2 vAfar;\n' + shader.fragmentShader.replace('#include <color_fragment>', /* glsl */`
+    #include <color_fragment>
+    if (vAfar.x > 0.0) {
+      vec2 p = vCanopyPos.xz;
+      float brush = dressNoise(p * 0.45 + 3.0) * 0.5 + dressNoise(p * 0.13 + 40.0) * 0.5;
+      float tufts = dressNoise(p * 1.3 + 11.0) * 0.55 + dressNoise(p * 0.5 + 23.0) * 0.45;
+      tufts = mix(0.5, tufts, 1.0 - smoothstep(120.0, 320.0, distance(p, cameraPosition.xz)));      // too fine to see farther off
+      diffuseColor.rgb *= mix(1.0, mix(0.35 + 1.3 * tufts, 0.4 + 1.2 * brush, vAfar.y), vAfar.x);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.35, 0.92, 0.75), smoothstep(0.55, 0.8, dressNoise(p * vec2(0.31, 0.37) + 57.0)) * (1.0 - vAfar.y) * vAfar.x);      // sorrel gone to seed
+    }`);
+}
+// The land beyond the course (`beyond`, see there; 0 on the course's own ground), and the farthest of the course, is woods seen from far off: mottled
+// by its crowns, and a little clearer than the haze alone would have it, or nothing of that would show. Then
+// (`beyond` 1 to 2) it sinks into the mist: the very colour that lies below the horizon behind it, so that it
+// has no edge. The haze is put on the finished colour, the sky's before that: hence the conversion here.
+function landBeyond(shader) {
+  shader.vertexShader = 'attribute float beyond;\nvarying float vBeyond;\n' + shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n  vBeyond = beyond;');
+  shader.fragmentShader = 'varying float vBeyond;\n' + shader.fragmentShader.replace('#include <fog_fragment>', /* glsl */`
+    vec3 clearLand = gl_FragColor.rgb;
+    #include <fog_fragment>
+    float clearer = max(min(vBeyond, 1.0), smoothstep(300.0, 650.0, fogLength));
+    if (clearer > 0.0) {
+      float crowns = dressNoise(vCanopyPos.xz * 0.11) * 0.6 + dressNoise(vCanopyPos.xz * 0.027 + 9.0) * 0.4;
+      clearLand *= mix(1.0, 0.25 + 1.5 * smoothstep(0.15, 0.85, crowns), vAfar.y);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, clearLand, 0.3 * clearer);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(toneMapping(hazeTowards(fogDir)), 1.0)).rgb, clamp(vBeyond - 1.0, 0.0, 1.0));
+    }`);
+}
 dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
 
 // What the trees drop on the ground: copper leaves under beech and oak, rust-red needles under pine,
@@ -76,7 +115,7 @@ let drawnAt = null;                              // the height of the ground as 
     tiltZ = s === s && n === n ? (s - n) / (2 * STEP) : s === s ? (s - here) / STEP : n === n ? (here - n) / STEP : 0;
   };
   // Room for every corner of the grid and, at the most, a full set for each finer cell.
-  const room = GN1 * GN1 + splits * (FINE + 1) * (FINE + 1), pos = new Float32Array(room * 3), nrm = new Float32Array(room * 3), colr = new Float32Array(room * 3), uv = new Float32Array(room * 2), bed = new Float32Array(room * 2);      // bed: how much this is forest soil, and how much of it leaves
+  const room = GN1 * GN1 + splits * (FINE + 1) * (FINE + 1), pos = new Float32Array(room * 3), nrm = new Float32Array(room * 3), colr = new Float32Array(room * 3), uv = new Float32Array(room * 2), bed = new Float32Array(room * 2), wooded = new Float32Array(room);      // bed: how much this is forest soil, and how much of it leaves
   let count = 0;
   // One vertex: its height, which way it faces, and its colour. `light` is its own lightness.
   // `here` is how far the ground has been moved at this point (null where nothing has touched it).
@@ -116,6 +155,7 @@ let drawnAt = null;                              // the height of the ground as 
     if (cls === 1 && !wetland) { bed[n * 2] = benched ? ramp(streamDist(x, z), 0.8, 2.2) : 1; bed[n * 2 + 1] = ramp(soilAt(x, z), 0.52, 0.36); }
     pos[o] = x; pos[o + 1] = y; pos[o + 2] = z; nrm[o] = -sx / l; nrm[o + 1] = 1 / l; nrm[o + 2] = -sz / l;
     colr[o] = c.r; colr[o + 1] = c.g; colr[o + 2] = c.b; uv[n * 2] = x / TILE; uv[n * 2 + 1] = z / TILE;
+    wooded[n] = cls === 0 ? 0 : wetland ? 0.4 : 1;
     return n;
   }
   const grain = new Float32Array(GN1 * GN1);       // each grid corner's own lightness, so the ground is not one flat colour
@@ -168,7 +208,25 @@ let drawnAt = null;                              // the height of the ground as 
       quad(tile, fine(fx, fz), fine(fx, fz + 1), fine(fx + 1, fz), fine(fx + 1, fz + 1));
     }
   }
+  // What the ground looks like from far off (see landAfar). Each corner of the grid takes the mean of the nine
+  // round it, so that a wood meets a meadow over some metres; the finer cells' corners lie between those.
+  const afar = new Float32Array(count * 4), brush = new THREE.Color(0x35471f), whole = new Float32Array(GN1 * GN1 * 4);
+  for (let i = 0; i < GN1 * GN1; i++) {
+    c.fromArray(colr, i * 3).lerp(brush, 0.72 * wooded[i]);
+    c.r *= 1 - 0.42 * (1 - wooded[i]); c.g *= 1 - 0.36 * (1 - wooded[i]); c.b *= 1 - 0.38 * (1 - wooded[i]);      // measured against the standing grass where it ends: there you look at its shaded sides
+    whole[i * 4] = c.r; whole[i * 4 + 1] = c.g; whole[i * 4 + 2] = c.b; whole[i * 4 + 3] = wooded[i];
+  }
+  for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) for (let k = 0; k < 4; k++) {
+    let sum = 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) sum += whole[(Math.max(0, Math.min(GN, ix + dx)) + GN1 * Math.max(0, Math.min(GN, iz + dz))) * 4 + k];
+    afar[(ix + GN1 * iz) * 4 + k] = sum / 9;
+  }
+  for (let v = GN1 * GN1; v < count; v++) {
+    const gx = (pos[v * 3] + EXT) / GRID, gz = (pos[v * 3 + 2] + EXT) / GRID, ix = Math.min(GN - 1, Math.floor(gx)), iz = Math.min(GN - 1, Math.floor(gz)), u = gx - ix, w = gz - iz, i = (ix + GN1 * iz) * 4, j = i + GN1 * 4;
+    for (let k = 0; k < 4; k++) afar[v * 4 + k] = (afar[i + k] * (1 - u) + afar[i + 4 + k] * u) * (1 - w) + (afar[j + k] * (1 - u) + afar[j + 4 + k] * u) * w;
+  }
   const shared = {
+    afar: new THREE.BufferAttribute(afar, 4), beyond: new THREE.BufferAttribute(new Uint8Array(count), 1),      // none of it is the land beyond
     position: new THREE.BufferAttribute(pos.slice(0, count * 3), 3), normal: new THREE.BufferAttribute(nrm.slice(0, count * 3), 3),
     color: new THREE.BufferAttribute(colr.slice(0, count * 3), 3), soil: new THREE.BufferAttribute(bed.slice(0, count * 2), 2), uv: new THREE.BufferAttribute(uv.slice(0, count * 2), 2),
   };
@@ -194,19 +252,27 @@ let drawnAt = null;                              // the height of the ground as 
 
 lap('terrain: ground');
 // ── the land beyond: a coarse ring of the same hills, running out until the haze has taken it.
-// Nobody gets near it, so it is coloured as forest seen from far away: canopy, not forest floor. ──
+// Nobody gets near it, so it is coloured as forest seen from far away: canopy, not forest floor. Its
+// surface is that of the crowns too, uneven and some metres up, so the hills out there are not bald.
+// `beyond` says how the ground's shader draws it: 0 to 1 over the first stretch, and on to 2 where it
+// has sunk into the mist, in some places sooner than in others, in hollows before hilltops. ──
 {
   const STEP = 25, RING = 500, L = EXT + RING, n = Math.round(2 * L / STEP), n1 = n + 1;
-  const pos = [], colr = [], uv = [], idx = [], at = new Int32Array(n1 * n1).fill(-1);
+  const pos = [], colr = [], uv = [], beyond = [], afar = [], idx = [], at = new Int32Array(n1 * n1).fill(-1), middle = (heightRange.min + heightRange.max) / 2;
   const tint = [new THREE.Color(0x5b7030), new THREE.Color(0x27391d), new THREE.Color(0x24351b)], c = new THREE.Color();
   const inner = EXT - STEP;                        // the ring starts one step inside the fine ground, tucked under it
   for (let iz = 0; iz < n1; iz++) for (let ix = 0; ix < n1; ix++) {
     const x = -L + ix * STEP, z = -L + iz * STEP, m = Math.max(Math.abs(x), Math.abs(z));
     if (m < inner - 1) continue;
     at[ix + n1 * iz] = pos.length / 3;
-    pos.push(x, m <= EXT ? groundAt(x, z) - 1.5 : heightAt(x, z), z); uv.push(x / TILE, z / TILE);
-    c.copy(tint[vegClass(x, z)]).multiplyScalar(0.9 + rng() * 0.2);
-    colr.push(c.r, c.g, c.b);
+    const cls = vegClass(x, z), y = m <= EXT ? groundAt(x, z) - 1.5 : heightAt(x, z), out = ramp(m, EXT, EXT + 75);
+    const crowns = cls ? out * (5 + 14 * noise(x / 34 + 12, z / 34 + 48)) : 0;
+    pos.push(x, y + crowns, z); uv.push(x / TILE, z / TILE);
+    c.copy(tint[cls]).multiplyScalar(0.9 + rng() * 0.2);
+    // the distance goes round the corners, so that the mist does not lie in a square
+    const far = Math.pow(x ** 4 + z ** 4, 0.25) + 260 * (noise(x / 150 + 5, z / 150 + 66) - 0.5) - Math.max(-60, Math.min(120, (y - middle) * 3));
+    beyond.push(out + Math.max(ramp(far, EXT + 90, L - 40), ramp(m, L - 130, L - STEP)));
+    colr.push(c.r, c.g, c.b); afar.push(c.r, c.g, c.b, cls ? 1 : 0);
   }
   for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
     const a = at[ix + n1 * iz], b = at[ix + n1 * (iz + 1)], d = at[ix + 1 + n1 * iz], cc = at[ix + 1 + n1 * (iz + 1)];
@@ -216,6 +282,8 @@ lap('terrain: ground');
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('afar', new THREE.Float32BufferAttribute(afar, 4));
+  g.setAttribute('beyond', new THREE.Float32BufferAttribute(beyond, 1));
   g.setIndex(idx);
   g.computeVertexNormals();
   scene.add(new THREE.Mesh(g, groundMaterial));

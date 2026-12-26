@@ -106,6 +106,9 @@ See README.md for the file map.
   where follows the trees: `speciesOf`, and `soilAt` (`src/world.js`) for the colour of the ground.
 - The soil itself, within 26 m, is `forestSoil` (`src/gfx/textures.js`: needles in one half, leaves in the other,
   2 m a repeat), laid by the ground's shader where the mesh's `soil` attribute says forest (`src/gfx/terrain.js`).
+  From 47 m on the ground takes a second colour, `afar` (woods by their undergrowth, meadows as dark as their grass),
+  and the land outside the map (`beyond`) is mottled like crowns and sinks into the colour under the horizon
+  (`landAfar`, `landBeyond`): judge a change to the ground's colours from both near and far.
 - `window.ardf.life` (`src/gfx/life.js`) moves the leaves, butterflies and birds on without waiting:
   `life.step(seconds)`, then `render()`; `life.counts` says what is alive, `life.meshes` hides a kind.
   Midges and wind run on the wall clock in the shaders: replace `performance.now` in the page to
