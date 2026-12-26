@@ -43,6 +43,21 @@ if (LESSON && isHome(saved())) {
   fresh.classList.remove('go'); back.classList.add('go');
 }
 
+// Only one run is kept, so a run started here would take the place of one that waits on another course. The start
+// screen says so, and has the way back to it. (One on this course is taken up at load: then the pause screen is up.)
+function sayWaiting() {
+  const run = LESSON ? null : saved(), elsewhere = !!run && (run.seed !== seed || run.format !== formatName);
+  $('waiting').hidden = !elsewhere;
+  if (!elsewhere) return;
+  const n = run.punches.length;
+  $('waitingSays').textContent = `A run is waiting on course ${run.seed} (${FORMATS[run.format].label}): ${fmt(run.time)} run, ${n || 'no'} ${n === 1 ? 'fox' : 'foxes'} found. Starting here ends that run.`;
+}
+$('waiting').querySelector('button').addEventListener('click', () => {
+  const run = saved();                   // it may have ended in another tab since
+  if (run) other(query(run.seed, run.mode, run.format)); else sayWaiting();
+});
+addEventListener('pageshow', sayWaiting);        // after "back" the browser may show the page as it was left
+
 // ───────────────────────── The screens ─────────────────────────
 let chosen = S.mode;                     // the mode Start and Resume will use. In a pause, trying the other one here costs nothing until then
 const showModes = choice('modes', () => chosen, mode => { chosen = mode; sayRun(); });
@@ -72,6 +87,7 @@ export function showScreen(name) {
     const best = readBest(b.dataset.value);
     b.lastElementChild.textContent = name === 'paused' ? '' : best ? `Best ${best.found} of ${CFG.foxCount} in ${fmt(best.time)}` : 'No result yet';
   }
+  if (name === 'menu') sayWaiting();
   chooseMode(S.mode);
   document.body.classList.add('menus');
   dropRaceToast();
