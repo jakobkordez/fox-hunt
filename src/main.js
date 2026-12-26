@@ -84,7 +84,14 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); mouseSenseL = mouseSenseR = false; });
+// Leaving the page (another window, another tab) pauses the race. Only the leaving itself counts: a
+// page that was never in front, as in automated checks, runs on.
+function leave() {
+  keys.clear(); mouseSenseL = mouseSenseR = false;
+  if (S.state === 'running') { pause(); S.left = true; }
+}
+addEventListener('blur', leave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
 addEventListener('wheel', e => { if (S.state === 'running') setGain(-Math.sign(e.deltaY) * CFG.gainStep); }, { passive: true });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
@@ -148,13 +155,14 @@ function begin(m) {
   if (!S.audio) S.audio = initAudio();
   S.audio.ctx.resume();
   if (S.state === 'menu') S.raceStart = S.audio.t0;
-  S.state = 'running';
+  S.state = 'running'; S.left = false;
   // What a run counts as goes by what was on while it was run. Whatever was only tried in a menu costs nothing.
   if (m === 'arcade') S.assisted = true;
   if (S.test) S.tested = true;
   hideMenus();
 }
 function pause() {
+  if (S.placing) endPlacing(false);
   S.state = 'paused';
   S.audio?.ctx.suspend();
   showScreen('paused');

@@ -21,6 +21,7 @@ export const S = {
   // race
   raceStart: 0, finalTime: 0,
   assisted: false,       // the assists were on at some point in this run, so it counts as Arcade
+  left: false,           // this pause came of leaving the page (the window lost focus, or the tab was hidden)
   punches: [],           // { code, t } in the order you found them
   // simulation mode: a bearing waiting to be drawn on the map, and where the cursor is
   placing: null, ghost: null,
