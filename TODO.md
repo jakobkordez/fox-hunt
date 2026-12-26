@@ -15,6 +15,8 @@
   -292, -1, yaw 1.5. Probably the stands in `src/world.js` leave room for trunks but not for low branches: about
   1.5 m more round large boulders would do. It moves `trees` in the snapshot.
 - **The undergrowth still dissolves by the old dotted pattern.** Stumps, logs and bushes of the undergrowth fade out
-  through a fixed screen of dots, at about 26 m at `low`. The trees were mended (the far picture comes in behind the
+  through a fixed screen of dots, at about 26 m at `low`. The brush at a thicket's edge does the same at every level:
+  loose dark square dots round it, seen on course 599516731 Sprint from the start, looking up the trail (the thicket
+  right of the trail, below the group of firs). The trees were mended (the far picture comes in behind the
   shape, in quarters of a pixel: `dress()` in `src/gfx/shading.js`); the undergrowth was left because it has no far
   picture to come in behind it.
