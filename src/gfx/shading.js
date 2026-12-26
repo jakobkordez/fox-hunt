@@ -97,6 +97,7 @@ export function dress(material, o = {}) {
   const before = material.onBeforeCompile;
   if (o.leaves || o.smooth) material.alphaToCoverage = true;
   const fade = o.fadeOut ?? o.fadeIn, uFade = fade && liveFade(fade, o.reach);
+  if (o.fadeOut && !o.patch) material.userData.gone = fade[0] + fade[1] / 2;        // each copy is gone at this distance from you, at full reach
   if (o.reach) material.userData.reach = { name: o.reach, end: o.fadeIn ? 'near' : 'far' };
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
