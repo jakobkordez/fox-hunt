@@ -348,6 +348,7 @@ export function warmShadows(more = []) {
 // Say so if a shader did not build. Call once the game is on the screen: asking earlier would wait for the driver.
 export function reportShaders() {
   const gl = renderer.getContext();
+  if (gl.isContextLost()) return;                    // a lost picture says no to every question
   for (const { program, name, cacheKey } of renderer.info.programs) if (!gl.getProgramParameter(program, gl.LINK_STATUS))
     console.error('shader did not build:', name || cacheKey.slice(0, 80), gl.getProgramInfoLog(program), '(load with ?test=1 for the whole log)');
 }
