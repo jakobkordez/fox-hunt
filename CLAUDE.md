@@ -93,8 +93,8 @@ See README.md for the file map.
 - The forest is planted twice in `src/world.js`: the first trees draw from `rng` (leave them, all else hangs on it), and at the end of the file
   come the stands (`standAt`, `CFG.stands`): tall trees and thin poles (`pole: true`, dense where `standAt` is high; `pole: false` for the tall
   ones), from a source of their own, so changing them moves only `trees` at `npm test`. All block you, and leave 0.4 m to spare between trunks.
-  Poles have three cheap shapes (`pole` in `src/gfx/plants.js`), turn into pictures at 64 m (`POLES`), on narrower cards, and are not drawn past
-  about 330 m, or nearer at the lower levels (`shrink` in `instances()`). `speciesOf` gives a pole its species, `shapeOf` calls it `pole`.
+  Poles have three cheap shapes (`pole` in `src/gfx/plants.js`), turn into pictures at 64 m (`POLES`; 32 m at the lower levels), on narrower cards, and are not drawn past
+  about 330 m, or past 118 m at `medium` and 78 m at `low`. `speciesOf` gives a pole its species, `shapeOf` calls it `pole`.
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
   There are two pictures a shape, one for each crossed card. How thin a card is drawn goes in steps of the antialiasing's samples, quarters with four (`volume: 'card'`
@@ -196,6 +196,9 @@ See README.md for the file map.
   `high` is the full picture. Lower levels have fewer pixels, a smaller shadow square, thinner grass
   that reaches less far, and simple trees, undergrowth and ferns sooner; `low` has no glow, sun shafts
   or grading. The brush in a thicket is an obstacle and stays whole.
+- The lower levels also pay for the stands with fewer trees far off (`thin`: `mesh.count` of a far patch, whose copies are sorted for it;
+  one that comes in grows to its width over 8 m) and fewer leaf cards on the near ones (`leaves`: the draw range of the shape, whose triangles
+  `thinLeaves` in `src/gfx/plants.js` puts in order after the far pictures are taken). Trees block you, so all are drawn up to `full` metres: 46 at `low`, 60 at `medium`.
 - `window.ardf.quality`: `level`, `mode`, `settings`, `set(mode)`, and `feed(ms, hidden)`, which takes the
   time of one race frame: call it with made-up times to drive the automatic mode. That mode goes down
   a level after 3 s under 40 frames a second (plus 2 s it ignores at the start and after a change), and
@@ -207,6 +210,8 @@ See README.md for the file map.
   change. For a material that dissolves with distance, `reach` in `dress()` shrinks the fade and the
   range `instances()` draws it in together.
 - `gl.finish()` does not wait for the GPU here: time it with `EXT_disjoint_timer_query_webgl2`.
+  The graphics card slows its clock when it has little to do, and waits for the processor: times then differ by a factor of two. Before each query draw
+  some 18 ms of something fixed and heavy in the same context, time that too, and take only samples in which it took as long as ever: then runs agree within 1 or 2 %.
 - The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`: course 396 in Arcade, and
   one fox on air all the time (`S.onlyFox`, null in a real run). Drive it like a run (`ardf.keys`, key events, `ardf.update`) and read
   `#lessonStep`, `#lessonSays`. It must leave `foxhunt:run` and the bests alone; `seed`, `mode` and `course` in its address are the course it goes

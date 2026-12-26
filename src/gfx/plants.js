@@ -637,13 +637,34 @@ const standFor = spec => (t, d, tint) => {
 // Thicket growth is far too dense to draw in detail at any distance, so it turns simple sooner.
 // Between the two, across `fade` (a distance and a band round it), one dissolves into the other,
 // a whole patch at a time.
-const FAR = 460, FOREST = { size: 100, fade: [145, 30], reach: 'forest' }, THICKET = { size: 80, fade: [130, 30], reach: 'thicket' };
-const POLES = { size: 40, fade: [64, 20], reach: 'thicket', far: 300 };        // thin, and many: pictures from much nearer by, and none in the far haze, where the tall trees make the wood
+const FAR = 460, FOREST = { size: 100, fade: [145, 30], reach: 'forest', thin: ['trees', it => it.t.pole === false ? 0.7 + 0.3 * own(it.t, 8) : 0.7 * own(it.t, 8)] }, THICKET = { size: 80, fade: [130, 30], reach: 'thicket' };
+const POLES = { size: 40, fade: [64, 20], reach: 'pole', far: 300, thin: ['poles', it => own(it.t, 8)] };        // thin, and many: pictures from much nearer by, and none in the far haze, where the tall trees make the wood
+// `thin` is the order in which the far ones are left out at the lower levels (see instances()): of the tall trees, those of the stands first.
 for (const lod of [FOREST, THICKET, POLES]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
 const growing = { volume: true, sway: true, canopy: 'low', leaves: true, part: true };
 const foliage = dress(leafy(), growing);         // for the few with no simple version: drawn as they are until they are gone
 for (const lod of [FOREST, THICKET, POLES]) lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size, reach: lod.reach });
+// The lower quality levels draw a detailed tree with fewer of its leaf cards (`leaves` in quality.js): what costs most
+// is not the triangles but the leaves behind leaves. The cards are put in an order in which any first part of them
+// is spread evenly over the crown, after all that is always drawn: trunk, branches and the tiers of a conifer.
+const TOP = 3, FEWEST = 7;                       // cards: so many at the top, and so many in all, are always kept
+function thinLeaves(geo) {
+  const index = geo.index.array, uv = geo.attributes.uv, piece = [...Array(uv.count).keys()], pieces = new Map(), always = [], cards = [];
+  const of = v => { while (piece[v] !== v) v = piece[v] = piece[piece[v]]; return v; };
+  for (let i = 0; i < index.length; i += 3) { piece[of(index[i + 1])] = of(index[i]); piece[of(index[i + 2])] = of(index[i]); }
+  for (let i = 0; i < index.length; i += 3) { const p = of(index[i]); if (!pieces.has(p)) pieces.set(p, []); pieces.get(p).push(index[i], index[i + 1], index[i + 2]); }
+  for (const p of pieces.values()) {
+    const [u, v] = ['getX', 'getY'].map(get => p.reduce((sum, i) => sum + uv[get](i), 0) / p.length), tile = Math.floor(u * 4) + 4 * (2 - Math.floor(v * 3));
+    (p.length > 8 * 3 || [2, 3, 4, 10].includes(tile) ? always : cards).push(p);
+  }
+  const height = p => Math.max(...p.map(i => geo.attributes.position.getY(i)));
+  cards.sort((a, b) => height(b) - height(a));     // the topmost stay longest, or the trunk would stand out of the crown as a bare spike
+  const inTurn = cards.map((p, i) => [i < TOP ? -1 : (i * 0.618034) % 1, p]).sort((a, b) => a[0] - b[0]), ends = [always.flat().length];
+  for (const [, p] of inTurn) ends.push(ends.at(-1) + p.length);
+  index.set([...always.flat(), ...inTurn.flatMap(c => c[1])]);
+  return share => geo.setDrawRange(0, ends[Math.min(cards.length, Math.max(FEWEST, Math.round(cards.length * share)))]);
+}
 const nearLists = new Map(), farLists = new Map();
 export const treeCount = {};
 for (const t of trees) {
@@ -676,6 +697,10 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     g.boundingSphere = cards.boundingSphere; g.boundingBox = cards.boundingBox;
     mesh.geometry = g;
   };
+  // From here on: the pictures have all the leaves. A fir is all cards, with no cones behind them, so it keeps more of them.
+  const firs = new Set(Object.values(SPECIES.fir.built ?? {}));
+  const thinning = shapes.map(geo => { const thin = thinLeaves(geo); return firs.has(geo) ? share => thin((1 + share) / 2) : thin; });
+  follow(q => { for (const thin of thinning) thin(q.leaves); });
   for (const cards of [crossedCards, narrowCards]) { cards.computeBoundingSphere(); cards.computeBoundingBox(); }
   for (const lod of [FOREST, THICKET, POLES]) {
     const cards = new THREE.MeshLambertMaterial({ map: pictures.map, alphaTest: 0.1, side: THREE.DoubleSide });
@@ -693,7 +718,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape })));
     const shape = lod === POLES ? narrowCards : crossedCards;
     instances(shape, lod.simple, list, (it, d, tint) => it.spec.stand(it.t, d, tint),
-      { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, shrink: lod === POLES, each: ownPicture(shape) });   // always there: it hides itself where the detailed one shows
+      { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, each: ownPicture(shape) });   // always there: it hides itself where the detailed one shows
   }
 }
 
