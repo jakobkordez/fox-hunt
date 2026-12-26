@@ -313,12 +313,16 @@ function water(running) {
         vec3 mapN = texture2D(normalMap, vWater * vec2(1.0, 0.55) + vec2(0.0, -uFlow * 0.3)).xyz + texture2D(normalMap, vWater * vec2(2.3, 1.2) + vec2(0.37, -uFlow * 0.52)).xyz - 1.0;
         mapN.xy *= 1.0 - 0.66 * min(vBody.w, 1.0);                          // and they die down before a pool` : /* glsl */`
         vec3 mapN = texture2D(normalMap, vWater * 0.8 + vec2(0.021, 0.013) * uFlow).xyz + texture2D(normalMap, vWater.yx * 1.5 + vec2(-0.017, 0.026) * uFlow).xyz - 1.0;`) + /* glsl */`
+        float film = 1.0;                                                     // 0 where it is no water but the wet margin of the bank
         {
           float down = abs(dot(normalize(vViewPosition), normal));          // 1 looking straight down into it
           float white = 0.0, edge = vColor.a;
           ${running ? /* glsl */`
           float threads = texture2D(uFoam, vWater * vec2(1.9, 0.6) + vec2(0.0, -uFlow * 0.6)).r;
-          edge = smoothstep(0.2, 0.7, edge + 0.5 * (texture2D(uFoam, vOver * 0.4).r - 0.5));       // the water's edge runs in and out a little
+          // the water's edge runs in and out a little, and outside it the bank is dark with wet
+          float ragged = 0.5 * (texture2D(uFoam, vOver * 0.4).r - 0.5) + 0.3 * (texture2D(uFoam, vOver * 1.3 + 0.3).r - 0.5), rim = edge;
+          film = smoothstep(0.28, 0.74, edge + ragged);
+          edge = 1.0;
           // the bed, seen through the ripples: pebbles where the stream is quick, silt where it is slow
           vec3 bed = texture2D(uPebbles, vOver * 0.85 + mapN.xy * 0.05 * vBody.x).rgb * vec3(0.4, 0.42, 0.31);
           bed = mix(vec3(0.085, 0.072, 0.04), bed, vBody.z);
@@ -333,6 +337,9 @@ function water(running) {
           }` : ''}
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.78, 0.78), white);
           diffuseColor.a = opacity * edge * mix(mix(0.97, ${running ? '0.8' : 'mix(0.3, 0.85, vBody.x)'}, down * down), 1.0, white);
+          ${running ? /* glsl */`
+          diffuseColor.rgb = mix(vec3(0.03, 0.024, 0.014), diffuseColor.rgb, film);
+          diffuseColor.a = mix(0.6 * opacity * smoothstep(0.0, 0.4, rim), diffuseColor.a, film);` : ''}
           ${running ? 'diffuseColor.a *= 1.0 - smoothstep(1.05, 1.9, vBody.w + 0.35 * (texture2D(uFoam, vOver * 0.3).r - 0.5));       // over the pool it thins out, and the pool\'s own water takes its place' : ''}
         }`)
       .replace('#include <lights_fragment_end>', /* glsl */`
@@ -348,6 +355,7 @@ function water(running) {
           float shade = 1.0 - 0.4 * over;                                              // as on the ground beside it (see dress())
           reflectedLight.directDiffuse *= shade; reflectedLight.indirectDiffuse *= shade;
           vec3 sky = reflectedLight.indirectSpecular;
+          reflectedLight.directSpecular *= film; sky *= film;
           float light = dot(sky, vec3(0.3, 0.5, 0.2));                                 // what is mirrored of a wood has its own colour, not the sky's, and brown water dulls the blue of that too
           reflectedLight.indirectSpecular = mix(mix(sky, vec3(light), 0.4), light * vec3(0.17, 0.18, 0.09), max(woods, min(1.0, over * 1.8))) * mix(1.0, cloudLight, 0.7);
         }`);
@@ -387,7 +395,7 @@ function stillness(pool, at) {
 // point it is measured how far out the ground as drawn comes up through the water, and the edge is
 // a smooth line inside all of that. Where the stream runs under a trail there is no water.
 {
-  const pos = [], colr = [], uv = [], body = [], idx = [], c = new THREE.Color(), W = CHANNEL.flat + CHANNEL.bank, ACROSS = [1, 0.84, 0.45, 0, -0.45, -0.84, -1], N = ACROSS.length;
+  const pos = [], colr = [], uv = [], body = [], idx = [], c = new THREE.Color(), W = CHANNEL.flat + CHANNEL.bank, ACROSS = [1, 0.7, 0.4, 0, -0.4, -0.7, -1], N = ACROSS.length;
   for (const pts of streams) {
     const n = pts.length, across = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / l, (b.x - a.x) / l]; });
     // how far out the water reaches at the point `at` (a half is half-way to the next), on one side
