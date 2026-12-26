@@ -8,6 +8,7 @@ import { S } from './state.js';
 import { clock } from './receiver.js';
 import { $, fmt, keysAtStart, setKeysAtStart } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
+import { paintSymbols, contourStep } from './map.js';
 
 const overlay = $('overlay'), all = selector => overlay.querySelectorAll(selector);
 const other = s => location.href = location.pathname + s;          // another course is another page
@@ -112,7 +113,11 @@ export function openPane(id) {
   open = id;
   if (id === 'settings') showSettings();
   if (id) { $(id).hidden = false; $(id).scrollTop = 0; navFor(id).setAttribute('aria-expanded', true); }
+  if (id === 'legend') paintLegend();
 }
+const paintLegend = () => paintSymbols(all('#legend canvas'));
+$('contourStep').textContent = contourStep;
+addEventListener('resize', () => { if (open === 'legend') paintLegend(); });
 export function closePane() {            // Esc; says whether there was one to close
   if (!open) return false;
   const back = navFor(open);

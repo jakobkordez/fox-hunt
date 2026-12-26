@@ -1,14 +1,15 @@
 // The orienteering map: a base painted once for each size it is shown at (vegetation, contours,
 // water, trails, buildings, course overprint) and the things drawn over it when they change
-// (bearings, and in Arcade your position).
+// (bearings, and in Arcade your position). The symbols of the "Map symbols" pane are painted here
+// too, by the same code from tiny made-up pieces of land.
 //
 // All of it is lines and shapes in metres, so it is sharp at any size and on any screen. The sizes
 // of symbols are in units, `u` pixels each: a 1024th of the big map's width, so a line keeps its
 // weight whatever the size of the map, and about twice that on the small map in the corner.
 
-import { CFG, HALF, COURSE_COLOR, FOX_COLORS, lap } from './config.js';
+import { CFG, HALF, COURSE_COLOR, FOX_COLORS, PENCIL, lap } from './config.js';
 import {
-  GH, GN1, GRID, EXT, vegClass, marshAt, fernNoise, trails, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors, crossings, pools,
+  GH, GN1, GRID, EXT, vegClass, marshAt, fernNoise, trails, TRAIL_TYPES, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors, crossings, pools,
 } from './world.js';
 import { S, player, bearings } from './state.js';
 
@@ -334,6 +335,45 @@ function drawYou(c, v, { x, z, yaw }) {
   c.restore();
 }
 
+// ───────────────────────── The symbols, explained ─────────────────────────
+// Each canvas in the "Map symbols" pane names what it shows (data-symbol): a piece of land some 48
+// units wide (or `wide`) with just that on it, or something drawn over the map. The map's own code
+// paints them, so a symbol looks here as it does there.
+const SAMPLES = (() => {
+  const all = new Path2D(), row = (x0, x1, z, bend = 0) => Array.from({ length: x1 - x0 + 1 }, (_, i) => ({ x: x0 + i, z: z + bend * Math.sin((x0 + i) / 9) }));
+  all.rect(-99, -99, 198, 198);
+  const ground = (height, index) => contoursOf(Float32Array.from({ length: 41 * 41 }, (_, i) => height(i % 41 * 2 - 40, Math.floor(i / 41) * 2 - 40)), 41, 41, -40, -40, 2, 1, index);
+  const trail = i => [{ type: TRAIL_TYPES[i], pts: row(-24, 24, 0, 3) }], brook = { streams: [Array.from({ length: 29 }, (_, i) => ({ x: 0, z: i - 14 }))] };
+  const crossing = kind => [{ x: 0, z: 0, kind, dir: [0, 1], along: [1, 0] }], mark = { x: 0, z: 0, rot: 0 };
+  return {
+    open: { open: all }, forest: {}, thicket: { thicket: all }, ferns: { ferns: all },
+    marsh: { marsh: all, pools: [{ x: 6, z: -3, rx: 6, rz: 3.4, cos: 1, sin: 0.3 }] }, stream: { streams: [row(-24, 24, 0, 5)] },
+    contours: { contours: ground((x, z) => 5.2 - z / 6 + Math.sin(x / 14) * 0.7, 5) },
+    hill: { contours: ground((x, z) => 2.9 - Math.hypot(x / 1.6, z) / 5, 99) }, hollow: { contours: ground((x, z) => Math.hypot(x / 1.7, z) / 19 + 0.5, 99) },
+    boulders: { boulders: [{ x: -8, z: 0, r: 1 }, { x: 8, z: 0, r: 2 }] },
+    road: { trails: trail(0) }, path: { trails: trail(1) }, small: { trails: trail(2) },
+    pipe: { trails: [{ type: TRAIL_TYPES[0], pts: row(-24, 24, 0) }], ...brook, crossings: crossing('pipe') },
+    ford: { trails: [{ type: TRAIL_TYPES[2], pts: row(-24, 24, 0) }], ...brook, crossings: crossing('ford') },
+    fence: { fences: [row(-24, 24, 3)] }, building: { cabins: [{ ...mark, kind: 'cabin' }] }, barn: { cabins: [{ ...mark, kind: 'barn' }] },
+    stand: { stands: [mark] }, stack: { logStacks: [mark] },
+    start: { start: { x: 0, z: 4 }, wide: 66 }, corridor: { corridors: [{ pts: row(-24, 24, 0) }], trails: [{ type: TRAIL_TYPES[1], pts: row(-24, 24, 0) }] },
+    beacon: { beacon: { x: -11, z: 0 }, wide: 66 }, finish: { finish: { x: 0, z: 0 }, wide: 72 },
+    bearing: { over: (c, v) => drawBearing(c, v, -26, 13, -1.2, FOX_COLORS[0]), wide: 66 }, pencil: { over: (c, v) => drawBearing(c, v, -20, 7, -1.2, PENCIL), wide: 66 },
+    found: { over: (c, v) => drawFox(c, v, { x: -8, z: 4 }, '1', true), wide: 80 }, you: { over: (c, v) => drawYou(c, v, { x: 0, z: 0, yaw: -0.6 }), wide: 104 },
+  };
+})();
+export const contourStep = CONTOUR;
+export function paintSymbols(canvases) {
+  for (const canvas of canvases) {
+    const sample = SAMPLES[canvas.dataset.symbol], c = canvas.getContext('2d');
+    const W = canvas.width = Math.round(canvas.clientWidth * devicePixelRatio), H = canvas.height = Math.round(canvas.clientHeight * devicePixelRatio);
+    const u = W / (sample.wide ?? 48), v = { k: u, u, q: 1, cx: W / 2, cy: H / 2, small: false };
+    paintLand(c, v, sample);
+    sample.over?.(c, v);
+  }
+}
+
+// ───────────────────────── Drawing it ─────────────────────────
 // The map is drawn again only when something on it has changed. Whatever drawMap() shows has to be
 // in mapShows() as well, or the map will not follow it. A bearing, a placing and a ghost are each a
 // new object every time, and bearings only come and go at the end of the list, so the last one
