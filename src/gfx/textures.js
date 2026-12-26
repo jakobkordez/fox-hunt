@@ -175,30 +175,6 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
     ctx.ellipse(0, 0, len / 2, wide * 0.27, 0, 0, 6.283);
     for (const k of [-0.27, 0, 0.25]) for (const side of [-1, 1]) { ctx.moveTo(len * k + wide * 0.25, side * wide * 0.3); ctx.arc(len * k, side * wide * 0.3, wide * 0.25, 0, 6.283); }
   };
-  // A spray of leaves: clumps of them scattered over a rough disc, shaded ones underneath and
-  // sunlit ones on top, each big enough to be seen as a leaf, with gaps of sky between the clumps.
-  // `leaf` is [length, width] in pixels and `outline` draws one along the x axis; each pass is
-  // [darkest, lightest, how much of a clump it covers].
-  const leafSpray = (count, spread, size, leaf, outline, hue, passes) => {
-    const clumps = [...Array(count)].map(() => { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * T * spread; return [T * 0.5 + Math.cos(a) * r, T * 0.5 + Math.sin(a) * r, T * (size[0] + rnd() * (size[1] - size[0]))]; });
-    passes.forEach(([lo, hi, cover], pass) => {
-      for (const [cx, cy, rad] of clumps) for (let i = 0, n = cover * rad * rad * 3.14 / (leaf[0] * leaf[1] * 0.6); i < n; i++) {
-        const a = rnd() * 6.283, r = Math.sqrt(rnd()) * rad, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-        const len = leaf[0] * (0.75 + rnd() * 0.5), wide = leaf[1] * (0.75 + rnd() * 0.5), h = hue[0] + rnd() * (hue[1] - hue[0]), l = lo + rnd() * (hi - lo) + (1 - y / T) * 6;
-        ctx.save(); ctx.translate(x, y); ctx.rotate(rnd() * 6.283);
-        ctx.fillStyle = strokeColour(h, 36 + rnd() * 20, l);
-        ctx.beginPath(); outline(len, wide); ctx.fill();
-        if (pass) {                                   // a sunlit leaf shows its midrib, and one half catches more light
-          ctx.fillStyle = strokeColour(h, 44, l + 7); ctx.globalAlpha = 0.5;
-          ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.quadraticCurveTo(-len * 0.1, -wide * 0.8, len / 2, 0); ctx.fill();
-          ctx.globalAlpha = 0.55; ctx.strokeStyle = strokeColour(h - 6, 30, l - 9); ctx.lineWidth = 1.3;
-          ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.lineTo(len * 0.42, 0); ctx.stroke();
-          ctx.globalAlpha = 1;
-        }
-        ctx.restore();
-      }
-    });
-  };
   // A branch: a stem with side twigs, and leaves set along every twig, pointing the way it grows.
   // `leaf` is [length, width] in pixels and `outline` draws one along the x axis; each pass is
   // [darkest, lightest, pixels of twig to a leaf, how far off the twig they stray]: the shaded
@@ -294,7 +270,8 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
   });
   skip(25547);
   // [1] beech: mid-green, fairly open
-  tile(1, common, () => leafSpray(24, 0.33, [0.07, 0.13], [23, 13], pointed, [76, 106], [[12, 22, 1.5], [24, 44, 0.8]]));
+  tile(1, mulberry32(1101), () => leafyBranch(0.36, [23, 11], pointed, [76, 106], '#5a5040', [[14, 26, 7.5, 28], [28, 47, 13, 9]]));
+  skip(19328);
   // [2] [3] [10] bark. Each trunk's own colour tints it. The pattern goes round and meets where the
   // trunk closes, and every kind is as light, on the whole, as the others.
   {
@@ -391,7 +368,8 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
   });
   skip(26726);
   // [7] oak: darker, denser, bigger leaves
-  tile(7, common, () => leafSpray(30, 0.35, [0.08, 0.14], [30, 17], lobed, [72, 96], [[9, 17, 1.7], [18, 33, 0.9]]));
+  tile(7, mulberry32(1107), () => leafyBranch(0.4, [31, 17], lobed, [72, 96], '#4d4335', [[10, 19, 9, 34], [19, 36, 16, 12]]));
+  skip(21978);
   // [9] pine: tufts of long needles packed into a rounded mass, blue-green, the ones underneath in
   // shade and the ones on top in the light, with a ragged edge of needle ends
   tile(9, common, () => {

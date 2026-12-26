@@ -128,9 +128,12 @@ function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, po
 // A crown made of flat cards carrying a clump of leaves or needles, scattered through an
 // ellipsoid. Their normals point out from the crown's centre, so the crown shades as one volume.
 // `hang` keeps the cards upright, for foliage that droops; `depth` is how far out from the centre
-// they sit (0 to 1).
-function crownCards(tile, count, size, centre, radii, light, { hang = false, depth = [0.3, 0.9], tint = [1, 1, 1] } = {}) {
-  const parts = [];
+// they sit (0 to 1). `grown` is for a tile with a branch on it: each card grows outwards from the
+// middle of the crown, its leaves more or less level, instead of lying any way round.
+// `wood` puts branches under the foliage: [colour, every how many-th card gets one, the points on the
+// trunk or its limbs that they can leave from]; each runs from the nearest one below to the foot of its card.
+function crownCards(tile, count, size, centre, radii, light, { hang = false, grown = tile === 1 || tile === 7, wood = null, depth = [0.3, 0.9], tint = [1, 1, 1] } = {}) {
+  const parts = [], out = new THREE.Vector3(), flat = new THREE.Vector3(), side = new THREE.Vector3(), turn = new THREE.Matrix4(), foot = new THREE.Vector3();
   count = Math.round(count * (hang ? 3 : 2)); size *= 0.7;   // many small sprays read as leaves; a few big ones read as cards
   for (let i = 0; i < count; i++) {
     const g = hang ? new THREE.PlaneGeometry(size * (0.45 + rnd() * 0.3), size * (0.9 + rnd() * 0.6))     // hanging twigs: narrow and long
@@ -138,9 +141,23 @@ function crownCards(tile, count, size, centre, radii, light, { hang = false, dep
     const a = rnd() * 6.283, u = rnd() * 2 - 1, d = depth[0] + rnd() * (depth[1] - depth[0]);
     // The sprays at the top of a crown lie flat over it, so none stands up out of it like a paddle.
     if (hang) { g.rotateZ((rnd() - 0.5) * 0.4); g.rotateX((rnd() - 0.5) * 0.6); }
-    else { g.rotateZ(rnd() * 6.283); g.rotateX(u * d > 0.4 ? (rnd() < 0.5 ? -1 : 1) * (0.95 + rnd() * 0.5) : (rnd() - 0.5) * 2.2); }
-    g.rotateY(rnd() * 6.283);
     const s = Math.sqrt(1 - u * u) * (hang ? 1 - 0.45 * Math.abs(u) : 1);       // a hanging crown narrows to its top and its foot
+    if (!hang) {
+      const spin = rnd() * 6.283, top = u * d > 0.4, tip = top ? (rnd() < 0.5 ? -1 : 1) * (0.95 + rnd() * 0.5) : (rnd() - 0.5) * 2.2;
+      if (grown) {
+        out.set(Math.cos(a) * s, u * 0.8 + 0.12, Math.sin(a) * s).normalize();
+        side.crossVectors(out, UP).normalize().applyAxisAngle(out, top ? (spin / 6.283 - 0.5) * 1.2 : tip * 1.1); flat.crossVectors(side, out);
+        g.rotateZ((spin % 1 - 0.5) * 0.9); g.translate(0, -size * 0.08, 0); g.applyMatrix4(turn.makeBasis(side, out, flat));
+        foot.set(0, -size * 0.42, 0).applyMatrix4(turn);
+      } else { g.rotateZ(spin); g.rotateX(tip); }
+    }
+    const way = rnd() * 6.283;
+    if (!grown || hang) g.rotateY(way);
+    if (wood && i % wood[1] === 0) {
+      foot.add(side.set(centre[0] + Math.cos(a) * s * radii[0] * d, centre[1] + u * radii[1] * d, centre[2] + Math.sin(a) * s * radii[2] * d));
+      const far = p => Math.hypot(p[0] - foot.x, p[1] - foot.y, p[2] - foot.z) + (p[1] > foot.y - 0.2 ? 9 : 0);
+      parts.push(stem(wood[2].reduce((p, q) => far(q) < far(p) ? q : p), foot.toArray(), 0.045, 0.012, wood[0], { span: 99, sides: 3 }));
+    }
     g.translate(centre[0] + Math.cos(a) * s * radii[0] * d, centre[1] + u * radii[1] * d, centre[2] + Math.sin(a) * s * radii[2] * d);
     const p = g.attributes.position, n = g.attributes.normal;
     for (let v = 0; v < p.count; v++) {
@@ -209,18 +226,18 @@ const beechBark = plain(0x8d897e, SMOOTH);
 const beech = {
   broad: () => mergeGeometries([
     trunk(6.4, 0.25, 0.11, beechBark),
-    ...crownCards(1, 30, 2.9, [0, 7.4, 0], [3.1, 2.9, 3.1], 1.15),
+    ...crownCards(1, 30, 2.9, [0, 7.4, 0], [3.1, 2.9, 3.1], 1.15, { wood: [beechBark, 5, [[0, 4.2, 0], [0, 5.0, 0], [0, 5.8, 0], [0, 6.35, 0]]] }),
   ]),
   forked: () => mergeGeometries([
     trunk(4.3, 0.28, 0.21, beechBark),
     stem([0, 4.1, 0], [1.4, 7.4, 0.3], 0.17, 0.07, beechBark, { span: 99, sides: 6 }), stem([0, 4.1, 0], [-1.3, 8.0, -0.5], 0.16, 0.07, beechBark, { span: 99, sides: 6 }),
-    ...crownCards(1, 18, 2.7, [1.6, 7.9, 0.3], [2.3, 2.3, 2.3], 1.15),
-    ...crownCards(1, 18, 2.7, [-1.5, 8.5, -0.6], [2.3, 2.4, 2.3], 1.15),
+    ...crownCards(1, 18, 2.7, [1.6, 7.9, 0.3], [2.3, 2.3, 2.3], 1.15, { wood: [beechBark, 7, [[0.56, 5.4, 0.12], [1.1, 6.7, 0.24], [1.36, 7.3, 0.29]]] }),
+    ...crownCards(1, 18, 2.7, [-1.5, 8.5, -0.6], [2.3, 2.4, 2.3], 1.15, { wood: [beechBark, 7, [[-0.5, 5.6, -0.19], [-1.0, 7.1, -0.38], [-1.27, 7.9, -0.49]]] }),
   ]),
   slender: () => mergeGeometries([
     trunk(8.3, 0.2, 0.08, beechBark),
     limb([0, 6.3, 0], [1.3, 8.1, 0.5], 0.06, 0.02, beechBark), limb([0, 7.0, 0], [-1.1, 8.7, -0.7], 0.05, 0.02, beechBark),
-    ...crownCards(1, 20, 2.5, [0.1, 8.9, 0], [2.3, 2.0, 2.3], 1.15),
+    ...crownCards(1, 20, 2.5, [0.1, 8.9, 0], [2.3, 2.0, 2.3], 1.15, { wood: [beechBark, 6, [[0, 6.4, 0], [0, 7.2, 0], [0, 8.0, 0], [1.2, 7.95, 0.46], [-1.0, 8.55, -0.64]]] }),
   ]),
 };
 // Oak: a short thick trunk that divides into heavy limbs under a wide dark crown; in the forest
@@ -230,12 +247,12 @@ const oak = {
   wide: () => mergeGeometries([
     trunk(4.3, 0.42, 0.3, oakBark),
     ...[[2.5, 6.6, 0.6], [-1.9, 6.9, 1.8], [-0.9, 6.4, -2.5], [1.3, 7.7, -1.3], [0.1, 8.3, 0.4]].map(to => limb([0, 4.0, 0], to, 0.2, 0.06, oakBark)),
-    ...crownCards(7, 46, 3.2, [0, 7.3, 0], [4.4, 2.8, 4.4], 1.05),
+    ...crownCards(7, 46, 3.2, [0, 7.3, 0], [4.4, 2.8, 4.4], 1.05, { wood: [oakBark, 7, [[1.5, 5.6, 0.36], [2.5, 6.6, 0.6], [-1.1, 5.7, 1.1], [-1.9, 6.9, 1.8], [-0.5, 5.4, -1.5], [-0.9, 6.4, -2.5], [1.3, 7.7, -1.3], [0.1, 8.3, 0.4]]] }),
   ]),
   tall: () => mergeGeometries([
     trunk(5.7, 0.36, 0.25, oakBark),
     ...[[1.9, 7.9, 0.4], [-1.1, 8.3, 1.1], [-0.1, 8.0, -1.7], [0.8, 9.3, -0.2]].map(to => limb([0, 5.4, 0], to, 0.17, 0.05, oakBark)),
-    ...crownCards(7, 40, 3.0, [0.6, 8.5, 0], [3.3, 2.8, 3.3], 1.05),
+    ...crownCards(7, 40, 3.0, [0.6, 8.5, 0], [3.3, 2.8, 3.3], 1.05, { wood: [oakBark, 7, [[1.1, 6.9, 0.23], [1.9, 7.9, 0.4], [-0.6, 6.9, 0.6], [-1.1, 8.3, 1.1], [-0.1, 7.0, -1.0], [-0.1, 8.0, -1.7], [0.8, 9.3, -0.2]]] }),
   ]),
 };
 // Birch: a thin white trunk, dark at the foot, showing through a narrow crown of hanging twigs.
@@ -271,18 +288,21 @@ const willow = {
   ]),
 };
 // Hazel: a shrub of the thickets, many thin stems fanning out from one foot.
-function hazelBush(stems, reach, height, crown) {
+function hazelBush(stems, reach, height, [middle, radii], crown) {
   const bark = plain(0x6a5d4c, SMOOTH), parts = [];
   for (let i = 0; i < stems; i++) {
     const a = i / stems * 6.283 + rnd() * 0.6, r = reach[0] + rnd() * (reach[1] - reach[0]);
-    parts.push(limb([Math.cos(a) * 0.15, 0, Math.sin(a) * 0.15], [Math.cos(a) * r, height[0] + rnd() * (height[1] - height[0]), Math.sin(a) * r], 0.07, 0.025, bark));
+    const tip = [Math.cos(a) * r, height[0] + rnd() * (height[1] - height[0]), Math.sin(a) * r];
+    const out = Math.hypot((tip[1] - middle) / radii[1], r / radii[0]), k = Math.min(1, 0.68 / out);       // it ends among its leaves
+    tip[0] *= k; tip[1] = middle + (tip[1] - middle) * k; tip[2] *= k;
+    parts.push(limb([Math.cos(a) * 0.15, 0, Math.sin(a) * 0.15], tip, 0.07, 0.025, bark));
   }
   return mergeGeometries([...parts, ...crown]);
 }
-const hazelTint = { tint: [1.1, 1.05, 0.78] };
+const hazelTint = { tint: [1.1, 1.05, 0.78], depth: [0.15, 0.9] };
 const hazel = {
-  tall: () => hazelBush(7, [1.4, 3.2], [5.5, 8.1], crownCards(1, 24, 2.8, [0, 5.4, 0], [3.2, 3.2, 3.2], 1.25, hazelTint)),
-  low:  () => hazelBush(5, [1.2, 2.5], [3.6, 5.2], crownCards(1, 18, 2.6, [0, 4.0, 0], [2.9, 2.2, 2.9], 1.2, hazelTint)),
+  tall: () => hazelBush(7, [1.4, 3.2], [5.5, 8.1], [5.4, [3.2, 3.2]], crownCards(1, 24, 3.1, [0, 5.4, 0], [3.2, 3.2, 3.2], 1.25, hazelTint)),
+  low:  () => hazelBush(5, [1.2, 2.5], [3.6, 5.2], [4.0, [2.9, 2.2]], crownCards(1, 18, 2.9, [0, 4.0, 0], [2.9, 2.2, 2.9], 1.2, hazelTint)),
 };
 // Dead trees left standing: a bleached trunk broken off part of the way up, the bare spar of a
 // dead spruce with its branch ends still on, or just a tall splintered stump.
