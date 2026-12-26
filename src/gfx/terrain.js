@@ -5,6 +5,7 @@ import { rng, noise } from '../config.js';
 import { GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
 import { scene, camera } from './stage.js';
 import { dress, MEADOW, meadowAt, meadowTint, tawnyAt, canopyMap } from './shading.js';
+import { follow } from './quality.js';
 import { groundNormal, turfDetail, forestSoil, waterNormal, trailSurface, trailBumps, foamMap, pebbleMap } from './textures.js';
 
 const TILE = 5;                                  // metres per repeat of the ground grain
@@ -34,13 +35,18 @@ groundMaterial.onBeforeCompile = shader => {
   landBeyond(shader);
 };
 // Beyond the grass and the small things planted round you, the bare ground would show as it is painted for close
-// to: a brown floor under trees like pins, a lawn. So from 47 m on (nothing changes nearer; the grass ends at 50) it turns into its
-// colour from far off, `afar`: green undergrowth in the woods, the shade between the blades on open land. `afar.a`
-// is how much of it is woods. Those are mottled by brush and shade, meadows flecked by tufts.
+// to: a brown floor under trees like pins, a lawn. So it turns into its colour from far off, `afar`: green undergrowth
+// in the woods, from 47 m on; the shade between the blades on open land, just as the grass there thins out (`uThins`:
+// the tufts of plants.js go between 13 and 50 m, and nearer at the lower quality levels). `afar.a` is how much of it is
+// woods. Those are mottled by brush and shade, meadows flecked by tufts.
+const GRASS_THINS = [20, 48], uThins = { value: new THREE.Vector2() };
+follow(({ grass }) => uThins.value.set(...GRASS_THINS).multiplyScalar(grass.reach));
 function landAfar(shader) {
-  shader.vertexShader = 'attribute vec4 afar;\nvarying vec2 vAfar;\n' + shader.vertexShader.replace('#include <project_vertex>', /* glsl */`
+  shader.uniforms.uThins = uThins;
+  shader.vertexShader = 'uniform vec2 uThins;\nattribute vec4 afar;\nvarying vec2 vAfar;\n' + shader.vertexShader.replace('#include <project_vertex>', /* glsl */`
     #include <project_vertex>
-    vAfar = vec2(smoothstep(47.2, 64.0, distance((modelMatrix * vec4(transformed, 1.0)).xz, cameraPosition.xz)), afar.a);
+    float farOff = distance((modelMatrix * vec4(transformed, 1.0)).xz, cameraPosition.xz);
+    vAfar = vec2(mix(smoothstep(uThins.x, uThins.y, farOff), smoothstep(47.2, 64.0, farOff), afar.a), afar.a);
     vColor.rgb = mix(vColor.rgb, afar.rgb, vAfar.x);`);
   shader.fragmentShader = 'varying vec2 vAfar;\n' + shader.fragmentShader.replace('#include <color_fragment>', /* glsl */`
     #include <color_fragment>
