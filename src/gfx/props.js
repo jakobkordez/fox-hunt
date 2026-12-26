@@ -327,27 +327,40 @@ export function weather(material, foot = -1e6) {
         vec3 at = vCanopyPos, face = inverseTransformDirection(normal, viewMatrix), w = pow(abs(face), vec3(4.0));
         w /= w.x + w.y + w.z;
         float coarse = rockGrain(at * 0.55, w), grain = rockGrain(at * 2.3 + 0.37, w), specks = rockGrain(at * 1.15 + 0.71, w);
+        float n = 0.5 + 1.6 * (dressNoise(at.xz * 1.5) * 0.4 + dressNoise(at.xy * 1.5 + 9.0) * 0.3 + dressNoise(at.zy * 1.5 + 21.0) * 0.3 - 0.5);      // broad patches
+        // Cracks: two sets of bent planes through the rock, one lying and one steep, a metre or so apart. Each
+        // is wide in places and closes to nothing in others. x: the open crack, y: the hollow either side of it.
+        vec2 crack = vec2(0.0);
+        for (int i = 0; i < 2; i++) {
+          vec3 across = i == 0 ? vec3(0.26, 0.86, 0.17) : vec3(0.52, 0.12, -0.44);
+          float bend = (n - 0.5) * 0.17 + (coarse - 0.5) * 0.12 + (grain - 0.5) * 0.035;
+          float off = abs(fract(dot(at, across) + bend + 0.31) - 0.5);
+          float open = smoothstep(0.42, 0.66, dressNoise(at.xz * 0.9 + at.y * 0.7 + 31.0 * float(i + 1)) + (specks - 0.5) * 0.12);
+          if (i == 0) open *= smoothstep(0.85, 0.6, face.y);      // lying cracks show on the sides only: on a flat top they would run in rings
+          crack = max(crack, open * vec2(smoothstep(0.006 + 0.016 * open, 0.002, off), smoothstep(0.1, 0.0, off)));
+        }
         // bumps: the slope of the grain across the surface, as three.js does for a bump map
-        float high = coarse * 0.05 + grain * 0.016;
+        float high = coarse * 0.05 + grain * 0.016 - crack.y * 0.035;
         vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
         float det = dot(sx, r1);
         normal = normalize(abs(det) * normal - sign(det) * (dFdx(high) * r1 + dFdy(high) * r2));
         vec3 fine = inverseTransformDirection(normal, viewMatrix);
 
-        float n = 0.5 + 1.6 * (dressNoise(at.xz * 1.5) * 0.4 + dressNoise(at.xy * 1.5 + 9.0) * 0.3 + dressNoise(at.zy * 1.5 + 21.0) * 0.3 - 0.5);      // broad patches
         diffuseColor.rgb *= (0.5 + coarse) * (0.65 + 0.7 * grain) * (0.75 + 0.5 * n);
-        diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.03, 0.0, abs(coarse - 0.42));                    // fine cracks
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.34) * (0.7 + 0.6 * grain), smoothstep(0.72, 0.88, specks) * smoothstep(0.75, 0.4, n) * 0.55);      // lichen
+        diffuseColor.rgb *= 1.0 - 0.38 * crack.y;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.34) * (0.7 + 0.6 * grain), smoothstep(0.72, 0.88, specks + crack.y * 0.14) * smoothstep(0.75, 0.4, n) * 0.55);      // lichen
         float shaded = dot(face.xz, vec2(-0.604, -0.797));                         // towards the north-west
-        float moss = smoothstep(0.62, 0.78, face.y * 0.46 + fine.y * 0.14 + shaded * 0.3 + n * 0.42 + (specks - 0.5) * 0.16 + (grain - 0.5) * 0.12 + 0.05);
+        float moss = smoothstep(0.62, 0.78, face.y * 0.46 + fine.y * 0.14 + shaded * 0.3 + n * 0.42 + (specks - 0.5) * 0.16 + (grain - 0.5) * 0.12 + 0.05 + crack.y * 0.16
+          + 0.3 * smoothstep(uFoot + 0.2, uFoot - 0.2, vRockY + (n - 0.5) * 0.5 + (specks - 0.5) * 0.3));      // it follows the cracks, and climbs from the turf
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.04, 0.062, 0.012), vec3(0.13, 0.17, 0.035), grain), moss * 0.94);
-        diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(uFoot - 0.3, uFoot + 0.12, vRockY + (n - 0.5) * 0.25));
+        diffuseColor.rgb *= 1.0 - 0.8 * crack.x;                                     // dark in its depth, moss or no moss
+        diffuseColor.rgb *= mix(0.22, 1.0, smoothstep(uFoot - 0.24, uFoot + 0.26, vRockY + (n - 0.5) * 0.25));
       }`);
   };
   return material;
 }
 {
-  const mat = dress(weather(new THREE.MeshStandardMaterial({ color: 0x7e7d77, roughness: 0.95 }), 0.24), { canopy: 'full', key: 'boulder' });
+  const mat = dress(weather(new THREE.MeshStandardMaterial({ color: 0x7e7d77, roughness: 0.95 }), 0.46), { canopy: 'full', key: 'boulder' });
   const own = mulberry32(6011), v = new THREE.Vector3();
   // The balls, one fine and, for far away, one coarse, with the triangles sharing their corners so that
   // they shade as one surface. (Three.js has mergeVertices() for this; it took 8 ms of loading.)
@@ -414,7 +427,7 @@ export function weather(material, foot = -1e6) {
   instances(patch, new THREE.MeshBasicMaterial({ color: 0x05080b, alphaMap: roundShade, opacity: 0.75, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), boulders, (b, d) => {
     d.position.set(b.x, groundAt(b.x, b.z) + 0.05, b.z);
     lean(d, b.x, b.z, 0, b.r);
-    d.scale.set(b.r * 3.3, 1, b.r * 3.3);
+    d.scale.set(b.r * 3.9, 1, b.r * 3.9);
   }, { far: 100, size: 120, receive: false });
 }
 
