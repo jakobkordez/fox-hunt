@@ -96,7 +96,12 @@ let drawnAt = null;                              // the height of the ground as 
     if (benched) {                                   // a stream's bed is gravel, and dark where it is wet; a pool's is black mud
       if (wetland && here < -0.04) c.lerp(mud, Math.min(0.85, -here * 5));
       const wet = streamDist(x, z);
-      if (wet < 2.2) c.lerp(gravel, Math.min(0.85, (2.2 - wet) / 0.9)).multiplyScalar(0.62 + 0.38 * Math.max(0, Math.min(1, (wet - 0.9) / 0.8)));
+      if (wet < 3.2) {                               // its banks are the soil of the place, dark with damp near the water and held together by moss and turf in places
+        const green = noise(x / 5 + 33, z / 5 + 51), near = ramp(wet, 3.2, 2.2);
+        if (cls === 1 && !wetland) c.lerp(under, 0.6 * near);
+        c.lerp(cls === 0 ? MEADOW : moss, 0.8 * near * ramp(green, 0.35, 0.65));
+        c.lerp(gravel, 0.8 * ramp(wet, 1.8, 1)).multiplyScalar(0.6 + 0.4 * ramp(wet, 0.9, 2.3));
+      }
     }
     c.multiplyScalar(light);
     const n = count++, o = n * 3;
