@@ -15,6 +15,9 @@ renderer.shadowMap.enabled = true;
 // Three.js reads the driver's log of every shader when it is first used, two milliseconds apiece,
 // most of the first frame. Only test mode does that; otherwise reportShaders() looks afterwards.
 renderer.debug.checkShaderErrors = TEST;
+// How many samples a pixel the antialiasing takes: what this machine gives. Asked here, while the graphics card has nothing
+// to do: the page waits for the answer until all that was handed to the card before is done.
+export const SAMPLES = Math.max(1, renderer.getContext().getParameter(renderer.getContext().SAMPLES) | 0);
 
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1500);

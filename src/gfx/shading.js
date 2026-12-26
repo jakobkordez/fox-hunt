@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { noise } from '../config.js';
 import { EXT, trees } from '../world.js';
-import { clock, shadowBox, shadeLight, renderer } from './stage.js';
+import { clock, shadowBox, shadeLight, SAMPLES } from './stage.js';
 import { follow } from './quality.js';
 
 // ── canopy map: how much of the sky the trees close off, over the whole ground ──
@@ -29,10 +29,8 @@ export const canopyMap = (() => {
   for (const t of trees) {
     const r = (t.cls === 2 ? 4.4 : t.pole ? 1.3 : 3.3) * t.k, area = Math.PI * r * r / (CELL * CELL);
     const fx = (t.x + EXT) / CELL - 0.5, fz = (t.z + EXT) / CELL - 0.5, ix = Math.floor(fx), iz = Math.floor(fz), ax = fx - ix, az = fz - iz;
-    for (const [dx, dz, w] of [[0, 0, (1 - ax) * (1 - az)], [1, 0, ax * (1 - az)], [0, 1, (1 - ax) * az], [1, 1, ax * az]]) {
-      const x = ix + dx, z = iz + dz;
-      if (x >= 0 && z >= 0 && x < N && z < N) sum[z * N + x] += area * w;
-    }
+    const add = (x, z, w) => { if (x >= 0 && z >= 0 && x < N && z < N) sum[z * N + x] += area * w; };
+    add(ix, iz, (1 - ax) * (1 - az)); add(ix + 1, iz, ax * (1 - az)); add(ix, iz + 1, (1 - ax) * az); add(ix + 1, iz + 1, ax * az);
   }
   let a = new Float32Array(N * N), b = new Float32Array(N * N);
   for (let i = 0; i < a.length; i++) a[i] = Math.min(1, sum[i] * 1.5);
@@ -117,7 +115,6 @@ function liveFade([distance, band], reach) {
   if (reach) follow(q => uniform.value.set((distance - band / 2) * q.reach[reach], band * q.reach[reach]));
   return uniform;
 }
-const SAMPLES = Math.max(1, renderer.getContext().getParameter(renderer.getContext().SAMPLES) | 0);      // of the antialiasing, a pixel: what this machine gives
 const TURNS = 0.3;                                 // the share of the band in which one copy of a `patch` pair changes over: while it does, both versions are drawn
 const turned = (gone, root) => `clamp((${gone} - fract(sin(dot(${root}, vec2(12.9898, 78.233))) * 43758.5453) * ${(1 - TURNS).toFixed(2)}) / ${TURNS.toFixed(2)}, 0.0, 1.0)`;     // how far a copy at `root` has come with that, 0 to 1
 export function dress(material, o = {}) {
