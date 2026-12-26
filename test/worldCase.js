@@ -109,6 +109,8 @@ for (const b of world.blocks) for (const s of [-1, 0, 1]) for (const t of [-1, 0
 for (const t of world.trails) for (const p of t.pts) rule('trails outside walls', !world.inBlock(p.x, p.z), `a ${t.type.name} runs through a wall at ${place(p)}`);
 for (const t of world.trails) for (const p of t.pts) if (world.cabins.some(c => dist(c, p) < 18)) rule('trails clear of walls', !world.inBlock(p.x, p.z, t.type.half - 0.01), `a ${t.type.name} runs under a wall at ${place(p)}`);
 for (const p of world.fencePosts) rule('fences outside walls', !world.inBlock(p.x, p.z), `a fence post in a wall at ${place(p)}`);
+world.boulders.forEach((a, i) => { for (const b of world.boulders.slice(i + 1)) rule('boulders apart', dist(a, b) >= a.r + b.r, `two boulders overlap at ${place(a)}`); });
+world.boulders.forEach((b, i) => rule('boulders solid', dist(b, world.obstacles[i]) < 1e-9, `what blocks you is not where the boulder at ${place(b)} is`));
 // A fence stops at the shore of a pool: no post in the water, and no rail across it.
 for (const p of world.fencePosts) rule('fences out of pools', !world.poolAt(p.x, p.z), `a fence post in a pool at ${place(p)}`);
 for (const [a, b] of world.fenceRails) for (let t = 1; t < 16; t++) {

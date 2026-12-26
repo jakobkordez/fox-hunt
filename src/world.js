@@ -572,9 +572,10 @@ while (foxes.length < CFG.foxCount) {
   foxes.push({ ...p, found: false, code: FOX_CODES[foxes.length], color: FOX_COLORS[foxes.length] });
 }
 export const boulders = [];
+const boulderFits = q => trailEdge(q.x, q.z) > 4 && cabins.every(c => dist(q, c) > 12) && clearOf(q, 10) && corridorDist(q.x, q.z) > 5
+  && foxes.every(f => dist(q, f) > 6) && streamDist(q.x, q.z) > 4 && fenceDist(q.x, q.z) > 3 && !inBlock(q.x, q.z, 5);
 for (let i = 0; i < CFG.boulderCount; i++) {
-  const b = pick(q => trailEdge(q.x, q.z) > 4 && cabins.every(c => dist(q, c) > 12) && clearOf(q, 10) && corridorDist(q.x, q.z) > 5
-    && foxes.every(f => dist(q, f) > 6) && streamDist(q.x, q.z) > 4 && fenceDist(q.x, q.z) > 3 && !inBlock(q.x, q.z, 5), HALF - 20);
+  const b = pick(boulderFits, HALF - 20);          // two may overlap: see "Boulders apart"
   b.r = 0.9 + rng() * 1.5;
   boulders.push(b);
 }
@@ -1063,6 +1064,27 @@ export const standAt = (x, z) => noise(x / 44 + 1300, z / 44 + 1350) * 0.72 + no
   }
 }
 lap('world: stands');
+// ───────────────────────── Boulders apart ─────────────────────────
+// Where two boulders overlap, the smaller is moved away from the other, as straight as it can be, to a
+// place that would have done for it from the start, clear of the trees and pools that have come since.
+// One with no such place near by is left out. Done last and without a random number, so nothing else about a seed's world depends on it.
+const gone = [];
+for (const a of boulders) for (const b of boulders) if (a !== b && !gone.includes(a) && !gone.includes(b) && b.r <= a.r && dist(a, b) < a.r + b.r) {
+  const way = Math.atan2(b.z - a.z, b.x - a.x), clear = o => (o.r + b.r) * 1.35 + 0.3;      // a rock is drawn up to 1.35 r wide
+  const fits = q => boulderFits(q) && Math.max(Math.abs(q.x), Math.abs(q.z)) < HALF - 20 && boulders.every(o => o === b || dist(o, q) >= clear(o) - 1e-6)
+    && !trees.some(t => within(q.x, q.z, t, b.r * 0.95 + 1.1))           // room for you between it and any trunk
+    && [0, 1, 2, 3, 4, 5, 6, 7, 8].every(i => { const r = i && b.r * 1.35, t = i * Math.PI / 4; return poolReach(q.x + Math.cos(t) * r, q.z + Math.sin(t) * r) >= POOL.shore * POOL.shore; });
+  let to = null;
+  for (let turn = 0; turn < 13 && !to; turn++) for (let far = 0; far < 5 && !to; far += 0.25) {       // straight away, or up to a right angle to either side
+    const t = way + (turn % 2 ? 1 : -1) * Math.ceil(turn / 2) * Math.PI / 12, q = { x: a.x + Math.cos(t) * (clear(a) + far), z: a.z + Math.sin(t) * (clear(a) + far) };
+    if (fits(q)) to = q;
+  }
+  if (!to) { gone.push(b); continue; }
+  const o = obstacles[boulders.indexOf(b)];
+  o.x = b.x = to.x; o.z = b.z = to.z;
+}
+for (const b of gone) { const i = boulders.indexOf(b); boulders.splice(i, 1); obstacles.splice(i, 1); }      // the ones after it then take each other's shapes (src/gfx/props.js)
+lap('world: boulders apart');
 // ───────────────────────── Fences at the pools ─────────────────────────
 // The fences were laid before there were pools. One that meets a pool's water ends a metre short of it
 // and goes on at the far shore. This comes last: all that was planted asked where the fences first ran.
