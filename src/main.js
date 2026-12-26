@@ -12,6 +12,7 @@ import { canvas, resize, render, renderStats, reportShaders, stage, life } from 
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, drawCompass, updateHud, toggleKeys } from './hud.js';
 import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
+import { showFailure } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
 
 const { foxes, finish, course } = world;
@@ -176,6 +177,17 @@ onClick('[data-start]', () => begin(chosenMode()));               // the mouse a
 onClick('[data-new]', newCourse);
 onClick('[data-again]', () => { location.href = location.pathname + query(seed, S.mode); });
 onClick('#modes button', () => { if (S.state === 'menu') setMode(chosenMode()); });
+
+// The browser can take the picture away: a graphics driver restart, or too many pages with 3D.
+// Everything on the graphics card went with it, so the page has to be loaded again.
+canvas.addEventListener('webglcontextlost', () => {
+  const wasRacing = racing();
+  S.state = 'lost';
+  S.audio?.ctx.suspend();
+  document.exitPointerLock?.();
+  showFailure('The picture was lost', 'The browser took the graphics away from the game. The graphics driver may have restarted, or too many pages were using it. '
+    + (wasRacing ? 'This run is over, but reloading gives you the same course.' : 'Reload to get it back, on the same course.'));
+});
 
 // ───────────────────────── Loop ─────────────────────────
 function update(dt) {
