@@ -209,8 +209,13 @@ for (let i = 0; i < CFG.extraMarshes; i++) {                         // plus a f
   marshes.push(m);
 }
 export const streamDist = (x, z) => streamIndex.dist(x, z);
-// Is there open water here to step in? Not where the stream runs under a trail.
-export const waterAt = (x, z) => streamIndex.dist(x, z) < 1.15 && !streamIndex.last.under;
+// Is there open water here to step in? Not where the stream runs under a trail, nor up on the bank
+// of a trail that runs close beside it. (The 0.1 is for a stream that falls from one point to the next.)
+export function waterAt(x, z) {
+  if (streamIndex.dist(x, z) >= 1.15) return false;
+  const p = streamIndex.last;
+  return !p.under && groundAt(x, z) < p.y + 0.1;
+}
 export function marshAt(x, z) {
   for (const m of marshes) {
     const dd = (x - m.x) * (x - m.x) + (z - m.z) * (z - m.z);
@@ -759,12 +764,18 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
 
   // ── each stream's bed, and where it meets a trail ──
   const COVER = { road: 0.85, path: 0.66 };         // how far a trail's surface is above the bed of the drain under it
-  const trailOver = (x, z) => {                    // the trail whose bench is nearest: how far outside its level top (x, z) is
-    let best = null;
+  // The trail whose bench is nearest: how far outside its level top (x, z) is. Where a small path
+  // meets a road or a path and the stream passes under the larger one, it is the larger one, however
+  // near the small path is: the ground there is the larger one's (see `closed` below).
+  const trailOver = (x, z) => {
+    let best = null, large = null;
     index.each(x, z, 2, q => {
       const line = lines[q.data.t], n = nearest(line, q.data.i, x, z), out = n.d - line.flat;
       if (!best || out < best.out) best = { out, line, level: n.level, at: n.at };
+      if (line.kind === TRAIL && (!large || out < large.out)) large = { out, line, level: n.level, at: n.at };
     });
+    if (large && large.out < large.line.bank / 2) best = large;
+    if (best) best.large = large ? large.out : Infinity;
     return best;
   };
   for (const pts of streams) {
@@ -806,7 +817,7 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       if (!flag) continue;
       let last = i;
       while (last + 1 < n && pts[last + 1][flag]) last++;
-      const run = pts.slice(i, last + 1), middle = run.reduce((best, p) => p.out < best.out ? p : best), from = pts[Math.max(0, i - 1)], to = pts[Math.min(n - 1, last + 1)];
+      const run = pts.slice(i, last + 1), middle = run.filter(p => p[flag] === true).reduce((best, p) => p.out < best.out ? p : best), from = pts[Math.max(0, i - 1)], to = pts[Math.min(n - 1, last + 1)];
       const flow = Math.hypot(to.x - from.x, to.z - from.z) || 1, line = middle.trail.line, at = Math.min(line.pts.length - 2, Math.floor(middle.trail.at));
       const t0 = line.pts[at], t1 = line.pts[at + 1], tl = Math.hypot(t1.x - t0.x, t1.z - t0.z) || 1;
       const record = { x: middle.x, y: middle.bed, z: middle.z, dir: [(to.x - from.x) / flow, (to.z - from.z) / flow], along: [(t1.x - t0.x) / tl, (t1.z - t0.z) / tl], level: middle.trail.level, half: line.type.half };
@@ -814,7 +825,8 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       else if (i > 0 && last < n - 1) {
         // The drain's two mouths: where the stream passes half-way up the trail's bank, going in and coming out.
         const mouth = (inside, outside) => {
-          const half = line.bank / 2, f = inside.out >= half || outside.out === inside.out ? 0 : Math.max(0, Math.min(1, (half - inside.out) / (outside.out - inside.out)));
+          const half = line.bank / 2, end = outside.trail ? outside.trail.large : outside.out;      // a small path beside the mouth does not count
+          const f = inside.out >= half || end === inside.out ? 0 : Math.max(0, Math.min(1, (half - inside.out) / (end - inside.out)));
           return { x: inside.x + (outside.x - inside.x) * f, y: inside.bed + (outside.bed - inside.bed) * f, z: inside.z + (outside.z - inside.z) * f };
         };
         crossings.push({ kind: line.type.name === 'road' ? 'pipe' : 'slab', ...record, a: mouth(pts[i], pts[i - 1]), b: mouth(pts[last], pts[last + 1]) });

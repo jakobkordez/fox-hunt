@@ -82,7 +82,8 @@ const place = p => `${p.x.toFixed(1)},${p.z.toFixed(1)}`;
 for (const name of ['start', 'finish', 'beacon', 'foxes']) hashes[name].at = pieces[name].filter(p => typeof p === 'object').map(place).join('  ');   // for people to read
 
 // ── rules every course keeps ──
-const { foxes, start, finish, trailEdge } = world;
+const { foxes, start, finish, trailEdge, groundAt } = world;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const onMap = p => Math.abs(p.x) <= HALF && Math.abs(p.z) <= HALF;
 const rule = (name, ok, text) => { if (!ok) problems.push({ rule: name, text }); };
 rule('five foxes', foxes.length === 5, `${foxes.length} foxes`);
@@ -93,8 +94,17 @@ foxes.forEach((f, i) => {
   const edge = trailEdge(f.x, f.z, 2);
   rule('foxes off trails', edge > 0, `${f.code} stands on a trail, ${(-edge).toFixed(1)} m in from its edge`);
   for (const g of foxes.slice(i + 1)) {            // the generator's own rule, which it may bend on a course too tight to keep it
-    const d = Math.hypot(f.x - g.x, f.z - g.z);
+    const d = dist(f, g);
     rule('foxes apart', d > FORMAT.foxApart, `${f.code} and ${g.code} are ${d.toFixed(1)} m apart, less than ${FORMAT.foxApart} m`);
+  }
+});
+// A stream is open water or it runs under a trail; what counts as water to step in is never the dry trail above or beside it.
+for (const pts of world.streams) pts.forEach((p, i) => {
+  if (!p.under) rule('streams open', groundAt(p.x, p.z) < p.y + 0.1, `the ground is ${(groundAt(p.x, p.z) - p.y).toFixed(2)} m above the water at ${place(p)}`);
+  const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = dist(a, b) || 1;
+  for (const s of [-1, -0.5, 0.5, 1]) {
+    const x = p.x - (b.z - a.z) / l * s, z = p.z + (b.x - a.x) / l * s;
+    if (world.waterAt(x, z) && world.trailTypeAt(x, z)) rule('trails dry', groundAt(x, z) < Math.max(a.y, p.y) + 0.25, `a trail counts as stream at ${place({ x, z })}`);
   }
 });
 // New world data must not slip past this test unseen.
