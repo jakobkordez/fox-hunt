@@ -20,6 +20,7 @@ export const S = {
   stepDist: 0, bobT: 0, bobAmp: 0,
   // race
   raceStart: 0, finalTime: 0,
+  assisted: false,       // the assists were on at some point in this run, so it counts as Arcade
   punches: [],           // { code, t } in the order you found them
   // simulation mode: a bearing waiting to be drawn on the map, and where the cursor is
   placing: null, ghost: null,

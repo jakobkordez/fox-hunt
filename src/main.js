@@ -74,7 +74,7 @@ addEventListener('keydown', e => {
       break;
     case 'KeyT': setMode(S.mode === 'arcade' ? 'sim' : 'arcade'); break;
     case 'KeyR': newCourse(); break;
-    case 'KeyX': S.test = !S.test; showTest(); break;
+    case 'KeyX': S.test = !S.test; if (S.test && racing()) S.tested = true; showTest(); break;
     case 'KeyV': setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Ferrite-rod receiver' : 'Loop receiver'); break;
   }
 });
@@ -111,9 +111,11 @@ document.addEventListener('pointerlockchange', () => {
 
 // ───────────────────────── Race flow ─────────────────────────
 const overlay = $('overlay');
+const racing = () => S.state === 'running' || S.state === 'paused';
 function setMode(m) {
   if (S.placing) endPlacing(true);
   S.mode = m;
+  if (m === 'arcade' && racing()) S.assisted = true;
   document.body.classList.toggle('arcade', m === 'arcade');
   try { history.replaceState(null, '', query(seed, m)); } catch { /* file:// */ }
 }
@@ -127,7 +129,7 @@ function begin(m) {
   lockPointer();
   if (!S.audio) S.audio = initAudio();
   S.audio.ctx.resume();
-  if (S.state === 'menu') { S.raceStart = S.audio.t0; $('formats').style.display = 'none'; }
+  if (S.state === 'menu') { S.raceStart = S.audio.t0; S.assisted = m === 'arcade'; $('formats').style.display = 'none'; }
   S.state = 'running';
   overlay.classList.add('hide');
 }
@@ -146,13 +148,16 @@ function finishRace() {
   setTimeout(() => S.audio?.ctx.suspend(), 900);
   document.exitPointerLock?.();
   const found = S.punches.length, over = S.finalTime > course.limitMin * 60;
+  // A run is a Simulation run only if the assists were off all the way from the start.
+  const mode = S.assisted ? 'arcade' : 'sim';
   $('title').textContent = over ? 'Over the time limit' : found === CFG.foxCount ? 'Clean run' : 'Finished';
   $('result').textContent = `${found} of ${CFG.foxCount} foxes · ${fmt(S.finalTime)}${over ? ` (limit ${course.limitMin}:00, not classified)` : ''}`
-    + ` · ${FORMAT.label} · ${S.mode === 'sim' ? 'Simulation' : 'Arcade'}${S.tested ? ' · test run' : ''}`;
+    + ` · ${FORMAT.label} · ${mode === 'sim' ? 'Simulation' : 'Arcade'}${S.tested ? ' · test run' : ''}`;
+  $('counted').textContent = mode === S.mode ? '' : 'Counted as Arcade: the assists were on for part of the run.';
   $('splits').textContent = [...S.punches.map(p => `${p.code} ${fmt(p.t)}`), `finish ${fmt(S.finalTime)}`].join(' · ');
   // Classification as in a real race: more foxes first, then the faster time; over the limit does
   // not count. With nobody else on the course yet, the result to beat is your own best on it.
-  const key = `foxhunt:${formatName}:${seed}:${S.mode}`, read = () => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+  const key = `foxhunt:${formatName}:${seed}:${mode}`, read = () => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
   const best = read(), better = !over && !S.tested && (!best || found > best.found || (found === best.found && S.finalTime < best.time));
   if (better) try { localStorage.setItem(key, JSON.stringify({ found, time: S.finalTime })); } catch { /* storage off */ }
   $('best').textContent = over ? '' : S.tested ? 'Test mode was on, so this run is not kept as a best.' : !best ? 'First classified run on this course.'
@@ -205,13 +210,13 @@ function frame(now) {
   const drawn = frameCount ? 0 : performance.now();
   render();
   if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); setTimeout(reportShaders, 3000); }
-  if (S.placing || ++frameCount % 3 === 0) drawMap();   // the map is a big canvas; 20 Hz is plenty
+  if (S.placing || ++frameCount % 3 === 0) drawMap();   // at most 20 Hz, and only when something on it has changed
   drawCompass();
 }
 requestAnimationFrame(frame);
 
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, receiverLevel, activeFox, surfaceAt };
+window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, receiverLevel, activeFox, surfaceAt, drawMap };
 
 import { lap, laps } from './config.js';
 lap('start');

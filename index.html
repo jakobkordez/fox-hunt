@@ -51,7 +51,7 @@
   .card h1 { margin: 0 0 2px; font-size: 28px; }
   .card .sub { margin: 0 0 12px; opacity: .7; font-size: 13px; }
   .card #result { font-size: 19px; font-weight: 600; margin: 0 0 12px; color: #ffd34d; }
-  .card #result:empty, .card #splits:empty, .card #best:empty { display: none; }
+  .card #result:empty, .card #counted:empty, .card #splits:empty, .card #best:empty { display: none; }
   .card #splits, .card #best { font-variant-numeric: tabular-nums; }
   .formats { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 13px; }
   .formats button { padding: 5px 12px; font-size: 13px; background: #1f2a20; }
@@ -94,6 +94,7 @@
     <h1 id="title">Fox Hunt</h1>
     <p class="sub">ARDF prototype · 80 m band · course <span id="seedLabel"></span></p>
     <p id="result"></p>
+    <p id="counted"></p>
     <p id="splits"></p>
     <p id="best"></p>
     <div class="formats" id="formats">
