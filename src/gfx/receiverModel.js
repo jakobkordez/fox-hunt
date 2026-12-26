@@ -13,9 +13,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CFG } from '../config.js';
-import { EXT } from '../world.js';
-import { S, player } from '../state.js';
+import { CFG, GAIT_STRIDE } from '../config.js';
+import { EXT, groundAt, poolAt, waterAt } from '../world.js';
+import { S, player, keys } from '../state.js';
 import { camera, place } from './stage.js';
 import { canopyMap } from './shading.js';
 import { receiverSkin, SKIN, skinAt } from './textures.js';
@@ -371,21 +371,64 @@ const models = { rod, loop };
 holder.add(turn);
 camera.add(holder);
 
-// Each frame: which receiver is out, its turn, the stride bob, the gain pointer, the fox / finish
-// switch with its lamp, and the sense buttons.
+// ── how it moves in the arm that carries it. For the eye only: the antenna's direction is
+// `player.yaw` and S.rxAngle, whatever the model does (src/receiver.js), so the model may never look
+// as if it pointed elsewhere. All that turns it sideways is LAG.yaw, a degree and a half at the most
+// and gone a third of a second after you stop. The rest is a shift, a tilt, or a roll about the rod.
+const LAG = { yaw: 0.026, shift: 0.007, bank: 0.045, lift: 0.005 };       // radians, metres, radians, metres
+const STEP = { up: 0.0045, side: 0.0035, roll: 0.009, tip: 0.007 };       // each way, at a steady run (sprinting is half as much again)
+// Something carried on a spring: it is drawn to `target`, and `soft` over 1 comes in without swinging past.
+const spring = (stiff, soft) => ({ x: 0, v: 0, step(target, dt) {
+  const n = Math.ceil(dt * 60 - 0.01), h = dt / n;           // a slow frame in small steps, or a stiff spring would run away
+  for (let i = 0; i < n; i++) { this.v += ((target - this.x) * stiff * stiff - this.v * 2 * soft * stiff) * h; this.x += this.v * h; }
+} });
+const yawLag = spring(17, 1), pitchLag = spring(17, 1), heave = spring(13, 0.6), swing = spring(7, 0.22), bat = { rod: -0.5, loop: -0.5 };
+let was = null, foot = 1, stepped = 0, wading = 0;
+const stride = { up: 0, side: 0 };
+export function moveReceiver(dt) {
+  if (!(dt > 0)) return;
+  const height = groundAt(player.x, player.z), climb = was ? (height - was.height) / dt : 0;
+  const now = { yaw: player.yaw, pitch: player.pitch, height, climb: Math.max(-3, Math.min(3, climb)) };
+  was ??= now;
+  // turning: it comes a little after you, the more the faster, but never by more than LAG
+  yawLag.step(Math.tanh((now.yaw - was.yaw) / dt / 4), dt);
+  pitchLag.step(Math.tanh((now.pitch - was.pitch) / dt / 4), dt);
+  // a step down or up in the ground, a bank or a landing, tugs at it
+  heave.v -= Math.max(-0.09, Math.min(0.09, (now.climb - was.climb) * 0.09));
+  heave.step(0, dt);
+  was = now;
+  // the stride: down as a foot lands, up between, and over to the side of that foot. It goes by the
+  // same count of metres that sounds the footsteps, so the eye and the ear agree
+  if (S.stepDist < stepped) foot = -foot;
+  stepped = S.stepDist;
+  const gait = S.exhausted ? 1 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 3 : 2;
+  const along = Math.min(1, S.stepDist / (GAIT_STRIDE[gait] * (S.test && gait === 3 ? CFG.testSprint / CFG.sprintSpeed : 1)));
+  wading += ((waterAt(player.x, player.z) || poolAt(player.x, player.z) ? 1 : 0) - wading) * Math.min(1, dt * 5);
+  const amount = S.bobAmp * (1 + 0.6 * wading), ease = Math.min(1, dt * 22);
+  stride.up += (-Math.cos((along - 0.12) * 6.283) * amount - stride.up) * ease;
+  stride.side += (Math.cos(along * 3.1416) * foot * amount - stride.side) * ease;
+  swing.step(-0.35 * yawLag.x + 0.1 * stride.side, dt);
+  for (const name in bat) bat[name] += ((S.channel === 'beacon' ? 0.5 : -0.5) - bat[name]) * Math.min(1, dt * 24);
+}
+
+// Each frame: which receiver is out, its turn, where the arm holds it, the gain pointer, the fox /
+// finish switch with its lamp, the sense buttons, and the light.
 export function poseReceiver() {
-  const m = models[S.rx] ?? rod, finish = S.channel === 'beacon';
+  const name = S.rx in models ? S.rx : 'rod', m = models[name];
   for (const other of Object.values(models)) other.group.visible = other === m;
   turn.rotation.y = S.rxAngle;
-  holder.position.set(m.home[0] + Math.cos(S.bobT / 2) * 0.006 * S.bobAmp, m.home[1] + Math.abs(Math.sin(S.bobT / 2)) * 0.012 * S.bobAmp, m.home[2]);
+  const breath = Math.sin(S.breathPhase * 6.283) * (0.0005 + 0.002 * S.breath);
+  holder.position.set(m.home[0] + LAG.shift * yawLag.x + STEP.side * stride.side, m.home[1] - LAG.lift * pitchLag.x + STEP.up * stride.up + heave.x + breath, m.home[2]);
+  holder.rotation.set(STEP.tip * stride.up, -LAG.yaw * yawLag.x, LAG.bank * yawLag.x - STEP.roll * stride.side);
+  m.strap.rotation.z = swing.x;
   m.knob.rotation.z = SWEEP - 2 * SWEEP * (S.gainDb - CFG.gainMin) / (CFG.gainMax - CFG.gainMin);
-  m.toggle.rotation.y += ((finish ? 0.5 : -0.5) - m.toggle.rotation.y) * 0.35;
-  lampMat.color.copy(finish ? FINISH_LAMP : FOX_LAMP);
+  m.toggle.rotation.y = bat[name];
+  lampMat.color.copy(S.channel === 'beacon' ? FINISH_LAMP : FOX_LAMP);
+  m.buttonL.position.y = m.buttonY - (S.senseDir === 1 ? 0.003 : 0);
+  m.buttonR.position.y = m.buttonY - (S.senseDir === -1 ? 0.003 : 0);
   const { box: [bx, by, bz, hx, hy, hz], rod: bar, ring } = m.shades;
   own.uBoxAt.value.set(bx, by, bz); own.uBoxHalf.value.set(hx, hy, hz); own.uRod.value.set(...bar); own.uRing.value.set(...ring);
   shadeHere();
   holder.updateMatrix(); turn.updateMatrix();
   own.uOwn.value.multiplyMatrices(holder.matrix, turn.matrix).invert();
-  m.buttonL.position.y = m.buttonY - (S.senseDir === 1 ? 0.003 : 0);
-  m.buttonR.position.y = m.buttonY - (S.senseDir === -1 ? 0.003 : 0);
 }

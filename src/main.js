@@ -9,6 +9,7 @@ import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
 import { canvas, resize, render, renderStats, reportShaders, stage, life } from './scene.js';
+import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, drawCompass, updateHud, toggleKeys } from './hud.js';
 import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
@@ -219,6 +220,7 @@ function update(dt) {
   S.senseDir = (mouseSenseL || keys.has('KeyF')) ? 1 : (mouseSenseR || keys.has('KeyG')) ? -1 : 0;
   S.sense = S.senseDir !== 0;
   S.rxAngle += (S.senseDir * Math.PI / 2 - S.rxAngle) * Math.min(1, dt * 11);
+  moveReceiver(dt);                                // the model in the picture, not the antenna
 
   // punch
   foxes.forEach((f, i) => {
