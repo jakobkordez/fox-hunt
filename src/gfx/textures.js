@@ -490,22 +490,52 @@ export const herbTop = finish(makeCanvas(256, (ctx, size) => {
   }
 }), { repeat: false });
 
-// ── thicket brush: woody stems from the foot to the top of the card, leafy all the way up ──
-export const brushTuft = finish(makeCanvas(512, (ctx, size) => {
-  ctx.lineCap = 'round';
-  for (let s = 0; s < 11; s++) {
-    const x0 = size * (0.4 + rnd() * 0.2), x1 = size * (0.06 + rnd() * 0.88), top = size * (0.03 + rnd() * 0.3), bow = (rnd() - 0.5) * size * 0.3;
+// ── thicket brush: woody stems from the foot to the top of the card, set all the way up with side
+// twigs and small pointed leaves. It draws from a source of its own; what it once took from the
+// common one is still taken (`pass`), so all that is painted after it stays as it was ──
+const pass = n => { while (n--) rnd(); };
+export const brushTuft = finish(makeCanvas(1024, (ctx, size) => {
+  const own = mulberry32(31337), twigs = [], STEMS = 11;
+  for (let s = 0; s < STEMS; s++) {
+    const x0 = size * (0.4 + own() * 0.2), x1 = size * (0.07 + 0.86 * (s + own()) / STEMS), top = size * (0.03 + own() * 0.27), bow = (own() - 0.5) * size * 0.26;
     const at = f => [(1 - f) * (1 - f) * x0 + 2 * f * (1 - f) * ((x0 + x1) / 2 + bow) + f * f * x1, size + (top - size) * f];
-    ctx.strokeStyle = strokeColour(28, 24, 17 + rnd() * 8); ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.moveTo(x0, size);
-    for (let f = 0.1; f <= 1.001; f += 0.1) ctx.lineTo(...at(f));
-    ctx.stroke();
-    for (const [lo, hi, n] of [[13, 21, 70], [21, 35, 60]]) for (let i = 0; i < n; i++) {         // dark leaves under, lit ones on top
-      const [x, y] = at(0.1 + rnd() * 0.9);
-      ctx.fillStyle = strokeColour(84 + rnd() * 30, 34 + rnd() * 18, lo + rnd() * (hi - lo));
-      ctx.beginPath(); ctx.ellipse(x + (rnd() - 0.5) * 76, y + (rnd() - 0.5) * 50, 8 + rnd() * 6, 4 + rnd() * 3.5, rnd() * 3.14, 0, 6.283); ctx.fill();
+    twigs.push({ at, len: size - top, wide: 9, from: 0.3 });
+    for (let f = 0.03 + own() * 0.03, side = own() < 0.5 ? -1 : 1; f < 0.97; f += 0.03 + own() * 0.026, side = -side) {
+      const [x, y] = at(f), [xa, ya] = at(f + 0.02), a = Math.atan2(ya - y, xa - x) + side * (0.5 + own() * 0.6), len = size * (0.05 + own() * 0.07) * (1.25 - f * 0.5), droop = own() * 0.25 * len;
+      twigs.push({ at: g => [x + Math.cos(a) * len * g, y + Math.sin(a) * len * g + droop * g * g], len, wide: 3.5, from: 0.1 });
     }
   }
+  ctx.lineCap = 'round';
+  // Leaves of one shade are one path, and the shades go on from dark to light.
+  const SHADES = 9;
+  const wood = list => {
+    for (const { at, wide } of list) {
+      ctx.strokeStyle = strokeColour(28, 24, 15 + own() * 9);
+      let [x, y] = at(0);
+      for (let f = 0.1; f <= 1.001; f += 0.1) { const [xa, ya] = at(f); ctx.lineWidth = wide * (1.1 - 0.7 * f); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(xa, ya); ctx.stroke(); x = xa; y = ya; }
+    }
+  };
+  for (const [lo, hi, every, stray] of [[8, 15, 7.5, 44], [14, 30, 11, 12]]) {
+    const leaves = Array.from({ length: SHADES }, () => []);
+    for (const { at, len, from } of twigs) for (let d = len * from, side = 1; d < len + every; d += every * (0.6 + own() * 0.8), side = -side) {
+      const f = Math.min(1, d / len), [x, y] = at(f), [xb, yb] = at(f - 0.05), a = Math.atan2(y - yb, x - xb) + (f === 1 ? 0 : side * (0.5 + own() * 0.7));
+      const l = 21 + own() * 13, w = l * (0.42 + own() * 0.2), bx = x + (own() - 0.5) * stray, by = y + (own() - 0.5) * stray, tx = bx + Math.cos(a) * l, ty = by + Math.sin(a) * l;
+      if (Math.min(bx, tx) < 5 || Math.max(bx, tx) > size - 5 || Math.min(by, ty) < 5 || by > size * 0.97) continue;
+      const mx = bx + (tx - bx) * 0.42, my = by + (ty - by) * 0.42, nx = -Math.sin(a) * w, ny = Math.cos(a) * w;
+      leaves[Math.floor(own() * SHADES)].push([bx, by, tx, ty, mx + nx, my + ny, mx - nx, my - ny]);
+    }
+    leaves.forEach((list, i) => {
+      const light = lo + (hi - lo) * (i + 0.5) / SHADES, hue = 78 + (i * 4 % SHADES) / SHADES * 32, sat = 34 + own() * 18;
+      ctx.fillStyle = strokeColour(hue, sat, light); ctx.beginPath();
+      for (const [bx, by, tx, ty, px, py, qx, qy] of list) { ctx.moveTo(bx, by); ctx.quadraticCurveTo(px, py, tx, ty); ctx.quadraticCurveTo(qx, qy, bx, by); }
+      ctx.fill();
+      ctx.fillStyle = strokeColour(hue, sat, light * 1.2); ctx.beginPath();                    // one half of a leaf catches more light, which also draws its midrib
+      for (const [bx, by, tx, ty, px, py] of list) { ctx.moveTo(bx, by); ctx.quadraticCurveTo(px, py, tx, ty); ctx.lineTo(bx, by); }
+      ctx.fill();
+    });
+    wood(stray > 20 ? twigs : twigs.filter(() => own() < 0.22));      // between the shaded leaves and the lit ones, and some of it in front of them all
+  }
+  pass(12925);
 }), { repeat: false });
 
 // ── a fern frond: a rib with rows of leaflets that shorten towards the tip (the top edge) ──

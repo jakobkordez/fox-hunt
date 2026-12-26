@@ -588,6 +588,21 @@ const tuftGeo = (() => {
   for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
   return g;
 })();
+// A bush of thicket brush is two such cards too, but each folded down the middle, and no two of the
+// four halves in line: from no side is it a flat plate, and from none a cross.
+const brushGeo = (() => {
+  const g = mergeGeometries([[0.15, 2.85, 0.2], [1.85, 4.6, -0.26]].map(([right, left, lean], i) => {
+    const card = new THREE.PlaneGeometry(1, 1, 2, 1).translate(0, 0.5, 0), p = card.attributes.position, uv = card.attributes.uv;
+    for (let k = 0; k < p.count; k++) {
+      const x = p.getX(k), a = x < 0 ? left : right, out = Math.abs(x), tilt = p.getY(k) ? lean : 0, across = (right + left) / 2;
+      p.setX(k, Math.cos(a) * out + Math.cos(across) * tilt); p.setZ(k, Math.sin(a) * out + Math.sin(across) * tilt);
+      if (i) uv.setX(k, 1 - uv.getX(k));             // the second one is the picture turned over
+    }
+    return card;
+  })), n = g.attributes.normal;
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  return g;
+})();
 // A leafy plant of the forest floor is no tuft: three sprays of leaves that slope down and outwards
 // from its middle, so from above it is a patch of leaves and from the side a low mound.
 const moundGeo = (() => {
@@ -602,7 +617,7 @@ const moundGeo = (() => {
 // tall would be seen growing as you came near, so it is given `dissolve` ([distance, band]) and
 // fades away at its full height instead. A `low` plant is leaves spread over the ground and not
 // blades standing on it: it shrinks away whole, and its leaves are cut out smoothly.
-function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low = false) {
+function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low = false, part = undefined) {
   const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide });
   m.userData.tuft = { uFrom: { value: from }, uTo: { value: to }, uWide: { value: 1 } };
   m.onBeforeCompile = shader => {
@@ -626,7 +641,7 @@ function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low =
         #endif
       #endif`);
   };
-  return dress(m, { canopy: 'full', patchy, fadeOut: dissolve, leaves: low, smooth: true, key: 'tuft' + low });
+  return dress(m, { canopy: 'full', patchy, fadeOut: dissolve, leaves: low || !!part, smooth: true, part, key: 'tuft' + low });
 }
 
 // Sedge stands in the marshes all the time; there is not much of it.
@@ -642,7 +657,7 @@ instances(tuftGeo, tuftMaterial(sedgeTuft, 150, 170), reeds, (r, d, tint) => {
 const SQUARE = 24, REACH = 50, STEP = 0.38, UNDER_TREES = 0.68;   // a planting point every STEP metres; under trees only this share of them is used
 const BRUSH_FADE = [45, 11];     // the distance at which brush dissolves, and the width of the band it does so in
 const grassMaterial = tuftMaterial(grassTuft, 13, 50, true), hayMaterial = tuftMaterial(hayTuft, 28, 50, true), flowerMaterial = tuftMaterial(flowerTuft, 24, 48);
-const herbMaterial = tuftMaterial(herbTop, 26, 50, false, undefined, true), brushMaterial = tuftMaterial(brushTuft, 0, 0, false, BRUSH_FADE), brushShadow = fadingShadow(brushTuft, 0.5, BRUSH_FADE);
+const herbMaterial = tuftMaterial(herbTop, 26, 50, false, undefined, true), brushMaterial = tuftMaterial(brushTuft, 0, 0, false, BRUSH_FADE, false, 'all'), brushShadow = fadingShadow(brushTuft, 0.5, BRUSH_FADE);
 // At the lower quality levels these four reach less far and stand thinner, each tuft a little wider.
 // A square is planted whole all the same, its tufts in order: first those that every level draws.
 const thins = new Set([grassMaterial, hayMaterial, flowerMaterial, herbMaterial]);
@@ -690,7 +705,7 @@ function plantSquare(cx, cz) {
   for (const [list, material] of [[grass, grassMaterial], [hay, hayMaterial], [flowers, flowerMaterial], [herbs, herbMaterial], [brush, brushMaterial]]) {
     if (!list.length) continue;
     const thin = thins.has(material);
-    const mesh = new THREE.InstancedMesh(list === herbs ? moundGeo : tuftGeo, material, list.length);
+    const mesh = new THREE.InstancedMesh(list === herbs ? moundGeo : list === brush ? brushGeo : tuftGeo, material, list.length);
     (thin ? thinned(list) : list).forEach((t, n) => {
       let w, h;
       if (list === brush) { w = 1.3 + t.size * 1.1; h = 1.3 + t.hue * 1.4; tint.setHSL(0.2 + t.size * 0.09, 0.22, 0.74 + t.hue * 0.24); }
@@ -739,7 +754,7 @@ export function updateGrass(x, z) {
 
 // The grass is only planted once the game is running: ask for its shaders now.
 {
-  const planted = [[tuftGeo, grassMaterial], [tuftGeo, hayMaterial], [tuftGeo, flowerMaterial], [moundGeo, herbMaterial], [tuftGeo, brushMaterial]].map(([geo, material]) => {
+  const planted = [[tuftGeo, grassMaterial], [tuftGeo, hayMaterial], [tuftGeo, flowerMaterial], [moundGeo, herbMaterial], [brushGeo, brushMaterial]].map(([geo, material]) => {
     const one = new THREE.InstancedMesh(geo, material, 1);
     one.setColorAt(0, tint);
     if (material === brushMaterial) { one.castShadow = true; one.customDepthMaterial = brushShadow; }
