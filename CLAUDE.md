@@ -118,7 +118,8 @@ See README.md for the file map.
   buttons do to the race. `#overlay[data-screen]` is `loading`, `menu`, `paused`, `finished` or `failed`,
   and `.onMenu`, `.onPaused`, `.onEither` (those two), `.onFinished` … mark what belongs to which. Beside
   it, one `.pane` at a time: `guide`, `keyTable`, `legend`, `settings` (`[data-pane=…]` opens it, Esc closes it).
-  While a menu is up the HUD is hidden, all but its messages. `ardf.begin(mode)` starts a race from any
+  While a menu is up the HUD is hidden, all but its messages; one that is only about the running race
+  (`showToast(text, true)`) goes too. `ardf.begin(mode)` starts a race from any
   of them without clicking; by hand it is `[data-start]`, `[data-new]`, `[data-again]`. On the start screen
   `[data-start]` first looks at the course field (`takeCourse()`): with another course typed there it opens that
   one's start screen, with nonsense it says so, and neither starts a race. `begin()` does not look at the field.
@@ -128,7 +129,8 @@ See README.md for the file map.
   `ardf.S.state` is `paused` and `ardf.S.left` is true (false for a pause by Esc), and the race clock
   stands still. `ardf.begin(ardf.S.mode)` goes on.
 - What a run counts as (`S.assisted`, `S.tested`) is marked only while `S.state` is `running`, or on Resume. T in a
-  pause or on the start screen presses the other mode button, and does nothing where those are not shown.
+  pause or on the start screen presses the other mode button, and does nothing where those are not shown. X (test mode) works
+  in a race, on those two screens, and wherever the settings are open; not on the result or failure screen.
 - Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `auto`, `volume`,
   `mouse` (times `CFG.mouseSens`), `receiver`, `keys`, `test`, `guide` (`seen` once How to play has been closed
   or a race started; until then it stands open), and `<format>:<seed>:<mode>` for a best run. The browser
