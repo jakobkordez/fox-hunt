@@ -68,7 +68,7 @@
   #compass { display: block; width: 8em; height: 8em; }
   #map { width: 17em; height: 17em; border-radius: .4em; box-shadow: 0 0 0 1px rgba(11,17,12,.7), 0 .2em 1em rgba(0,0,0,.4);
     background: #f4f1e4; pointer-events: auto; }
-  #map.large { --size: min(88vmin, 100vw - 2 * (var(--side) + var(--edge))); position: fixed; left: 50%; top: 50%; width: var(--size); height: var(--size);
+  #map.large { --size: min(90vmin, 100vw - 2 * (var(--side) + var(--edge))); position: fixed; left: 50%; top: 50%; width: var(--size); height: var(--size);
     transform: translate(-50%, -50%); }
   body.placing #map { cursor: crosshair; }
 
@@ -78,7 +78,7 @@
   #toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); padding: .1em .8em; font-size: 1.2em; font-weight: 600;
     white-space: nowrap; opacity: 0; transition: opacity .25s; }
   #toast.show { opacity: 1; }
-  #hud:has(#map.large) #toast { top: calc(3vmin - .82em); }
+  #hud:has(#map.large) #toast { top: calc(2.5vmin - .82em); }
   #hud:has(#map.large) #crosshair { display: none; }
 
   /* The menus: one sheet down the left side (the start, pause and result screens, and what is shown
