@@ -175,7 +175,7 @@ const fir = {
   forest: () => conifer({ ...firLook, tiers: 8, firstY: 5.0, top: 10.6, spread: 1.75, stubs: 4 }),
 };
 // Larch: a conifer you can see through, with short tiers of light, soft needles.
-const larchLook = { tile: 6, around: 3, taper: 0.88, skirt: [2.2, 1.2], ragged: [0.7, 0.6], bark: 0x7a5e4c, girth: 0.19, shadeLow: 0.74, boughs: 0, arms: 4 };            // its twigs hang; they do not make sprays
+const larchLook = { tile: 6, around: 9, taper: 0.88, skirt: [2.2, 1.2], ragged: [0.7, 0.6], bark: 0x7a5e4c, girth: 0.19, shadeLow: 0.74, boughs: 0, arms: 4 };            // its twigs hang; they do not make sprays
 const larch = {
   full: () => conifer({ ...larchLook, tiers: 11, firstY: 2.6, top: 10.6, spread: 2.5 }),
   open: () => conifer({ ...larchLook, tiers: 8, firstY: 4.3, top: 10.9, spread: 2.7, taper: 0.84, ragged: [0.85, 0.7], stubs: 4 }),

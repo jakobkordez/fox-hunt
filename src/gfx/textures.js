@@ -370,24 +370,26 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
       }
     }
   });
-  // [6] larch: thin hanging twigs set with soft tufts of short needles, light and see-through.
-  // A tier's tile goes three times round the tree, so everything here is drawn a little narrow;
-  // but not so narrow that a twig breaks up into dashes a few metres away.
-  tile(6, common, () => {
-    for (let s = 0; s < 46; s++) {
-      const x0 = rnd() * T, len = T * (0.4 + rnd() * 0.6), x1 = x0 + (rnd() - 0.5) * 30;
-      ctx.strokeStyle = '#4b3d2c'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x0, -5); ctx.lineTo(x1, len); ctx.stroke();
-      for (let i = 0; i < 34; i++) {                   // a tuft: a few short needles fanning from one point on the twig
-        const f = rnd(), cx = x0 + (x1 - x0) * f, cy = f * len, light = (i < 18 ? 19 : 30) + rnd() * 14;
-        ctx.strokeStyle = strokeColour(74 + rnd() * 20, 38 + rnd() * 16, light); ctx.lineWidth = 2.3 + rnd();
-        for (let n = 0; n < 6; n++) {
-          const a = 1.571 + (rnd() - 0.5) * 2.6, l = 7 + rnd() * 8;
-          ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * l * 0.5, cy + Math.sin(a) * l); ctx.stroke();
+  // [6] larch: thin hanging twigs set with soft tufts of short needles, light and see-through. The
+  // tile goes nine times round a tier.
+  tile(6, mulberry32(1106), () => {
+    ctx.lineCap = 'round';
+    for (let s = 0; s < 25; s++) {
+      const x0 = own() * T, y0 = -8 + own() * own() * T * 0.4, len = Math.min(T - 24 - y0, T * (0.4 + own() * 0.6)), x1 = x0 + (own() - 0.5) * 60;
+      ctx.strokeStyle = '#4b3d2c'; ctx.lineWidth = 4.5;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y0 + len); ctx.stroke();
+      for (let d = own() * 12; d < len + 6; d += 10 + own() * 9) {      // a tuft: short needles fanning from one point on the twig
+        const f = d / len, cx = x0 + (x1 - x0) * f + (own() - 0.5) * 7, cy = y0 + d, light = 20 + own() * 10, r = 12 + own() * 8;
+        for (const [n, up] of [[15, 0], [11, 11]]) {
+          ctx.strokeStyle = strokeColour(74 + own() * 20, 38 + own() * 16, light + up); ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          for (let i = 0; i < n; i++) { const a = own() * 6.283, l = r * (0.6 + own() * 0.6); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * l, cy + Math.sin(a) * l * 0.85 + 3); }
+          ctx.stroke();
         }
       }
     }
   });
+  skip(26726);
   // [7] oak: darker, denser, bigger leaves
   tile(7, common, () => leafSpray(30, 0.35, [0.08, 0.14], [30, 17], lobed, [72, 96], [[9, 17, 1.7], [18, 33, 0.9]]));
   // [9] pine: tufts of long needles packed into a rounded mass, blue-green, the ones underneath in
