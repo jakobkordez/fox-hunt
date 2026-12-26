@@ -92,7 +92,7 @@ export function drawCompass() {
   cctx.fillStyle = '#fff'; cctx.beginPath(); cctx.moveTo(0, -(R - 20)); cctx.lineTo(9, -(R - 2)); cctx.lineTo(-9, -(R - 2)); cctx.closePath(); cctx.fill();
 }
 
-const GROUND = { gravel: 'Road', dirt: 'Path', grass: 'Open ground', forest: 'Forest', fern: 'Ferns', thicket: 'Thicket', marsh: 'Marsh', water: 'Water' };
+const GROUND = { gravel: 'Road', dirt: 'Path', grass: 'Open land', forest: 'Forest', fern: 'Ferns', thicket: 'Thicket', marsh: 'Marsh', water: 'Water' };
 export function updateHud(rx) {
   const time = Math.max(0, clock() - S.raceStart), deg = Math.round(degrees(-player.yaw)) % 360;      // the race starts a moment after the button is pressed
   text('time', fmt(time));
@@ -104,7 +104,7 @@ export function updateHud(rx) {
   text('freq', beacon ? '3.600 MHz' : '3.550 MHz');
   text('tuned', beacon ? 'finish beacon' : 'foxes');
   if (changed('sense', S.sense)) $('senseTag').classList.toggle('on', S.sense);
-  if (S.sense) text('senseTag', S.senseDir === 1 ? 'SENSE · loud ahead' : 'SENSE · loud behind');
+  if (S.sense) text('senseTag', S.senseDir === 1 ? 'Sense · loud if ahead' : 'Sense · loud if behind');
   if (S.mode !== 'arcade') return;                   // the rest is Arcade's, and hidden in Simulation
 
   const on = activeFox();

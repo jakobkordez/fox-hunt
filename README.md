@@ -19,14 +19,14 @@ hosted anywhere; `npm run preview` serves that build locally.
 ## Playing
 
 How to play, the keys and the map symbols open from the start, pause and result screens, and H lists
-the keys during a race. In short: the receiver's ferrite rod gives a sharp null when it points at the
+the keys during a run. In short: the receiver's ferrite rod gives a sharp null when it points at the
 fox (or directly away), and the two sense buttons tell you which of the two it is.
 
 - **Arcade** shows a signal meter, the antenna pattern, who is on air, your stamina, and your position
   and the foxes you have found on the map.
 - **Simulation** gives you a clock, a compass, a plain map and your ears.
-- **Sprint** is five foxes with 12 second turns on an 800 m map; **Classic** is 60 second turns on
-  a 1600 m map.
+- **Sprint** is five foxes with 12 second turns on a map 800 m across; **Classic** is five foxes with
+  60 second turns on a map 1600 m across.
 
 A course is fully described by its URL: `?seed=…&course=sprint|classic&mode=arcade|sim`.
 
