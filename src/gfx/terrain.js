@@ -313,6 +313,10 @@ trailMaterial.onBeforeCompile = shader => {
 
       diffuseColor.rgb = gravel * isRoad + earth * isPath + trodden * isSmall;
 
+      // what falls on it lies longest where nobody treads
+      float lies = smoothstep(0.4, 0.7, mottle * 0.8 + 0.42 * smoothstep(0.3, 1.0, out_ / half_) - 0.16 * isRoad) * (0.25 + 0.75 * forest) * smoothstep(0.08, 0.3, near.b);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.34, 0.29, 0.13), vColor.rgb * vec3(1.6, 1.5, 1.2), forest) * (0.2 + 1.25 * near.b), lies * 0.9);
+
       diffuseColor.rgb *= 1.0 - 0.45 * wet;
       diffuseColor.a *= on * vColor.a * (1.0 - 0.22 * isSmall);`)
     .replace('#include <color_fragment>', '')
