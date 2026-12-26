@@ -103,7 +103,7 @@ See README.md for the file map.
   are painted by the water's own shader. Water has no `dress()`: it reads the canopy map itself, above the water
   and along the mirrored line of sight (woods are mirrored dark). The fourth number of its `water` attribute
   (`stillness()`) calms a stream over its last metres before a pool, so that the two meet without a line.
-- Plants of the banks (`src/gfx/banks.js`) are laid a 60 m square a frame as you come near, like the forest floor.
+- Plants of the banks (`src/gfx/banks.js`) grow in clumps, thick inside bends and on flat banks, none on steep ones. They are laid a 60 m square a frame as you come near, like the forest floor.
 - Marsh pools are hollows in the same pass (`world.pools`: an ellipse and a water `level` each;
   `poolAt(x, z)`). They draw from a random source of their own, so adding or changing them
   moves nothing else a seed gives but what is named at `npm test` above. A stream that ends in a marsh runs into one (`stream.pool`).
