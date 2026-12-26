@@ -339,7 +339,7 @@ function water(running) {
           diffuseColor.a = opacity * edge * mix(mix(0.97, ${running ? '0.8' : 'mix(0.3, 0.85, vBody.x)'}, down * down), 1.0, white);
           ${running ? /* glsl */`
           diffuseColor.rgb = mix(vec3(0.03, 0.024, 0.014), diffuseColor.rgb, film);
-          diffuseColor.a = mix(0.6 * opacity * smoothstep(0.0, 0.4, rim), diffuseColor.a, film);` : ''}
+          diffuseColor.a = mix(0.6 * opacity * smoothstep(0.0, 0.4, rim) * (1.0 - smoothstep(0.3, 0.9, vBody.w)), diffuseColor.a, film);` : ''}
           ${running ? 'diffuseColor.a *= 1.0 - smoothstep(1.05, 1.9, vBody.w + 0.35 * (texture2D(uFoam, vOver * 0.3).r - 0.5));       // over the pool it thins out, and the pool\'s own water takes its place' : ''}
         }`)
       .replace('#include <lights_fragment_end>', /* glsl */`
@@ -356,8 +356,9 @@ function water(running) {
           reflectedLight.directDiffuse *= shade; reflectedLight.indirectDiffuse *= shade;
           vec3 sky = reflectedLight.indirectSpecular;
           reflectedLight.directSpecular *= film; sky *= ${running ? 'film * mix(0.75, 1.0, min(vBody.w, 1.0))' : 'film'};      // broken by its ripples, a stream mirrors less than a pool
-          float light = dot(sky, vec3(0.3, 0.5, 0.2));                                 // what is mirrored of a wood has its own colour, not the sky's, and brown water dulls the blue of that too
-          reflectedLight.indirectSpecular = mix(mix(sky, vec3(light), 0.5), light * vec3(0.17, 0.18, 0.09), max(woods, min(1.0, over * 1.8))) * mix(1.0, cloudLight, 0.7);
+          // what is mirrored of a wood has its own colour, not the sky's, with some sky between the crowns; and brown water dulls the blue of that too
+          float light = dot(sky, vec3(0.3, 0.5, 0.2)), gaps = smoothstep(0.45, 0.95, texture2D(uFoam, (vOver + away * 1.5) * 0.16).r);
+          reflectedLight.indirectSpecular = mix(mix(sky, vec3(light), 0.5), light * vec3(0.14, 0.18, 0.09), mix(0.94, 0.45, gaps) * max(woods, min(1.0, over * 1.8))) * mix(1.0, cloudLight, 0.7);
         }`);
     if (!shader.fragmentShader.includes('uFlow * 0.52') && running || !shader.fragmentShader.includes('float woods')) console.warn('water: the shader has changed, it will not run or mirror as it should');
   };
@@ -415,7 +416,7 @@ function stillness(pool, at) {
       return pts.map((_, i) => { const k = 2 * i, of = d => least[Math.max(0, Math.min(2 * n - 2, k + d))]; return (of(-2) + 2 * of(-1) + 2 * of(0) + 2 * of(1) + of(2)) / 8; });
     });
     for (const edge of edges) for (let i = 0; i < 10; i++) edge[i] *= 0.4 + 0.06 * i;       // it rises as a trickle
-    edges.forEach((edge, side) => edge.forEach((_, i) => { if (!pts[i].under) edge[i] *= pts[i].ford ? 0.95 : 0.7 + 0.3 * Math.min(1, Math.max(0, 1.7 * noise(pts[i].x / 4.2 + side * 40, pts[i].z / 4.2) - 0.25)); }));      // and no bank is quite straight: here and there it is a good deal narrower, but not at a ford
+    edges.forEach((edge, side) => edge.forEach((_, i) => { if (!pts[i].under) edge[i] *= pts[i].ford || pts.pool && stillness(pts.pool, pts[i]) > 0 ? 0.95 : 0.7 + 0.3 * Math.min(1, Math.max(0, 1.7 * noise(pts[i].x / 4.2 + side * 40, pts[i].z / 4.2) - 0.25)); }));      // and no bank is quite straight: here and there it is a good deal narrower, but not at a ford or a pool
     let run = 0, before = -1;
     pts.forEach((p, i) => {
       if (i) run += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
