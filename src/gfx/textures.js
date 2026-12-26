@@ -644,4 +644,23 @@ export const tapeMap = finish(makeCanvas(64, (ctx, size) => {
   for (const o of [0, size]) { ctx.beginPath(); ctx.moveTo(o, 0); ctx.lineTo(o + 32, 0); ctx.lineTo(o + 24, size); ctx.lineTo(o - 8, size); ctx.fill(); }
 }));
 
+// Threads of white water: the ridges of a noise.
+export const foamMap = finish(fromHeights(128, fbmTile(128, 21, [4, 8, 16, 32]), v => grey(1 - Math.abs(v - 0.5) * 4)), { srgb: false });
+// The bed of a stream: rounded pebbles of all sizes, the small ones between and under the big.
+export const pebbleMap = finish(makeCanvas(256, ctx => {
+  const size = 512; ctx.scale(0.5, 0.5);
+  const r = mulberry32(6120);
+  ctx.fillStyle = '#4a4232'; ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 460; i++) {
+    const big = i / 460, R = 7 + big * big * 20 + r() * 8, x = r() * size, y = r() * size, turn = r() * 3.14, flat = 0.62 + r() * 0.3, light = 27 + r() * 32, hue = r() < 0.25 ? 22 + r() * 14 : 36 + r() * 22, sat = 6 + r() * 16;
+    for (const ox of [0, x > size / 2 ? -size : size]) for (const oy of [0, y > size / 2 ? -size : size]) {
+      const cx = x + ox, cy = y + oy;
+      if (cx < -R || cy < -R || cx > size + R || cy > size + R) continue;
+      ctx.fillStyle = 'rgba(22,19,13,.75)'; ctx.beginPath(); ctx.ellipse(cx - R * 0.1, cy + R * 0.1, R * 1.06, R * flat * 1.1, turn, 0, 6.283); ctx.fill();
+      ctx.fillStyle = `hsl(${hue}, ${sat}%, ${light}%)`; ctx.beginPath(); ctx.ellipse(cx, cy, R, R * flat, turn, 0, 6.283); ctx.fill();
+      ctx.fillStyle = `hsla(${hue}, ${sat}%, ${light + 13}%, .6)`; ctx.beginPath(); ctx.ellipse(cx + R * 0.16, cy - R * 0.16, R * 0.62, R * flat * 0.6, turn, 0, 6.283); ctx.fill();
+    }
+  }
+}));
+
 lap('textures');
