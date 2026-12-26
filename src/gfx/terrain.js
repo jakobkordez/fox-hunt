@@ -462,7 +462,7 @@ function stillness(pool, at) {
 // pieces are PIECE points long and share their corners, so they meet without a seam, and they are
 // always put together in the same order, so where two lines cross, the same one always lies on top.
 const PIECE = 32, REACH = 460, STRIDE = 20;      // points in a piece; metres to the farthest thing drawn; metres you go before it is looked at again
-const CLOSE = 0.025, FINER = 5;                  // metres a strip may be off the ground before it gets more points, and how often its spacing may be halved for that
+const CLOSE = 0.015, FINER = 5;                  // metres a strip may be off the ground before it gets more points, and how often its spacing may be halved for that
 const SOFT = 0.45, LIFT = 0.07, SURFACE = 2.4;   // metres: the rim outside a trail's edge, how high the strip lies over the ground, one repeat of its texture
 export const TRAIL_LIFT = LIFT;                  // for test/trails.js
 
@@ -601,7 +601,7 @@ const trailsNear = (() => {
   // A strip lies on the ground as it is drawn, not on groundAt(): a bank or a channel falls away in creases
   // there, up to a hand's width off. Its points are a metre apart, and closer only where that leaves the ground.
   const heightIn = (r, s) => drawnAt(r.x + r.nx * s, r.z + r.nz * s);
-  const WITHIN = [[0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7]];      // where a triangle is held against the ground
+  const WITHIN = [[0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7], [0.75, 0.25, 0], [0.25, 0.75, 0], [0, 0.75, 0.25], [0, 0.25, 0.75], [0.75, 0, 0.25], [0.25, 0, 0.75]];      // where a triangle is held against the ground
   const BLENDS = ['x', 'z', 'nx', 'nz', 'over', 'run', 'strength', 'forest', 'worn', 'wet', 'r', 'g', 'b'];
   const between = (a, b, f) => { const r = {}; for (const k of BLENDS) r[k] = a[k] + (b[k] - a[k]) * f; return r; };
   const pos = [], colr = [], uv = [], trail = [], land = [], idx = [], pieces = [], c = new THREE.Color();
