@@ -32,7 +32,7 @@ function plotBearing() {
     S.placing = { yaw: player.yaw }; S.ghost = null;
     document.body.classList.add('placing');
     setMapLarge(true);
-    if (document.pointerLockElement === canvas) { letGo = performance.now(); document.exitPointerLock(); }
+    if (document.pointerLockElement === canvas) giveMouseBack();
   }
 }
 function endPlacing(relock) {
@@ -123,9 +123,14 @@ function lockPointer() {
 // Esc releases the mouse, and the browser does not let a page stop that. With the big map open it
 // only closes the map and the race goes on (the next click takes the mouse back); otherwise it pauses.
 let released = -Infinity;
-let letGo = -Infinity;             // when the game itself last let the mouse go, to place a bearing: that release may come late, and is no Esc
+let letGo = -Infinity;             // when the game itself last let the mouse go, for a bearing or a menu: that release may come late, and is no Esc
+function giveMouseBack() { letGo = performance.now(); document.exitPointerLock(); }
 document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement === canvas) return;
+  if (document.pointerLockElement === canvas) {
+    // The browser answers late: by now a menu may be up, or a bearing being placed, and both need the cursor.
+    if (S.state !== 'running' || S.placing) giveMouseBack();
+    return;
+  }
   released = performance.now();
   const ours = released - letGo < 1000;
   letGo = -Infinity;
