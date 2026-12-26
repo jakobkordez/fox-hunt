@@ -777,5 +777,72 @@ export const [trailSurface, trailBumps] = (() => {
     return t;
   });
 })();
+// Threads of white water: the ridges of a noise.
+export const foamMap = finish(fromHeights(128, fbmTile(128, 21, [4, 8, 16, 32]), v => grey(1 - Math.abs(v - 0.5) * 4)), { srgb: false });
+// The bed of a stream: rounded pebbles of all sizes, the small ones between and under the big.
+export const pebbleMap = finish(makeCanvas(256, ctx => {
+  const size = 512; ctx.scale(0.5, 0.5);
+  const r = mulberry32(6120);
+  ctx.fillStyle = '#4a4232'; ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 460; i++) {
+    const big = i / 460, R = 7 + big * big * 20 + r() * 8, x = r() * size, y = r() * size, turn = r() * 3.14, flat = 0.62 + r() * 0.3, light = 27 + r() * 32, hue = r() < 0.25 ? 22 + r() * 14 : 36 + r() * 22, sat = 6 + r() * 16;
+    for (const ox of [0, x > size / 2 ? -size : size]) for (const oy of [0, y > size / 2 ? -size : size]) {
+      const cx = x + ox, cy = y + oy;
+      if (cx < -R || cy < -R || cx > size + R || cy > size + R) continue;
+      ctx.fillStyle = 'rgba(22,19,13,.75)'; ctx.beginPath(); ctx.ellipse(cx - R * 0.1, cy + R * 0.1, R * 1.06, R * flat * 1.1, turn, 0, 6.283); ctx.fill();
+      ctx.fillStyle = `hsl(${hue}, ${sat}%, ${light}%)`; ctx.beginPath(); ctx.ellipse(cx, cy, R, R * flat, turn, 0, 6.283); ctx.fill();
+      ctx.fillStyle = `hsla(${hue}, ${sat}%, ${light + 13}%, .6)`; ctx.beginPath(); ctx.ellipse(cx + R * 0.16, cy - R * 0.16, R * 0.62, R * flat * 0.6, turn, 0, 6.283); ctx.fill();
+    }
+  }
+}));
+// ── plants of the water's edge, four to a picture, each growing from the bottom edge of its tile:
+// rush, drooping sedge, marsh marigold, butterbur ──
+export const bankPlants = finish(makeCanvas(1024, ctx => {
+  const r = mulberry32(8815), T = 512;
+  const tile = (i, paint) => { ctx.save(); ctx.beginPath(); ctx.rect((i % 2) * T, Math.floor(i / 2) * T, T, T); ctx.clip(); ctx.translate((i % 2) * T, Math.floor(i / 2) * T); paint(); ctx.restore(); };
+  const stalk = (x0, x1, top, w, colour, bow = 0.5) => {       // tapering, from the foot to (x1, top)
+    ctx.fillStyle = colour; ctx.beginPath(); ctx.moveTo(x0 - w, T);
+    ctx.quadraticCurveTo(x0 + (x1 - x0) * (1 - bow) * 0.6 - w * 0.7, T - (T - top) * 0.6, x1, top);
+    ctx.quadraticCurveTo(x0 + (x1 - x0) * (1 - bow) * 0.6 + w * 0.7, T - (T - top) * 0.6, x0 + w, T); ctx.fill();
+  };
+  ctx.lineCap = 'round';
+  tile(0, () => {                                    // round stems, straight as needles, some with a tuft of brown flowers below the tip
+    for (let i = 0; i < 74; i++) {
+      const x0 = T * (0.3 + r() * 0.4), x1 = Math.max(8, Math.min(T - 8, x0 + (x0 - T / 2) * 1.1 + (r() - 0.5) * T * 0.34)), top = T * (0.03 + r() * 0.5), light = 22 + i / 74 * 20 + r() * 8;
+      stalk(x0, x1, top, 4.2, strokeColour(88 + r() * 22, 34, light), 0.35);
+      if (r() < 0.3) { ctx.fillStyle = strokeColour(28 + r() * 10, 42, 26 + r() * 14); ctx.beginPath(); ctx.ellipse(x0 + (x1 - x0) * 0.8 + 5, top + (T - top) * 0.17, 8, 13, r() - 0.5, 0, 6.283); ctx.fill(); }
+    }
+  });
+  tile(1, () => {                                    // long blades that rise and arch over to either side
+    for (let i = 0; i < 64; i++) {
+      const x0 = T * (0.4 + r() * 0.2), side = r() < 0.5 ? -1 : 1, reach = T * (0.08 + r() * 0.38), top = T * (0.05 + r() * 0.42), end = top + T * r() * 0.45, w = 5 + r() * 4, x1 = x0 + side * reach, light = 20 + i / 64 * 22 + r() * 8;
+      ctx.fillStyle = strokeColour(72 + r() * 24, 40, light); ctx.beginPath(); ctx.moveTo(x0 - w, T);
+      ctx.bezierCurveTo(x0 - w, T * 0.5, x0 + side * reach * 0.35, top - w, x1, end);
+      ctx.bezierCurveTo(x0 + side * reach * 0.35, top + w * 1.6, x0 + w, T * 0.55, x0 + w, T); ctx.fill();
+    }
+  });
+  const leaf = (x, y, R, flat, turn, hue, light) => {          // a round leaf with a notch, its veins and a paler rim
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, flat); ctx.rotate(turn);
+    ctx.fillStyle = strokeColour(hue, 42, light); ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, 0.24, 6.04); ctx.closePath(); ctx.fill();
+    ctx.lineWidth = R * 0.05; ctx.strokeStyle = strokeColour(hue - 10, 36, light + 9);
+    for (let a = 0.7; a < 5.8; a += 0.78) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * R * 0.86, Math.sin(a) * R * 0.86); ctx.stroke(); }
+    ctx.restore();
+  };
+  tile(2, () => {                                    // a mound of glossy leaves, yellow flowers over it
+    for (let i = 0; i < 34; i++) { const y = T * (0.94 - i / 34 * 0.62), x = T * (0.5 + (r() - 0.5) * 0.78); ctx.strokeStyle = strokeColour(95, 34, 24); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(T / 2, T); ctx.lineTo(x, y); ctx.stroke(); leaf(x, y, 40 + r() * 20, 0.62 + r() * 0.3, r() * 6.283, 98 + r() * 16, 22 + i / 34 * 14 + r() * 6); }
+    for (let i = 0; i < 13; i++) {
+      const x = T * (0.5 + (r() - 0.5) * 0.76), y = T * (0.07 + r() * 0.48), R = 15 + r() * 6;
+      for (let p = 0; p < 5; p++) { const a = p * 1.257 + i; ctx.fillStyle = strokeColour(47 + r() * 5, 96, 48 + r() * 9); ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * R * 0.72, y + Math.sin(a) * R * 0.6, R * 0.68, R * 0.52, a, 0, 6.283); ctx.fill(); }
+      ctx.fillStyle = strokeColour(38, 90, 42); ctx.beginPath(); ctx.arc(x, y, R * 0.36, 0, 6.283); ctx.fill();
+    }
+  });
+  tile(3, () => {                                    // a few big round leaves on thick stalks
+    for (let i = 0; i < 11; i++) {
+      const y = T * (0.82 - i / 11 * 0.56), x = T * (0.5 + (r() - 0.5) * 0.62);
+      stalk(T * (0.44 + r() * 0.12), x, y, 7, strokeColour(80, 26, 34), 0.4);
+      leaf(x, y, 74 + r() * 34, 0.66 + r() * 0.26, r() * 6.283, 92 + r() * 14, 24 + i / 11 * 14 + r() * 6);
+    }
+  });
+}), { repeat: false });
 
 lap('textures');

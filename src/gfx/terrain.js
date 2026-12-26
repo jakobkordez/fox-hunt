@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { rng, noise } from '../config.js';
 import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
 import { scene, camera } from './stage.js';
-import { dress, MEADOW } from './shading.js';
-import { groundNormal, turfDetail, waterNormal, trailSurface, trailBumps } from './textures.js';
+import { dress, MEADOW, canopyMap } from './shading.js';
+import { groundNormal, turfDetail, waterNormal, trailSurface, trailBumps, foamMap, pebbleMap } from './textures.js';
 
 const TILE = 5;                                  // metres per repeat of the ground grain
 
@@ -28,6 +28,7 @@ const ramp = (v, from, to) => { const k = Math.max(0, Math.min(1, (v - from) / (
 // so the bench and its banks show. Most of a trail on easy ground moves it by less than the width
 // of a hand, and is drawn as plainly as the land beside it. A finer cell's edge towards a plain
 // one is kept a straight line, so the two meet without a gap. ──
+let drawnAt = null;                              // the height of the ground as it is drawn, which between its corners is not quite groundAt(): the water's edge is worked out from it
 {
   const FINE = 4, FN = GN * FINE + 1;
   const tint = [MEADOW, new THREE.Color(0x5a5236), new THREE.Color(0x454a2c)];   // meadow, forest floor, thicket
@@ -86,7 +87,12 @@ const ramp = (v, from, to) => { const k = Math.max(0, Math.min(1, (v - from) / (
     if (benched) {                                   // a stream's bed is gravel, and dark where it is wet; a pool's is black mud
       if (wetland && here < -0.04) c.lerp(mud, Math.min(0.85, -here * 5));
       const wet = streamDist(x, z);
-      if (wet < 2.2) c.lerp(gravel, Math.min(0.85, (2.2 - wet) / 0.9)).multiplyScalar(0.62 + 0.38 * Math.max(0, Math.min(1, (wet - 0.9) / 0.8)));
+      if (wet < 3.2) {                               // its banks are the soil of the place, dark with damp near the water and held together by moss and turf in places
+        const green = noise(x / 5 + 33, z / 5 + 51), near = ramp(wet, 3.2, 2.2);
+        if (cls === 1 && !wetland) c.lerp(under, 0.6 * near);
+        c.lerp(cls === 0 ? MEADOW : moss, 0.8 * near * ramp(green, 0.35, 0.65));
+        c.lerp(gravel, 0.8 * ramp(wet, 1.8, 1)).multiplyScalar(0.6 + 0.4 * ramp(wet, 0.9, 2.3));
+      }
     }
     c.multiplyScalar(light);
     const n = count++, o = n * 3;
@@ -148,6 +154,14 @@ const ramp = (v, from, to) => { const k = Math.max(0, Math.min(1, (v - from) / (
     position: new THREE.BufferAttribute(pos.slice(0, count * 3), 3), normal: new THREE.BufferAttribute(nrm.slice(0, count * 3), 3),
     color: new THREE.BufferAttribute(colr.slice(0, count * 3), 3), uv: new THREE.BufferAttribute(uv.slice(0, count * 2), 2),
   };
+  drawnAt = (x, z) => {
+    const gx = (x + EXT) / GRID, gz = (z + EXT) / GRID, ix = Math.floor(gx), iz = Math.floor(gz), n = isSplit(ix, iz) ? FINE : 1;
+    const fx = Math.floor((gx - ix) * n), fz = Math.floor((gz - iz) * n), u = (gx - ix) * n - fx, w = (gz - iz) * n - fz, k = FINE / n;
+    const at = (i, j) => pos[fine(ix * FINE + (fx + i) * k, iz * FINE + (fz + j) * k) * 3 + 1], b = at(0, 1), d = at(1, 0);
+    if (u + w <= 1) { const a = at(0, 0); return a + (d - a) * u + (b - a) * w; }
+    const c = at(1, 1);
+    return c + (b - c) * (1 - u) + (d - c) * (1 - w);
+  };
   const side = TILE_CELLS * GRID;
   for (const { tx, tz, idx, lo, hi } of tiles.values()) {
     const g = new THREE.BufferGeometry();
@@ -192,71 +206,124 @@ lap('terrain: ground');
 lap('terrain: land beyond');
 const flat = { vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true };
 
-// Water: dark, glossy, with ripples that drift downstream.
-export const waterMaterial = new THREE.MeshStandardMaterial({
-  ...flat, color: 0xffffff, roughness: 0.12, metalness: 0, normalMap: waterNormal, normalScale: new THREE.Vector2(0.5, 0.5),
-  polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-});
+// Water, of the streams and of the marsh pools. From above you see into it, the less the deeper it
+// is; at a low angle it mirrors what stands round it: the sky, but the dark of the wood where trees
+// stand over it (the canopy map) and near the horizon, and less light under a cloud. Ripples run
+// down a stream in two layers; on a pool two faint ones cross. Where a stream falls faster, and
+// where it comes out of a drain, it breaks white.
+const flow = { value: 0 }, uCanopy = { value: canopyMap }, uFoam = { value: foamMap }, uPebbles = { value: pebbleMap };
+function water(running) {
+  const m = new THREE.MeshStandardMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: running ? 0.07 : 0.09, metalness: 0,
+    normalMap: waterNormal, normalScale: running ? new THREE.Vector2(0.65, 0.65) : new THREE.Vector2(0.22, 0.22),
+    polygonOffset: !running, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  m.customProgramCacheKey = () => 'water' + running;
+  m.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { uFlow: flow, uCanopy, uFoam, uPebbles });
+    shader.vertexShader = 'attribute vec3 water;\nvarying vec3 vBody;\nvarying vec2 vWater, vOver;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBody = water; vWater = uv; vOver = position.xz;');
+    shader.fragmentShader = 'uniform float uFlow;\nuniform sampler2D uCanopy, uFoam, uPebbles;\nvarying vec3 vBody;                            // how deep it is (1: as deep as a stream gets), how white, how stony its bed\nvarying vec2 vWater, vOver;\n' + shader.fragmentShader
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', running ? /* glsl */`
+        vec3 mapN = texture2D(normalMap, vWater * vec2(1.0, 0.55) + vec2(0.0, -uFlow * 0.3)).xyz + texture2D(normalMap, vWater * vec2(2.3, 1.2) + vec2(0.37, -uFlow * 0.52)).xyz - 1.0;` : /* glsl */`
+        vec3 mapN = texture2D(normalMap, vWater * 0.8 + vec2(0.021, 0.013) * uFlow).xyz + texture2D(normalMap, vWater.yx * 1.5 + vec2(-0.017, 0.026) * uFlow).xyz - 1.0;`) + /* glsl */`
+        {
+          float down = abs(dot(normalize(vViewPosition), normal));          // 1 looking straight down into it
+          float white = 0.0, edge = vColor.a;
+          ${running ? /* glsl */`
+          float threads = texture2D(uFoam, vWater * vec2(1.9, 0.6) + vec2(0.0, -uFlow * 0.6)).r;
+          edge = smoothstep(0.2, 0.7, edge + 0.5 * (texture2D(uFoam, vOver * 0.4).r - 0.5));       // the water's edge runs in and out a little
+          // the bed, seen through the ripples: pebbles where the stream is quick, silt where it is slow
+          vec3 bed = texture2D(uPebbles, vOver * 0.85 + mapN.xy * 0.05 * vBody.x).rgb * vec3(0.4, 0.42, 0.31);
+          bed = mix(vec3(0.085, 0.072, 0.04), bed, vBody.z);
+          // and the light that the ripples gather on it, in a net that keeps shifting
+          float net = texture2D(uFoam, vOver * 0.55 + vec2(0.05, 0.03) * uFlow).r * texture2D(uFoam, vOver.yx * 0.7 - vec2(0.03, 0.045) * uFlow).r;
+          bed *= 0.8 + 3.0 * net * net * vBody.x;
+          diffuseColor.rgb = mix(bed, diffuseColor.rgb, 1.0 - exp(-1.0 * vBody.x * vBody.x / max(down, 0.2)));
+          if (vBody.y > 0.0) {                      // broken water: threads drawn out along the stream, that merge as there is more of it
+            threads *= texture2D(uFoam, vWater * vec2(4.3, 1.9) + vec2(0.4, -uFlow * 1.4)).r;
+            white = smoothstep(0.7 - 0.3 * vBody.y, 1.1 - 0.3 * vBody.y, threads) * min(1.0, vBody.y * 3.0) * 0.75;
+          }` : ''}
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.78, 0.78), white);
+          diffuseColor.a = opacity * edge * mix(mix(0.97, ${running ? '0.8' : 'mix(0.3, 0.85, vBody.x)'}, down * down), 1.0, white);
+        }`)
+      .replace('#include <lights_fragment_end>', /* glsl */`
+        #include <lights_fragment_end>
+        {
+          float over = texture2D(uCanopy, vOver * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).r;
+          float up = dot(reflect(-geometryViewDir, normal), viewMatrix[1].xyz);         // how steeply up the mirrored line of sight goes
+          float woods = 1.0 - smoothstep(0.02, 0.22 + 0.9 * over, up);
+          float shade = 1.0 - 0.4 * over;                                              // as on the ground beside it (see dress())
+          reflectedLight.directDiffuse *= shade; reflectedLight.indirectDiffuse *= shade;
+          reflectedLight.indirectSpecular *= mix(vec3(1.0), vec3(0.16, 0.2, 0.13), max(woods, min(1.0, over * 1.6))) * mix(1.0, cloudLight, 0.7);
+        }`);
+    if (!shader.fragmentShader.includes('uFlow * 0.52') && running || !shader.fragmentShader.includes('float woods')) console.warn('water: the shader has changed, it will not run or mirror as it should');
+  };
+  return m;
+}
+export const streamMaterial = water(true), waterMaterial = water(false);
+// Every point of a sheet of water has { x, y, z }, its colour and how much of it shows, and its `water`: how deep it is there (0 to 1), how white, and how stony its bed.
+const BOTTOM = new THREE.Color(0x4a4a30), DEPTHS = new THREE.Color(0x1d2a20);
+function sheetOf(pos, colr, uv, body, idx, material, order) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('water', new THREE.Float32BufferAttribute(body, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, material);
+  mesh.receiveShadow = true; mesh.renderOrder = order;
+  scene.add(mesh);
+}
 
 // Streams. The water is a strip that is level from side to side and lies in the stream's channel
-// at the height the world gives it; the strip is as wide as the channel, and the banks cut it off
-// where they rise through it. Where the stream runs under a trail there is none. Ripples run
-// downstream in two layers; from above you see into the water, at a low angle it mirrors the sky;
-// where the stream falls faster, and where it comes out of a drain, it breaks white.
-const flow = { value: 0 };
-export const streamMaterial = new THREE.MeshStandardMaterial({
-  vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: 0xffffff, roughness: 0.07, metalness: 0,
-  normalMap: waterNormal, normalScale: new THREE.Vector2(0.55, 0.55),
-});
-streamMaterial.onBeforeCompile = shader => {
-  shader.uniforms.uFlow = flow;
-  shader.vertexShader = 'attribute float foam;\nvarying float vFoam;\nvarying vec2 vWater;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFoam = foam; vWater = uv;');
-  shader.fragmentShader = 'uniform float uFlow;\nvarying float vFoam;\nvarying vec2 vWater;\n' + shader.fragmentShader
-    .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', /* glsl */`
-      vec3 mapN = texture2D(normalMap, vWater * vec2(1.0, 0.55) + vec2(0.0, -uFlow * 0.3)).xyz + texture2D(normalMap, vWater * vec2(2.3, 1.2) + vec2(0.37, -uFlow * 0.52)).xyz - 1.0;`) + /* glsl */`
-      {
-        float down = abs(dot(normalize(vViewPosition), normal));            // 1 looking straight down into it
-        float churn = texture2D(normalMap, vWater * vec2(3.1, 2.3) + vec2(0.0, -uFlow * 0.9)).r * 0.6 + texture2D(normalMap, vWater * vec2(1.3, 0.9) + vec2(0.4, -uFlow * 0.5)).g * 0.4;
-        float white = min(1.0, vFoam * 1.3) * smoothstep(0.6 - 0.12 * vFoam, 0.72 - 0.12 * vFoam, churn) * 0.75;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.9), white);
-        diffuseColor.a *= mix(mix(0.97, 0.5, down * down), 1.0, white);
-      }`);
-  if (!shader.fragmentShader.includes('uFlow * 0.52')) console.warn('stream water: the shader has changed, the ripples will not run');
-};
+// at the height the world gives it. The ground's finest cells are over a metre wide and would cut
+// it off in a zigzag, so the strip is only as wide as it can be without touching them: at each
+// point it is measured how far out the ground as drawn comes up through the water, and the edge is
+// a smooth line inside all of that. Where the stream runs under a trail there is no water.
 {
-  const pos = [], colr = [], uv = [], foam = [], idx = [], c = new THREE.Color(0x2a3a2c), W = CHANNEL.flat + CHANNEL.bank;
+  const pos = [], colr = [], uv = [], body = [], idx = [], c = new THREE.Color(), W = CHANNEL.flat + CHANNEL.bank, ACROSS = [1, 0.84, 0.45, 0, -0.45, -0.84, -1], N = ACROSS.length;
   for (const pts of streams) {
+    const n = pts.length, across = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / l, (b.x - a.x) / l]; });
+    // how far out the water reaches at the point `at` (a half is half-way to the next), on one side
+    const reach = (at, side) => {
+      const i = Math.floor(at), j = Math.min(n - 1, Math.ceil(at)), p = pts[i], q = pts[j], y = (p.y + q.y) / 2, x = (p.x + q.x) / 2, z = (p.z + q.z) / 2, nx = (across[i][0] + across[j][0]) / 2 * side, nz = (across[i][1] + across[j][1]) / 2 * side;
+      if (p.under || q.under) return 0.42;           // no wider than the drain
+      let s = 0.3, under = y - 0.01 - drawnAt(x + nx * s, z + nz * s);
+      while (s < W && under > 0) {
+        const out = Math.min(W, s + 0.16), then = y - 0.01 - drawnAt(x + nx * out, z + nz * out);
+        if (then <= 0) return s + (out - s) * under / (under - then);
+        s = out; under = then;
+      }
+      return s;
+    };
+    const edges = [1, -1].map(side => {
+      const out = [...Array(2 * n - 1)].map((_, k) => reach(k / 2, side)), least = out.map((_, k) => Math.min(...out.slice(Math.max(0, k - 1), k + 2)));
+      return pts.map((_, i) => { const k = 2 * i, of = d => least[Math.max(0, Math.min(2 * n - 2, k + d))]; return (of(-2) + 2 * of(-1) + 2 * of(0) + 2 * of(1) + of(2)) / 8; });
+    });
+    for (const edge of edges) for (let i = 0; i < 10; i++) edge[i] *= 0.4 + 0.06 * i;       // it rises as a trickle
+    edges.forEach((edge, side) => edge.forEach((_, i) => { if (!pts[i].under) edge[i] *= 0.82 + 0.18 * noise(pts[i].x / 2.3 + side * 40, pts[i].z / 2.3); }));      // and no bank is quite straight
     let run = 0, before = -1;
     pts.forEach((p, i) => {
       if (i) run += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
       // one point inside each end of a drain is kept, so the water runs in at its mouth
       if (p.under && (pts[i - 1]?.under ?? true) && (pts[i + 1]?.under ?? true)) { before = -1; return; }
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
-      const ends = Math.min(1, i / 4, pts.pool ? 1 : (pts.length - 1 - i) / 4);      // a stream fades out where it ends, unless that is in a pool
-      const fall = (pts[Math.max(0, i - 2)].y - pts[Math.min(pts.length - 1, i + 2)].y) / 6;
+      const [nx, nz] = across[i];
+      const ends = Math.min(1, i / 2.5, (n - 1 - i) / 4);      // a stream fades out where it ends, and into the sheet of its pool if it has one
+      const fall = (pts[Math.max(0, i - 2)].y - pts[Math.min(n - 1, i + 2)].y) / 6;
       const below = p.under ? 0 : [1, 2, 3].find(k => pts[i - k]?.under) ?? 0;                 // how many points below a drain
       const white = Math.max(below ? 0.95 - below * 0.25 : 0, p.ford ? 0.3 : 0, Math.max(0, Math.min(0.6, (fall - 0.17) / 0.3)));
-      const row = pos.length / 3;
-      const narrow = p.under ? 0.22 : 1;             // at the mouth of a drain the water is no wider than the drain
-      for (const [s, alpha] of [[W * narrow, 0], [W * 0.62 * narrow, 1], [0, 1], [-W * 0.62 * narrow, 1], [-W * narrow, 0]]) {
-        pos.push(p.x + nx * s, p.y, p.z + nz * s); colr.push(c.r, c.g, c.b, alpha * ends); uv.push(s / 3, run / 3); foam.push(white * ends);
+      const stony = Math.max(0, Math.min(1, 0.38 + fall * 5 + (noise(p.x / 9 + 71, p.z / 9 + 37) - 0.5) * 1.6 + (p.ford ? 0.5 : 0))), row = pos.length / 3;
+      for (const k of ACROSS) {
+        const s = Math.abs(k) * edges[k < 0 ? 1 : 0][i] * Math.sign(k), x = p.x + nx * s, z = p.z + nz * s, deep = Math.max(0, Math.min(1, (p.y - drawnAt(x, z)) / CHANNEL.water));
+        c.copy(BOTTOM).lerp(DEPTHS, deep);
+        pos.push(x, p.y, z); colr.push(c.r, c.g, c.b, Math.abs(k) === 1 ? 0 : ends); uv.push(s / 3, run / 3); body.push(deep, white * ends, stony);
       }
-      if (before >= 0) for (let j = 0; j < 4; j++) idx.push(before + j, before + j + 1, row + j, before + j + 1, row + j + 1, row + j);
+      if (before >= 0) for (let j = 0; j < N - 1; j++) idx.push(before + j, before + j + 1, row + j, before + j + 1, row + j + 1, row + j);
       before = row;
     });
   }
-  if (idx.length) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('foam', new THREE.Float32BufferAttribute(foam, 1));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    const water = new THREE.Mesh(g, streamMaterial);
-    water.receiveShadow = true; water.renderOrder = 3;      // after the trails, which a ford's water lies over
-    scene.add(water);
-  }
+  if (idx.length) sheetOf(pos, colr, uv, body, idx, streamMaterial, 3);      // after the trails, which a ford's water lies over
 }
 
 // ── trails ──
@@ -463,16 +530,16 @@ const trailsNear = (() => {
 // off along straight edges, so the water thins out to nothing over its last few centimetres of
 // depth, and what you see as the shore is that smooth line and not the cut.
 if (pools.length) {
-  const pos = [], colr = [], uv = [], idx = [], deep = new THREE.Color(0x26342c), shallow = new THREE.Color(0x3b4631), c = new THREE.Color(), AROUND = 24;
+  const pos = [], colr = [], uv = [], body = [], idx = [], c = new THREE.Color(), AROUND = 24;
   const RINGS = [0.7, 0.9, 1.0, 1.08, 1.16, 1.23, POOL.shore];        // closest together where the shore can be
   for (const p of pools) {
     const base = pos.length / 3, y = p.level;
-    pos.push(p.x, y, p.z); colr.push(deep.r, deep.g, deep.b, 0.93); uv.push(p.x / 3, p.z / 3);
+    pos.push(p.x, y, p.z); colr.push(DEPTHS.r, DEPTHS.g, DEPTHS.b, 1); uv.push(p.x / 3, p.z / 3); body.push(1, 0, 0);
     for (const k of RINGS) for (let s = 0; s < AROUND; s++) {
       const t = s / AROUND * 6.283, ex = Math.cos(t) * p.rx * k, ez = Math.sin(t) * p.rz * k, x = p.x + ex * p.cos - ez * p.sin, z = p.z + ex * p.sin + ez * p.cos;
-      const out = Math.max(0, (k - 0.7) / (POOL.shore - 0.7)), wet = Math.max(0, Math.min(1, (y - groundAt(x, z) - 0.005) / 0.05));
-      c.copy(deep).lerp(shallow, out);
-      pos.push(x, y, z); colr.push(c.r, c.g, c.b, (0.9 - 0.28 * out) * wet * wet * (3 - 2 * wet)); uv.push(x / 3, z / 3);
+      const under = y - groundAt(x, z), wet = Math.max(0, Math.min(1, (under - 0.005) / 0.05)), deep = Math.max(0, Math.min(1, under / 0.2));
+      c.copy(BOTTOM).lerp(DEPTHS, deep);
+      pos.push(x, y, z); colr.push(c.r, c.g, c.b, wet * wet * (3 - 2 * wet)); uv.push(x / 3, z / 3); body.push(deep, 0, 0);
     }
     for (let s = 0; s < AROUND; s++) {
       const n = (s + 1) % AROUND;
@@ -480,16 +547,9 @@ if (pools.length) {
       for (let r = 1; r < RINGS.length; r++) { const a = base + 1 + s + (r - 1) * AROUND, b = base + 1 + n + (r - 1) * AROUND; idx.push(a, b, b + AROUND, a, b + AROUND, a + AROUND); }
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  const sheet = new THREE.Mesh(g, waterMaterial);
-  sheet.receiveShadow = true; sheet.renderOrder = 1;
-  scene.add(sheet);
+  sheetOf(pos, colr, uv, body, idx, waterMaterial, 1);
 }
+drawnAt = null;                                  // it holds on to the whole ground
 
 // Being see-through and two-sided, streams and pools are drawn whole and twice a frame, back and
 // then front. You only ever see them from above, so the lower quality levels draw just that side:
@@ -503,7 +563,6 @@ export function drawSides({ bothSides }) {
 }
 
 export function animateTerrain(seconds) {
-  waterNormal.offset.set(seconds * 0.03, seconds * 0.11);
   flow.value = seconds;
   trailsNear(camera.position.x, camera.position.z);
 }

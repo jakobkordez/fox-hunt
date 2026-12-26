@@ -11,6 +11,7 @@ import './gfx/props.js';
 import './gfx/horizon.js';
 import './gfx/contact.js';
 import './gfx/crossings.js';
+import { updateBanks } from './gfx/banks.js';
 import { updateLife, life } from './gfx/life.js';
 import { poseReceiver } from './gfx/receiverModel.js';
 import { cull } from './gfx/instancing.js';
@@ -32,6 +33,7 @@ export function render() {
   camera.position.set(player.x, groundAt(player.x, player.z) + 1.7, player.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
   updateFloor(player.x, player.z);
+  updateBanks(player.x, player.z);
   cull(player.x, player.z);
   updateGrass(player.x, player.z);
   animateTerrain(seconds);

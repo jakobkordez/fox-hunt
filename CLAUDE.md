@@ -52,6 +52,11 @@ See README.md for the file map.
 - Streams run in a channel cut by the same code that benches the trails (end of `src/world.js`).
   Each stream point has `bed`, `y` (water level), `under` and `ford`; `world.crossings` lists where
   a stream meets a trail (`pipe` under a road, `slab` drain under a path, `ford` on a small path).
+- The strip of stream water (`src/gfx/terrain.js`) is drawn narrower than the channel: its edge is measured
+  against the ground as drawn (`drawnAt`, whose cells are 1.25 m wide), or the ground would cut it off in a
+  zigzag. Where you get your feet wet (`waterAt`) does not follow from it. The pebbles seen through the water
+  are painted by the water's own shader. Water has no `dress()`: it reads the canopy map itself.
+- Plants of the banks (`src/gfx/banks.js`) are laid a 60 m square a frame as you come near, like the forest floor.
 - Marsh pools are hollows in the same pass (`world.pools`: an ellipse and a water `level` each;
   `poolAt(x, z)`). They draw from a random source of their own, so adding or changing them does
   not move anything else a seed gives. A stream that ends in a marsh runs into one (`stream.pool`).

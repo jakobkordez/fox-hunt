@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seed, mulberry32, lap } from '../config.js';
-import { groundAt, streams, crossings, CHANNEL } from '../world.js';
+import { groundAt, streams, crossings, trailEdge, inBlock, CHANNEL } from '../world.js';
 import { scene } from './stage.js';
 import { rockMap, rockNormal } from './textures.js';
 import { dress } from './shading.js';
@@ -26,11 +26,15 @@ const lump = (() => {
     for (const [kx, ky, kz, size] of knobs) k += size * Math.max(0, x * kx + y * ky + z * kz) ** 3;
     p.setXYZ(i, x * k, y * k * 0.62, z * k);
   }
+  // The faces share no corners, so each would be lit as a flat facet: round the light off over them.
   g.computeVertexNormals();
+  const n = g.attributes.normal, corner = new Map(), at = i => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`, sum = new THREE.Vector3(), own = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { const k = at(i); corner.set(k, (corner.get(k) ?? new THREE.Vector3()).add(own.fromBufferAttribute(n, i))); }
+  for (let i = 0; i < p.count; i++) { sum.copy(corner.get(at(i))).normalize().multiplyScalar(4).add(own.fromBufferAttribute(n, i)).normalize(); n.setXYZ(i, sum.x, sum.y, sum.z); }
   return g;
 })();
 
-const GREY = new THREE.Color(0x9a968c), MOSSY = new THREE.Color(0x6f7f48), WET = new THREE.Color(0x5f5d57);
+const GREY = new THREE.Color(0x9a968c), MOSSY = new THREE.Color(0x6f7f48), WET = new THREE.Color(0x858176);
 const stones = [];
 // Along a stream: on its bed, where they stand out of the water, and on its banks.
 for (const pts of streams) pts.forEach((p, i) => {
@@ -42,11 +46,33 @@ for (const pts of streams) pts.forEach((p, i) => {
     stones.push({ x, y: groundAt(x, z) + size * 0.16, z, sx: size * (0.8 + r() * 0.5), sy: size * (0.7 + r() * 0.6), sz: size * (0.8 + r() * 0.5), turn: r() * 6.283, tip: (r() - 0.5) * 0.5, moss: Math.abs(side) > 1.1 ? r() : 0, wet: Math.abs(side) < 1.2 });
   }
 });
+// Round its head, where it comes out of the ground: a half ring of old, mossy ones above it.
+const r2 = mulberry32((seed ^ 0x2c91e6a7) >>> 0);
+for (const pts of streams) {
+  const [, a, b] = pts, down = Math.atan2(b.z - a.z, b.x - a.x);
+  for (let n = 0; n < 9; n++) {
+    const turn = down + Math.PI + (n / 8 - 0.5) * 4 + (r2() - 0.5) * 0.3, d = 0.55 + r2() * 0.5, size = 0.16 + r2() * r2() * 0.34, x = a.x + Math.cos(turn) * d, z = a.z + Math.sin(turn) * d;
+    if (trailEdge(x, z) < size + 0.4 || inBlock(x, z, size + 0.4)) continue;
+    stones.push({ x, y: groundAt(x, z) + size * 0.12, z, sx: size * (0.8 + r2() * 0.5), sy: size * (0.7 + r2() * 0.5), sz: size * (0.8 + r2() * 0.5), turn: r2() * 6.283, tip: (r2() - 0.5) * 0.5, moss: 0.4 + r2() * 0.6, wet: d < 0.7 });
+  }
+}
 // A ford: a line of flat-topped stones across the water beside the path, a stride apart.
+// Each stands as high out of the water as it is just there: a stream can fall by a hand's width from one stone's place to the next.
+const waterLevel = (x, z) => {
+  let y = 0, near = Infinity;
+  for (const pts of streams) for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dz = b.z - a.z;
+    if (Math.abs(a.x - x) + Math.abs(a.z - z) > 8) continue;
+    const f = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(a.x + dx * f - x, a.z + dz * f - z);
+    if (d < near) { near = d; y = a.y + (b.y - a.y) * f; }
+  }
+  return y;
+};
 for (const c of crossings) if (c.kind === 'ford') {
-  const water = c.y + CHANNEL.water, [tx, tz] = c.along, off = c.half + 0.55;
+  const [tx, tz] = c.along, off = c.half + 0.55;
   for (let k = -3; k <= 3; k++) {
     const d = k * 0.62 + (r() - 0.5) * 0.12, x = c.x + tx * d - tz * off + (r() - 0.5) * 0.12, z = c.z + tz * d + tx * off + (r() - 0.5) * 0.12;
+    const water = waterLevel(x, z);
     if (groundAt(x, z) > water + 0.05) continue;                    // that one would be on the bank
     const size = 0.26 + r() * 0.07;
     stones.push({ x, y: water + 0.07 - size * 0.4, z, sx: size, sy: size * 0.65, sz: size * (0.8 + r() * 0.25), turn: r() * 6.283, tip: 0, moss: 0, wet: false });
