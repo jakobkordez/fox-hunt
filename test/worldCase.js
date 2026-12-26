@@ -137,6 +137,8 @@ for (const pts of world.streams) for (let i = 0; i < pts.length; i++) if (pts[i]
   while (pts[i + 1]?.under) i++;
   rule('streams drained', from > 0 && i < pts.length - 1 && pts.slice(from, i + 1).some(p => world.crossings.some(c => c.kind !== 'ford' && c.x === p.x && c.z === p.z)), `a stream vanishes under a trail at ${place(pts[from])}`);
 }
+// A stream that ends in a marsh runs into a pool there, or into another stream.
+for (const pts of world.streams) if (pts.endsInMarsh) rule('streams end in water', pts.pool || world.streams.some(s => s !== pts && s.some(p => dist(p, pts.at(-1)) < 4)), `a stream ends in a marsh without a pool at ${place(pts.at(-1))}`);
 // The trails as drawn lie on the ground as drawn (see trails.js).
 const FLOATS = 0.08, lies = await trailsOffGround(world);
 if (lies) rule('no trail floats', Math.abs(lies.off) <= FLOATS, `a trail is ${Math.abs(lies.off).toFixed(2)} m ${lies.off < 0 ? 'under' : 'above'} the ground at ${place(lies)}`);

@@ -408,7 +408,7 @@
   },
   "ground in marshes": {
    "count": 21018,
-   "hash": "eeccafebf530697f"
+   "hash": "1c44e564b8289994"
   },
   "start": {
    "count": 2,
@@ -444,11 +444,11 @@
   },
   "streams": {
    "count": 9,
-   "hash": "11c1546b5383b4be"
+   "hash": "c126e9df5976c8fa"
   },
   "stream levels": {
    "count": 9,
-   "hash": "d16c2be1af080f66"
+   "hash": "895245e294233175"
   },
   "crossings": {
    "count": 13,
@@ -459,8 +459,8 @@
    "hash": "5dd7838ce9e7f34d"
   },
   "pools": {
-   "count": 65,
-   "hash": "1f67bfefb4b74e13"
+   "count": 66,
+   "hash": "81d1b1a8cc8488df"
   },
   "vegetation": {
    "count": 90601,
@@ -538,7 +538,7 @@
   },
   "ground in marshes": {
    "count": 7082,
-   "hash": "26a9e56b4910561e"
+   "hash": "3a6ac36db46e8a46"
   },
   "start": {
    "count": 2,
@@ -574,23 +574,23 @@
   },
   "streams": {
    "count": 3,
-   "hash": "fae266567096f3f1"
+   "hash": "e862950b6f2bdace"
   },
   "stream levels": {
    "count": 3,
-   "hash": "8645066d2395fb76"
+   "hash": "f58397980dae80cc"
   },
   "crossings": {
-   "count": 4,
-   "hash": "8045beec47bba18f"
+   "count": 3,
+   "hash": "17923339fd1f1e3e"
   },
   "marshes": {
    "count": 5,
    "hash": "443d38af4970db7e"
   },
   "pools": {
-   "count": 19,
-   "hash": "3244db60ec95b86d"
+   "count": 20,
+   "hash": "103ada91f02e4420"
   },
   "vegetation": {
    "count": 34596,

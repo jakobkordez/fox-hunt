@@ -677,8 +677,8 @@ const laidDist = (x, z) => laidIndex.dist(x, z);
 // ───────────────────────── Stream channels ─────────────────────────
 // Streams run in a shallow channel: lower the ground grid near them. Done last, so nothing above
 // (which all works from heightAt) is affected; groundAt() and the mesh pick the channel up.
+const cut = new Float32Array(GH.length);           // how far each point of the grid has been lowered
 {
-  const cut = new Float32Array(GH.length);
   for (const pts of streams) for (let i = 0; i < pts.length; i += 2) {
     const p = pts[i], ix0 = Math.round((p.x + EXT) / GRID), iz0 = Math.round((p.z + EXT) / GRID);
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -723,19 +723,61 @@ const poolIndex = new PointIndex(10);
     pools.push(pool); poolIndex.add(x, z, pool);
     return pool;
   };
+  // Lowers the ground along some points as the streams' valleys were, and returns how to undo it.
+  const carve = pts => {
+    const was = [];
+    for (const p of pts) for (let iz = Math.round((p.z + EXT) / GRID) - 1, z1 = iz + 2; iz <= z1; iz++) for (let ix = Math.round((p.x + EXT) / GRID) - 1, x1 = ix + 2; ix <= x1; ix++) {
+      const j = ix + GN1 * iz, deep = 0.7 * (1 - Math.hypot(-EXT + ix * GRID - p.x, -EXT + iz * GRID - p.z) / 6);
+      if (ix < 0 || iz < 0 || ix > GN || iz > GN || deep <= cut[j]) continue;
+      was.push([j, cut[j], GH[j]]);
+      GH[j] -= deep - cut[j]; cut[j] = deep;
+    }
+    return () => { for (const [j, c, h] of was.reverse()) { cut[j] = c; GH[j] = h; } };
+  };
+  // A stream that found no room for a pool where it ends is led on, or from a little sooner, in a bend
+  // to the nearest place in its marsh that has room; and failing that it ends in a puddle.
+  const leadOn = (pts, rx, rz, turn) => {
+    const end = (j, more, k, tilt) => {            // the stream up to its point j, then `more`, and a pool at the end of that
+      const e = more.at(-1) ?? pts[j], undo = carve(more);
+      pts.pool = add(e.x, e.z, rx * k, rz * k, turn, tilt);
+      if (!pts.pool) { undo(); return false; }
+      for (const p of pts.splice(j + 1)) { streamIndex.remove(p.x, p.z, p); laidIndex.remove(p.x, p.z, p); }
+      for (const p of more) { pts.push(p); streamIndex.add(p.x, p.z, p); laidIndex.add(p.x, p.z, p); }
+      return true;
+    };
+    const room = (e, r) => marshAt(e.x, e.z) && trailEdge(e.x, e.z) > r + 1.5 && !inBlock(e.x, e.z, r) && pools.every(p => dist(p, e) > p.rx * POOL.shore + r);
+    const starts = [];                             // from its last point clear of a trail back to the trail before that
+    for (let j = pts.length - 1; j > 10 && j > pts.length - 30; j--) if (trailEdge(pts[j].x, pts[j].z) > 1.5) starts.push(j); else if (starts.length) break;
+    for (const k of [0.7, 0.45]) for (const j of starts) for (let far = 4.5; far < 26; far += 1.5) for (let a = 0; a < 13; a++) {
+      const e = pts[j], b = pts[j - 4], way = Math.atan2(e.z - b.z, e.x - b.x), to = way + (a % 2 ? 1 : -1) * Math.ceil(a / 2) * 0.26, r = rx * k * POOL.shore;
+      const q = { x: e.x + Math.cos(to) * far, z: e.z + Math.sin(to) * far };
+      if (!room(q, r) || pools.some(p => dist(p, q) < p.rx * POOL.shore + r + 6) || heightAt(q.x, q.z) > heightAt(e.x, e.z) + 0.25) continue;
+      const n = Math.round(far / 1.5), mx = e.x + Math.cos(way) * far * 0.4, mz = e.z + Math.sin(way) * far * 0.4, more = [];
+      for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t; more.push({ x: e.x * u * u + 2 * mx * u * t + q.x * t * t, z: e.z * u * u + 2 * mz * u * t + q.z * t * t }); }
+      if (more.some((p, i) => trailEdge(p.x, p.z) < 1.5 || fenceDist(p.x, p.z) < 2 || inBlock(p.x, p.z, 2.5) || corridorDist(p.x, p.z) < 5
+        || heightAt(p.x, p.z) > heightAt(e.x, e.z) + 0.4 || i > 2 && streams.some(s => s.some((o, m) => (s !== pts || m < j - 4) && within(p.x, p.z, o, 4)))
+        || dry.some(o => within(p.x, p.z, o, 4)) || trees.some(o => within(p.x, p.z, o, 2)))) continue;
+      if (end(j, more, k, 0.6)) return;
+    }
+    for (const k of [0.45, 0.3]) for (const j of starts) if (room(pts[j], rx * k * POOL.shore) && end(j, [], k, 0.8)) return;
+  };
   for (const pts of streams) if (pts.endsInMarsh) {
     const rx = 3.6 + roll() * 1.2, rz = 2.8 + roll() * 0.8, turn = roll() * 3.14, last = pts.length - 1;
     pts.pool = null;
     // Where there is no room at its very end, for a trail or a slope, the stream ends in a pool a
     // little sooner; but not on the other side of a trail, and still in its marsh.
-    for (let j = last; j > last - 14 && !pts.pool; j--) {
+    for (let j = last, dryShod = false; j > last - 14 && !pts.pool; j--) {
       const e = pts[j], edge = trailEdge(e.x, e.z);
-      if (edge < 1.5 || !marshAt(e.x, e.z)) break;                                                 // a ford or a drain
+      if (!marshAt(e.x, e.z) || edge < 1.5 && dryShod) break;                                      // a ford or a drain
+      if (edge < 1.5) continue;                                                                    // it ends in a ford: it can as well end before it
+      dryShod = true;
       const room = Math.min(1, (Math.min(edge, 30) - 1.5) / (rx * POOL.shore));                     // it stops short of a trail
       for (const [k, tilt] of [[1, 0.3], [1, 0.6], [0.7, 0.6], [0.45, 0.6]]) if (!pts.pool && k <= room && !inBlock(e.x, e.z, rx * k * POOL.shore)
         && pools.every(p => dist(p, e) > (p.rx + rx * k) * POOL.shore)) pts.pool = add(e.x, e.z, rx * k, rz * k, turn, tilt);
       if (pts.pool) for (const p of pts.splice(j + 1)) { streamIndex.remove(p.x, p.z, p); laidIndex.remove(p.x, p.z, p); }
     }
+    const mouth = pts.at(-1);
+    if (!pts.pool && streams.every(s => s === pts || s.every(p => dist(p, mouth) > 4))) leadOn(pts, rx, rz, turn);      // unless it runs into another stream there
   }
   for (const m of marshes) for (let n = Math.round(m.r * 0.8), i = 0; i < n; i++) {
     const a = roll() * 6.283, d = Math.sqrt(roll()) * m.r * 1.1, x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
