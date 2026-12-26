@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { rng, noise } from '../config.js';
-import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
+import { GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
 import { scene, camera } from './stage.js';
 import { dress, MEADOW, meadowAt, meadowTint, tawnyAt, canopyMap } from './shading.js';
 import { groundNormal, turfDetail, waterNormal, trailSurface, trailBumps, foamMap, pebbleMap } from './textures.js';
@@ -15,7 +15,24 @@ groundMaterial.onBeforeCompile = shader => {
   shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
     diffuseColor.rgb *= 0.34 + texture2D(map, vMapUv).rgb * 0.92 + texture2D(map, vMapUv * 0.31 + 0.47).rgb * 0.26;
     diffuseColor.rgb *= 0.86 + 0.2 * smoothstep(14.0, 50.0, distance(vCanopyPos.xz, cameraPosition.xz));   // far off it stands in for the grass, whose tips are lighter`);
+  landBeyond(shader);
 };
+// The land beyond the course (`beyond`, see there; 0 on the course's own ground) is woods seen from far off: mottled
+// by its crowns, and a little clearer than the haze alone would have it, or nothing of that would show. Then
+// (`beyond` 1 to 2) it sinks into the mist: the very colour that lies below the horizon behind it, so that it
+// has no edge. The haze is put on the finished colour, the sky's before that: hence the conversion here.
+function landBeyond(shader) {
+  shader.vertexShader = 'attribute float beyond;\nvarying float vBeyond;\n' + shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n  vBeyond = beyond;');
+  shader.fragmentShader = 'varying float vBeyond;\n' + shader.fragmentShader.replace('#include <fog_fragment>', /* glsl */`
+    vec3 clearLand = gl_FragColor.rgb;
+    #include <fog_fragment>
+    if (vBeyond > 0.0) {
+      float crowns = dressNoise(vCanopyPos.xz * 0.11) * 0.6 + dressNoise(vCanopyPos.xz * 0.027 + 9.0) * 0.4;
+      clearLand *= 0.25 + 1.5 * smoothstep(0.15, 0.85, crowns);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, clearLand, 0.42 * min(vBeyond, 1.0));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(toneMapping(hazeTowards(fogDir)), 1.0)).rgb, clamp(vBeyond - 1.0, 0.0, 1.0));
+    }`);
+}
 dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
 
 // What the trees drop on the ground: copper leaves under beech and oak, rust-red needles under pine,
@@ -178,18 +195,26 @@ let drawnAt = null;                              // the height of the ground as 
 
 lap('terrain: ground');
 // ── the land beyond: a coarse ring of the same hills, running out until the haze has taken it.
-// Nobody gets near it, so it is coloured as forest seen from far away: canopy, not forest floor. ──
+// Nobody gets near it, so it is coloured as forest seen from far away: canopy, not forest floor. Its
+// surface is that of the crowns too, uneven and some metres up, so the hills out there are not bald.
+// `beyond` says how the ground's shader draws it: 0 to 1 over the first stretch, and on to 2 where it
+// has sunk into the mist, in some places sooner than in others, in hollows before hilltops. ──
 {
   const STEP = 25, RING = 500, L = EXT + RING, n = Math.round(2 * L / STEP), n1 = n + 1;
-  const pos = [], colr = [], uv = [], idx = [], at = new Int32Array(n1 * n1).fill(-1);
+  const pos = [], colr = [], uv = [], beyond = [], idx = [], at = new Int32Array(n1 * n1).fill(-1), middle = (heightRange.min + heightRange.max) / 2;
   const tint = [new THREE.Color(0x5b7030), new THREE.Color(0x27391d), new THREE.Color(0x24351b)], c = new THREE.Color();
   const inner = EXT - STEP;                        // the ring starts one step inside the fine ground, tucked under it
   for (let iz = 0; iz < n1; iz++) for (let ix = 0; ix < n1; ix++) {
     const x = -L + ix * STEP, z = -L + iz * STEP, m = Math.max(Math.abs(x), Math.abs(z));
     if (m < inner - 1) continue;
     at[ix + n1 * iz] = pos.length / 3;
-    pos.push(x, m <= EXT ? groundAt(x, z) - 1.5 : heightAt(x, z), z); uv.push(x / TILE, z / TILE);
-    c.copy(tint[vegClass(x, z)]).multiplyScalar(0.9 + rng() * 0.2);
+    const cls = vegClass(x, z), y = m <= EXT ? groundAt(x, z) - 1.5 : heightAt(x, z), out = ramp(m, EXT, EXT + 75);
+    const crowns = cls ? out * (5 + 14 * noise(x / 34 + 12, z / 34 + 48)) : 0;
+    pos.push(x, y + crowns, z); uv.push(x / TILE, z / TILE);
+    c.copy(tint[cls]).multiplyScalar(0.9 + rng() * 0.2);
+    // the distance goes round the corners, so that the mist does not lie in a square
+    const far = Math.pow(x ** 4 + z ** 4, 0.25) + 260 * (noise(x / 150 + 5, z / 150 + 66) - 0.5) - Math.max(-60, Math.min(120, (y - middle) * 3));
+    beyond.push(out + Math.max(ramp(far, EXT + 90, L - 40), ramp(m, L - 130, L - STEP)));
     colr.push(c.r, c.g, c.b);
   }
   for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
@@ -200,6 +225,7 @@ lap('terrain: ground');
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('beyond', new THREE.Float32BufferAttribute(beyond, 1));
   g.setIndex(idx);
   g.computeVertexNormals();
   scene.add(new THREE.Mesh(g, groundMaterial));
