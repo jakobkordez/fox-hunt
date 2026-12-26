@@ -37,18 +37,21 @@ function ballRound(mesh, balls) {
 // and can be the material to draw those with.
 // `exact` drops the margin: the patch is drawn exactly while its centre is between `near` and `far`,
 // for a pair of layers that dissolve into each other across a band they both cover.
-// `each(mesh, list)` is called for every patch once it is filled, to give it something of its own.
+// `each(mesh, list, { order, x0, x1, z0, z1 })` is called for every patch once it is filled, to give it something of its own.
+// `order` goes with `thin`; the rest is the box its copies stand in.
 // A material with a `reach` (see dress() in shading.js) dissolves nearer to you at the lower quality
 // levels, and the end of the range where it does so moves with it. If each copy dissolves by its own
 // distance (`gone`), a patch is taken out as soon as its nearest copy is past that.
 // `thin: [name, order]` lets a patch have fewer copies the farther it is, by the distances of that `name` in quality.js
 // (`thin`). `order(item)`, from 0 to 1 and always the same, says which: the highest go first. One comes in as
-// you come nearer by growing to its full width over GROW metres, in quarters: it is not suddenly there.
+// you come nearer by growing to its full width over GROW metres: it is not suddenly there. The material's own shader does that
+// (the far trees in plants.js), from what `each` gets of its patch; done here, it would send matrices to the graphics card all the time.
 // `order` is when they are drawn (ORDER in stage.js).
 // `crowd` has the copies that are out of view left out one by one, and those whose shadow is out of view left out of the shadows
 // (arrange(), below): for big patches of things with many triangles, that cast a shadow. Not together with `thin`.
 // Gives back the patches, for drop().
-const LEAD = 12, GROW = 8;
+const LEAD = 12;
+export const GROW = 8;
 export function instances(geo, mat, items, set, { near = 0, far = 400, size = 160, at = it => it, shadow = false, receive = true, exact = false, thin = null, order = 0, crowd = false, each = null } = {}) {
   const buckets = new Map(), made = [];
   for (const it of items) {
@@ -63,7 +66,7 @@ export function instances(geo, mat, items, set, { near = 0, far = 400, size = 16
     if (thin) {                                    // the first to go come last, so that a patch is thinned by drawing fewer of its copies
       const inOrder = list.map(it => [thin[1](it), it]).sort((a, b) => a[0] - b[0]);
       list = inOrder.map(o => o[1]);
-      Object.assign(patch, { order: inOrder.map(o => o[0]), wide: new Float32Array(list.length).fill(1) });
+      patch.order = inOrder.map(o => o[0]);
     }
     const mesh = new THREE.InstancedMesh(geo, mat, list.length), balls = new Float64Array(list.length * 4);
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -78,7 +81,7 @@ export function instances(geo, mat, items, set, { near = 0, far = 400, size = 16
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
     });
     ballRound(mesh, balls);
-    each?.(mesh, list);
+    each?.(mesh, list, { order: patch.order, x0, x1, z0, z1 });
     mesh.castShadow = !!shadow; mesh.receiveShadow = receive; mesh.renderOrder = order;
     if (shadow.isMaterial) mesh.customDepthMaterial = shadow;
     if (crowd) {
@@ -91,7 +94,7 @@ export function instances(geo, mat, items, set, { near = 0, far = 400, size = 16
   };
   for (const [key, list] of buckets) {
     const [cx, cz] = key.split(',').map(Number), margin = exact ? 0 : size * 0.75;
-    const patch = { mesh: null, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near, far, margin, reach: name, end, thin: thin?.[0], order: null, wide: null, crowd, balls: null, need: null, cast: 0, show: 0, at: -1, gone, casts: !!shadow, shown: false, due: 0, x0: 0, x1: 0, z0: 0, z1: 0, fill: () => fill(patch, list) };
+    const patch = { mesh: null, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near, far, margin, reach: name, end, thin: thin?.[0], order: null, crowd, balls: null, need: null, cast: 0, show: 0, at: -1, gone, casts: !!shadow, shown: false, due: 0, x0: 0, x1: 0, z0: 0, z1: 0, fill: () => fill(patch, list) };
     if (!made.length) { patch.fill(); patch.shown = true; scene.add(patch.mesh); if (shadow) casting.add(patch); }       // the first patch is in the scene from the start, so that warmUp() (stage.js) sees one of each kind
     made.push(patch); patches.push(patch);
   }
@@ -108,23 +111,15 @@ export function drop(list, own) {
   }
 }
 
-// How many copies of a patch that is `off` metres away are drawn, and how wide the last of them are. Gives back how far
-// you can go before that has to be asked again.
+// How many copies of a patch that is `off` metres away are drawn: those that have any width there or within the next step.
+// Gives back how far you can go before that has to be asked again.
+const AHEAD = 0.5;
 function thinOut(p, [full, end, least], off) {
-  const { mesh, order, wide } = p, at = mesh.instanceMatrix;
-  let n = 0, first = -1, last = 0;
-  for (; n < order.length; n++) {
-    const until = order[n] < least ? Infinity : full + (end - full) * (1 - order[n]) / (1 - least);      // drawn at its full width up to here
-    const w = Math.min(1, Math.ceil((until + GROW - off) / GROW * 4) / 4);
-    if (!(w > 0)) break;
-    if (w === wide[n]) continue;
-    for (const k of [0, 1, 2, 8, 9, 10]) at.array[n * 16 + k] *= w / wide[n];
-    wide[n] = w; last = n;
-    if (first < 0) first = n;
-  }
-  if (first >= 0) { at.addUpdateRange(first * 16, (last - first + 1) * 16); at.needsUpdate = true; }
+  const { mesh, order } = p;
+  let n = 0;
+  while (n < order.length && (order[n] < least || full + (end - full) * (1 - order[n]) / (1 - least) + GROW > off - AHEAD)) n++;
   mesh.count = n;
-  return off < full ? full - off + 0.5 : off > end + GROW ? off - end - GROW + 0.5 : GROW / 8;
+  return off < full ? full - off + AHEAD : off > end + GROW + AHEAD ? off - end - GROW : AHEAD;
 }
 
 // Put the copies of a patch in order: first those whose shadow may fall in view, then the others that are in view themselves, then

@@ -101,10 +101,12 @@ const GUST = /* glsl */`
 //           only from nearer by, since its leaves are small and it has to stay dense.
 //   smooth  only the smoothed cut edges of `leaves`, for blades that are looked down on.
 //   sway    bends with the wind, more the higher up it is.
-//   fadeOut / fadeIn  [distance, band]: dissolves away, or in, across `band` metres centred on
-//           `distance` from the camera. A pair of these swaps two versions of a thing unseen.
-//           The distance is to the middle of the `patch`-metre square the thing stands in (the
-//           same squares instances() draws by), so a whole patch changes over together.
+//   fadeOut [distance, band]: dissolves away across `band` metres centred on `distance` from the camera,
+//           a pixel at a time.
+//   fadeOut / fadeIn with `patch`: a pair that swaps two versions of a thing unseen (it needs `leaves`). The
+//           distance is to the middle of the `patch`-metre square the thing stands in (the same squares
+//           instances() draws by). At the lower levels its nearest copies change some 20 m from you, where
+//           leaving out pixels shows as a dotted screen: these come and go in steps of the antialiasing's samples.
 //   patchy  drifts between lush and dry over tens of metres, the same way on everything that has it.
 //   reach   the name of a distance in quality.js (`reach`) that the fade shrinks with at the lower
 //           quality levels. instances() draws the patches of such a material by the same distance.
@@ -116,6 +118,8 @@ function liveFade([distance, band], reach) {
   return uniform;
 }
 const SAMPLES = Math.max(1, renderer.getContext().getParameter(renderer.getContext().SAMPLES) | 0);      // of the antialiasing, a pixel: what this machine gives
+const TURNS = 0.3;                                 // the share of the band in which one copy of a `patch` pair changes over: while it does, both versions are drawn
+const turned = (gone, root) => `clamp((${gone} - fract(sin(dot(${root}, vec2(12.9898, 78.233))) * 43758.5453) * ${(1 - TURNS).toFixed(2)}) / ${TURNS.toFixed(2)}, 0.0, 1.0)`;     // how far a copy at `root` has come with that, 0 to 1
 export function dress(material, o = {}) {
   const before = material.onBeforeCompile;
   if (o.leaves || o.smooth) material.alphaToCoverage = true;
@@ -145,8 +149,12 @@ export function dress(material, o = {}) {
             float swayH = max(0.0, position.y - 1.2), swayT = uWind * 0.8 + dressRoot.x * 0.05 + dressRoot.z * 0.04, swayG = gustAt(dressRoot.xz);
             transformed.xz += (vec2(sin(swayT) + 0.5 * sin(swayT * 2.3 + 1.7), 0.6 * cos(swayT * 0.8)) * (0.6 + 1.3 * swayG) + windIn(instanceMatrix) * swayG * 1.6) * swayH * swayH * 0.0015;
             transformed.xz += (0.0028 + 0.0055 * swayG) * swayH * vec2(sin(uWind * 3.1 + position.x * 2.3 + position.y * 1.7 + dressRoot.x), cos(uWind * 2.7 + position.z * 2.1 + dressRoot.z));` : ''}
-          ${o.fadeOut ? `if (vFadeD > uFade.x + uFade.y) transformed *= 0.0;` : ''}
-          ${o.fadeIn ? `if (vFadeD < uFade.x) transformed *= 0.0;` : ''}
+          ${o.patch ? /* glsl */`
+            // How much of a pixel's samples this version fills. The picture comes in first, behind the shape, and only then the
+            // shape goes: there is no gap to see through. Each tree has its own stretch of the band for it.
+            float changed = ${turned('(vFadeD - uFade.x) / uFade.y', 'dressRoot.xz')};
+            vFadeD = floor(min(1.0, ${o.fadeOut ? '2.0 - 2.0 * changed' : '2.0 * changed'}) * ${SAMPLES}.0 + 0.5) / ${SAMPLES}.0;
+            if (vFadeD <= 0.0) transformed *= 0.0;` : o.fadeOut ? 'if (vFadeD > uFade.x + uFade.y) transformed *= 0.0;' : ''}
         #endif`)
       .replace('#include <project_vertex>', /* glsl */`
         #include <project_vertex>
@@ -177,13 +185,16 @@ export function dress(material, o = {}) {
         return mix(vec3(0.9, 1.0, 0.88), vec3(1.2, 1.07, 0.72), dry) * (0.88 + 0.24 * dressNoise(p * 0.55 + 5.0));
       }
       ${shader.fragmentShader}`;
-    if (fade) fs = fs.replace('#include <clipping_planes_fragment>', /* glsl */`
+    if (fade && !o.patch) fs = fs.replace('#include <clipping_planes_fragment>', /* glsl */`
       #include <clipping_planes_fragment>
       {
         float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         float gone = (vFadeD - uFade.x) / uFade.y;
-        if (${o.fadeOut ? 'gone > dither' : 'gone <= dither'}) discard;
+        if (gone > dither) discard;
       }`);
+    if (o.patch && o.fadeOut) fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
+      #include <alphatest_fragment>
+      diffuseColor.a *= vFadeD;`);
     if (o.patchy) fs = fs.replace('#include <color_fragment>', /* glsl */`
       #include <color_fragment>
       diffuseColor.rgb *= dressPatch(vCanopyPos.xz);`);
@@ -215,7 +226,7 @@ export function dress(material, o = {}) {
     // what the antialiasing has: for anything between, the graphics card lays a chequered pattern over the tree.
     if (o.volume === 'card') fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
       if (diffuseColor.a < alphaTest) discard;
-      diffuseColor.a = floor(diffuseColor.a * ${SAMPLES}.0 + 0.5) / ${SAMPLES}.0;     // quarters with four samples a pixel; with one it is all or nothing
+      diffuseColor.a = floor(diffuseColor.a * ${o.patch ? 'vFadeD * ' : ''}${SAMPLES}.0 + 0.5) / ${SAMPLES}.0;     // quarters with four samples a pixel; with one it is all or nothing
       if (diffuseColor.a <= 0.0) discard;`);
     if (o.volume) fs = fs
       .replace('#include <normal_fragment_begin>', /* glsl */`
@@ -254,17 +265,19 @@ export function dress(material, o = {}) {
   return material;
 }
 
-// What casts the shadow of a thing that dissolves away from the camera (`fadeOut`, with no `patch`):
+// What casts the shadow of a thing that dissolves away from the camera (`fadeOut`, with the same `patch` if it has one):
 // the shadow dissolves with it, or it would lie on the ground with nothing standing there. The
 // shadow is drawn from the sun, so where you are is read off the middle of the square it covers.
-export function fadingShadow(map, alphaTest, fade, reach) {
-  const m = new THREE.MeshDepthMaterial({ map, alphaTest, side: THREE.DoubleSide }), uFade = liveFade(fade, reach);
+export function fadingShadow(map, alphaTest, fade, reach, patch = 0) {
+  const m = new THREE.MeshDepthMaterial({ map, alphaTest, side: THREE.DoubleSide }), uFade = liveFade(fade, reach), uPatch = { value: patch };
   m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { uShadowCentre: shared.uShadowCentre, uFade });
-    shader.vertexShader = 'uniform vec3 uShadowCentre;\nuniform vec2 uFade;\nvarying float vGone;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
+    Object.assign(shader.uniforms, { uShadowCentre: shared.uShadowCentre, uFade, uPatch });
+    shader.vertexShader = 'uniform vec3 uShadowCentre;\nuniform vec2 uFade;\nuniform float uPatch;\nvarying float vGone;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
       #include <begin_vertex>
-      vGone = (distance(instanceMatrix[3].xz, uShadowCentre.xz) - uFade.x) / uFade.y;
-      if (vGone > 1.0) transformed *= 0.0;`);
+      vec2 root = instanceMatrix[3].xz;
+      vGone = (distance(uPatch > 0.0 ? (floor(root / uPatch) + 0.5) * uPatch : root, uShadowCentre.xz) - uFade.x) / uFade.y;
+      if (uPatch > 0.0) vGone = ${turned('vGone', 'root')};
+      if (vGone >= 1.0) transformed *= 0.0;`);
     shader.fragmentShader = 'varying float vGone;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', /* glsl */`
       #include <clipping_planes_fragment>
       if (vGone > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;`);
