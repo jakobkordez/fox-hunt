@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
-import { scene, clock, renderer, warmUp, warmShadows } from './stage.js';
+import { scene, clock, renderer, warmUp, warmShadows, shadowShows } from './stage.js';
 import { treeAtlas, atlasTile, grassTuft, hayTuft, flowerTuft, sedgeTuft, herbTop, brushTuft, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
 import { dress, fadingShadow, MEADOW } from './shading.js';
@@ -747,9 +747,11 @@ export function updateGrass(x, z) {
   }
   for (const [key, meshes] of squares) {
     const [cx, cz] = key.split(',').map(Number), far = Math.hypot((cx + 0.5) * SQUARE - x, (cz + 0.5) * SQUARE - z);
-    for (const mesh of meshes) if (mesh.userData.drawn) {
-      mesh.count = mesh.userData.drawn[grass.share];
-      mesh.visible = grass.reach === 1 || far < REACH * grass.reach + SQUARE * 0.75;
+    for (const mesh of meshes) {
+      if (mesh.userData.drawn) {
+        mesh.count = mesh.userData.drawn[grass.share];
+        mesh.visible = grass.reach === 1 || far < REACH * grass.reach + SQUARE * 0.75;
+      } else mesh.castShadow = shadowShows(mesh.boundingSphere);       // brush
     }
     if (far < REACH + SQUARE * 2.5) continue;
     for (const mesh of meshes) { scene.remove(mesh); mesh.dispose(); }

@@ -5,7 +5,7 @@
 // that many hidden things cost more, each frame, than drawing the ones that show.
 
 import * as THREE from 'three';
-import { scene } from './stage.js';
+import { scene, shadowShows } from './stage.js';
 import { quality } from './quality.js';
 
 const patches = [], dummy = new THREE.Object3D(), tint = new THREE.Color(), middle = new THREE.Vector3();
@@ -65,18 +65,20 @@ export function instances(geo, mat, items, set, { near = 0, far = 400, size = 16
     mesh.matrixAutoUpdate = false;                 // it never moves: the copies carry their own places
     const [cx, cz] = key.split(',').map(Number);
     const margin = exact ? 0 : size * 0.75;
-    patches.push({ mesh, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near, far, margin, reach: name, end, shown: example });
+    patches.push({ mesh, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near, far, margin, reach: name, end, casts: !!shadow, shown: example });
     if (example) scene.add(mesh);
     example = false;
   }
 }
 
+// Those that cast shadows are asked every frame whether any of it falls where you look.
 export function cull(x, z) {
   const { reach } = quality.settings;
   for (const p of patches) {
     const d = Math.hypot(p.x - x, p.z - z);
     const near = p.end === 'near' ? p.near * reach[p.reach] : p.near, far = p.end === 'far' ? p.far * reach[p.reach] : p.far;
     const show = (!near || d >= near + p.margin) && d < far + p.margin;
+    if (show && p.casts) p.mesh.castShadow = shadowShows(p.mesh.boundingSphere);
     if (show === p.shown) continue;
     p.shown = show;
     if (show) scene.add(p.mesh); else scene.remove(p.mesh);
