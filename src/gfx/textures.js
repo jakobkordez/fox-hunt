@@ -538,21 +538,25 @@ export const brushTuft = finish(makeCanvas(1024, (ctx, size) => {
   pass(12925);
 }), { repeat: false });
 
-// ── a fern frond: a rib with rows of leaflets that shorten towards the tip (the top edge) ──
-export const fernFrond = finish(makeCanvas(256, (ctx, size) => {
-  const mid = size / 2;
-  ctx.strokeStyle = strokeColour(88, 34, 22); ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.moveTo(mid, size); ctx.lineTo(mid, 6); ctx.stroke();
-  for (let y = size - 10; y > 8; y -= 11) {
-    const t = 1 - y / size, reach = mid * 0.95 * Math.sin(Math.PI * (0.12 + 0.88 * (1 - t))) * (0.35 + 0.65 * (1 - t * t));
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = strokeColour(84 + rnd() * 22, 38 + rnd() * 14, 24 + rnd() * 14 + t * 8);
-      ctx.beginPath(); ctx.moveTo(mid, y + 5);
-      ctx.quadraticCurveTo(mid + side * reach * 0.6, y + 3, mid + side * reach, y - 9 - rnd() * 4);
-      ctx.quadraticCurveTo(mid + side * reach * 0.5, y - 8, mid, y - 5);
-      ctx.fill();
+// ── a fern frond: a rib with rows of toothed leaflets that shorten towards the tip (the top edge) ──
+export const fernFrond = finish(makeCanvas(512, (ctx, size) => {
+  const own = mulberry32(2718), mid = size / 2;
+  // Each leaflet is a rib of its own set with rounded teeth, longest next to the main rib.
+  for (let y = size - 18; y > 10; y -= 22) for (const side of [-1, 1]) {
+    const t = 1 - y / size, reach = mid * (0.92 + own() * 0.05) * Math.sin(Math.PI * (0.12 + 0.88 * (1 - t))) * (0.35 + 0.65 * (1 - t * t)), y0 = y + (side > 0 ? 9 : 0), rise = 12 + own() * 16;
+    const hue = 84 + own() * 22, sat = 38 + own() * 14, light = 25 + own() * 14 + t * 8;
+    ctx.fillStyle = strokeColour(hue, sat, light); ctx.beginPath();
+    for (let d = 3; d < reach; d += 7) {
+      const f = d / reach, x = mid + side * d, yy = y0 - rise * f * f, tooth = 8.5 * Math.pow(1 - f, 0.5) + 2;
+      for (const up of [-1, 1]) { ctx.moveTo(x - side * 4, yy); ctx.quadraticCurveTo(x - side, yy + up * tooth * 1.15, x + side * 5.5, yy + up * tooth * 0.85); ctx.quadraticCurveTo(x + side * 6.5, yy + up * tooth * 0.3, x + side * 5, yy); }
     }
+    ctx.fill();
+    ctx.strokeStyle = strokeColour(hue - 6, sat, light - 6); ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(mid, y0); ctx.quadraticCurveTo(mid + side * reach * 0.6, y0, mid + side * reach, y0 - rise); ctx.stroke();
   }
+  ctx.fillStyle = strokeColour(80, 32, 26);
+  ctx.beginPath(); ctx.moveTo(mid - 4, size); ctx.lineTo(mid, 10); ctx.lineTo(mid + 4, size); ctx.fill();
+  pass(176);                                     // what it once drew from the common source (see the brush)
 }), { repeat: false });
 
 // ── the control flag: each face split diagonally, white over orange ──
