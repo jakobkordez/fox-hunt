@@ -134,3 +134,7 @@ come from the seed, so the same seed and format always give the same course.
 
 For automated checks, `?mute=1` silences the page and `window.ardf` exposes the game state and a
 deterministic `update(dt)` step.
+
+## Licence
+
+[MIT](LICENSE).
