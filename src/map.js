@@ -137,7 +137,28 @@ function drawBearing(x, z, yaw, color) {
   mctx.beginPath(); mctx.arc(x0, y0, 6 * U, 0, 7); mctx.fill();
 }
 
+// The canvas is large, so it is drawn again only when something on it has changed. Whatever
+// drawMap() shows has to be in mapShows() as well, or the map will not follow it. A bearing, a
+// placing and a ghost are each a new object every time, and bearings only come and go at the end
+// of the list, so the last one stands for them all.
+const mapShows = () => [bearings.at(-1), S.placing, S.ghost, S.mode, S.test, foxes.filter(f => f.found).length];
+let shown = null, at = null;           // what is on the canvas now, and where it has you
+// You have moved enough to see when the arrow, or its tip as it turns, has gone a quarter of a
+// screen pixel. The canvas is shown smaller than it is, so that is up to a pixel or two of its own.
+const seenStep = () => 0.25 * Math.max(1, MS / (mapEl.clientWidth * devicePixelRatio || MS));
+function mapChanged() {
+  const now = mapShows(), step = S.mode === 'arcade' ? seenStep() : 0;
+  const moved = S.mode === 'arcade' && !(at && step === at.step && Math.abs(player.yaw - at.yaw) * 20 * U < step
+    && Math.hypot(player.x - at.x, player.z - at.z) * MS / CFG.worldSize < step);
+  if (shown && !moved && now.every((v, i) => v === shown[i])) return false;
+  shown = now; at = { x: player.x, z: player.z, yaw: player.yaw, step };
+  return true;
+}
+// The browser may take a canvas away (a graphics driver restart) and give it back empty.
+for (const c of [mapEl, mapBase]) c.addEventListener('contextrestored', () => { painted = false; shown = null; });
+
 export function drawMap() {
+  if (!mapChanged()) return;
   if (!painted) paintBase();
   mctx.drawImage(mapBase, 0, 0);
   for (const b of bearings) drawBearing(b.x, b.z, b.yaw, b.color);

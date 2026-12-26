@@ -210,13 +210,13 @@ function frame(now) {
   const drawn = frameCount ? 0 : performance.now();
   render();
   if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); setTimeout(reportShaders, 3000); }
-  if (S.placing || ++frameCount % 3 === 0) drawMap();   // the map is a big canvas; 20 Hz is plenty
+  if (S.placing || ++frameCount % 3 === 0) drawMap();   // at most 20 Hz, and only when something on it has changed
   drawCompass();
 }
 requestAnimationFrame(frame);
 
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, receiverLevel, activeFox, surfaceAt };
+window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, receiverLevel, activeFox, surfaceAt, drawMap };
 
 import { lap, laps } from './config.js';
 lap('start');

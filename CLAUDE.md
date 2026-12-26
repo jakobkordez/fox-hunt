@@ -14,6 +14,9 @@ See README.md for the file map.
   `update(dt)`, `render()`, `renderStats()` (triangles and draw calls of the last frame), `stage`
   (scene, camera, renderer, sun), `plants` (`treeCount`, `speciesOf(tree)`, `shapeOf(tree)`),
   `finish` (`glow`, `grade`), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`.
+- `window.ardf.drawMap()` draws the map if anything on it has changed (`render()` does not call it).
+  Anything new drawn on the map must also be listed in `mapShows()` in `src/map.js`, or it will not
+  appear until something else changes.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
   Loading ends at `first frame: drawing`; the map's base is painted after that, on first use
   (`map: base painted`). Shader compiling is the slowest single part: anything new that is only
