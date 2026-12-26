@@ -88,6 +88,9 @@ See README.md for the file map.
   moves nothing else a seed gives but what is named at `npm test` above. A stream that ends in a marsh runs into one (`stream.pool`).
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
+  There are two pictures a shape, one for each crossed card. How thin a card is drawn goes in quarters (`volume: 'card'`
+  in `dress()`): any other alpha makes the graphics card lay a chequered pattern over far trees. To compare the two
+  versions, stand inside the change-over band, where both are in the scene, and set each material's `uFade` by hand.
 - Leaves part at the camera: `part` in `dress()` (`src/gfx/shading.js`) thins a material out within
   about 1.3 m of the eye (`part: true` for tree leaves, sparing bark; `part: 'all'` for the thicket
   brush). Grass and other tufts follow the slope at their foot (up to a slope of 1.2); the brush does not.

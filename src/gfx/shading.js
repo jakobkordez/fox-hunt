@@ -91,7 +91,7 @@ const GUST = /* glsl */`
 //           metres (a tree's own trunk and lower boughs; its top is in the sun).
 //   volume  lit as part of a rounded mass: soft light that wraps round, the far side of a leaf
 //           card a little darker instead of lit backwards. 'card' leaves out the darker far
-//           side, for a whole tree drawn on a card.
+//           side, for a whole tree drawn on a card, and lets it be half see-through where its leaves are thin.
 //   leaves  for cut-out leaf cards: their cut edges are smoothed (with the antialiasing the
 //           canvas already has), and a card seen edge-on fades out instead of showing as a line.
 //   part    leaves within arm's reach of the camera thin out and are gone before they are against
@@ -202,6 +202,12 @@ export function dress(material, o = {}) {
         if (reachD < 1.7 && !isBark) diffuseColor.a *= smoothstep(0.45, 1.35, reachD + (dressNoise(vMapUv * vec2(120.0, 90.0)) - 0.5) * 0.6);`}
       }
       #include <alphatest_fragment>`);
+    // Most of a far tree's picture is pixels partly full of leaves. Each covers as much of the screen as it is full,
+    // and is not sharpened to all or nothing: thin crowns would close up, thin trunks go. In quarters, which is
+    // what the antialiasing has: for anything between, the graphics card lays a chequered pattern over the tree.
+    if (o.volume === 'card') fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
+      if (diffuseColor.a < alphaTest) discard;
+      diffuseColor.a = floor(diffuseColor.a * 4.0 + 0.5) * 0.25;`);
     if (o.volume) fs = fs
       .replace('#include <normal_fragment_begin>', /* glsl */`
         #include <normal_fragment_begin>
