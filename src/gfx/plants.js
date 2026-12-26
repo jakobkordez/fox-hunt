@@ -686,7 +686,7 @@ export function speciesOf(t) {
   return larchOn(x, z, mix) ? 'larch' : mix < 0.4 ? 'fir' : 'spruce';
 }
 // A tree stands at the edge when there is open land within a few steps of it.
-const atEdge = t => t.cls === 1 && [[9, 0], [-9, 0], [0, 9], [0, -9]].some(([dx, dz]) => vegClass(t.x + dx, t.z + dz) === 0);
+const atEdge = ({ cls, x, z }) => cls === 1 && (vegClass(x + 9, z) === 0 || vegClass(x - 9, z) === 0 || vegClass(x, z + 9) === 0 || vegClass(x, z - 9) === 0);
 
 // A tree's species and which of its shapes it takes.
 export const shapeOf = t => { const kind = speciesOf(t); return t.pole ? ['pole', poleShape(t, kind)] : [kind, SPECIES[kind].choose(atEdge(t), own(t, 1))]; };
@@ -762,16 +762,22 @@ const ballAbove = geo => {
 };
 const nearLists = new Map(), farLists = new Map();
 export const treeCount = {};
+const kinds = new Map([FOREST, THICKET, POLES].map(lod => [lod, new Map()]));      // where the lists of a kind and shape are, without putting its name together for every tree
 for (const t of trees) {
-  const [kind, shape] = shapeOf(t), spec = SPECIES[kind], lod = t.pole ? POLES : t.cls === 2 ? THICKET : FOREST, key = shape + lod.size;
-  if (!nearLists.has(kind + key)) nearLists.set(kind + key, { spec, shape, lod, list: [] });
-  nearLists.get(kind + key).list.push(t);
-  if (spec.far) {
-    if (!farLists.has(kind + key)) farLists.set(kind + key, { spec, shape, lod, list: [] });
-    farLists.get(kind + key).list.push(t);
+  const [kind, shape] = shapeOf(t), lod = t.pole ? POLES : t.cls === 2 ? THICKET : FOREST, shapes = kinds.get(lod);
+  let ofKind = shapes.get(kind);
+  if (!ofKind) shapes.set(kind, ofKind = new Map());
+  let lists = ofKind.get(shape);
+  if (!lists) {
+    const spec = SPECIES[kind], key = kind + shape + lod.size;
+    ofKind.set(shape, lists = { near: [], far: spec.far ? [] : null });
+    nearLists.set(key, { spec, shape, lod, list: lists.near });
+    if (spec.far) farLists.set(key, { spec, shape, lod, list: lists.far });
+    treeCount[kind + ' ' + shape] ??= 0;
   }
-  treeCount[kind + ' ' + shape] = (treeCount[kind + ' ' + shape] || 0) + 1;
+  lists.near.push(t); lists.far?.push(t);
 }
+for (const shapes of kinds.values()) for (const [kind, ofKind] of shapes) for (const [shape, lists] of ofKind) treeCount[kind + ' ' + shape] += lists.near.length;
 for (const { spec, shape, lod, list } of nearLists.values()) {
   spec.stand ??= standFor(spec);
   spec.built ??= {};

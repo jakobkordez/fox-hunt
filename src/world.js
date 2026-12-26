@@ -1,7 +1,7 @@
 // The world as data: terrain, the course, and everything on the map. No rendering here.
 // Generation runs once, top to bottom, drawing from the seeded rng, so a seed fixes the course.
 
-import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, lap, seed, mulberry32 } from './config.js';
+import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, steadyNoise, lap, seed, mulberry32 } from './config.js';
 
 // ───────────────────────── Terrain ─────────────────────────
 // The land is made of forms of several sizes, one laid on the other (heightAt; how high each is, is in CFG): the lie
@@ -35,12 +35,14 @@ export const gullies = [];       // { ax, az, bx, bz, w, depth }: a trench from 
 }
 // Is this point on a hill? `margin` widens (or narrows) the hills.
 export const onHill = (p, margin = 1) => hills.some(k => Math.hypot(p.x - k.x, p.z - k.z) < k.r * margin);
+// Each form has a noise of its own that remembers its last cell: mostly the next question is about a place close by.
+const bendX = steadyNoise(), bendZ = steadyNoise(), valley = steadyNoise(), quiet = steadyNoise(), lie = steadyNoise(), rolling = steadyNoise(), spur = steadyNoise(), knoll = steadyNoise(), bump = steadyNoise(), stepped = steadyNoise();
 export function heightAt(x, z) {
   // Valleys wind along where a slow noise passes through its middle: 0 on their floors, 1 on the broad heights between them.
-  const bx = (noise(x / 130 + 20, z / 130 + 60) - 0.5) * 56, bz = (noise(x / 130 + 25, z / 130 + 65) - 0.5) * 56;      // no valley's side is straight
-  const side = smooth(Math.min(1, Math.abs(2 * noise((x + bx) / VALLEYS + 30, (z + bz) / VALLEYS + 30) - 1) / 0.7));
+  const bx = (bendX(x / 130 + 20, z / 130 + 60) - 0.5) * 56, bz = (bendZ(x / 130 + 25, z / 130 + 65) - 0.5) * 56;      // no valley's side is straight
+  const side = smooth(Math.min(1, Math.abs(2 * valley((x + bx) / VALLEYS + 30, (z + bz) / VALLEYS + 30) - 1) / 0.7));
   // Round the start, which has its place whatever the land is like, the ground is gentle.
-  const home = smooth(clamp01((Math.hypot(x, z - (HALF - 100)) - 20) / 140)), up = 0.5 + (side - 0.5) * home;
+  const sz = z - (HALF - 100), home = x * x + sz * sz > 161 * 161 ? 1 : smooth(clamp01((Math.hypot(x, sz) - 20) / 140)), up = 0.5 + (side - 0.5) * home;
   // The hills, and how far up one this is: 0 at its foot and beyond, 1 on its top.
   let hill = 0, onIt = 0;
   for (const k of hills) {
@@ -51,20 +53,22 @@ export function heightAt(x, z) {
     if (t < 1) { hill += k.h * (1 - t * t) * (1 - t * t); onIt = Math.max(onIt, 1 - t * t); }
   }
   // The smaller forms leave the valley floors alone, some quiet patches, and what is steep already.
-  const calm = clamp01((noise(x / 170 + 70, z / 170 + 75) - 0.3) / 0.25);
+  const calm = clamp01((quiet(x / 170 + 70, z / 170 + 75) - 0.3) / 0.25);
   const forms = (0.12 + 0.88 * up) * (0.15 + 0.85 * calm) * home * (1 - 0.75 * Math.min(1, onIt * 2));
-  let h = CFG.landRise * smooth(noise(x / 800 + 10, z / 800 + 10))  // the lie of the land
+  let h = CFG.landRise * smooth(lie(x / 800 + 10, z / 800 + 10))  // the lie of the land
     + CFG.valleyDepth * up
-    + 9 * noise(x / 230 + 50, z / 230 + 50)                          // rolling ground
-    + forms * (CFG.spurs * (noise(x / 105 + 110, z / 105 + 115) - 0.5) + CFG.knolls * (noise(x / 52 + 120, z / 52 + 125) - 0.5))
-    + 1.1 * noise(x / 36 + 90, z / 36 + 90);                         // bumps and hollows underfoot
+    + 9 * rolling(x / 230 + 50, z / 230 + 50)                          // rolling ground
+    + forms * (CFG.spurs * (spur(x / 105 + 110, z / 105 + 115) - 0.5) + CFG.knolls * (knoll(x / 52 + 120, z / 52 + 125) - 0.5))
+    + 1.1 * bump(x / 36 + 90, z / 36 + 90);                         // bumps and hollows underfoot
   // Here and there a hillside goes down in steps: the height is held back, and then hurries on.
-  const steps = CFG.terraces * home * (1 - Math.min(1, onIt * 3)) * clamp01((noise(x / 140 + 130, z / 140 + 135) - 0.6) / 0.15);
+  const steps = CFG.terraces * home * (1 - Math.min(1, onIt * 3)) * clamp01((stepped(x / 140 + 130, z / 140 + 135) - 0.6) / 0.15);
   if (steps > 0) h -= steps * STEP / 6.283 * Math.sin(h / STEP * 6.283);
   h += hill;
   for (const g of gullies) {
     const dx = g.bx - g.ax, dz = g.bz - g.az, f = Math.max(0, Math.min(1, ((x - g.ax) * dx + (z - g.az) * dz) / (dx * dx + dz * dz)));
-    const t = Math.hypot(x - g.ax - dx * f, z - g.az - dz * f) / (g.w * (0.85 + 0.3 * noise(x / 50 + g.ax, z / 50 + g.az)));
+    const ox = x - g.ax - dx * f, oz = z - g.az - dz * f;
+    if (ox * ox + oz * oz > g.w * g.w * 1.4) continue;               // wider than it can be: `t` would be over 1
+    const t = Math.hypot(ox, oz) / (g.w * (0.85 + 0.3 * noise(x / 50 + g.ax, z / 50 + g.az)));
     if (t < 1) h -= g.depth * (1 - t * t) * (1 - t * t) * Math.sin(Math.PI * Math.min(1, 0.08 + f * 0.92));   // shallow where it begins and ends
   }
   return h;
@@ -83,11 +87,13 @@ const fallAt = (x, z, r) => {
 export const GRID = 5, EXT = HALF + 250, GN = Math.round(2 * EXT / GRID), GN1 = GN + 1;
 export const GH = new Float32Array(GN1 * GN1);
 let hMin = Infinity, hMax = -Infinity;
-for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) {
+// The long loops of this file each stand in a function of their own: as part of the file's own run, which is
+// thousands of lines long, the browser is slow to make fast code of them.
+(() => { for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) {
   const x = -EXT + ix * GRID, z = -EXT + iz * GRID, h = heightAt(x, z);
   GH[ix + GN1 * iz] = h;
   if (Math.abs(x) <= HALF && Math.abs(z) <= HALF) { hMin = Math.min(hMin, h); hMax = Math.max(hMax, h); }
-}
+} })();
 export const heightRange = { min: hMin, max: hMax };
 // The ground as the grid has it, before the trails are benched into it.
 export function baseAt(x, z) {
@@ -127,21 +133,30 @@ class PointIndex {
   constructor(cell = 10) {
     this.cell = cell; this.half = Math.ceil((EXT + 50) / cell); this.n = 2 * this.half;
     this.cells = new Array(this.n * this.n).fill(null); this.last = null;
+    this.about = new Uint8Array(this.n * this.n);  // 1 where the cell or one of the eight round it has ever had a point: elsewhere there is nothing to look for at reach 1
   }
   at(cx, cz) { return cx >= -this.half && cz >= -this.half && cx < this.half && cz < this.half ? (cx + this.half) * this.n + cz + this.half : -1; }
   add(x, z, data) {
     const k = this.at(Math.floor(x / this.cell), Math.floor(z / this.cell));
-    if (k >= 0) (this.cells[k] ??= []).push({ x, z, data });
+    if (k < 0) return;
+    if (!this.cells[k]) {
+      this.cells[k] = [];
+      const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const o = this.at(cx + dx, cz + dz); if (o >= 0) this.about[o] = 1; }
+    }
+    this.cells[k].push({ x, z, data });
   }
   remove(x, z, data) {
     const k = this.at(Math.floor(x / this.cell), Math.floor(z / this.cell));
     if (k >= 0) this.cells[k] = this.cells[k]?.filter(p => p.data !== data || p.x !== x || p.z !== z) ?? null;
   }
+  nothing(cx, cz, reach) { const k = reach === 1 ? this.at(cx, cz) : -1; return k >= 0 && this.about[k] === 0; }
   each(x, z, reach, fn) {
     const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
+    if (this.nothing(cx, cz, reach)) return;
     for (let dx = -reach; dx <= reach; dx++) for (let dz = -reach; dz <= reach; dz++) {
-      const k = this.at(cx + dx, cz + dz);
-      if (k >= 0) this.cells[k]?.forEach(fn);
+      const k = this.at(cx + dx, cz + dz), cell = k >= 0 ? this.cells[k] : null;
+      if (cell) for (let i = 0; i < cell.length; i++) fn(cell[i]);
     }
   }
   // Distance to the nearest point, exact up to reach × cell (Infinity beyond). `pad(data)` is
@@ -150,6 +165,7 @@ class PointIndex {
     const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
     let best = Infinity;
     this.last = null;
+    if (this.nothing(cx, cz, reach)) return best;
     for (let dx = -reach; dx <= reach; dx++) for (let dz = -reach; dz <= reach; dz++) {
       const k = this.at(cx + dx, cz + dz), cell = k >= 0 ? this.cells[k] : null;
       if (cell) for (const p of cell) {
@@ -243,10 +259,11 @@ export function waterAt(x, z) {
   const p = streamIndex.last;
   return !p.under && groundAt(x, z) < p.y + 0.1;
 }
+const marshPlaces = Float64Array.from(marshes.flatMap(m => [m.x, m.z, m.r, m.r * m.r * 1.69]));     // the same in one row of numbers: this is asked for every tree, tuft and corner of the ground
 export function marshAt(x, z) {
-  for (const m of marshes) {
-    const dd = (x - m.x) * (x - m.x) + (z - m.z) * (z - m.z);
-    if (dd < m.r * m.r * 1.69 && Math.sqrt(dd) < m.r * (0.7 + 0.6 * noise(x / 16 + 7, z / 16 + 3))) return true;   // ragged edge
+  for (let i = 0; i < marshPlaces.length; i += 4) {
+    const dx = x - marshPlaces[i], dz = z - marshPlaces[i + 1], r = marshPlaces[i + 2], dd = dx * dx + dz * dz;
+    if (dd < marshPlaces[i + 3] && Math.sqrt(dd) < r * (0.7 + 0.6 * noise(x / 16 + 7, z / 16 + 3))) return true;   // ragged edge
   }
   return false;
 }
@@ -358,9 +375,9 @@ function skirtHills(pts) {
     if (Math.abs(cv) > R + 45 || cu < -R || cu > len + R) continue;
     let side = cv > 0 ? -1 : 1;
     if (k.small) {               // smaller than the path's own wander: only if it really comes through, and on the side it is on
-      let near = pts[0];
-      for (const p of pts) if (dist(p, k) < dist(near, k)) near = p;
-      if (dist(near, k) >= R) continue;
+      let near = pts[0], least = dist(near, k);
+      for (const p of pts) { const d = dist(p, k); if (d < least) { near = p; least = d; } }
+      if (least >= R) continue;
       side = (near.z - a.z) * ux - (near.x - a.x) * uz >= cv ? 1 : -1;
     }
     for (const p of pts) {
@@ -408,33 +425,40 @@ function easeClimb(pts, type, open) {                // `open`: a dead end, whic
       while (j < pts.length - 1 && (pts[j].x - a.x) * ux + (pts[j].z - a.z) * uz < i * du) j++;
       line[i] = (pts[j].z - a.z) * ux - (pts[j].x - a.x) * uz;
     }
-    const at = (i, k) => { const v = line[i] + (k - M) * EASY.across; return { x: a.x + ux * i * du - uz * v, z: a.z + uz * i * du + ux * v, v }; };
-    const near = cabins.map(c => { const own = Math.min(dist(a, c), dist(b, c)); return { c, R: own > HOMESTEAD + 1 ? HOMESTEAD : own - 0.6 }; });
+    const aside = (i, k) => line[i] + (k - M) * EASY.across, at = (i, k) => { const v = line[i] + (k - M) * EASY.across; return { x: a.x + ux * i * du - uz * v, z: a.z + uz * i * du + ux * v, v }; };
+    const near = cabins.map(c => { const own = Math.min(dist(a, c), dist(b, c)); return { x: c.x, z: c.z, R: own > HOMESTEAD + 1 ? HOMESTEAD : own - 0.6 }; }), close = [];
+    const isIn = (x, z, b, r) => (x - b.x) * (x - b.x) + (z - b.z) * (z - b.z) < r * r;
     const from = new Int8Array((n + 1) * W);
-    let cost = new Float64Array(W).fill(Infinity), was = null;
+    let cost = new Float64Array(W).fill(Infinity), was = new Float64Array(4 * W), row = new Float64Array(4 * W);      // of the last station and of this one, for every place its x, z, how far aside and how high
     for (let i = 0; i <= n; i++) {
-      const row = [], next = new Float64Array(W).fill(Infinity), reach = Math.min(M, Math.floor((open ? i : Math.min(i, n - i)) * turn / 1.5));
+      const next = new Float64Array(W).fill(Infinity), reach = Math.min(M, Math.floor((open ? i : Math.min(i, n - i)) * turn / 1.5));
       for (let k = M - reach; k <= M + reach; k++) {
-        const p = row[k] = at(i, k);
-        p.h = baseAt(p.x, p.z);
+        const pv = aside(i, k), px = a.x + ux * i * du - uz * pv, pz = a.z + uz * i * du + ux * pv, ph = baseAt(px, pz);
+        row[4 * k] = px; row[4 * k + 1] = pz; row[4 * k + 2] = pv; row[4 * k + 3] = ph;
         if (!i) { next[k] = 0; continue; }
         let own = 0.15 * ((k - M) / M) ** 2 * du;
-        if (Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF - 12) own += 8 * du;
-        for (const { c, R } of near) if (within(p.x, p.z, c, R)) own += 20 * du;
-        const close = near.filter(({ c, R }) => within(p.x, p.z, c, R + du));      // so near a building the way from the last station counts too
-        for (const h of hills) if (within(p.x, p.z, h, h.r * 0.85)) own += du;
-        own += cut * Math.max(0, Math.abs(baseAt(p.x - uz * 3, p.z + ux * 3) - baseAt(p.x + uz * 3, p.z - ux * 3)) / 6 - 0.25) * du;       // a bench across a steep slope wants high banks
-        if (streamDist(p.x, p.z) < 6) own += 0.8 * du;
-        if (i > 2 && i < n - 2 && laid.dist(p.x, p.z) < 7) own += 0.8 * du;
+        if (Math.max(Math.abs(px), Math.abs(pz)) > HALF - 12) own += 8 * du;
+        close.length = 0;
+        for (const b of near) {
+          if (isIn(px, pz, b, b.R)) own += 20 * du;
+          if (isIn(px, pz, b, b.R + du)) close.push(b);                          // so near a building the way from the last station counts too
+        }
+        for (const h of hills) if ((px - h.x) * (px - h.x) + (pz - h.z) * (pz - h.z) < h.r * 0.85 * (h.r * 0.85)) own += du;
+        own += cut * Math.max(0, Math.abs(baseAt(px - uz * 3, pz + ux * 3) - baseAt(px + uz * 3, pz - ux * 3)) / 6 - 0.25) * du;       // a bench across a steep slope wants high banks
+        if (streamDist(px, pz) < 6) own += 0.8 * du;
+        if (i > 2 && i < n - 2 && laid.dist(px, pz) < 7) own += 0.8 * du;
         for (let o = Math.max(0, k - turn); o <= Math.min(W - 1, k + turn); o++) {
           if (cost[o] === Infinity) continue;
-          const q = was[o], dv = p.v - q.v, s = Math.sqrt(du * du + dv * dv), g = Math.abs(p.h - q.h) / s;
+          const dv = pv - was[4 * o + 2], s = Math.sqrt(du * du + dv * dv), g = Math.abs(ph - was[4 * o + 3]) / s;
           let c = cost[o] + own + s * (1 + 12 * g * g + 300 * Math.max(0, g - EASY.steep) ** 2);
-          for (const { c: b, R } of close) for (const f of [0.25, 0.5, 0.75]) if (within(q.x + (p.x - q.x) * f, q.z + (p.z - q.z) * f, b, R)) c += 5 * du;
+          if (close.length) {
+            const qx = was[4 * o], qz = was[4 * o + 1];
+            for (const b of close) for (const f of [0.25, 0.5, 0.75]) if (isIn(qx + (px - qx) * f, qz + (pz - qz) * f, b, b.R)) c += 5 * du;
+          }
           if (c < next[k]) { next[k] = c; from[i * W + k] = o; }
         }
       }
-      cost = next; was = row;
+      cost = next; [was, row] = [row, was];
     }
     let k = open ? cost.indexOf(Math.min(...cost)) : M, moved = k !== M;
     const end = moved ? at(n, k) : b, out = [end];
@@ -503,7 +527,8 @@ for (const c of corridors) {
 // Distance to the centre line of the nearer corridor; Infinity when it is more than 40 m away.
 export function corridorDist(x, z) {
   let best = Infinity;
-  for (const { pts, box } of corridors) {
+  for (let i = 0; i < corridors.length; i++) {
+    const { pts, box } = corridors[i];
     if (x < box[0] || x > box[1] || z < box[2] || z > box[3]) continue;
     for (const p of pts) best = Math.min(best, (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z));
   }
@@ -525,15 +550,20 @@ lap('world: corridors and the beacon');
 // ───────────────────────── Vegetation ─────────────────────────
 // 0 = open land, 1 = forest, 2 = thicket
 const clearings = cabins.map(c => ({ x: c.x, z: c.z }));             // round where each building was first put (it may be set back a little at the end)
+const openPlaces = Float64Array.from([[start, 12], [finish, 12], [beacon, 8], ...clearings.map(c => [c, 17])].flatMap(([p, r]) => [p.x, p.z, r * r]));     // in one row of numbers: this is asked for every tree and every corner of the ground, several times over
+const vegWide = steadyNoise(), vegFine = steadyNoise();
 export function vegClass(x, z) {
-  if (within(x, z, start, 12) || within(x, z, finish, 12)) return 0;
-  if (corridorDist(x, z) < 4 || within(x, z, beacon, 8)) return 0;   // corridors are mown strips
-  for (const c of clearings) if (within(x, z, c, 17)) return 0;
-  const v = noise(x / 120 + 200, z / 120 + 300) * 0.75 + noise(x / 45 + 400, z / 45 + 500) * 0.25;
+  for (let i = 0; i < openPlaces.length; i += 3) {
+    const dx = x - openPlaces[i], dz = z - openPlaces[i + 1];
+    if (dx * dx + dz * dz < openPlaces[i + 2]) return 0;
+  }
+  if (corridorDist(x, z) < 4) return 0;                              // corridors are mown strips
+  const v = vegWide(x / 120 + 200, z / 120 + 300) * 0.75 + vegFine(x / 45 + 400, z / 45 + 500) * 0.25;
   return v < 0.33 ? 0 : v > 0.67 ? 2 : 1;
 }
 // Fern patches: knee-high undergrowth in the forest that slows you a little.
-export const fernNoise = (x, z) => noise(x / 60 + 700, z / 60 + 800) > 0.7;
+const fernPatch = steadyNoise();
+export const fernNoise = (x, z) => fernPatch(x / 60 + 700, z / 60 + 800) > 0.7;
 // What the soil is like, from rich (0) to poor (1). It decides which trees grow where (speciesOf in
 // gfx/plants.js), and so what lies on the ground under them.
 export const soilAt = (x, z) => noise(x / 90 + 900, z / 90 + 950);
@@ -547,10 +577,14 @@ export const blocks = [];
 export const outbuildings = [];  // { kind: woodshed | outhouse | woodpile, x, z, rot, home (index into cabins) }
 const addBlock = (p, rot, w, d) => blocks.push({ x: p.x, z: p.z, rot, cos: Math.cos(rot), sin: Math.sin(rot), hw: w / 2, hd: d / 2, r: Math.hypot(w, d) / 2 });
 // Is this point inside a footprint, or within `margin` of one?
-export const inBlock = (x, z, margin = 0) => blocks.some(b => {
-  const dx = x - b.x, dz = z - b.z;
-  return Math.abs(dx * b.cos - dz * b.sin) < b.hw + margin && Math.abs(dx * b.sin + dz * b.cos) < b.hd + margin;
-});
+export const inBlock = (x, z, margin = 0) => {
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i], dx = x - b.x, dz = z - b.z, far = b.hw + b.hd + 2 * margin;
+    if (dx * dx + dz * dz > far * far) continue;   // farther off than its corners are
+    if (Math.abs(dx * b.cos - dz * b.sin) < b.hw + margin && Math.abs(dx * b.sin + dz * b.cos) < b.hd + margin) return true;
+  }
+  return false;
+};
 cabins.forEach((c, i) => {
   const size = BUILDINGS[c.kind], second = i >= 3, side = rng() < 0.5 ? 1 : -1;      // no two homesteads on a map are alike
   if (c.kind === 'lodge') addBlock(local(c, 0, 1), c.rot, size.w, size.d + 2);       // the porch is part of it
@@ -679,28 +713,31 @@ lap('world: foxes and boulders');
 // Forest is open under the canopy; thickets are dense young growth that only slows you.
 export const trees = [];         // { x, z, k (size), cls, rot, hue, sat, lit }, and `pole` for those that make the stands (end of this file)
 const treeIndex = new PointIndex(4);
-for (let i = 0, ext = EXT - 20, n = Math.round(CFG.treeDensity * 4 * ext * ext); i < n; i++) {   // the forest runs on past the map
+const atFox = (x, z) => { for (const f of foxes) if ((x - f.x) * (x - f.x) + (z - f.z) * (z - f.z) < 9) return true; return false; };
+const atBoulder = (x, z) => { for (const o of obstacles) if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < (o.r + 1.5) * (o.r + 1.5)) return true; return false; };
+(() => { for (let i = 0, ext = EXT - 20, n = Math.round(CFG.treeDensity * 4 * ext * ext); i < n; i++) {   // the forest runs on past the map
   const x = (rng() * 2 - 1) * ext, z = (rng() * 2 - 1) * ext, cls = vegClass(x, z), roll = rng();
   if (cls === 0 || (cls === 1 && roll > CFG.forestFill)) continue;
   if (cls === 1 && treeIndex.dist(x, z) < 1.4) continue;             // trunks leave room to pass between them
   if (marshAt(x, z) && rng() > 0.1) continue;
-  if (trailEdge(x, z) < 1.6 || streamDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || foxes.some(f => within(x, z, f, 3))) continue;
-  if (obstacles.some(o => within(x, z, o, o.r + 1.5)) || inBlock(x, z, 1.3)) continue;
+  if (trailEdge(x, z) < 1.6 || streamDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || atFox(x, z)) continue;
+  if (atBoulder(x, z) || inBlock(x, z, 1.3)) continue;
   const k = cls === 2 ? 0.38 + rng() * 0.34 : 0.75 + rng() * 0.8;
   trees.push({ x, z, k, cls, rot: rng() * 6.283, hue: rng(), sat: rng(), lit: rng() });
   if (cls === 1) treeIndex.add(x, z, 0.24 * k + 0.3);                // full-grown trunks block; radius includes you
-}
+} })();
 // Calls fn({ x, z, data: radius }) for every full-grown tree close to (x, z).
 export const eachTreeNear = (x, z, fn) => treeIndex.each(x, z, 1, fn);
 
 lap('world: trees');
 export const ferns = [];         // { x, z, k, rot }, on a jittered grid so a patch reads as a patch
-for (let gz = -HALF - 40; gz < HALF + 40; gz += 1.7) for (let gx = -HALF - 40; gx < HALF + 40; gx += 1.7) {
-  if (!fernNoise(gx, gz)) continue;
+const patchHere = steadyNoise();                 // fernNoise() again, with a memory of its own: the places asked for between these lie elsewhere
+(() => { for (let gz = -HALF - 40; gz < HALF + 40; gz += 1.7) for (let gx = -HALF - 40; gx < HALF + 40; gx += 1.7) {
+  if (!(patchHere(gx / 60 + 700, gz / 60 + 800) > 0.7)) continue;
   const x = gx + (rng() - 0.5) * 1.6, z = gz + (rng() - 0.5) * 1.6;
   if (!fernAt(x, z) || trailEdge(x, z) < 0.6 || streamDist(x, z) < 1 || inBlock(x, z, 0.3)) continue;
   ferns.push({ x, z, k: 0.7 + rng() * 0.8, rot: rng() * 6.283 });
-}
+} })();
 lap('world: ferns');
 export const reeds = [];         // { x, z, k } tufts standing in the marshes
 for (const m of marshes) for (let i = 0, n = Math.round(m.r * m.r * 0.6); i < n; i++) {
@@ -1136,25 +1173,26 @@ lap('world: trail benches');
 // nothing else about a seed's world depends on them.
 const between = (v, from, to) => Math.max(0, Math.min(1, (v - from) / (to - from)));
 // How far a place is on the way from a gap (0) by way of high forest to the thick of the poles (1).
-export const standAt = (x, z) => noise(x / 44 + 1300, z / 44 + 1350) * 0.72 + noise(x / 17 + 1400, z / 17 + 1450) * 0.28;
-{
+const standWide = steadyNoise(), standFine = steadyNoise();
+export const standAt = (x, z) => standWide(x / 44 + 1300, z / 44 + 1350) * 0.72 + standFine(x / 17 + 1400, z / 17 + 1450) * 0.28;
+(() => {
   const own = mulberry32((seed ^ 0x57a2d5) >>> 0), { cell, poles, few, tall } = CFG.stands, ROOM = 0.4, LAND = HALF + 90;      // past the map only as far as you look into the wood from its edge
   for (let gz = -LAND; gz < LAND; gz += cell) for (let gx = -LAND; gx < LAND; gx += cell) {
-    const x = gx + own() * cell, z = gz + own() * cell, roll = own(), size = own(), t = { rot: own() * 6.283, hue: own(), sat: own(), lit: own() };
+    const x = gx + own() * cell, z = gz + own() * cell, roll = own(), size = own(), rot = own() * 6.283, hue = own(), sat = own(), lit = own();
     const stand = standAt(x, z), open = between(stand, 0.3, 0.38), young = few * open + (poles - few) * between(stand, 0.44, 0.62), pole = roll < young;
     if (!pole && roll > young + tall * open) continue;
-    if (Math.max(Math.abs(x), Math.abs(z)) > LAND - 40 * t.lit) continue;               // it thins out there, and does not end in a line
+    if (Math.max(Math.abs(x), Math.abs(z)) > LAND - 40 * lit) continue;               // it thins out there, and does not end in a line
     if (vegClass(x, z) !== 1 || marshAt(x, z) || poolAt(x, z)) continue;
     const k = pole ? 0.6 + size * 0.4 : 0.8 + size * 0.5, r = (pole ? 0.15 : 0.24) * k + 0.3;
     let room = true;                               // for you between any two trunks, and ROOM to spare
-    treeIndex.each(x, z, 1, o => { if (within(x, z, o, r + o.data + ROOM)) room = false; });
+    treeIndex.each(x, z, 1, o => { const gap = r + o.data + ROOM; if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < gap * gap) room = false; });
     if (!room) continue;
-    if (trailEdge(x, z) < 1.6 || laidDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || foxes.some(f => within(x, z, f, 3))) continue;
-    if (obstacles.some(o => within(x, z, o, o.r + 1.5)) || inBlock(x, z, 1.3)) continue;
-    trees.push({ x, z, k, cls: 1, ...t, pole });
+    if (trailEdge(x, z) < 1.6 || laidDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || atFox(x, z)) continue;
+    if (atBoulder(x, z) || inBlock(x, z, 1.3)) continue;
+    trees.push({ x, z, k, cls: 1, rot, hue, sat, lit, pole });
     treeIndex.add(x, z, r);
   }
-}
+})();
 lap('world: stands');
 // ───────────────────────── Boulders apart ─────────────────────────
 // Where two boulders overlap, the smaller is moved away from the other, as straight as it can be, to a

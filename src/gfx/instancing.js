@@ -55,9 +55,8 @@ export const GROW = 8;
 export function instances(geo, mat, items, set, { near = 0, far = 400, size = 160, at = it => it, shadow = false, receive = true, exact = false, thin = null, order = 0, crowd = false, each = null } = {}) {
   const buckets = new Map(), made = [];
   for (const it of items) {
-    const p = at(it), key = Math.floor(p.x / size) + ',' + Math.floor(p.z / size);
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key).push(it);
+    const p = at(it), cx = Math.floor(p.x / size), cz = Math.floor(p.z / size), key = cx * 65536 + cz, bucket = buckets.get(key);
+    if (bucket) bucket.list.push(it); else buckets.set(key, { cx, cz, list: [it] });
   }
   if (!geo.boundingSphere) geo.computeBoundingSphere();
   const { center, radius } = geo.boundingSphere;
@@ -92,8 +91,8 @@ export function instances(geo, mat, items, set, { near = 0, far = 400, size = 16
     mesh.matrixAutoUpdate = false;                 // it never moves: the copies carry their own places
     Object.assign(patch, { mesh, fill: null, x0, x1, z0, z1 });
   };
-  for (const [key, list] of buckets) {
-    const [cx, cz] = key.split(',').map(Number), margin = exact ? 0 : size * 0.75;
+  for (const { cx, cz, list } of buckets.values()) {
+    const margin = exact ? 0 : size * 0.75;
     const patch = { mesh: null, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near, far, margin, reach: name, end, thin: thin?.[0], order: null, crowd, balls: null, need: null, cast: 0, show: 0, at: -1, gone, casts: !!shadow, shown: false, due: 0, x0: 0, x1: 0, z0: 0, z1: 0, fill: () => fill(patch, list) };
     if (!made.length) { patch.fill(); patch.shown = true; scene.add(patch.mesh); if (shadow) casting.add(patch); }       // the first patch is in the scene from the start, so that warmUp() (stage.js) sees one of each kind
     made.push(patch); patches.push(patch);
