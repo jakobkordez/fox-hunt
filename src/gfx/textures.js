@@ -53,9 +53,10 @@ function finish(canvas, { srgb = true, repeat = true } = {}) {
 }
 const fromHeights = (size, heights, shade) => makeCanvas(size, ctx => {
   const img = ctx.createImageData(size, size);
-  for (let i = 0; i < size * size; i++) {
-    const [r, g, b, a = 255] = shade(heights[i], i % size, Math.floor(i / size));
-    img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = a;
+  const { data } = img;
+  for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) {
+    const c = shade(heights[i], x, y), o = i * 4;
+    data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = c.length > 3 ? c[3] : 255;
   }
   ctx.putImageData(img, 0, 0);
 });
@@ -63,10 +64,14 @@ const grey = v => { const g = Math.max(0, Math.min(255, v * 255)); return [g, g,
 // A normal map from a height tile.
 function normalsFrom(size, heights, strength) {
   return finish(makeCanvas(size, ctx => {
-    const img = ctx.createImageData(size, size), at = (x, y) => heights[((y + size) % size) * size + ((x + size) % size)];
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const dx = (at(x + 1, y) - at(x - 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength, l = Math.sqrt(dx * dx + dy * dy + 1), o = (y * size + x) * 4;
-      img.data[o] = (-dx / l * 0.5 + 0.5) * 255; img.data[o + 1] = (dy / l * 0.5 + 0.5) * 255; img.data[o + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[o + 3] = 255;
+    const img = ctx.createImageData(size, size), { data } = img;
+    for (let y = 0, o = 0; y < size; y++) {
+      const row = y * size, above = (y + size - 1) % size * size, below = (y + 1) % size * size;
+      for (let x = 0; x < size; x++, o += 4) {
+        const left = x ? x - 1 : size - 1, right = x + 1 < size ? x + 1 : 0;
+        const dx = (heights[row + right] - heights[row + left]) * strength, dy = (heights[below + x] - heights[above + x]) * strength, l = Math.sqrt(dx * dx + dy * dy + 1);
+        data[o] = (-dx / l * 0.5 + 0.5) * 255; data[o + 1] = (dy / l * 0.5 + 0.5) * 255; data[o + 2] = (1 / l * 0.5 + 0.5) * 255; data[o + 3] = 255;
+      }
     }
     ctx.putImageData(img, 0, 0);
   }), { srgb: false });
@@ -615,14 +620,19 @@ export const meadowPlants = finish(makeCanvas(512 * MEADOW_GRID, ctx => {
   // the water lies wet ground, nearly the colour of the marsh's own, and that breaks up into flecks.
   tile('puddleTop', () => {
     const shape = fbmTile(T, 41, [3, 6, 12]), fleck = fbmTile(T, 42, [32, 64, 128], 1, 1, 0.9), sky = fbmTile(T, 43, [2, 5, 10], 2, 1);
-    const mud = [104, 96, 58], wet = [56, 53, 37], shore = [68, 74, 76], water = [122, 135, 152], mix = (from, to, k) => from.map((v, i) => v + (to[i] - v) * k);
+    const mud = [104, 96, 58], wet = [56, 53, 37], shore = [68, 74, 76], water = [122, 135, 152];
+    const step = (v, from, to) => { const k = Math.max(0, Math.min(1, (v - from) / (to - from))); return k * k * (3 - 2 * k); }, out = [0, 0, 0, 0];      // one list for all the pixels: there are a quarter of a million, and lists of their own were most of the cost
     ctx.drawImage(fromHeights(T, shape, (v, x, y) => {
       const i = y * T + x, off = Math.hypot(x / T - 0.5, y / T - 0.5) / 0.5, high = 1 - off + (v - 0.5) * 1.3;      // how far in from the edge
-      const at = (from, to) => { const k = Math.max(0, Math.min(1, (high + (fleck[i] - 0.5) * 0.16 - from) / (to - from))); return k * k * (3 - 2 * k); };
-      const ground = mix(mud, wet, at(0.18, 0.52)).map(c => c * (0.72 + fleck[i] * 0.56)), pool = mix(shore, water, at(0.5, 0.8) * (0.7 + 0.3 * sky[i]));
+      const edge = high + (fleck[i] - 0.5) * 0.16, damp = step(edge, 0.18, 0.52), tone = 0.72 + fleck[i] * 0.56, deep = step(edge, 0.5, 0.8) * (0.7 + 0.3 * sky[i]), flooded = step(edge, 0.44, 0.6);
+      for (let c = 0; c < 3; c++) {
+        const ground = (mud[c] + (wet[c] - mud[c]) * damp) * tone, pool = shore[c] + (water[c] - shore[c]) * deep;
+        out[c] = ground + (pool - ground) * flooded;
+      }
       // Never quite clear: the colour is still wanted where the picture is made smaller. (0.4 is where it is cut.)
       const solid = Math.min(1, Math.max(0.1, 0.4 + (high - 0.24 + (fleck[i] - 0.5) * 1.1) * 2.5)) * Math.min(1, Math.max(0, (1 - off) * 6));
-      return [...mix(ground, pool, at(0.44, 0.6)), solid * 255];
+      out[3] = solid * 255;
+      return out;
     }), 0, 0);
   });
   tile('thin', () => ctx.drawImage(grassTuft.image, 0, 0));      // the grass of the forest floor again, for a square that has open land in it too

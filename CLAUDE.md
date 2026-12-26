@@ -121,6 +121,9 @@ See README.md for the file map.
 - Each tile of the tree atlas (`src/gfx/textures.js`) but birch bark draws from a random source of
   its own. The `skip()` calls stand for what the old tiles drew from the common one: leave them, or
   every texture painted after the atlas changes.
+- Two paintings are read back while loading, `forestSoil` and the leaves in `trailSurface`: their canvases are made with
+  `willReadFrequently`, and turning that on or off for any canvas may change its pixels. So does leaving shapes that lie
+  off the canvas out of a path they share with others (tried on `forestSoil`): compare hashes of the pixels.
 - The wind is `gustAt(x, z, t)` in `src/gfx/shading.js`, once in JS and once in GLSL with the same
   numbers: change both (`npm run check:shaders` compares them). In a shader, `windIn(instanceMatrix)` is its direction for a turned copy.
 - The forest floor's litter (`src/gfx/floor.js`) is laid square by square as you come near, one square
