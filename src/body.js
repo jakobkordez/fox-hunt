@@ -13,7 +13,8 @@ export function surfaceAt(x, z) {
   if (waterAt(x, z)) return { name: 'water', speed: 0.7, effort: 0.05 };      // a ford is water too; a drain under a trail is not
   const trail = trailTypeAt(x, z);
   if (trail) return { name: trail.half > 1 ? 'gravel' : 'dirt', speed: trail.speed, effort: 0 };
-  if (marshAt(x, z)) return poolAt(x, z) ? { name: 'water', speed: 0.55, effort: 0.12 } : { name: 'marsh', speed: 0.6, effort: 0.12 };      // a pool is as slow as the marsh it lies in
+  const pool = poolAt(x, z);                    // a pool's rim can lie just past its marsh's ragged edge: it is water all the same
+  if (pool || marshAt(x, z)) return pool ? { name: 'water', speed: 0.55, effort: 0.12 } : { name: 'marsh', speed: 0.6, effort: 0.12 };      // a pool is as slow as the marsh it lies in
   const cls = vegClass(x, z);
   if (cls === 2) return { name: 'thicket', speed: 0.6, effort: 0.12 };
   if (fernAt(x, z)) return { name: 'fern', speed: 0.85, effort: 0.05 };
