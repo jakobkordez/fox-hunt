@@ -14,8 +14,10 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG } from '../config.js';
-import { S } from '../state.js';
+import { EXT } from '../world.js';
+import { S, player } from '../state.js';
 import { camera, place } from './stage.js';
+import { canopyMap } from './shading.js';
 import { receiverSkin, SKIN, skinAt } from './textures.js';
 
 const holder = new THREE.Group(), turn = new THREE.Group();
@@ -24,18 +26,82 @@ const HALF = Math.PI / 2;
 
 // ── one material for all of a receiver. The picture (its skin) says what is printed, painted and
 // worn; each corner of a shape carries a colour, how rough it is and whether it is metal. So a
-// receiver is one mesh and a few small ones that move, and both use the same shader. ──
+// receiver is one mesh and a few small ones that move, and both use the same shader.
+//
+// It is lit as the world is where you stand. The world's shadow map and the shade of the clouds
+// reach it as they do everything. What that leaves out is added here:
+//   uShade   what the crowns overhead leave of the sky's light, and of the sun's (see shadeHere)
+//   uBox …   its own shadow and the dark between its parts, which are far finer than the shadow map.
+//            They are worked out from three plain shapes in the receiver's own space (`uOwn` leads there
+//            from the camera's): the box of the body, the rod lying on it, the ring standing on it.
+// And it is drawn at the very front of the depth range, so it never sinks into a trunk or a bush. ──
+const own = {
+  uOwn: { value: new THREE.Matrix4() }, uShade: { value: new THREE.Vector2(1, 1) },
+  uBoxAt: { value: new THREE.Vector3() }, uBoxHalf: { value: new THREE.Vector3() },
+  uRod: { value: new THREE.Vector3() }, uRing: { value: new THREE.Vector4() },      // the rod's height, radius and half length; the ring's middle (y, z), its radius and that of its tube
+};
+const OWN_SHADE = /* glsl */`
+  uniform mat4 uOwn;
+  uniform vec2 uShade;
+  uniform vec3 uBoxAt, uBoxHalf, uRod;
+  uniform vec4 uRing;
+  varying vec3 vOwn;
+  varying vec2 vSurface;
+  // how much of the sun gets past the receiver itself to the point p, the sun being along d
+  float ownSun( vec3 p, vec3 d ) {
+    vec3 inv = 1.0 / ( d + vec3( 0.00001 ) ), a = - inv * ( p - uBoxAt ), b = abs( inv ) * uBoxHalf, near = a - b, far = a + b;
+    float through = min( far.x, min( far.y, far.z ) ) - max( 0.0, max( near.x, max( near.y, near.z ) ) );
+    float sun = 1.0 - smoothstep( 0.0, 0.007, through );
+    vec2 q = p.xy - vec2( 0.0, uRod.x );
+    float t = - dot( q, d.xy ) / max( dot( d.xy, d.xy ), 0.00001 );
+    sun *= 1.0 - ( 1.0 - smoothstep( uRod.y - 0.003, uRod.y + 0.0008, length( q + d.xy * t ) ) ) * smoothstep( 0.002, 0.008, t ) * step( abs( p.z + d.z * t ), uRod.z );
+    float gap = uRing.y - p.z;
+    t = gap / ( abs( d.z ) < 0.0001 ? 0.0001 : d.z );
+    sun *= 1.0 - ( 1.0 - smoothstep( uRing.w - 0.002, uRing.w + 0.001, abs( length( p.xy + d.xy * t - vec2( 0.0, uRing.x ) ) - uRing.z ) ) ) * step( 0.0, t ) * smoothstep( 0.008, 0.011, abs( gap ) );
+    return sun;
+  }
+  // how much of the light from all round reaches it, past the body and the rod
+  float ownSky( vec3 p, vec3 n ) {
+    vec3 v = clamp( p - uBoxAt, - uBoxHalf, uBoxHalf ) + uBoxAt - p;
+    float d = max( length( v ), 0.0001 ), shut = clamp( dot( n, v / d ) * 0.6 + 0.4, 0.0, 1.0 ) * ( 1.0 - smoothstep( 0.0, 0.05, d ) );
+    vec2 w = vec2( 0.0, uRod.x ) - p.xy;
+    float e = max( length( w ), 0.0001 );
+    shut = 1.0 - ( 1.0 - 0.75 * shut ) * ( 1.0 - 0.8 * clamp( dot( n.xy, w / e ), 0.0, 1.0 ) * ( 1.0 - smoothstep( 0.0, 0.03, e - uRod.y ) ) * step( abs( p.z ), uRod.z ) );
+    return 1.0 - shut;
+  }`;
+const SKY_SHARE = 0.62;                            // the sky's light reaches it twice over, from the lamp the world has and from the picture of the sky glossy things reflect: about what one of them gives
 function skinMaterial(map) {
   const m = new THREE.MeshStandardMaterial({ map, vertexColors: true });
   m.onBeforeCompile = shader => {
-    shader.vertexShader = `attribute vec2 surface;\nvarying vec2 vSurface;\n${shader.vertexShader}`
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurface = surface;');
-    shader.fragmentShader = `varying vec2 vSurface;\n${shader.fragmentShader}`
+    const { lights_fragment_begin: lights } = THREE.ShaderChunk, dulled = 'directLight.color *= cloudLight;';
+    if (!lights.includes(dulled)) console.warn('receiver: the light shader has changed, it will not shade itself');
+    Object.assign(shader.uniforms, own);
+    shader.vertexShader = `uniform mat4 uOwn;\nattribute vec2 surface;\nvarying vec2 vSurface;\nvarying vec3 vOwn;\n${shader.vertexShader}`
+      .replace('#include <project_vertex>', /* glsl */`
+        #include <project_vertex>
+        vSurface = surface;
+        vOwn = ( uOwn * mvPosition ).xyz;
+        gl_Position.z = gl_Position.z * 0.05 - gl_Position.w * 0.95;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${OWN_SHADE}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.x;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y;');
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y;')
+      .replace('#include <lights_fragment_begin>', lights.replace(dulled, `${dulled}\ndirectLight.color *= uShade.y * ownSun( vOwn, mat3( uOwn ) * directLight.direction );`))
+      .replace('#include <lights_fragment_end>', /* glsl */`
+        #include <lights_fragment_end>
+        float skyLeft = uShade.x * ownSky( vOwn, mat3( uOwn ) * normal );
+        reflectedLight.indirectDiffuse *= skyLeft * ${SKY_SHARE};
+        reflectedLight.indirectSpecular *= skyLeft;`);
   };
   m.customProgramCacheKey = () => 'receiver';
   return m;
+}
+// The shade of the wood where you stand, from the same map the ground and all that grows on it use.
+function shadeHere() {
+  const { data, width: N } = canopyMap.image, fx = (player.x / (2 * EXT) + 0.5) * N - 0.5, fz = (player.z / (2 * EXT) + 0.5) * N - 0.5;
+  const ix = Math.max(0, Math.min(N - 2, Math.floor(fx))), iz = Math.max(0, Math.min(N - 2, Math.floor(fz))), ax = fx - ix, az = fz - iz, i = iz * N + ix;
+  const cover = ((data[i] * (1 - ax) + data[i + 1] * ax) * (1 - az) + (data[i + N] * (1 - ax) + data[i + N + 1] * ax) * az) / 255;
+  own.uShade.value.set(1 - 0.6 * cover, 1 - 0.5 * cover);
 }
 const surface = (color, rough, metal = 0) => ({ color: new THREE.Color(color), rough, metal });
 const rubber = surface(0x131416, 0.86), red = surface(0xa81e1c, 0.5), yellow = surface(0xc79a18, 0.45), white = surface(0xd8d6cf, 0.55);
@@ -234,11 +300,13 @@ const lampMat = skinMaterial(null);
 const FOX_LAMP = new THREE.Color(0x3fae4e), FINISH_LAMP = new THREE.Color(0xc2468f);
 
 // Put a receiver together: `build` makes its parts and says which of them move, and where they sit.
+// `shades` are the shapes it throws its own shadow with: the body's middle and half size (a little inside its
+// faces, which must not shade themselves), the rod and the ring (a radius below nothing for none).
 function receiver(print, build) {
   const map = receiverSkin({ ...PRINT, ...print }), material = skinMaterial(map);
   lampMat.map ??= map;                             // of which it wears only the white corner
-  const k = kit(material), group = new THREE.Group(), { home, strap, ...moving } = build(k, (own = material) => kit(own));
-  const webbing = kit(material), out = { group, home };
+  const k = kit(material), group = new THREE.Group(), { home, strap, shades, ...moving } = build(k, (other = material) => kit(other));
+  const webbing = kit(material), out = { group, home, shades };
   webbing.part(strapG, skin(0.85), 0, 0, 0, 0, 0.75);
   webbing.part(rounded(0.008, 0.006, 0.0115, 0.0015, {}, 1), rubber, 0, -0.013, 0, 0, 0.75);
   group.add(k.mesh());
@@ -271,7 +339,8 @@ const rod = receiver({ salt: 4137, body: '#2b3035', cap: '#b9581a', bare: '#a39a
   }
   whip(k, -0.021, 0.046, -0.076, 0.254);
   arrow(k, 0.03, 0.012, -0.025);
-  return { ...moving, strap: grip(k, 0, 0.004, 0.014, orange), home: [-0.3, -0.17, -0.6] };
+  return { ...moving, strap: grip(k, 0, 0.004, 0.014, orange), home: [-0.3, -0.17, -0.6],
+    shades: { box: [0, 0.023, 0, 0.0285, 0.0215, 0.096], rod: [0.066, 0.0128, 0.129], ring: [0, 9, 0, -9] } };
 });
 
 // ── the loop receiver: a hammered-blue box with bright end plates and the loop standing in a foot on top ──
@@ -294,7 +363,8 @@ const loop = receiver({ salt: 7213, body: '#27568c', cap: '#b9bdc1', bare: '#9da
   for (const x of [-0.018, 0.018]) screw(k, x, 0.0505, LOOP_Z + 0.014, 1.5);
   whip(k, -0.017, 0.04, 0.03, 0.262);
   arrow(k, 0.026, 0.0105, -0.0224);
-  return { ...moving, strap: grip(k, 0, 0.003, 0.012, alloy), home: [-0.3, -0.205, -0.6] };
+  return { ...moving, strap: grip(k, 0, 0.003, 0.012, alloy), home: [-0.3, -0.205, -0.6],
+    shades: { box: [0, 0.02, 0, 0.0245, 0.0185, 0.081], rod: [9, -9, 0], ring: [cy, LOOP_Z, R, 0.0062] } };
 });
 
 const models = { rod, loop };
@@ -311,6 +381,11 @@ export function poseReceiver() {
   m.knob.rotation.z = SWEEP - 2 * SWEEP * (S.gainDb - CFG.gainMin) / (CFG.gainMax - CFG.gainMin);
   m.toggle.rotation.y += ((finish ? 0.5 : -0.5) - m.toggle.rotation.y) * 0.35;
   lampMat.color.copy(finish ? FINISH_LAMP : FOX_LAMP);
+  const { box: [bx, by, bz, hx, hy, hz], rod: bar, ring } = m.shades;
+  own.uBoxAt.value.set(bx, by, bz); own.uBoxHalf.value.set(hx, hy, hz); own.uRod.value.set(...bar); own.uRing.value.set(...ring);
+  shadeHere();
+  holder.updateMatrix(); turn.updateMatrix();
+  own.uOwn.value.multiplyMatrices(holder.matrix, turn.matrix).invert();
   m.buttonL.position.y = m.buttonY - (S.senseDir === 1 ? 0.003 : 0);
   m.buttonR.position.y = m.buttonY - (S.senseDir === -1 ? 0.003 : 0);
 }
