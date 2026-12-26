@@ -76,9 +76,10 @@ const plain = (hex, tile) => { const k = col(hex); return barked(tile, out => ou
 // `stubs` is how many dead branch ends stick out of the bare trunk below the first tier.
 // `arms` is how many branches run out under each tier, for a tree you can see through: without them
 // its twigs would hang in the air. `under` is how many the two lowest tiers have, the ones you
-// look up into as you run beneath them. `inner` is how light a tier is next to the trunk, `twig` those branches.
+// look up into as you run beneath them. `along` is for steep tiers: how closely the boughs follow a tier's slope
+// (1 is along it), or they would come out through it half-way and look like loose sprigs beside the tree. `inner` is how light a tier is next to the trunk, `twig` those branches.
 function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, power = 1, skirt = [2.7, 1.6], ragged = [0.42, 0.45],
-  bark = 0x6a5645, barkTile = PLATES, girth = 0.2, tint = [1, 1, 1], shadeLow = 0.62, barkSpan = 3.3, stubs = 0, boughs = 5.5, droop = 0.42, boughTile = 8, around = 3, arms = 0, under = 0, inner = 0.6, twig = 0.42 }) {
+  bark = 0x6a5645, barkTile = PLATES, girth = 0.2, tint = [1, 1, 1], shadeLow = 0.62, barkSpan = 3.3, stubs = 0, boughs = 5.5, droop = 0.42, boughTile = 8, around = 3, arms = 0, under = 0, inner = 0.6, twig = 0.42, along = 0 }) {
   const barkColour = col(bark), alive = plain(bark, barkTile), dead = out => out.copy(barkColour).multiplyScalar(0.8), shaded = out => out.copy(barkColour).multiplyScalar(twig);
   const parts = [trunk(top - 0.4, girth, 0.04, alive, barkSpan, barkSpan < 99 && girth >= 0.19)];
   for (let i = 0; i < stubs; i++) {
@@ -115,11 +116,12 @@ function conifer({ tiers, firstY, top, tile = 0, spread = 2.25, taper = 0.86, po
     }
     // Boughs: flat sprays that leave the trunk inside the tier and reach out past its rim,
     // drooping, so the tree's outline is branches and not a stack of cones.
+    const hang = along ? Math.atan2(h, r) * along : droop;
     for (let b = 0, n = boughs && Math.max(2, Math.round(boughs * (0.45 + 0.55 * r / spread))); b < n; b++) {
       const len = r * (1.05 + rnd() * 0.3) + 0.3, card = new THREE.PlaneGeometry(Math.min(2.3, len * 0.85), len);
       card.translate(0, -len / 2, 0);                      // the top of the tile is at the trunk
       card.rotateY((rnd() - 0.5) * 1.1);
-      card.rotateX(-(Math.PI / 2 - droop * (0.7 + rnd() * 0.6)));
+      card.rotateX(-(Math.PI / 2 - hang * (0.7 + rnd() * 0.6)));
       card.rotateY((b + rnd() * 0.8) / n * 6.283);
       card.translate(0, y0 + h * (0.5 + rnd() * 0.25), 0);
       const cp = card.attributes.position, cn = card.attributes.normal;
@@ -194,8 +196,8 @@ const spruce = {
 };
 // Young spruce of the thickets.
 const young = {
-  full: () => conifer({ tiers: 5, firstY: 0.35, top: 10.4, skirt: [2.8, 2.5], barkSpan: 99, boughs: 3 }),            // tall tiers, so each hangs over the next and no trunk shows between them
-  slim: () => conifer({ tiers: 6, firstY: 0.6, top: 10.4, spread: 1.65, skirt: [2.3, 2.0], barkSpan: 99, boughs: 3 }),
+  full: () => conifer({ tiers: 5, firstY: 0.35, top: 10.4, skirt: [2.8, 2.5], barkSpan: 99, boughs: 3, along: 0.68 }),            // tall tiers, so each hangs over the next and no trunk shows between them
+  slim: () => conifer({ tiers: 6, firstY: 0.6, top: 10.4, spread: 1.65, skirt: [2.3, 2.0], barkSpan: 99, boughs: 3, along: 0.68 }),
 };
 // Silver fir: whorls of flat boughs, one above the other like shelves with air between them, in a column
 // that narrows late and ends in a blunt, nest-like top; a pale smooth trunk. No tier hangs down, which is
