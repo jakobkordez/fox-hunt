@@ -274,7 +274,7 @@ See README.md for the file map.
 - World generation is deterministic per seed: draw only from `rng` / `noise` in `src/config.js`,
   or from a source of its own made from the seed (`mulberry32(seed ^ …)`, as the pools do).
 - `src/world.js` is data only (no rendering); `src/scene.js` and `src/gfx/` draw it.
-- No image or model files: textures are painted in `src/gfx/textures.js`, shapes are built in code.
+- No image or model files: textures are painted in `src/gfx/textures.js`, shapes are built in code. (`public/share.jpg` is no game asset: only the page's `og:image` names it, for links shared elsewhere.)
 - The installed Three.js is r188. Check `node_modules/three/src` before relying on an API from
   memory (for example `PCFSoftShadowMap` is still exported, but only gives a warning and `PCFShadowMap`).
 - Two modes must keep working: Arcade (assists) and Simulation (clock, compass and audio only:
