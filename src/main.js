@@ -126,17 +126,19 @@ function lockPointer() {
 // Esc releases the mouse, and the browser does not let a page stop that. With the big map open it
 // only closes the map and the race goes on (the next click takes the mouse back); otherwise it pauses.
 let released = -Infinity;
-let letGo = -Infinity;             // when the game itself last let the mouse go, for a bearing or a menu: that release may come late, and is no Esc
-function giveMouseBack() { letGo = performance.now(); document.exitPointerLock(); }
+let letGo = false;                 // the game itself has let the mouse go, for a bearing or a menu: that release may come late, and is no Esc
+function giveMouseBack() { letGo = true; document.exitPointerLock(); }
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement === canvas) {
     // The browser answers late: by now a menu may be up, or a bearing being placed, and both need the cursor.
-    if (S.state !== 'running' || S.placing) giveMouseBack();
+    // So does an Esc still held down: letting go of the key would end the lock, and look like another Esc.
+    if (S.state !== 'running' || S.placing || keys.has('Escape')) giveMouseBack();
     return;
   }
   released = performance.now();
-  const ours = released - letGo < 1000;
-  letGo = -Infinity;
+  const ours = letGo;
+  letGo = false;
+  keys.delete('Escape');           // the browser may keep the end of that key press to itself
   if (S.state !== 'running' || S.placing) return;
   if (ours) { showToast('Click to look around', true); return; }
   if (mapIsLarge()) { setMapLarge(false); showToast('Map closed · click to look around', true); } else pause();
@@ -144,7 +146,8 @@ document.addEventListener('pointerlockchange', () => {
 // Esc as a key press. While the mouse is held it is the release above that counts, even in a browser that sends both.
 function escape() {
   if (S.state !== 'running') { closePane(); return; }
-  if (S.placing) { endPlacing(true); return; }
+  // The mouse is not asked for here: Chrome would give it, and take it away again when the key comes up.
+  if (S.placing) { endPlacing(false); showToast('Click to look around', true); return; }
   if (document.pointerLockElement === canvas || performance.now() - released < 300) return;
   if (mapIsLarge()) setMapLarge(false); else pause();
 }
