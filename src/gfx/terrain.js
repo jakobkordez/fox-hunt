@@ -5,20 +5,9 @@ import { rng, noise } from '../config.js';
 import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
 import { scene, camera } from './stage.js';
 import { dress, MEADOW } from './shading.js';
-import { groundDetail, groundNormal, turfDetail, waterNormal } from './textures.js';
+import { groundNormal, turfDetail, waterNormal, trailSurface, trailBumps } from './textures.js';
 
 const TILE = 5;                                  // metres per repeat of the ground grain
-
-// The grain texture is sampled at three scales and multiplied in, so the ground has detail at
-// your feet and no visible repeat in the distance.
-function grainAtThreeScales(material) {
-  material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
-      vec3 g1 = texture2D(map, vMapUv).rgb, g2 = texture2D(map, vMapUv * 0.173 + 0.31).rgb, g3 = texture2D(map, vMapUv * 0.027 + 0.63).rgb;
-      diffuseColor.rgb *= (0.45 + 1.1 * g1) * (0.65 + 0.7 * g2) * (0.8 + 0.4 * g3);`);
-  };
-  return material;
-}
 
 // The ground cover is fibrous close to (thatch, needles), and drifts between lush and dry far off.
 const groundMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, map: turfDetail, normalMap: groundNormal, normalScale: new THREE.Vector2(0.5, 0.5) });
@@ -28,6 +17,11 @@ groundMaterial.onBeforeCompile = shader => {
     diffuseColor.rgb *= 0.86 + 0.2 * smoothstep(14.0, 50.0, distance(vCanopyPos.xz, cameraPosition.xz));   // far off it stands in for the grass, whose tips are lighter`);
 };
 dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
+
+// What the trees drop on the ground: copper leaves under beech and oak, rust-red needles under pine,
+// dark brown ones under spruce and fir. Trees of two kinds mingle where their soils meet, and so do these.
+const leafFall = new THREE.Color(0x6b5433), pineNeedles = new THREE.Color(0x6d5140), darkNeedles = new THREE.Color(0x463d2f);
+const ramp = (v, from, to) => { const k = Math.max(0, Math.min(1, (v - from) / (to - from))); return k * k * (3 - 2 * k); };
 
 // ── ground: coloured by what grows there; steep faces show bare earth, marshes are dark and wet.
 // Where a trail's bench or a stream's channel has really moved the ground, the cells are cut finer,
@@ -39,10 +33,7 @@ dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
   const tint = [MEADOW, new THREE.Color(0x5a5236), new THREE.Color(0x454a2c)];   // meadow, forest floor, thicket
   const mud = new THREE.Color(0x24231a), marsh = new THREE.Color(0x3f4a33), fern = new THREE.Color(0x44592b), scree = new THREE.Color(0x7c705c), c = new THREE.Color();
   const moss = new THREE.Color(0x4b5e2a), litter = new THREE.Color(0x4a3f2c), earth = new THREE.Color(0x6f5d45), gravel = new THREE.Color(0x77705f);
-  // What the trees drop on it: copper leaves under beech and oak, rust-red needles under pine, dark
-  // brown ones under spruce and fir. Trees of two kinds mingle where their soils meet, and so do these.
-  const leafFall = new THREE.Color(0x6b5433), pineNeedles = new THREE.Color(0x6d5140), darkNeedles = new THREE.Color(0x463d2f), under = new THREE.Color();
-  const ramp = (v, from, to) => { const k = Math.max(0, Math.min(1, (v - from) / (to - from))); return k * k * (3 - 2 * k); };
+  const under = new THREE.Color();
   // How far the benches and channels have moved the ground, at every point a finer cell could
   // have a corner (NaN where none has been). Each is worked out once: the slope they give the
   // ground is read off its neighbours. Plain tables, because they are read half a million times.
@@ -199,60 +190,6 @@ lap('terrain: ground');
 }
 
 lap('terrain: land beyond');
-// ── ribbons draped on the ground, fading out at both edges ──
-// lines: { pts, half, color }. `soft` is the width of the fade outside the nominal edge.
-// All of them together are one mesh, of which only the pieces near you are drawn: its index is put
-// together again from those pieces each time you have gone some way (`near(x, z)`). The pieces are
-// PIECE points long and share their corners, so they meet without a seam, and they are always put
-// together in the same order, so where two lines cross, the same one always lies on top.
-const PIECE = 32, REACH = 460, STRIDE = 20;      // points in a piece; metres to the farthest thing drawn; metres you go before it is looked at again
-function ribbons(lines, material, lift, soft) {
-  const pos = [], colr = [], uv = [], idx = [], pieces = [], c = new THREE.Color();
-  for (const { pts, half, color } of lines) {
-    const base = pos.length / 3;
-    let run = 0;
-    c.set(color);
-    pts.forEach((p, i) => {
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
-      if (i) run += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
-      const ends = Math.min(1, i / 3, (pts.length - 1 - i) / 3);            // fade in and out along the first metres
-      for (const [s, alpha] of [[half + soft, 0], [half * 0.8, 1], [0, 1], [-half * 0.8, 1], [-half - soft, 0]]) {
-        const x = p.x + nx * s, z = p.z + nz * s;
-        pos.push(x, groundAt(x, z) + lift, z); colr.push(c.r, c.g, c.b, alpha * ends); uv.push(s / TILE * 2.5, run / TILE * 2.5);
-      }
-      if (i) for (let j = 0; j < 4; j++) { const o = base + i * 5 + j; idx.push(o - 5, o, o - 4, o - 4, o, o + 1); }
-      if (i % PIECE === 0) { if (i) pieces.at(-1).to = idx.length; pieces.push({ from: idx.length, points: [] }); }
-      pieces.at(-1).points.push(p); pieces.at(-1).to = idx.length;
-    });
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  for (const piece of pieces) {                    // a circle round each piece
-    const mid = piece.points[piece.points.length >> 1];
-    Object.assign(piece, { x: mid.x, z: mid.z, r: Math.max(...piece.points.map(p => Math.hypot(p.x - mid.x, p.z - mid.z))) + 4, points: null });
-  }
-  const all = Uint32Array.from(idx), drawn = new THREE.BufferAttribute(all.slice(), 1).setUsage(THREE.DynamicDrawUsage);
-  g.setIndex(drawn);
-  const mesh = new THREE.Mesh(g, material);
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;                      // there is always a part of it round you
-  scene.add(mesh);
-  let atX = Infinity, atZ = Infinity;
-  mesh.userData.near = (x, z) => {
-    if (Math.hypot(x - atX, z - atZ) < STRIDE) return;
-    atX = x; atZ = z;
-    let n = 0;
-    for (const { from, to, x: px, z: pz, r } of pieces) if (Math.hypot(px - x, pz - z) - r < REACH + STRIDE) { drawn.array.set(all.subarray(from, to), n); n += to - from; }
-    drawn.clearUpdateRanges(); drawn.addUpdateRange(0, n); drawn.needsUpdate = true;
-    g.setDrawRange(0, n);
-  };
-  return mesh;
-}
 const flat = { vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true };
 
 // Water: dark, glossy, with ripples that drift downstream.
@@ -322,12 +259,184 @@ streamMaterial.onBeforeCompile = shader => {
   }
 }
 
-// Trails: packed earth and gravel, worn into the ground cover.
-const trailMaterial = dress(grainAtThreeScales(new THREE.MeshLambertMaterial({
-  ...flat, side: THREE.FrontSide, map: groundDetail, normalMap: groundNormal, polygonOffsetFactor: -3, polygonOffsetUnits: -3,      // only ever seen from above
-})), { canopy: 'full', key: 'trail' });
-const trailMesh = ribbons(trails.map(t => ({ pts: t.pts, half: t.type.half, color: t.type.color })), trailMaterial, 0.07, 0.45);
-trailMesh.renderOrder = 2;
+// ── trails ──
+// Strips draped on the ground, in three kinds that are told apart by how they are worn: a road of
+// gravel with two wheel tracks and grass between them, a path of trodden earth, and a small path
+// that is hardly more than flattened grass or parted litter. Each strip reaches SOFT past the edge
+// the game gives the trail, and its ragged rim lies in that.
+//
+// Trails of one kind that run on into each other are drawn as one line, so nothing marks the place.
+// Where a narrower one meets a wider one it stops at its edge, and an end that meets another trail
+// is round. An end that leads nowhere fades out.
+//
+// All of them together are one mesh, of which only the pieces near you are drawn: its index is put
+// together again from those pieces each time you have gone some way (`trailsNear(x, z)`). The
+// pieces are PIECE points long and share their corners, so they meet without a seam, and they are
+// always put together in the same order, so where two lines cross, the same one always lies on top.
+const PIECE = 32, REACH = 460, STRIDE = 20;      // points in a piece; metres to the farthest thing drawn; metres you go before it is looked at again
+const SOFT = 0.45, LIFT = 0.07, SURFACE = 2.4;   // metres: the rim outside a trail's edge, how high the strip lies over the ground, one repeat of its texture
+
+const trailMaterial = new THREE.MeshLambertMaterial({
+  ...flat, side: THREE.FrontSide, map: trailSurface, normalMap: trailBumps, polygonOffsetFactor: -3, polygonOffsetUnits: -3,      // only ever seen from above
+});
+trailMaterial.onBeforeCompile = shader => {
+  const pass = 'varying vec4 vTrail;\nvarying vec3 vLand;\n';
+  shader.vertexShader = 'attribute vec4 trail;\nattribute vec3 land;\n' + pass + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTrail = trail; vLand = land;');
+  shader.fragmentShader = pass + shader.fragmentShader
+    .replace('#include <map_fragment>', /* glsl */`
+      float half_ = vTrail.w, isRoad = step(1.2, half_), isSmall = step(half_, 0.6), isPath = 1.0 - isRoad - isSmall;
+      float forest = vLand.x, worn = vLand.y, wet = vLand.z, side = vTrail.x, out_ = length(vTrail.xy);      // out_: metres from the middle, also past a round end
+      // The grain lies on the land and not along the trail, so where two trails meet it runs on from one into the other.
+      vec4 near = texture2D(map, vMapUv), wide = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vMapUv * 0.29 + 0.37);
+      float mottle = near.a * 0.4 + wide.a * 0.6, drift = dressNoise(vCanopyPos.xz * 0.23 + 40.0), stretch = dressNoise(vCanopyPos.xz * 0.07 + 9.0);
+      float rim = (out_ - half_ - 0.05 + (mottle - 0.5) * (0.62 + 0.1 * isRoad) + (drift - 0.5) * 0.18) / (0.12 * isRoad + 0.14 * isPath + 0.28 * isSmall);
+      float on = (1.0 - smoothstep(-1.0, 1.0, rim)) * (1.0 - smoothstep(0.32, 0.45, out_ - half_));
+
+      // the plants beside it: grass in the open, moss and litter under trees
+      vec3 green = mix(vColor.rgb, vec3(0.075, 0.115, 0.03), 0.55 * forest);
+      float blades = 0.35 + 0.5 * wide.r + 0.45 * near.g + 0.5 * near.b;
+
+      // road: pale stones; two tracks pressed fine and smooth; a strip of grass between them, where it has not been driven off
+      float inTrack = (abs(side) - 0.86) / 0.36, track = exp(-inTrack * inTrack) * worn * isRoad;
+      float strip = (1.0 - smoothstep(0.16, 0.42, abs(side) + (mottle - 0.5) * 0.75)) * worn * isRoad * smoothstep(0.28, 0.6, stretch * 0.6 + drift * 0.4);
+      vec3 gravel = mix(vec3(0.165, 0.135, 0.095), vec3(0.37, 0.315, 0.235), near.r) * (0.86 + 0.28 * wide.a);
+      gravel = mix(gravel, vec3(0.33, 0.27, 0.185) * (0.6 + 0.8 * near.g), track * 0.8);
+      gravel = mix(gravel, green * blades, strip * 0.85);
+
+      // path: beaten earth, palest where most feet have been
+      float inMiddle = side / (half_ * 0.62), middle = exp(-inMiddle * inMiddle);
+      vec3 earth = mix(vec3(0.25, 0.178, 0.097), vec3(0.2, 0.14, 0.08), forest) * (0.5 + 0.95 * near.g) * (0.74 + 0.28 * middle + 0.3 * (mottle - 0.5));
+
+      // small path: grass trodden flat and pale, worn through to the earth in places; under trees the litter is parted
+      float bare = smoothstep(0.38, 0.68, mottle * 0.6 + drift * 0.45) * middle;
+      vec3 trodden = mix(mix(vec3(0.215, 0.215, 0.085), vColor.rgb, 0.3) * blades, earth, max(bare * 0.8, forest * 0.75));
+
+      diffuseColor.rgb = gravel * isRoad + earth * isPath + trodden * isSmall;
+
+      diffuseColor.rgb *= 1.0 - 0.45 * wet;
+      diffuseColor.a *= on * vColor.a * (1.0 - 0.22 * isSmall);`)
+    .replace('#include <color_fragment>', '')
+    .replace('#include <normal_fragment_maps>', /* glsl */`
+      {
+        vec4 bumps = texture2D(normalMap, vNormalMapUv) * 2.0 - 1.0;
+        float stony = isRoad * (1.0 - 0.75 * track) * (1.0 - strip);
+        vec2 tilt = mix(bumps.zw * 0.8, bumps.xy * 0.9, stony);
+        normal = normalize(normal + tilt.x * viewMatrix[0].xyz + tilt.y * viewMatrix[2].xyz);      // the texture lies along the world's own x and z
+        // the shape of the trail itself, in metres: tracks and the tread sink in
+        float shape = -0.055 * track + 0.03 * worn * isRoad * (1.0 - smoothstep(0.1, 0.5, abs(side))) - (0.05 * isPath + 0.03 * isSmall) * middle;
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+        float det = dot(sx, r1);
+        normal = normalize(abs(det) * normal - sign(det) * (dFdx(shape) * r1 + dFdy(shape) * r2));
+      }`);
+  if (!shader.fragmentShader.includes('float shape') || !shader.fragmentShader.includes('isRoad')) console.warn('trails: the shader has changed, they will look flat');
+};
+dress(trailMaterial, { canopy: 'full', key: 'trail' });
+
+const trailsNear = (() => {
+  // Trails of one kind joined where they run on into each other: at each place where ends meet,
+  // the two that bend least, as long as they do not turn sharply.
+  const lines = trails.map(({ pts, type }) => ({ pts, half: type.half })), ends = new Map();
+  const direction = (pts, last) => {               // which way an end points, looking out of it
+    const a = last ? pts.at(-1) : pts[0], b = last ? pts[Math.max(0, pts.length - 5)] : pts[Math.min(pts.length - 1, 4)], l = Math.hypot(a.x - b.x, a.z - b.z) || 1;
+    return [(a.x - b.x) / l, (a.z - b.z) / l];
+  };
+  for (const line of lines) for (const last of [false, true]) {
+    const p = last ? line.pts.at(-1) : line.pts[0], key = `${line.half} ${p.x.toFixed(1)} ${p.z.toFixed(1)}`;
+    if (!ends.has(key)) ends.set(key, []);
+    ends.get(key).push({ line, last, dir: direction(line.pts, last) });
+  }
+  for (const meeting of ends.values()) {
+    const pairs = [];
+    for (let i = 0; i < meeting.length; i++) for (let j = 0; j < i; j++) pairs.push([meeting[i], meeting[j], meeting[i].dir[0] * meeting[j].dir[0] + meeting[i].dir[1] * meeting[j].dir[1]]);
+    pairs.sort((p, q) => p[2] - q[2]);
+    const used = new Set();
+    for (const [p, q, bend] of pairs) {
+      const whole = l => { while (l.into) l = l.into; return l; }, a = whole(p.line), b = whole(q.line);
+      if (bend > -0.5 || used.has(p) || used.has(q) || a === b) continue;
+      used.add(p); used.add(q);
+      const at = p.last ? p.line.pts.at(-1) : p.line.pts[0], is = r => Math.hypot(r.x - at.x, r.z - at.z) < 0.2;
+      const first = is(a.pts.at(-1)) ? a.pts : [...a.pts].reverse(), second = is(b.pts[0]) ? b.pts : [...b.pts].reverse();
+      a.pts = [...first, ...second.slice(1)]; b.into = a;
+    }
+  }
+  const drawnLines = lines.filter(l => !l.into).sort((a, b) => a.half - b.half);      // the widest last, so it lies on top
+
+  // Every point of them, to find what passes close to a place.
+  const CELL = 4, spots = new Map(), spot = (x, z) => Math.floor(x / CELL) * 4096 + Math.floor(z / CELL);
+  drawnLines.forEach((line, id) => { for (const p of line.pts) { const k = spot(p.x, p.z), here = spots.get(k); if (here) here.push(p.x, p.z, id); else spots.set(k, [p.x, p.z, id]); } });
+  const beside = { gap: 0, wider: 0 };             // metres to the edge of the nearest other line, and to that of the nearest wider one
+  const lookBeside = (x, z, id) => {
+    beside.gap = beside.wider = Infinity;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const here = spots.get(spot(x + i * CELL, z + j * CELL));
+      if (here) for (let k = 0; k < here.length; k += 3) {
+        if (here[k + 2] === id) continue;
+        const half = drawnLines[here[k + 2]].half, d = Math.hypot(here[k] - x, here[k + 1] - z) - half;
+        if (d < beside.gap) beside.gap = d;
+        if (half > drawnLines[id].half && d < beside.wider) beside.wider = d;
+      }
+    }
+  };
+
+  const pos = [], colr = [], uv = [], trail = [], land = [], idx = [], pieces = [], c = new THREE.Color();
+  drawnLines.forEach(({ pts, half }, id) => {
+    const n = pts.length, meets = [pts[0], pts[n - 1]].map(p => { lookBeside(p.x, p.z, id); return beside.gap < 0.6; });
+    const across = half > 1.2 ? [half + SOFT, half * 0.7, 0, -half * 0.7, -half - SOFT] : [half + SOFT, 0, -half - SOFT], W = across.length;      // the bench is level from side to side, so a narrow trail needs no more
+    // what grows round each point, evened out along the line
+    const trees = pts.map(p => vegClass(p.x, p.z) ? 1 : 0), marshy = pts.map(p => marshAt(p.x, p.z) ? 1 : 0);
+    const even = (list, i) => { let sum = 0, count = 0; for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) { sum += list[k]; count++; } return sum / count; };
+    let run = 0, rows = 0;
+    const row = (i, x, z, nx, nz, over, strength) => {
+      const p = pts[i], forest = even(trees, i), soil = soilAt(p.x, p.z);
+      lookBeside(x, z, id);
+      const worn = ramp(beside.gap, 0.6, 3.4) * (meets[0] ? 1 : ramp(i, 0, 6)) * (meets[1] ? 1 : ramp(n - 1 - i, 0, 6));
+      c.copy(darkNeedles).lerp(leafFall, ramp(soil, 0.52, 0.36)).lerp(pineNeedles, ramp(soil, 0.58, 0.74)).lerp(MEADOW, 1 - forest);
+      strength *= ramp(beside.wider, -0.55, -0.1);
+      const base = pos.length / 3;
+      for (const s of across) {
+        const px = x + nx * s, pz = z + nz * s;
+        pos.push(px, groundAt(px, pz) + LIFT, pz); colr.push(c.r, c.g, c.b, strength); uv.push(px / SURFACE, pz / SURFACE);
+        trail.push(s, over, run, half); land.push(forest, worn, even(marshy, i));
+      }
+      if (rows) for (let j = 0; j < W - 1; j++) { const o = base + j; idx.push(o - W, o, o - W + 1, o - W + 1, o, o + 1); }
+      if (rows % PIECE === 0) { if (rows) pieces.at(-1).to = idx.length; pieces.push({ from: idx.length, points: [] }); }
+      pieces.at(-1).points.push({ x, z }); pieces.at(-1).to = idx.length;
+      rows++;
+    };
+    const cap = half + SOFT;
+    pts.forEach((p, i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, tx = (b.x - a.x) / l, tz = (b.z - a.z) / l;
+      if (i) run += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
+      if (!i && meets[0]) for (const o of [cap, cap / 2]) { run = -o; row(i, p.x - tx * o, p.z - tz * o, -tz, tx, o, 1); run = 0; }
+      row(i, p.x, p.z, -tz, tx, 0, Math.min(1, meets[0] ? 1 : i / 4, meets[1] ? 1 : (n - 1 - i) / 4));
+      if (i === n - 1 && meets[1]) for (const o of [cap / 2, cap]) { run += cap / 2; row(i, p.x + tx * o, p.z + tz * o, -tz, tx, o, 1); }
+    });
+  });
+  for (const piece of pieces) {                    // a circle round each piece
+    const mid = piece.points[piece.points.length >> 1];
+    Object.assign(piece, { x: mid.x, z: mid.z, r: Math.max(...piece.points.map(p => Math.hypot(p.x - mid.x, p.z - mid.z))) + 4, points: null });
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, list, size] of [['position', pos, 3], ['color', colr, 4], ['uv', uv, 2], ['trail', trail, 4], ['land', land, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const all = Uint32Array.from(idx), drawn = new THREE.BufferAttribute(all.slice(), 1).setUsage(THREE.DynamicDrawUsage);
+  g.setIndex(drawn);
+  const mesh = new THREE.Mesh(g, trailMaterial);
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;                      // there is always a part of it round you
+  mesh.renderOrder = 2;
+  scene.add(mesh);
+  let atX = Infinity, atZ = Infinity;
+  return (x, z) => {
+    if (Math.hypot(x - atX, z - atZ) < STRIDE) return;
+    atX = x; atZ = z;
+    let n = 0;
+    for (const { from, to, x: px, z: pz, r } of pieces) if (Math.hypot(px - x, pz - z) - r < REACH + STRIDE) { drawn.array.set(all.subarray(from, to), n); n += to - from; }
+    drawn.clearUpdateRanges(); drawn.addUpdateRange(0, n); drawn.needsUpdate = true;
+    g.setDrawRange(0, n);
+  };
+})();
 
 // Marsh pools: level water lying in the hollows the world has made for it. Each sheet reaches as
 // far as a pool's shore can be. The ground, whose finest cells are over a metre wide, would cut it
@@ -376,7 +485,7 @@ export function drawSides({ bothSides }) {
 export function animateTerrain(seconds) {
   waterNormal.offset.set(seconds * 0.03, seconds * 0.11);
   flow.value = seconds;
-  trailMesh.userData.near(camera.position.x, camera.position.z);
+  trailsNear(camera.position.x, camera.position.z);
 }
 
 import { lap } from '../config.js';

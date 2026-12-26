@@ -644,4 +644,62 @@ export const tapeMap = finish(makeCanvas(64, (ctx, size) => {
   for (const o of [0, size]) { ctx.beginPath(); ctx.moveTo(o, 0); ctx.lineTo(o + 32, 0); ctx.lineTo(o + 24, size); ctx.lineTo(o - 8, size); ctx.fill(); }
 }));
 
+// ── what trails are made of, seen from above, 2.4 m to a side: four grey pictures in one texture.
+// red    gravel: stones of all sizes, packed together
+// green  trodden earth: fine and smooth, with a small stone here and there
+// blue   what has fallen or lies flat on it: leaves, needles and stalks, and nothing (0) between them
+// alpha  a soft mottle that uses the whole range from 0 to 1, for edges and patches
+// `trailBumps` has the slopes of the first two: gravel in red and green, earth in blue and alpha. ──
+export const [trailSurface, trailBumps] = (() => {
+  const N = 512, own = mulberry32(5150), gravel = new Float32Array(N * N), earth = new Float32Array(N * N), tone = new Float32Array(N * N).fill(0.3), spot = new Float32Array(N * N).fill(0.5);
+  for (let i = 0; i < N * N; i++) { const f = grain[(i >> 1 & 255) + 256 * (i >> 10)]; gravel[i] = f * 1.6; earth[i] = f * 1.1; }
+  // A stone is a low dome; where two overlap, the higher shows.
+  const stone = (height, shade, r, light) => {
+    const cx = own() * N, cy = own() * N, long = 0.7 + own() * 0.3, turn = own() * 3.1416, c = Math.cos(turn), s = Math.sin(turn), R = Math.ceil(r);
+    for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+      const u = (x * c + y * s) / r, v = (y * c - x * s) / (r * long), d = u * u + v * v;
+      if (d >= 1) continue;
+      const i = (Math.floor(cy + y) & N - 1) * N + (Math.floor(cx + x) & N - 1), h = 0.6 + r * 0.42 * Math.sqrt(1 - d);
+      if (h > height[i]) { height[i] = h; shade[i] = light * (0.72 + 0.28 * Math.sqrt(1 - d)); }
+    }
+  };
+  for (let n = 0; n < 5800; n++) stone(gravel, tone, 1.8 + own() * own() * own() * 7, 0.4 + own() * 0.6);
+  for (let n = 0; n < 260; n++) stone(earth, spot, 1.6 + own() * own() * 5, 0.55 + own() * 0.45);
+  const board = document.createElement('canvas'), ctx = board.getContext('2d', { willReadFrequently: true });      // painted by the processor: fetching it back from the graphics card takes longer than painting it
+  board.width = board.height = N;
+  {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, N, N); ctx.lineCap = 'round';
+    const everywhere = (x, y, reach, draw) => { for (const ox of x < reach ? [0, N] : x > N - reach ? [0, -N] : [0]) for (const oy of y < reach ? [0, N] : y > N - reach ? [0, -N] : [0]) draw(x + ox, y + oy); };
+    for (let n = 0; n < 900; n++) {
+      const a = own() * 6.283, len = 8 + own() * 22, v = Math.round(90 + own() * 150);
+      ctx.strokeStyle = `rgb(${v},${v},${v})`; ctx.lineWidth = 1.1 + own() * 1.2;
+      everywhere(own() * N, own() * N, 32, (x, y) => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke(); });
+    }
+    for (let n = 0; n < 300; n++) {
+      const a = own() * 6.283, long = 5.5 + own() * 5, wide = long * (0.42 + own() * 0.25), v = Math.round(80 + own() * 170), w = Math.round(v * 0.72);
+      everywhere(own() * N, own() * N, 14, (x, y) => {      // one half of a leaf catches less light than the other
+        ctx.fillStyle = `rgb(${v},${v},${v})`; ctx.beginPath(); ctx.ellipse(x, y, long, wide, a, 0, 6.283); ctx.fill();
+        ctx.fillStyle = `rgb(${w},${w},${w})`; ctx.beginPath(); ctx.ellipse(x, y, long, wide, a, 0, 3.1416); ctx.fill();
+      });
+    }
+  }
+  const litter = ctx.getImageData(0, 0, N, N).data;
+  const cloud = rock;                              // the mottle of the rock serves here too
+  let lo = 1, hi = 0;
+  for (const v of cloud) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const surface = new Uint8ClampedArray(N * N * 4), bumps = new Uint8ClampedArray(N * N * 4), spread = 1.3 * 255 / (hi - lo);
+  for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
+    const o = i * 4, half = (x >> 1) + 256 * (y >> 1), f = (grain[half] - 0.5) * 255, e = y * N + (x + 1 & N - 1), s = (y + 1 & N - 1) * N + x;
+    surface[o] = tone[i] * 255 + f * 0.25; surface[o + 1] = spot[i] * 255 + f * 0.8; surface[o + 2] = litter[o]; surface[o + 3] = (cloud[half] - lo) * spread - 38;
+    bumps[o] = 128 + (gravel[i] - gravel[e]) * 70; bumps[o + 1] = 128 + (gravel[i] - gravel[s]) * 70;
+    bumps[o + 2] = 128 + (earth[i] - earth[e]) * 102; bumps[o + 3] = 128 + (earth[i] - earth[s]) * 102;
+  }
+  return [surface, bumps].map(data => {
+    const t = new THREE.DataTexture(new Uint8Array(data.buffer), N, N);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true; t.anisotropy = Math.min(8, maxAniso); t.needsUpdate = true;
+    return t;
+  });
+})();
+
 lap('textures');
