@@ -42,6 +42,15 @@ const fox = LESSON ? pickFox() : null, next = LESSON ? foxes.indexOf(pickNext())
 let sought = foxes.indexOf(fox);                                                   // the fox the steps are about: that one, then `next`
 if (LESSON) S.onlyFox = sought;
 
+// Which way to run for the second line: 90 m to either side of the first, or only to the one where neither the way there
+// nor the way on from there to the fox leads through a thicket or a pool. Whoever has drawn the first line faces the fox.
+function wayAside() {
+  const d = dist(start, fox), x = (fox.x - start.x) / d * 90, z = (fox.z - start.z) / d * 90;
+  const free = [[z, -x], [-z, x]].map(([dx, dz]) => ({ x: start.x + dx, z: start.z + dz })).map(p => clearLine(start, p) && clearLine(p, fox));
+  return free[0] === free[1] ? 'sideways, with A or D,' : free[0] ? 'sideways to the left, with A,' : 'sideways to the right, with D,';
+}
+const ASIDE = LESSON ? wayAside() : '';
+
 // The foxes begin to take turns, with the turn of the one just found. The call signs have been running in step with the
 // slots since the start, so moving the cycle by whole slots leaves the sound as it is: this fox goes on to the end of
 // its slot, and the next one starts there on a clean call.
@@ -130,7 +139,7 @@ const steps = [
     done: resting },
 
   { say: () => now.behind ? 'Louder with the right button: the fox is behind you. Turn round, half a circle, until the tone almost fades again.'
-      : offLine(off()) > TURNED_OFF && !S.sense ? 'You have turned out of the null. Turn slowly until the tone almost fades again.'
+      : offLine(off()) > TURNED_OFF ? 'You have turned out of the null. Turn slowly until the tone almost fades again.'
       : now.round ? `This is the other null, so the fox should now be ahead. Check it. ${HOLD}`
       : `This is the null: the fox is straight ahead or straight behind. The two sense buttons tell which. ${HOLD}`,
     hint: () => now.behind ? 'There are two nulls, half a circle apart. Turn until the tone has been loud and fades again, and stop there.'
@@ -154,7 +163,7 @@ const steps = [
   { say: () => wrongLine() ?? (!good().length ? DRAW
       : aside() ? 'That is far enough. Find the null again, check with the sense buttons that the fox is ahead, and press Space.'
       : good().length > 1 ? 'These two lines start too close together. Run further sideways (A or D), then find the null again and press Space.'
-      : 'The fox is somewhere along that line. A second line from another place shows where. Run sideways, with A or D, for about 25 seconds.'),
+      : `The fox is somewhere along that line. A second line from another place shows where. Run ${ASIDE} for about 25 seconds.`),
     hint: () => aside() ? 'Turn until the tone almost fades. If it is louder with the right button, turn round to the other null. Then press Space.'
       : 'Press Tab for the big map: the arrow is you. Run away from the line, not along it.', wait: 45,
     done() {
