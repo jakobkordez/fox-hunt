@@ -481,7 +481,7 @@ lap('plants: trees');
 // does not rise out of the ground as you come closer either.
 {
   const REACH = 80, fade = [REACH * 0.82, REACH * 0.3];
-  const small = dress(leafy(), { volume: true, canopy: 'full', leaves: true, fadeOut: fade, reach: 'under', key: 'small' }), shadow = fadingShadow(treeAtlas, 0.5, fade, 'under');
+  const small = dress(leafy(), { volume: true, canopy: 'full', leaves: true, part: true, fadeOut: fade, reach: 'under', key: 'small' }), shadow = fadingShadow(treeAtlas, 0.5, fade, 'under');
   const wood = plain(0x7a6a58), cut = plain(0xc9ad82);
   const disc = (radius, turn, at) => { const c = new THREE.CircleGeometry(radius, 7); turn(c); c.translate(...at); return paint(atlasTile(c, 2), cut); };
   const fallen = (length, r) => mergeGeometries([               // lying along x, sawn or snapped at both ends
@@ -491,11 +491,11 @@ lap('plants: trees');
   ]);
   const shapes = {
     // drawn at a fifth of the size or less: a spruce up to your chest, a beech pole twice your height
-    seedling: conifer({ tiers: 3, firstY: 0.6, top: 10.4, spread: 2.7, skirt: [3.7, 2.6], barkSpan: 99, boughs: 3 }),
-    sapling: mergeGeometries([limb([0, 0, 0], [0.3, 9.6, 0.1], 0.12, 0.03, beechBark), ...crownCards(1, 9, 3.4, [0.2, 6.6, 0], [2.2, 3.0, 2.2], 1.2)]),
+    seedling: conifer({ tiers: 4, firstY: 0.4, top: 10.4, spread: 2.7, skirt: [3.3, 3.0], barkSpan: 99, boughs: 3 }),            // each tier hangs over the next, so no bare trunk shows between them
+    sapling: mergeGeometries([limb([0, 0, 0], [0.3, 9.6, 0.1], 0.12, 0.03, beechBark), ...crownCards(1, 11, 3.1, [0.2, 6.9, 0], [2.2, 3.1, 2.2], 1.2)]),
     bush: mergeGeometries([
-      ...[[1.6, 3.6, 0.3], [-1.2, 3.9, 1.1], [-0.3, 3.4, -1.7]].map(to => limb([0, 0, 0], to, 0.09, 0.03, plain(0x6a5d4c))),
-      ...crownCards(7, 6, 4.2, [0, 3.3, 0], [2.9, 2.0, 2.9], 1.25),
+      ...[[1.6, 3.6, 0.3], [-1.2, 3.9, 1.1], [-0.3, 3.4, -1.7]].flatMap(to => [       // three stems, each with its own head of leaves
+        limb([0, 0, 0], to, 0.09, 0.03, plain(0x6a5d4c)), ...crownCards(7, 4, 3.3, [to[0] * 0.55, to[1] - 0.6, to[2] * 0.55], [2.1, 1.8, 2.1], 1.25, { depth: [0.15, 0.95] })]),
     ]),
     longLog: fallen(6.5, 0.2), shortLog: fallen(3.4, 0.27),
     stump: mergeGeometries([stem([0, 0, 0], [0, 0.55, 0], 0.36, 0.25, wood, { span: 99 }), disc(0.25, c => c.rotateX(-Math.PI / 2), [0, 0.55, 0])]),
