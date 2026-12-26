@@ -83,6 +83,10 @@ See README.md for the file map.
 - Streams run in a channel cut by the same code that benches the trails (end of `src/world.js`).
   Each stream point has `bed`, `y` (water level), `under` and `ford`; `world.crossings` lists where
   a stream meets a trail (`pipe` under a road, `slab` drain under a path, `ford` on a small path).
+- A stream's line is put right only after everything that keeps away from streams has its place ("The streams' lines and ends"
+  in `src/world.js`): steps are smoothed and ends cut back from trails. `streamDist` is then the new line and `laidDist` the
+  first one, which later planting must ask, or trees move. One without room for a pool in its marsh is led on to one (`leadOn()`).
+- A building is moved off trails last (after the trees), counting a trail's whole width; a dead-end path that still runs into one is cut short.
 - The strip of stream water (`src/gfx/terrain.js`) is drawn narrower than the channel: its edge is measured
   against the ground as drawn (`drawnAt`, whose cells are 1.25 m wide), or the ground would cut it off in a
   zigzag. Where you get your feet wet (`waterAt`) does not follow from it. The pebbles seen through the water

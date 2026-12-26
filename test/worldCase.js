@@ -107,13 +107,14 @@ for (const b of world.blocks) for (const s of [-1, 0, 1]) for (const t of [-1, 0
   rule('nothing in a pool', !world.poolAt(x, z), `a building or stand in a pool at ${place({ x, z })}`);
 }
 for (const t of world.trails) for (const p of t.pts) rule('trails outside walls', !world.inBlock(p.x, p.z), `a ${t.type.name} runs through a wall at ${place(p)}`);
+for (const t of world.trails) for (const p of t.pts) if (world.cabins.some(c => dist(c, p) < 18)) rule('trails clear of walls', !world.inBlock(p.x, p.z, t.type.half - 0.01), `a ${t.type.name} runs under a wall at ${place(p)}`);
 for (const p of world.fencePosts) rule('fences outside walls', !world.inBlock(p.x, p.z), `a fence post in a wall at ${place(p)}`);
 // Trees keep clear of what you run on, look for or walk round; and wherever one was added for a stand, you fit between it and the next.
 let narrowest = Infinity;
 for (const t of world.trees) {
   const at = `a tree at ${place(t)}`, { x, z } = t;
   rule('trees clear', world.vegClass(x, z) !== 0, `${at} on open land, or at the start, the finish or in a corridor`);
-  rule('trees clear', trailEdge(x, z) >= 1.6 && world.streamDist(x, z) >= 2 && world.corridorDist(x, z) >= 3.5, `${at} on a trail, a stream or a corridor`);
+  rule('trees clear', trailEdge(x, z) >= 1.6 && world.streamDist(x, z) >= 1.8 && world.corridorDist(x, z) >= 3.5, `${at} on a trail, a stream or a corridor`);
   rule('trees clear', foxes.every(f => dist(f, t) >= 3) && dist(beacon, t) >= 3, `${at} at a flag`);
   if (t.pole === undefined) continue;
   rule('stands clear', !world.poolAt(x, z) && !world.marshAt(x, z) && !world.inBlock(x, z, 0.9) && world.boulders.every(b => dist(b, t) > b.r + 1), `${at} in a marsh, a wall or a boulder`);
@@ -131,6 +132,21 @@ for (const pts of world.streams) pts.forEach((p, i) => {
     if (world.waterAt(x, z) && world.trailTypeAt(x, z)) rule('trails dry', groundAt(x, z) < Math.max(a.y, p.y) + 0.25, `a trail counts as stream at ${place({ x, z })}`);
   }
 });
+// A stream winds, but it does not go down in steps: sharp turns to one side and the other, point after point.
+for (const pts of world.streams) for (let i = 1, side = 0, steps = 0; i < pts.length - 1; i++) {
+  const a = pts[i - 1], b = pts[i], c = pts[i + 1], turn = Math.atan2((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z));
+  const now = Math.abs(turn) > Math.PI / 4 ? Math.sign(turn) : 0;
+  steps = now ? now === -side ? steps + 1 : 1 : 0; side = now;
+  rule('streams smooth', steps < 8, `a stream runs in steps at ${place(b)}`);
+}
+// Where a stream goes under a trail there is a drain, with open water at both its ends.
+for (const pts of world.streams) for (let i = 0; i < pts.length; i++) if (pts[i].under) {
+  const from = i;
+  while (pts[i + 1]?.under) i++;
+  rule('streams drained', from > 0 && i < pts.length - 1 && pts.slice(from, i + 1).some(p => world.crossings.some(c => c.kind !== 'ford' && c.x === p.x && c.z === p.z)), `a stream vanishes under a trail at ${place(pts[from])}`);
+}
+// A stream that ends in a marsh runs into a pool there, or into another stream.
+for (const pts of world.streams) if (pts.endsInMarsh) rule('streams end in water', pts.pool || world.streams.some(s => s !== pts && s.some(p => dist(p, pts.at(-1)) < 4)), `a stream ends in a marsh without a pool at ${place(pts.at(-1))}`);
 // The trails as drawn lie on the ground as drawn (see trails.js).
 const FLOATS = 0.08, lies = await trailsOffGround(world);
 if (lies) rule('no trail floats', Math.abs(lies.off) <= FLOATS, `a trail is ${Math.abs(lies.off).toFixed(2)} m ${lies.off < 0 ? 'under' : 'above'} the ground at ${place(lies)}`);
