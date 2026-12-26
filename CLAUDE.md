@@ -229,8 +229,9 @@ See README.md for the file map.
   some 18 ms of something fixed and heavy in the same context, time that too, and take only samples in which it took as long as ever: then runs agree within 1 or 2 %.
   If something else uses the card at the same time, whatever disturbs a sample adds to it: take 80 or more in turn, and compare the fastest tenth.
 - The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`: course 396 in Arcade, and
-  one fox on air all the time (`S.onlyFox`, null in a real run). Drive it like a run (`ardf.keys`, key events, `ardf.update`) and read
-  `#lessonStep`, `#lessonSays`. It must leave `foxhunt:run` and the bests alone; `seed`, `mode` and `course` in its address are the course it goes
+  one fox on air all the time (`S.onlyFox`, null in a real run) until it is found. Then the foxes take turns for one step, which asks for a
+  bearing on fox `next` (`pickNext()`); the cycle hangs on the audio clock, so move `S.raceStart` by whole slots to test it without waiting. Drive it like a run (`ardf.keys`, key events, `ardf.update`) and read
+  `#lessonStep`, `#lessonSays`, `#lessonCount`. It must leave `foxhunt:run` and the bests alone; `seed`, `mode` and `course` in its address are the course it goes
   back to. Mark what a menu shows only there `.inLesson`, only elsewhere `.notLesson`.
 - `src/analytics.js` adds Umami's script with the first picture, if the build had `VITE_ANALYTICS_URL` and
   `VITE_ANALYTICS_ID`; `track(name, data)` sends an event, and does nothing without the script. It is off on the dev server, at a
