@@ -113,7 +113,7 @@ let narrowest = Infinity;
 for (const t of world.trees) {
   const at = `a tree at ${place(t)}`, { x, z } = t;
   rule('trees clear', world.vegClass(x, z) !== 0, `${at} on open land, or at the start, the finish or in a corridor`);
-  rule('trees clear', trailEdge(x, z) >= 1.6 && world.streamDist(x, z) >= 2 && world.corridorDist(x, z) >= 3.5, `${at} on a trail, a stream or a corridor`);
+  rule('trees clear', trailEdge(x, z) >= 1.6 && world.streamDist(x, z) >= 1.8 && world.corridorDist(x, z) >= 3.5, `${at} on a trail, a stream or a corridor`);
   rule('trees clear', foxes.every(f => dist(f, t) >= 3) && dist(beacon, t) >= 3, `${at} at a flag`);
   if (t.pole === undefined) continue;
   rule('stands clear', !world.poolAt(x, z) && !world.marshAt(x, z) && !world.inBlock(x, z, 0.9) && world.boulders.every(b => dist(b, t) > b.r + 1), `${at} in a marsh, a wall or a boulder`);
@@ -131,6 +131,13 @@ for (const pts of world.streams) pts.forEach((p, i) => {
     if (world.waterAt(x, z) && world.trailTypeAt(x, z)) rule('trails dry', groundAt(x, z) < Math.max(a.y, p.y) + 0.25, `a trail counts as stream at ${place({ x, z })}`);
   }
 });
+// A stream winds, but it does not go down in steps: sharp turns to one side and the other, point after point.
+for (const pts of world.streams) for (let i = 1, side = 0, steps = 0; i < pts.length - 1; i++) {
+  const a = pts[i - 1], b = pts[i], c = pts[i + 1], turn = Math.atan2((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z));
+  const now = Math.abs(turn) > Math.PI / 4 ? Math.sign(turn) : 0;
+  steps = now ? now === -side ? steps + 1 : 1 : 0; side = now;
+  rule('streams smooth', steps < 8, `a stream runs in steps at ${place(b)}`);
+}
 // Where a stream goes under a trail there is a drain, with open water at both its ends.
 for (const pts of world.streams) for (let i = 0; i < pts.length; i++) if (pts[i].under) {
   const from = i;

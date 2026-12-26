@@ -653,7 +653,7 @@ export const course = (() => {
 })();
 
 lap('world: the course as set');
-// ───────────────────────── The streams' ends ─────────────────────────
+// ───────────────────────── The streams' lines and ends ─────────────────────────
 export const BENCH = { margin: 0.5, bank: 1.7 };    // metres of level ground beside a trail, and the width of each bank
 // A drain leads from one side of a trail to the other, so a stream can neither rise under a road or a
 // path nor end there: it is cut back to where it is clear of the trail's bank. This comes after all
@@ -663,6 +663,48 @@ const laidIndex = new PointIndex(10);
 const laidDist = (x, z) => laidIndex.dist(x, z);
 {
   for (const pts of streams) for (const p of pts) laidIndex.add(p.x, p.z, p);
+  // On the floor of a gully a stream was laid in steps, from one side to the other and back at every
+  // point. Such a stretch is drawn out to the line down its middle; a joint of two streams stays put.
+  for (const pts of streams) {
+    const sharp = pts.map((b, i) => {              // which way it turns sharply at each point: 1, -1, or 0 where it does not
+      const a = pts[i - 1], c = pts[i + 1];
+      if (!a || !c) return 0;
+      const turn = Math.atan2((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z));
+      return Math.abs(turn) > 0.7 ? Math.sign(turn) : 0;
+    });
+    const steps = new Uint8Array(pts.length), LEAST = 5, ROUND = 5;       // so many turns in a row make a stretch; and so many points before and after it are eased with it
+    for (let i = 0; i < pts.length; i++) if (sharp[i]) {
+      const from = i;
+      while (sharp[i + 1] === -sharp[i]) i++;
+      if (i - from + 1 >= LEAST) steps.fill(1, Math.max(1, from - ROUND), Math.min(pts.length - 1, i + ROUND + 1));
+    }
+    if (!steps.includes(1)) continue;
+    let line = pts.map(p => ({ x: p.x, z: p.z }));
+    for (let pass = 0; pass < 4; pass++) line = line.map((p, i) => {
+      if (!steps[i]) return p;
+      const a = line[i - 1], b = line[i + 1];
+      return { x: (a.x + 2 * p.x + b.x) / 4, z: (a.z + 2 * p.z + b.z) / 4 };
+    });
+    const out = [];                                // the points there are closer together now: spaced out again
+    for (let i = 0; i < pts.length; i++) {
+      if (!steps[i]) { out.push(pts[i]); continue; }
+      let to = i;
+      while (steps[to]) to++;
+      const way = line.slice(i - 1, to + 1), far = [0];
+      for (let k = 1; k < way.length; k++) far.push(far[k - 1] + dist(way[k - 1], way[k]));
+      const n = Math.max(1, Math.round(far.at(-1) / 1.5));
+      for (let m = 1, k = 1; m < n; m++) {
+        const s = far.at(-1) * m / n;
+        while (far[k] < s) k++;
+        const f = (s - far[k - 1]) / (far[k] - far[k - 1]);
+        out.push({ x: way[k - 1].x + (way[k].x - way[k - 1].x) * f, z: way[k - 1].z + (way[k].z - way[k - 1].z) * f });
+      }
+      i = to - 1;
+    }
+    for (const p of pts) streamIndex.remove(p.x, p.z, p);
+    pts.splice(0, pts.length, ...out);
+    for (const p of pts) streamIndex.add(p.x, p.z, p);
+  }
   const CLEAR = 4;                                 // points: a shorter piece of open water before the next trail goes too
   const edge = p => trailIndex.dist(p.x, p.z, 1, type => type.half < 0.5 ? -Infinity : type.half);       // a small path is forded, and has no bank
   for (const pts of streams) for (const end of [false, true]) {
