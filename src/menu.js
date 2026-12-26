@@ -33,6 +33,7 @@ function choice(id, now, choose) {
 document.body.classList.toggle('lesson', LESSON);
 const suggested = !LESSON && stored('guide') !== 'seen', startButton = overlay.querySelector('.onMenu[data-start]'), lessonButton = overlay.querySelector('.onMenu[data-lesson]');
 startButton.classList.toggle('go', !suggested); lessonButton.classList.toggle('go', suggested);
+if (suggested) startButton.before(lessonButton);
 if (LESSON) startButton.textContent = 'Start the lesson';
 // A run may be waiting on the course the lesson goes back to. Only one is kept, so a run started on a new course
 // would take its place: the way back then says so, and comes first at the end of the lesson.
@@ -76,8 +77,8 @@ choice('formats', () => formatName, name => takeCourse(name));
 $('slotLabel').textContent = CFG.slotSeconds;
 
 const HEADING = {
-  menu: () => LESSON ? ['First lesson', 'Find one fox, step by step'] : ['Fox Hunt', 'Radio direction finding in the forest'],
-  paused: () => ['Paused', LESSON ? 'First lesson' : `${S.punches.length} of ${CFG.foxCount} foxes found · ${fmt(Math.max(0, clock() - S.raceStart))} of ${course.limitMin}:00\n${FORMAT.label} · course ${seed}`],
+  menu: () => LESSON ? ['First lesson', 'Find one fox, step by step'] : ['Fox Hunt', 'Find five hidden transmitters by ear and map'],
+  paused: () => ['Paused', LESSON ? $('lessonStep').textContent || 'First lesson' : `${S.punches.length} of ${CFG.foxCount} foxes found · ${fmt(Math.max(0, clock() - S.raceStart))} of ${course.limitMin}:00\n${FORMAT.label} · course ${seed}`],
   finished: LESSON ? () => ['Lesson done', 'You found a fox and the finish'] : null,      // of a race, showResult() writes it
 };
 export function showScreen(name) {

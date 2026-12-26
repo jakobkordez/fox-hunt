@@ -163,7 +163,13 @@ document.addEventListener('pointerlockchange', () => {
 });
 // Esc as a key press. While the mouse is held it is the release above that counts, even in a browser that sends both.
 function escape() {
-  if (S.state !== 'running') { closePane(); return; }
+  if (S.state !== 'running') {
+    // In a pause it goes on with the run, as Enter does, but not if this press was the one that paused it. It does not count as a
+    // click on the page: the browser would not start the sound for it, so a run taken up from an earlier page needs Resume, or Enter.
+    if (closePane() || S.state !== 'paused' || !S.audio || performance.now() - released < 300) return;
+    begin(chosenMode(), false);      // which also says how to get the mouse back
+    return;
+  }
   // The mouse is not asked for here: Chrome would give it, and take it away again when the key comes up.
   if (S.placing) { endPlacing(false); heldAt = -Infinity; return; }
   if (document.pointerLockElement === canvas || performance.now() - released < 300) return;
@@ -185,12 +191,12 @@ function setMode(m) {
 const restored = run.restore();   // before the first picture, which then shows where you were
 setMode(S.mode);
 
-function begin(m) {
+function begin(m, takeMouse = true) {
   if (S.state === 'lost') return;
   if (S.state === 'finished') { newCourse(); return; }
   setMode(m);
-  heldAt = performance.now();
-  lockPointer();
+  heldAt = takeMouse ? performance.now() : -Infinity;   // resumed by Esc: the mouse is not asked for, so say at once how to get it
+  if (takeMouse) lockPointer();
   if (!S.audio) {                  // the first click on this page: the clock starts here, and a run from before a refresh began earlier
     const ran = 0 - S.raceStart;
     S.audio = initAudio(ran);
