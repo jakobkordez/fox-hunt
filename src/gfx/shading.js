@@ -3,6 +3,7 @@
 // its simple stand-in.
 
 import * as THREE from 'three';
+import { noise } from '../config.js';
 import { EXT, trees } from '../world.js';
 import { clock, shadowBox } from './stage.js';
 import { follow } from './quality.js';
@@ -50,6 +51,21 @@ const shared = {
 };
 
 export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass on it
+// How open land differs from place to place, the same for the ground and for what grows there, so that
+// what you see far off is what you find when you come near. Each is 0 to 1.
+//   mown   cut not long ago: short, even and pale. It ends within a step or two, as a mown strip does
+//   long   standing hay
+//   dry    straw-coloured grass instead of deep green
+//   tawny  (marsh) last year's straw on the tussocks instead of dark, wet ground
+const slide = (v, from, to) => { const k = Math.max(0, Math.min(1, (v - from) / (to - from))); return k * k * (3 - 2 * k); };
+export const meadowAt = (x, z) => {
+  const mown = slide(noise(x / 52 + 21, z / 38 + 77), 0.55, 0.6);
+  return { mown, long: slide(noise(x / 19 + 3, z / 19 + 8), 0.42, 0.68) * (1 - mown), dry: slide(noise(x / 27 + 54, z / 27 + 18) * 0.65 + noise(x / 9 + 15, z / 9 + 83) * 0.35, 0.36, 0.62) };
+};
+export const tawnyAt = (x, z) => slide(noise(x / 13 + 71, z / 13 + 35), 0.3, 0.66);
+// What they do to the colour of a meadow; `c` is changed and given back.
+const STUBBLE = new THREE.Color(0x7f9246), STRAW = new THREE.Color(0x9a9350), DEEP = new THREE.Color(0x4d7533);
+export const meadowTint = (c, { mown, long, dry }) => c.lerp(DEEP, 0.45 * (1 - dry) * (1 - mown)).lerp(STRAW, 0.5 * long + 0.36 * dry * (1 - mown)).lerp(STUBBLE, 0.5 * mown);
 
 // The wind blows one way and comes in gusts: patches of stronger air some tens of metres across
 // that travel over the land at the wind's own speed, with calm between them. gustAt() is how

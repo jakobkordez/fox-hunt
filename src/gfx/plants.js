@@ -6,9 +6,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
 import { scene, clock, renderer, warmUp, warmShadows, shadowShows } from './stage.js';
-import { treeAtlas, atlasTile, grassTuft, hayTuft, flowerTuft, sedgeTuft, herbTop, brushTuft, fernFrond } from './textures.js';
+import { treeAtlas, atlasTile, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
-import { dress, fadingShadow, MEADOW } from './shading.js';
+import { dress, fadingShadow, MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
 import { follow, quality, SHARES } from './quality.js';
 
 const rnd = mulberry32(4711);                    // shapes only; nothing here affects the course
@@ -617,27 +617,50 @@ const moundGeo = (() => {
 // tall would be seen growing as you came near, so it is given `dissolve` ([distance, band]) and
 // fades away at its full height instead. A `low` plant is leaves spread over the ground and not
 // blades standing on it: it shrinks away whole, and its leaves are cut out smoothly.
-function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low = false, part = undefined) {
+//
+// A picture of several tiles (`grid` by `grid` of them) lets one mesh hold tufts of many kinds. Which
+// kind a tuft is travels with its colour, in whole fours added to it (`kindOf`): red and green are the
+// tiles of its two cards; blue is what the second card does. It stands like the first (0), or lies
+// flat, as the plant seen from above: at the height of the flowers (1), among the leaves (2), or on
+// the ground (3); 4 more for a kind that keeps its full height for longer. A card that lies flat has
+// its own colours and not the tuft's.
+const STAND = 0, FLOWERS_UP = 1, LEAVES = 2, ON_GROUND = 3, LATE = 4;
+const kindOf = (first, second = first, lies = STAND) => [MEADOW_TILES[first] * 4, MEADOW_TILES[second] * 4, lies * 4];
+function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low = false, part = undefined, grid = 1) {
   const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide });
-  m.userData.tuft = { uFrom: { value: from }, uTo: { value: to }, uWide: { value: 1 } };
+  m.userData.tuft = { uFrom: { value: from }, uTo: { value: to }, uWide: { value: 1 }, uGrid: { value: grid } };
   m.onBeforeCompile = shader => {
     shader.uniforms.uClock = clock;
     Object.assign(shader.uniforms, m.userData.tuft);      // numbers, not text: tufts that differ only in these share a shader
-    shader.vertexShader = 'uniform float uClock, uFrom, uTo, uWide;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
+    shader.vertexShader = 'uniform float uClock, uFrom, uTo, uWide, uGrid;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
       #include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 root = instanceMatrix[3].xyz;
-        float last = mix(uFrom, uTo, fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453));
+        float from = uFrom, tall = position.y;
+        #ifdef USE_INSTANCING_COLOR
+          vec3 kind = floor(instanceColor.rgb * 0.25);
+          vColor.rgb -= kind * 4.0;
+          bool second = abs(position.x) < 0.4;       // the card that stands across the other
+          float cell = second ? kind.g : kind.r;
+          vMapUv = (vMapUv + vec2(mod(cell, uGrid), uGrid - 1.0 - floor(cell / uGrid))) / uGrid;
+          if (kind.b > 3.5) { from *= 2.0; kind.b -= 4.0; }
+          if (second && kind.b > 0.5) {
+            tall = kind.b < 1.5 ? 0.86 : kind.b < 2.5 ? 0.5 : 0.08;
+            transformed = vec3(uv.x - 0.5, tall * (1.0 + (uv.x - uv.y) * 0.3), uv.y - 0.5);
+            vColor.rgb = vec3(0.92);
+          }
+        #endif
+        float last = mix(from, uTo, fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453));
         ${dissolve ? '' : `transformed${low ? '' : '.y'} *= 1.0 - smoothstep(last - 7.0, last, distance(root, cameraPosition));`}
         transformed.xz *= uWide;
         // Grass quivers all the time, and lies over and shows its pale side where a gust is passing.
         float gust = gustAt(root.xz);
         float quiver = sin(uClock * 1.6 + root.x * 0.31 + root.z * 0.23) * 0.06 + sin(uClock * 3.3 + root.x * 1.1 - root.z * 0.7) * 0.025;
-        float lean = (0.02 + gust * ${low ? '0.07' : '0.17'} + quiver * (0.45 + gust * 1.0)) * position.y;
+        float lean = (0.02 + gust * ${low ? '0.07' : '0.17'} + quiver * (0.45 + gust * 1.0)) * tall;
         transformed.xz += windIn(instanceMatrix) * lean;
         transformed.y -= lean * lean * 0.6;
         #ifdef USE_INSTANCING_COLOR
-          vColor.rgb *= 1.0 + gust * ${low ? '0.12' : '0.42'} * min(1.0, position.y * 1.6);
+          vColor.rgb *= 1.0 + gust * ${low ? '0.12' : '0.42'} * min(1.0, tall * 1.6);
         #endif
       #endif`);
   };
@@ -656,11 +679,11 @@ instances(tuftGeo, tuftMaterial(sedgeTuft, 150, 170), reeds, (r, d, tint) => {
 // thicket slow: head-high and too close together to run between, it has to be pushed through.
 const SQUARE = 24, REACH = 50, STEP = 0.38, UNDER_TREES = 0.68;   // a planting point every STEP metres; under trees only this share of them is used
 const BRUSH_FADE = [45, 11];     // the distance at which brush dissolves, and the width of the band it does so in
-const grassMaterial = tuftMaterial(grassTuft, 13, 50, true), hayMaterial = tuftMaterial(hayTuft, 28, 50, true), flowerMaterial = tuftMaterial(flowerTuft, 24, 48);
+const grassMaterial = tuftMaterial(grassTuft, 13, 50, true), meadowMaterial = tuftMaterial(meadowPlants, 13, 50, true, undefined, false, undefined, MEADOW_GRID);      // under trees; on open land and in marshes
 const herbMaterial = tuftMaterial(herbTop, 26, 50, false, undefined, true), brushMaterial = tuftMaterial(brushTuft, 0, 0, false, BRUSH_FADE, false, 'all'), brushShadow = fadingShadow(brushTuft, 0.5, BRUSH_FADE);
-// At the lower quality levels these four reach less far and stand thinner, each tuft a little wider.
+// At the lower quality levels these three reach less far and stand thinner, each tuft a little wider.
 // A square is planted whole all the same, its tufts in order: first those that every level draws.
-const thins = new Set([grassMaterial, hayMaterial, flowerMaterial, herbMaterial]);
+const thins = new Set([grassMaterial, meadowMaterial, herbMaterial]);
 for (const m of thins) {
   const { uFrom, uTo, uWide } = m.userData.tuft, from = uFrom.value, to = uTo.value;
   follow(({ grass }) => { uFrom.value = from * grass.reach; uTo.value = to * grass.reach; uWide.value = grass.wide; });
@@ -668,19 +691,54 @@ for (const m of thins) {
 const fromFewest = [...SHARES].sort((a, b) => a - b), ownShare = t => (t.hue * 977) % 1;
 const thinned = list => fromFewest.flatMap((share, i) => list.filter(t => ownShare(t) < share && (!i || ownShare(t) >= fromFewest[i - 1])));
 // Grass is the colour of the ground under it, a little darker at the foot and lighter at the tip.
-const GRASS = MEADOW.clone().multiplyScalar(1.5), SHADE_GRASS = MEADOW.clone().lerp(col(0x5a5236), 0.35).multiplyScalar(1.2), MARSH_GRASS = MEADOW.clone().lerp(col(0x3f4a33), 0.45).multiplyScalar(1.3);
-const HAY = col(0xa3a862), FLOWERS = [col(0xf4f4ee), col(0xffd21f), col(0xb690ff)];
-const drift = v => Math.max(0, Math.min(1, v));
+const SHADE_GRASS = MEADOW.clone().lerp(col(0x5a5236), 0.35).multiplyScalar(1.2);
+const MARSH_GRASS = MEADOW.clone().lerp(col(0x3f4a33), 0.45).multiplyScalar(1.1), MARSH_STRAW = col(0xb3a566), HAY = col(0xaaa862), PLAIN = col(0xffffff);
+const KIND = {
+  thin: kindOf('thin'), sward: kindOf('sward'), coarse: kindOf('coarse'), leafy: kindOf('coarse', 'leavesTop', LEAVES), timothy: kindOf('timothy', 'timothy', LATE), bent: kindOf('bent', 'bent', LATE),
+  flowers: ['daisy', 'buttercup', 'knapweed'].map(name => kindOf(name, name + 'Top', FLOWERS_UP + LATE)),
+  tussock: kindOf('tussock', 'tussock', LATE), rush: kindOf('rush', 'rush', LATE), cotton: kindOf('cotton', 'cotton', LATE), puddle: kindOf('rush', 'puddleTop', ON_GROUND + LATE),
+};
+// What stands at a planting point on open land: its kind, width, height and colour (left in `tint`).
+// `t.roll` decides between kinds, `t.size` and `t.hue` vary each one.
+function meadowTuft(t) {
+  const { px, pz, roll, size, hue } = t, land = meadowAt(px, pz);
+  if (t.flower !== undefined) { tint.copy(PLAIN).multiplyScalar(0.84 + size * 0.14); return { kind: KIND.flowers[t.flower], w: 0.5 + size * 0.28, h: 0.34 + hue * 0.14 + land.long * 0.2 - land.mown * 0.12 }; }
+  if (roll < land.long * 0.42 + 0.035 * (1 - land.mown)) {       // hay: two kinds of it, each in drifts of its own
+    tint.copy(HAY).multiplyScalar(0.84 + size * 0.28);
+    return { kind: noise(px / 11 + 5, pz / 11 + 66) + (hue - 0.5) * 0.3 > 0.5 ? KIND.bent : KIND.timothy, w: 0.46 + size * 0.32, h: 0.42 + hue * 0.26 + land.long * 0.16 };
+  }
+  meadowTint(tint.copy(MEADOW), land).multiplyScalar((1.65 - 0.17 * land.mown) * (0.82 + hue * 0.34));
+  const h = (0.18 + land.long * 0.14 + size * 0.2) * (1 - 0.42 * land.mown), rough = noise(px / 6 + 91, pz / 6 + 27);
+  if (roll > 0.86 + 0.1 * land.long) return { kind: KIND.leafy, w: 0.62 + size * 0.3, h: h * 0.9 };
+  if (rough > 0.56 && land.mown < 0.5) { tint.multiplyScalar(0.88); return { kind: KIND.coarse, w: 0.8 + size * 0.4, h: h * 1.4 }; }       // tufts the cows leave
+  return { kind: KIND.sward, w: 0.76 + size * 0.4, h };
+}
+// A marsh is cushions of grass, with last year's straw on them, and black wet ground between.
+const cushionAt = (x, z) => noise(x / 1.5 + 11, z / 1.5 + 5), CUSHION = 0.5;
+function marshTuft(t, sx, sz) {
+  const { px, pz, roll, size, hue } = t, tawny = tawnyAt(px, pz), cushion = cushionAt(px, pz), drift = noise(px / 12 + 44, pz / 12 + 9);
+  if (cushion > CUSHION) {
+    if (roll < 0.1 && drift > 0.52) { tint.copy(PLAIN).multiplyScalar(0.95); return { kind: KIND.cotton, w: 0.5 + size * 0.3, h: 0.6 + hue * 0.3 }; }
+    if (roll < 0.5 && drift < 0.42) { tint.copy(PLAIN).multiplyScalar(0.8 + hue * 0.25); return { kind: KIND.rush, w: 0.5 + size * 0.3, h: 0.7 + hue * 0.45 }; }
+    tint.copy(MARSH_GRASS).multiplyScalar(1.25).lerp(MARSH_STRAW, 0.15 + 0.6 * tawny).multiplyScalar(0.8 + hue * 0.34);
+    return { kind: KIND.tussock, w: 0.85 + size * 0.5, h: 0.3 + (cushion - CUSHION) * 1.1 + size * 0.3 };
+  }
+  if (t.puddle && Math.hypot(sx, sz) < 0.12) { tint.copy(PLAIN).multiplyScalar(0.8); return { kind: KIND.puddle, w: 1.4 + size * 0.8, h: 0.4 + hue * 0.2 }; }
+  tint.copy(MARSH_GRASS).multiplyScalar(0.6 + hue * 0.3);
+  return { kind: KIND.sward, w: 0.7 + size * 0.4, h: 0.16 + size * 0.26 };
+}
 const BRUSH = 0.06;             // the share of planting points in a thicket that grow a bush: about one every two metres
 const squares = new Map(), dummy = new THREE.Object3D(), tint = new THREE.Color();
 // Planting one takes as long as drawing several frames, so it stops for breath (`yield`) after every
 // few rows and every few hundred tufts, and gives back the meshes at the end.
 function* plantSquare(cx, cz) {
-  const r = mulberry32((seed ^ Math.imul(cx + 4096, 73856093) ^ Math.imul(cz + 4096, 19349663)) >>> 0), grass = [], hay = [], flowers = [], herbs = [], brush = [];
-  let row = 0;
+  const r = mulberry32((seed ^ Math.imul(cx + 4096, 73856093) ^ Math.imul(cz + 4096, 19349663)) >>> 0), grass = [], open = [], herbs = [], brush = [];
+  let row = 0, column;
   for (let z = cz * SQUARE; z < (cz + 1) * SQUARE; z += STEP) {
    if (row++ % 6 === 5) yield;
+   column = 0;
    for (let x = cx * SQUARE; x < (cx + 1) * SQUARE; x += STEP) {
+    column++;
     const px = x + r() * STEP, pz = z + r() * STEP, roll = r(), size = r(), hue = r(), keep = r();
     if (Math.abs(px) > HALF + 60 || Math.abs(pz) > HALF + 60) continue;
     const cls = vegClass(px, pz);
@@ -696,19 +754,23 @@ function* plantSquare(cx, cz) {
       herb = true;
     }
     if (trailEdge(px, pz) < 0.15 || streamDist(px, pz) < 1.5 || inBlock(px, pz, 0.1)) continue;      // nothing grows in the water
-    const t = { px, pz, size, hue, tall: marshAt(px, pz), shade: cls === 1, long: 0 };
+    const t = { px, pz, size, hue, roll, tall: marshAt(px, pz), flower: undefined };
     if (t.tall && roll > 0.12 && poolAt(px, pz)) continue;                               // a pool is open water with a few sedges standing in it
     if (herb) { herbs.push(t); continue; }
-    if (cls === 0 && !t.tall) {                      // a meadow is cropped short here and grows long there, and flowers in drifts
-      t.long = drift((noise(px / 19 + 3, pz / 19 + 8) - 0.44) * 4.5);
-      if (noise(px / 8 + 40, pz / 8 + 12) > 0.6 && roll < 0.13) flowers.push({ ...t, kind: Math.min(2, Math.floor(noise(px / 47 + 7, pz / 47 + 3) * 3.6)) });
-      if (roll > 1 - t.long * 0.4) { hay.push(t); continue; }
+    if (cls === 1 && !t.tall) { grass.push(t); continue; }
+    if (t.tall) {
+      const cushion = cushionAt(px, pz);
+      t.puddle = cushion < 0.42 && row % 6 === 3 && column % 6 === 3;       // so far apart that no two overlap
+      if (cushion <= CUSHION && roll < 0.5 && !t.puddle) continue;
     }
-    grass.push(t);
+    // Flowers come in drifts, mostly of one colour.
+    if (!t.tall && roll > 0.85 && noise(px / 8 + 40, pz / 8 + 12) > 0.57) open.push({ ...t, flower: Math.max(0, Math.min(2, Math.floor((noise(px / 33 + 7, pz / 33 + 3) + (hue - 0.5) * 0.4 - 0.3) * 6))) });
+    open.push(t);
    }
   }
+  if (open.length) { for (const t of grass) open.push({ ...t, thin: true }); grass.length = 0; }       // one mesh for all of it
   const meshes = [];
-  for (const [list, material] of [[grass, grassMaterial], [hay, hayMaterial], [flowers, flowerMaterial], [herbs, herbMaterial], [brush, brushMaterial]]) {
+  for (const [list, material] of [[grass, grassMaterial], [open, meadowMaterial], [herbs, herbMaterial], [brush, brushMaterial]]) {
     if (!list.length) continue;
     const thin = thins.has(material);
     const mesh = new THREE.InstancedMesh(list === herbs ? moundGeo : list === brush ? brushGeo : tuftGeo, material, list.length);
@@ -716,20 +778,21 @@ function* plantSquare(cx, cz) {
     for (let n = 0; n < order.length; n++) {
       if (n % 400 === 0) yield;
       const t = order[n];
-      let w, h;
+      let w, h, kind = null;
+      // It stands upright, but its foot lies along the slope: on a level foot, half of it would be in the hill and half in the air.
+      const y = groundAt(t.px, t.pz), slope = (x, z) => Math.max(-1.2, Math.min(1.2, (groundAt(x, z) - y) / 0.3)), sx = list === brush ? 0 : slope(t.px + 0.3, t.pz), sz = list === brush ? 0 : slope(t.px, t.pz + 0.3);
       if (list === brush) { w = 1.3 + t.size * 1.1; h = 1.3 + t.hue * 1.4; tint.setHSL(0.2 + t.size * 0.09, 0.22, 0.74 + t.hue * 0.24); }
       else if (list === herbs) { w = 0.5 + t.size * 0.4; h = 0.14 + t.size * 0.16; tint.setHSL(0.19 + t.hue * 0.1, 0.2, 0.56 + t.size * 0.3); }
-      else if (list === flowers) { w = 0.34 + t.size * 0.22; h = 0.24 + t.hue * 0.24 + t.long * 0.14; tint.copy(FLOWERS[t.kind]).multiplyScalar(0.86 + t.size * 0.14); }
-      else if (list === hay) { w = 0.42 + t.size * 0.3; h = 0.42 + t.hue * 0.26 + t.long * 0.14; tint.copy(HAY).multiplyScalar(0.86 + t.size * 0.26); }
       else {
-        w = (t.shade ? 0.4 : 0.72) + t.size * 0.4;
-        h = (t.tall ? 0.5 : t.shade ? 0.12 : 0.17 + t.long * 0.14) + t.size * (t.tall ? 0.5 : t.shade ? 0.14 : 0.22);
-        tint.copy(t.tall ? MARSH_GRASS : t.shade ? SHADE_GRASS : GRASS).multiplyScalar(0.88 + t.hue * 0.24);        // the canopy's shade does the rest
+        if (list === grass || t.thin) { kind = KIND.thin; w = 0.4 + t.size * 0.4; h = 0.12 + t.size * 0.14; tint.copy(SHADE_GRASS).multiplyScalar(0.88 + t.hue * 0.24); }        // the canopy's shade does the rest
+        else ({ kind, w, h } = t.tall ? marshTuft(t, sx, sz) : meadowTuft(t));
+        if (list === open && !t.thin) w *= Math.sqrt(1 + sx * sx + sz * sz);       // there is more ground to cover on a slope than the planting points, laid out on the level, allow for
+        if (list === open) { tint.r += kind[0]; tint.g += kind[1]; tint.b += kind[2]; }
       }
-      dummy.position.set(t.px, groundAt(t.px, t.pz) - 0.02, t.pz); dummy.rotation.set(0, t.hue * 6.283, 0); dummy.scale.set(w, h, w);
+      dummy.position.set(t.px, y - 0.02, t.pz); dummy.rotation.set(0, t.hue * 6.283, 0); dummy.scale.set(w, h, w);
       dummy.updateMatrix();
-      if (list !== brush) {                          // its blades stand upright, but its foot lies along the slope: on a level foot, half of it would be in the hill and half in the air
-        const e = dummy.matrix.elements, y = groundAt(t.px, t.pz), slope = (x, z) => Math.max(-1.2, Math.min(1.2, (groundAt(x, z) - y) / 0.3)), sx = slope(t.px + 0.3, t.pz), sz = slope(t.px, t.pz + 0.3);
+      if (list !== brush) {
+        const e = dummy.matrix.elements;
         e[1] = sx * e[0] + sz * e[2]; e[9] = sx * e[8] + sz * e[10];
       }
       mesh.setMatrixAt(n, dummy.matrix);
@@ -797,7 +860,7 @@ export function updateGrass(x, z) {
 
 // The grass is only planted once the game is running: ask for its shaders now.
 {
-  const planted = [[tuftGeo, grassMaterial], [tuftGeo, hayMaterial], [tuftGeo, flowerMaterial], [moundGeo, herbMaterial], [brushGeo, brushMaterial]].map(([geo, material]) => {
+  const planted = [[tuftGeo, grassMaterial], [tuftGeo, meadowMaterial], [moundGeo, herbMaterial], [brushGeo, brushMaterial]].map(([geo, material]) => {
     const one = new THREE.InstancedMesh(geo, material, 1);
     one.setColorAt(0, tint);
     if (material === brushMaterial) { one.castShadow = true; one.customDepthMaterial = brushShadow; }

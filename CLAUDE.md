@@ -45,6 +45,14 @@ See README.md for the file map.
 - `npm run check:shaders` checks that the JS and the GLSL wind (below) still give the same numbers, and the clouds too.
 - Do not `import()` a source module from the page yourself: after an edit the dev server hands
   out a second copy, and everything it builds (every tree, for one) is then in the scene twice.
+- What stands on open land and in marshes (grass, hay, flowers, tussocks, rushes, puddles) is one mesh a square
+  and one picture, `meadowPlants` (`src/gfx/textures.js`; tiles by name in `MEADOW_TILES`, each with its own
+  random source). A tuft's kind travels in whole fours added to its instance colour (`kindOf` in
+  `src/gfx/plants.js`), so a tint must stay below 4. The second card can lie flat and show the plant from above.
+  `meadowAt` and `tawnyAt` (`src/gfx/shading.js`) say where it is mown, long, dry or straw-coloured: the ground
+  and the tufts both ask them, so that the land looks the same from afar as underfoot. Forest grass keeps `grassTuft`.
+- The motes are strewn with `Math.random`: two loads of one view differ in a few pixels until
+  `ardf.life.meshes.motes.material.visible = false`.
 - Grass is planted a little in every frame (`plantSquare` is a generator; what is needed at once is
   finished at once, two squares a frame), so call `render()` about 40 times after moving
   the player before judging a screenshot. Hide `#hud` for a clear view (the map, compass,
