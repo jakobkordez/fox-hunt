@@ -31,6 +31,10 @@ WOOD.material = woody(WOOD.fade, 'branch');
 SMALL.material = withShader(woody(SMALL.fade, 'small things'), text => 'attribute float shape, wanted;\n' + text.replace('#include <project_vertex>', 'if (shape != wanted) transformed *= 0.0;\n#include <project_vertex>'));
 CARDS.material = withShader(dress(new THREE.MeshLambertMaterial({ map: floorScatter, alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { canopy: 'full', smooth: true, fadeOut: CARDS.fade, key: 'litter' }),
   text => 'attribute float wanted;\n' + text.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = (vec2(mod(wanted, 2.0), wanted < 2.0 ? 1.0 : 0.0) + uv) * 0.5;'));
+{                                                // where a leaf ends, the picture runs into the black of its empty parts: give most of the light back, or each has a dark outline
+  const before = CARDS.material.onBeforeCompile;
+  CARDS.material.onBeforeCompile = (shader, renderer) => { before(shader, renderer); shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb /= mix(1.0, max(diffuseColor.a, 0.25), 0.7);'); };
+}
 
 // ── shapes ──
 // A fallen branch, along x, forked, one twig raised a little, with a few loose twigs beside it. It lies

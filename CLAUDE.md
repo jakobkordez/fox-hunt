@@ -104,6 +104,8 @@ See README.md for the file map.
   a layer a frame, and dropped when you are 60 m out of its reach (`drop` in `instancing.js`; the plants
   of the banks likewise); `render()` some 40 times after a jump, as for the grass. What lies
   where follows the trees: `speciesOf`, and `soilAt` (`src/world.js`) for the colour of the ground.
+- The soil itself, within 26 m, is `forestSoil` (`src/gfx/textures.js`: needles in one half, leaves in the other,
+  2 m a repeat), laid by the ground's shader where the mesh's `soil` attribute says forest (`src/gfx/terrain.js`).
 - `window.ardf.life` (`src/gfx/life.js`) moves the leaves, butterflies and birds on without waiting:
   `life.step(seconds)`, then `render()`; `life.counts` says what is alive, `life.meshes` hides a kind.
   Midges and wind run on the wall clock in the shaders: replace `performance.now` in the page to
