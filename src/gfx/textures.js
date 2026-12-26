@@ -411,26 +411,15 @@ export function atlasTile(geo, tile) {
   return geo;
 }
 
-// ── ground cover: blades fanning up from the bottom edge ──
-function tuft(blades, hue, light, wide) {
-  return finish(makeCanvas(256, (ctx, size) => {
-    for (let i = 0; i < blades; i++) {
-      const x0 = size * (0.12 + rnd() * 0.76), h = size * (0.35 + rnd() * 0.63), lean = (rnd() - 0.5) * size * 0.5, w = wide * (0.6 + rnd() * 0.8);
-      const g = ctx.createLinearGradient(0, size, 0, size - h);
-      g.addColorStop(0, strokeColour(hue + rnd() * 16, 34, light * 0.72));
-      g.addColorStop(1, strokeColour(hue - 8 + rnd() * 22, 34 + rnd() * 12, light + rnd() * 12));
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.moveTo(x0 - w, size);
-      ctx.quadraticCurveTo(x0 - w * 0.4 + lean * 0.3, size - h * 0.6, x0 + lean, size - h);
-      ctx.quadraticCurveTo(x0 + w * 0.4 + lean * 0.3, size - h * 0.6, x0 + w, size);
-      ctx.fill();
-    }
-  }), { repeat: false });
-}
+// ── ground cover ──
+// What a picture painted afresh, from a source of its own, once took from the common one is still
+// taken, so all that is painted after it stays as it was.
+const pass = n => { while (n--) rnd(); };
 // Grass is painted pale, and takes its green from the ground it grows on (see plantSquare), so a
 // tuft and the turf under it are one colour. Blades fan out from the middle and are tallest
-// there; the ones painted first stand behind and are darker. `head` is the share of blades that
-// carry a seed head.
+// there; the ones painted first stand behind and are darker. Each is narrow at its foot, and no two
+// feet are level: where the ground shows beside a tuft, it must not end in a straight line. `head`
+// is the share of blades that carry a seed head.
 function blades(count, width, head = 0) {
   return finish(makeCanvas(512, (ctx, size) => {
     for (let i = 0; i < count; i++) {
@@ -442,9 +431,10 @@ function blades(count, width, head = 0) {
       g.addColorStop(0.7, strokeColour(hue, sat, (93 + rnd() * 6) * depth));
       g.addColorStop(1, strokeColour(hue, sat, (95 + rnd() * 5) * depth));
       ctx.fillStyle = g;
-      ctx.beginPath(); ctx.moveTo(x0 - w, size);
-      ctx.quadraticCurveTo(x0 - w * 0.4 + lean * 0.35, size - h * 0.6, tip, size - h);
-      ctx.quadraticCurveTo(x0 + w * 0.4 + lean * 0.35, size - h * 0.6, x0 + w, size);
+      const foot = size - Math.min(size * 0.26, h * 0.4) * ((i * 0.618) % 1), belly = size - h * 0.3;
+      ctx.beginPath(); ctx.moveTo(x0 - w * 0.12, foot);
+      ctx.quadraticCurveTo(x0 - w * 1.1, belly, x0 - w * 0.75 + lean * 0.12, size - h * 0.36); ctx.quadraticCurveTo(x0 - w * 0.3 + lean * 0.4, size - h * 0.68, tip, size - h);
+      ctx.quadraticCurveTo(x0 + w * 0.3 + lean * 0.4, size - h * 0.68, x0 + w * 0.75 + lean * 0.12, size - h * 0.36); ctx.quadraticCurveTo(x0 + w * 1.1, belly, x0 + w * 0.12, foot);
       ctx.fill();
       if (rnd() < head) {                            // a seed head, nodding the way the stalk leans
         ctx.fillStyle = strokeColour(44 + rnd() * 10, 40, (80 + rnd() * 14) * depth);
@@ -471,7 +461,23 @@ export const flowerTuft = finish(makeCanvas(256, (ctx, size) => {
     ctx.beginPath(); ctx.ellipse(x1, top, r * 0.5, r * 0.5 * squash, 0, 0, 6.283); ctx.fill();
   }
 }), { repeat: false });
-export const sedgeTuft = tuft(34, 58, 46, 4.5);
+// ── marsh sedge: long narrow blades that rise close together, spread, and bend over at the tip ──
+export const sedgeTuft = finish(makeCanvas(512, (ctx, size) => {
+  const own = mulberry32(1618);
+  for (let i = 0; i < 56; i++) {
+    const u = own(), x0 = size * (0.2 + u * 0.6), h = size * (0.35 + own() * 0.62), w = 2.8 + own() * 2.4, foot = size * (1 - own() * 0.05);
+    const tip = Math.max(5, Math.min(size - 5, x0 + (u - 0.5) * size * 0.34 + (own() - 0.5) * size * 0.4)), lean = tip - x0, nod = own() < 0.4 ? h * (0.04 + own() * 0.08) : 0;
+    const g = ctx.createLinearGradient(0, size, 0, size - h);
+    g.addColorStop(0, strokeColour(58 + own() * 16, 34, 33));
+    g.addColorStop(1, strokeColour(50 + own() * 22, 34 + own() * 12, 40 + own() * 13));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(x0 - w * 0.6, foot);
+    ctx.bezierCurveTo(x0 - w + lean * 0.1, size - h * 0.45, x0 - w * 0.7 + lean * 0.5, size - h * 1.03, tip, size - h + nod);
+    ctx.bezierCurveTo(x0 + w * 0.7 + lean * 0.5, size - h * 0.97, x0 + w + lean * 0.1, size - h * 0.45, x0 + w * 0.6, foot);
+    ctx.fill();
+  }
+  pass(272);                                     // what it once drew from the common source
+}), { repeat: false });
 // ── forest-floor plants, seen from above: whorls of leaves at the tops of their stems, the shaded
 // ones underneath and the ones in the light over them, in a ragged patch with gaps ──
 export const herbTop = finish(makeCanvas(256, (ctx, size) => {
@@ -490,39 +496,72 @@ export const herbTop = finish(makeCanvas(256, (ctx, size) => {
   }
 }), { repeat: false });
 
-// ── thicket brush: woody stems from the foot to the top of the card, leafy all the way up ──
-export const brushTuft = finish(makeCanvas(512, (ctx, size) => {
-  ctx.lineCap = 'round';
-  for (let s = 0; s < 11; s++) {
-    const x0 = size * (0.4 + rnd() * 0.2), x1 = size * (0.06 + rnd() * 0.88), top = size * (0.03 + rnd() * 0.3), bow = (rnd() - 0.5) * size * 0.3;
+// ── thicket brush: woody stems from the foot to the top of the card, set all the way up with side
+// twigs and small pointed leaves. A few leafy twigs are drawn and stamped all over it: filling each
+// of its thousands of leaves would take a tenth of a second. It draws from a source of its own ──
+export const brushTuft = finish(makeCanvas(1024, (ctx, size) => {
+  const own = mulberry32(31337), stems = [], twigs = [], STEMS = 11, KINDS = 9, LONG = 90;
+  for (let s = 0; s < STEMS; s++) {
+    const x0 = size * (0.4 + own() * 0.2), x1 = size * (0.07 + 0.86 * (s + own()) / STEMS), top = size * (0.03 + own() * 0.27), bow = (own() - 0.5) * size * 0.26;
     const at = f => [(1 - f) * (1 - f) * x0 + 2 * f * (1 - f) * ((x0 + x1) / 2 + bow) + f * f * x1, size + (top - size) * f];
-    ctx.strokeStyle = strokeColour(28, 24, 17 + rnd() * 8); ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.moveTo(x0, size);
-    for (let f = 0.1; f <= 1.001; f += 0.1) ctx.lineTo(...at(f));
-    ctx.stroke();
-    for (const [lo, hi, n] of [[13, 21, 70], [21, 35, 60]]) for (let i = 0; i < n; i++) {         // dark leaves under, lit ones on top
-      const [x, y] = at(0.1 + rnd() * 0.9);
-      ctx.fillStyle = strokeColour(84 + rnd() * 30, 34 + rnd() * 18, lo + rnd() * (hi - lo));
-      ctx.beginPath(); ctx.ellipse(x + (rnd() - 0.5) * 76, y + (rnd() - 0.5) * 50, 8 + rnd() * 6, 4 + rnd() * 3.5, rnd() * 3.14, 0, 6.283); ctx.fill();
+    stems.push(at);
+    for (let f = 0.03 + own() * 0.03, side = own() < 0.5 ? -1 : 1; f < 1.03; f += 0.03 + own() * 0.026, side = -side) {
+      const [x, y] = at(Math.min(f, 0.97)), [xa, ya] = at(Math.min(f, 0.97) + 0.02), a = Math.atan2(ya - y, xa - x) + (f < 0.97 ? side * (0.5 + own() * 0.6) : 0), long = (0.75 + own() * 0.55) * (1.2 - f * 0.35);
+      const tx = x + Math.cos(a) * long * 118, ty = y + Math.sin(a) * long * 118;                // it must not run off the card, which would cut it straight
+      if (Math.min(x, tx) > 14 && Math.max(x, tx) < size - 14 && ty > 14) twigs.push([x, y, a, long, side]);
     }
   }
+  // A twig along x from the middle of the left edge, with leaves of `lo` to `hi` lightness on both sides.
+  const twig = (lo, hi) => makeCanvas(128, (c, w) => {
+    const mid = w / 2, sag = (own() - 0.5) * 18, y = d => mid + sag * (d / LONG) ** 2;
+    c.strokeStyle = strokeColour(28, 24, 15 + own() * 9); c.lineWidth = 3; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(0, mid); c.quadraticCurveTo(LONG / 2, mid, LONG, y(LONG)); c.stroke();
+    for (let d = 12, side = 1; d < LONG + 9; d += 6 + own() * 6, side = -side) {
+      const last = d >= LONG, l = 23 + own() * 11, wide = l * (0.42 + own() * 0.2), hue = 78 + own() * 32, sat = 34 + own() * 18, light = lo + own() * (hi - lo);
+      c.save(); c.translate(Math.min(d, LONG), y(Math.min(d, LONG)) + (own() - 0.5) * 8); c.rotate(last ? 0 : side * (0.5 + own() * 0.7));
+      c.fillStyle = strokeColour(hue, sat, light); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(l * 0.42, wide, l, 0); c.quadraticCurveTo(l * 0.42, -wide, 0, 0); c.fill();
+      c.fillStyle = strokeColour(hue, sat, light * 1.2); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(l * 0.42, wide, l, 0); c.fill();     // one half of a leaf catches more light, which also draws its midrib
+      c.restore();
+    }
+  });
+  const stamp = (kinds, stray) => {
+    for (const [x, y, a, long, side] of twigs) {
+      const turn = a + (own() - 0.5) * stray, c = Math.cos(turn) * long, n = Math.sin(turn) * long;
+      ctx.setTransform(c, n, -n * side, c * side, x, y); ctx.drawImage(kinds[Math.floor(own() * KINDS)], 0, -64);
+    }
+    ctx.resetTransform();
+  };
+  const wood = share => {                        // a stem gets thinner as it rises
+    ctx.lineCap = 'round';
+    for (const at of stems) for (let f = 0.1, front = own() < share; front && f < 1; f += 0.1) {
+      ctx.strokeStyle = strokeColour(28, 24, 18 + own() * 5); ctx.lineWidth = 9.5 - 6 * f;
+      ctx.beginPath(); ctx.moveTo(...at(f - 0.1)); ctx.lineTo(...at(f)); ctx.stroke();
+    }
+  };
+  const kindsOf = (lo, hi) => Array.from({ length: KINDS }, () => twig(lo, hi)), shaded = kindsOf(8, 15), lit = kindsOf(14, 30);
+  stamp(shaded, 0.9); wood(1); stamp(lit, 0.2); wood(0.35);                    // the shaded twigs behind, then the stems, then the lit twigs, and a few stems in front of them
+  pass(12925);
 }), { repeat: false });
 
-// ── a fern frond: a rib with rows of leaflets that shorten towards the tip (the top edge) ──
-export const fernFrond = finish(makeCanvas(256, (ctx, size) => {
-  const mid = size / 2;
-  ctx.strokeStyle = strokeColour(88, 34, 22); ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.moveTo(mid, size); ctx.lineTo(mid, 6); ctx.stroke();
-  for (let y = size - 10; y > 8; y -= 11) {
-    const t = 1 - y / size, reach = mid * 0.95 * Math.sin(Math.PI * (0.12 + 0.88 * (1 - t))) * (0.35 + 0.65 * (1 - t * t));
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = strokeColour(84 + rnd() * 22, 38 + rnd() * 14, 24 + rnd() * 14 + t * 8);
-      ctx.beginPath(); ctx.moveTo(mid, y + 5);
-      ctx.quadraticCurveTo(mid + side * reach * 0.6, y + 3, mid + side * reach, y - 9 - rnd() * 4);
-      ctx.quadraticCurveTo(mid + side * reach * 0.5, y - 8, mid, y - 5);
-      ctx.fill();
+// ── a fern frond: a rib with rows of toothed leaflets that shorten towards the tip (the top edge) ──
+export const fernFrond = finish(makeCanvas(512, (ctx, size) => {
+  const own = mulberry32(2718), mid = size / 2;
+  // Each leaflet is a rib of its own set with rounded teeth, longest next to the main rib.
+  for (let y = size - 18; y > 10; y -= 22) for (const side of [-1, 1]) {
+    const t = 1 - y / size, reach = mid * (0.92 + own() * 0.05) * Math.sin(Math.PI * (0.12 + 0.88 * (1 - t))) * (0.35 + 0.65 * (1 - t * t)), y0 = y + (side > 0 ? 9 : 0), rise = 12 + own() * 16;
+    const hue = 84 + own() * 22, sat = 38 + own() * 14, light = 25 + own() * 14 + t * 8;
+    ctx.fillStyle = strokeColour(hue, sat, light); ctx.beginPath();
+    for (let d = 3; d < reach; d += 7) {
+      const f = d / reach, x = mid + side * d, yy = y0 - rise * f * f, tooth = 8.5 * Math.pow(1 - f, 0.5) + 2;
+      for (const up of [-1, 1]) { ctx.moveTo(x - side * 4, yy); ctx.quadraticCurveTo(x - side, yy + up * tooth * 1.15, x + side * 5.5, yy + up * tooth * 0.85); ctx.quadraticCurveTo(x + side * 6.5, yy + up * tooth * 0.3, x + side * 5, yy); }
     }
+    ctx.fill();
+    ctx.strokeStyle = strokeColour(hue - 6, sat, light - 6); ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(mid, y0); ctx.quadraticCurveTo(mid + side * reach * 0.6, y0, mid + side * reach, y0 - rise); ctx.stroke();
   }
+  ctx.fillStyle = strokeColour(80, 32, 26);
+  ctx.beginPath(); ctx.moveTo(mid - 4, size); ctx.lineTo(mid, 10); ctx.lineTo(mid + 4, size); ctx.fill();
+  pass(176);                                     // what it once drew from the common source (see the brush)
 }), { repeat: false });
 
 // ── the control flag: each face split diagonally, white over orange ──
