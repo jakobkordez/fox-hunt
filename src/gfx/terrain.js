@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { rng, noise } from '../config.js';
 import { GRID, EXT, GN, GN1, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
 import { scene, camera } from './stage.js';
-import { dress, MEADOW, canopyMap } from './shading.js';
+import { dress, MEADOW, meadowAt, meadowTint, tawnyAt, canopyMap } from './shading.js';
 import { groundNormal, turfDetail, waterNormal, trailSurface, trailBumps, foamMap, pebbleMap } from './textures.js';
 
 const TILE = 5;                                  // metres per repeat of the ground grain
@@ -34,7 +34,7 @@ let drawnAt = null;                              // the height of the ground as 
   const tint = [MEADOW, new THREE.Color(0x5a5236), new THREE.Color(0x454a2c)];   // meadow, forest floor, thicket
   const mud = new THREE.Color(0x24231a), marsh = new THREE.Color(0x3f4a33), fern = new THREE.Color(0x44592b), scree = new THREE.Color(0x7c705c), c = new THREE.Color();
   const moss = new THREE.Color(0x4b5e2a), litter = new THREE.Color(0x4a3f2c), earth = new THREE.Color(0x6f5d45), gravel = new THREE.Color(0x77705f);
-  const under = new THREE.Color();
+  const under = new THREE.Color(), sedge = new THREE.Color(0x6e6b3e), bog = new THREE.Color(0x2b3022);
   // How far the benches and channels have moved the ground, at every point a finer cell could
   // have a corner (NaN where none has been). Each is worked out once: the slope they give the
   // ground is read off its neighbours. Plain tables, because they are read half a million times.
@@ -74,6 +74,8 @@ let drawnAt = null;                              // the height of the ground as 
     const wetland = marshAt(x, z);
     const ferny = cls === 1 && !wetland && fernNoise(x, z);
     c.copy(wetland ? marsh : ferny ? fern : tint[cls]);
+    if (wetland) c.lerp(bog, 0.6).lerp(sedge, 0.45 * tawnyAt(x, z));      // black wet ground, and drifts of tussocks with their straw
+    else if (cls === 0) meadowTint(c, meadowAt(x, z));
     if (cls === 1) {                                 // the forest floor is a patchwork: moss here, old needles and leaves there
       const patch = noise(x / 22 + 60, z / 22 + 90), speck = noise(x / 7 + 13, z / 7 + 29);
       const soil = soilAt(x, z), leafy = ramp(soil, 0.52, 0.36), piny = ramp(soil, 0.58, 0.74);

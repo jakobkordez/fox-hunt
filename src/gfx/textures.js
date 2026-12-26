@@ -418,9 +418,8 @@ const pass = n => { while (n--) rnd(); };
 // Grass is painted pale, and takes its green from the ground it grows on (see plantSquare), so a
 // tuft and the turf under it are one colour. Blades fan out from the middle and are tallest
 // there; the ones painted first stand behind and are darker. Each is narrow at its foot, and no two
-// feet are level: where the ground shows beside a tuft, it must not end in a straight line. `head`
-// is the share of blades that carry a seed head.
-function blades(count, width, head = 0) {
+// feet are level: where the ground shows beside a tuft, it must not end in a straight line.
+function blades(count, width) {
   return finish(makeCanvas(512, (ctx, size) => {
     for (let i = 0; i < count; i++) {
       const u = rnd(), bell = 1 - 0.3 * (2 * u - 1) * (2 * u - 1), depth = 0.86 + 0.14 * i / count;
@@ -436,30 +435,137 @@ function blades(count, width, head = 0) {
       ctx.quadraticCurveTo(x0 - w * 1.1, belly, x0 - w * 0.75 + lean * 0.12, size - h * 0.36); ctx.quadraticCurveTo(x0 - w * 0.3 + lean * 0.4, size - h * 0.68, tip, size - h);
       ctx.quadraticCurveTo(x0 + w * 0.3 + lean * 0.4, size - h * 0.68, x0 + w * 0.75 + lean * 0.12, size - h * 0.36); ctx.quadraticCurveTo(x0 + w * 1.1, belly, x0 + w * 0.12, foot);
       ctx.fill();
-      if (rnd() < head) {                            // a seed head, nodding the way the stalk leans
-        ctx.fillStyle = strokeColour(44 + rnd() * 10, 40, (80 + rnd() * 14) * depth);
-        ctx.beginPath(); ctx.ellipse(x0 + lean * 0.97, size - h * 0.93, 7, 26 + rnd() * 16, Math.atan2(lean, h) * 0.9, 0, 6.283); ctx.fill();
-      }
+      pass(1);
     }
   }), { repeat: false });
 }
-export const grassTuft = blades(130, 5), hayTuft = blades(54, 3.2, 0.7);
-// ── meadow flowers: thin stems with a ring of white petals round a yellow eye. The tuft's colour turns them yellow or violet. ──
-export const flowerTuft = finish(makeCanvas(256, (ctx, size) => {
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 9; i++) {
-    const x0 = size * (0.34 + rnd() * 0.32), x1 = size * (0.1 + rnd() * 0.8), top = size * (0.1 + rnd() * 0.5), bow = (rnd() - 0.5) * 30;
-    ctx.strokeStyle = strokeColour(92 + rnd() * 14, 34, 34 + rnd() * 8); ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(x0, size); ctx.quadraticCurveTo((x0 + x1) / 2 + bow, (size + top) / 2, x1, top); ctx.stroke();
-    const r = 9 + rnd() * 4, petals = 7 + Math.floor(rnd() * 3), squash = 0.55 + rnd() * 0.4;      // seen more or less from the side
-    for (let p = 0; p < petals; p++) {
-      const a = p / petals * 6.283;
-      ctx.fillStyle = strokeColour(0, 0, 90 + rnd() * 10);
-      ctx.beginPath(); ctx.ellipse(x1 + Math.cos(a) * r, top + Math.sin(a) * r * squash, r * 0.8, r * 0.42 * squash + 1, a, 0, 6.283); ctx.fill();
+export const grassTuft = blades(130, 5);         // the thin grass of the forest floor
+pass(817);                                       // what the hay and the flowers of the meadows once drew from the common source
+// ── what grows on open land, on one picture, so that a square of meadow is one mesh: grasses, marsh
+// plants and flowers. MEADOW_TILES says which tile holds what. A `…Top` is the plant from above: the
+// tuft's second card lies flat and carries it (see tuftMaterial). Each tile draws from a source of
+// its own. Grass blades are painted pale and take their colour from the tuft; the rest is painted as it is.
+// Nothing may touch the foot of a tile (`foot`), or it would show over the tops of the tile below. ──
+export const MEADOW_GRID = 4;
+export const MEADOW_TILES = { sward: 0, coarse: 1, timothy: 2, bent: 3, daisy: 4, daisyTop: 5, buttercup: 6, buttercupTop: 7, knapweed: 8, knapweedTop: 9, leavesTop: 10, tussock: 11, cotton: 12, rush: 13, puddleTop: 14, thin: 15 };
+export const meadowPlants = finish(makeCanvas(512 * MEADOW_GRID, ctx => {
+  const T = 512, foot = T - 8, TAU = 6.283;
+  let r;
+  const tile = (name, paint) => {
+    const n = MEADOW_TILES[name];
+    r = mulberry32(2300 + n);
+    ctx.save(); ctx.translate((n % MEADOW_GRID) * T, Math.floor(n / MEADOW_GRID) * T);
+    ctx.beginPath(); ctx.rect(4, 4, T - 8, T - 8); ctx.clip();
+    ctx.lineCap = 'round'; paint(); ctx.restore();
+  };
+  const within = v => Math.max(10, Math.min(T - 10, v)), span = (from, to) => from + r() * (to - from);
+  // One blade from its foot to its tip, narrow at both ends, bending over as it rises; `y0` is where it starts.
+  const blade = (x0, y0, x1, y1, w, dark, light) => {
+    const g = ctx.createLinearGradient(0, y0, 0, y1), dx = x1 - x0, dy = y1 - y0;
+    g.addColorStop(0, dark); g.addColorStop(0.65, light); g.addColorStop(1, light);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(x0 - w * 0.2, y0);
+    ctx.bezierCurveTo(x0 - w * 0.8 + dx * 0.05, y0 + dy * 0.4, x0 - w * 0.5 + dx * 0.35, y0 + dy * 0.85, x1, y1);
+    ctx.bezierCurveTo(x0 + w * 0.5 + dx * 0.35, y0 + dy * 0.8, x0 + w * 0.8 + dx * 0.05, y0 + dy * 0.4, x0 + w * 0.2, y0); ctx.fill();
+  };
+  const stalk = (x0, y0, x1, y1, w, colour) => { ctx.strokeStyle = colour; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x0 + (x1 - x0) * 0.2, (y0 + y1) / 2, x1, y1); ctx.stroke(); };
+  // Pale blades from edge to edge of the tile, the ones behind first and darker; a few are dead straw.
+  const turf = (count, wide, low, high, dead) => {
+    for (let i = 0; i < count; i++) {
+      const u = r(), x0 = T * (0.05 + u * 0.9), h = foot * (1 - 0.3 * (2 * u - 1) ** 2) * span(low, high), k = 0.82 + 0.18 * i / count;
+      const straw = r() < dead, hue = straw ? span(38, 50) : span(58, 102), sat = straw ? 42 : span(8, 28);
+      blade(x0, foot - span(0, 0.22) * h, within(x0 + span(-0.17, 0.17) * T), foot - h, wide * span(0.7, 1.4), strokeColour(hue, sat, 66 * k), strokeColour(hue, sat, (straw ? 88 : span(86, 99)) * k));
     }
-    ctx.fillStyle = strokeColour(44, 92, 56);
-    ctx.beginPath(); ctx.ellipse(x1, top, r * 0.5, r * 0.5 * squash, 0, 0, 6.283); ctx.fill();
-  }
+  };
+  const head = (x, y, rx, ry, turn, colour) => { ctx.fillStyle = colour; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, turn, 0, TAU); ctx.fill(); };
+  // A flower: petals round an eye. `squash` 1 is seen from straight above.
+  const flower = (x, y, size, petals, wide, squash, colour, eye, eyeSize) => {
+    const turn = r() * TAU;
+    for (let p = 0; p < petals; p++) {
+      const a = turn + p / petals * TAU + span(-0.06, 0.06);
+      ctx.save(); ctx.translate(x, y); ctx.scale(1, squash); ctx.rotate(a);
+      head(size * 0.6, 0, size * 0.42, wide, 0, colour()); ctx.restore();
+    }
+    head(x, y, size * eyeSize, size * eyeSize * squash, 0, eye);
+  };
+  const greenStem = () => strokeColour(span(84, 104), 38, span(26, 40));
+  // Places spread evenly over a tile seen from above, in a ragged round patch.
+  const strewn = (count, reach = 0.4) => [...Array(count)].map((_, i) => { const a = i * 2.4 + span(-0.3, 0.3), d = Math.sqrt((i + 0.5) / count) * T * reach; return [T / 2 + Math.cos(a) * d, T / 2 + Math.sin(a) * d]; });
+  const leaf = (x, y, a, len, wide, light, hue) => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+    ctx.fillStyle = strokeColour(hue, 40, light); ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(len * 0.55, -wide, len, 0); ctx.quadraticCurveTo(len * 0.55, wide, 0, 0); ctx.fill();
+    ctx.strokeStyle = strokeColour(hue - 10, 34, light + 10); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(len * 0.86, 0); ctx.stroke(); ctx.restore();
+  };
+
+  tile('sward', () => turf(120, 5.5, 0.35, 1, 0.07));
+  tile('coarse', () => {                           // broad arching blades, with a head of plantain or two over them
+    turf(52, 11, 0.4, 0.86, 0.1);
+    for (let i = 0; i < 2; i++) { const x = T * span(0.14, 0.86), x1 = within(x + span(-50, 50)), y = T * span(0.03, 0.3); stalk(x, foot - 30, x1, y, 3, strokeColour(80, 22, 66)); head(x1, y + 14, 5, 19, 0, strokeColour(44, 30, 74)); }
+  });
+  tile('timothy', () => {                          // hay: thin blades, and stalks with a close narrow spike
+    turf(44, 4.5, 0.3, 0.7, 0.3);
+    for (let i = 0; i < 24; i++) { const x = T * span(0.08, 0.92), x1 = within(x + span(-60, 60)), y = T * span(0.02, 0.4), a = (x1 - x) / 500; stalk(x, foot - 20, x1, y + 20, 2.6, strokeColour(56, 26, span(76, 90))); head(x1, y + 24, 5.5, span(20, 34), a, strokeColour(span(42, 54), 38, span(74, 92))); }
+  });
+  tile('bent', () => {                             // stalks that end in an open cloud of tiny reddish seeds
+    turf(40, 4.5, 0.3, 0.62, 0.25);
+    for (let i = 0; i < 17; i++) {
+      const x = T * span(0.08, 0.92), x1 = within(x + span(-60, 60)), y = T * span(0.02, 0.34), tall = span(80, 140), hue = span(14, 34), colour = strokeColour(hue, 36, span(56, 76));
+      stalk(x, foot - 20, x1, y, 2.4, strokeColour(48, 30, 78));
+      for (let k = 0; k < 13; k++) { const f = k / 13, side = k % 2 ? 1 : -1, bx = x1 + side * span(8, 30) * f, by = y + tall * f - span(4, 20); stalk(x1, y + tall * f, bx, by, 1.4, colour); head(bx, by, 3, 6.5, side * 0.5, colour); head((bx + x1) / 2, by + 4, 2.6, 5.5, 0, colour); }
+    }
+  });
+  const white = () => strokeColour(50, 20, span(90, 99)), yellow = () => strokeColour(span(46, 52), 96, span(48, 58)), purple = () => strokeColour(span(284, 312), span(42, 58), span(66, 82));
+  const daisy = (x, y, squash) => flower(x, y, span(25, 32), 13, 5, squash, white, strokeColour(44, 92, 50), 0.34);
+  const buttercup = (x, y, squash) => flower(x, y, span(18, 25), 5, 9.5, squash, yellow, strokeColour(42, 95, 42), 0.26);
+  const knapweed = (x, y, squash) => { flower(x, y, span(21, 29), 17, 3.4, squash, purple, strokeColour(302, 44, 50), 0.4); };
+  const standing = (count, bloom, squash) => {     // from the side: stems with a few leaves, one flower to each
+    for (let i = 0; i < count; i++) {
+      const x = T * span(0.3, 0.7), x1 = T * span(0.1, 0.9), y = T * span(0.08, 0.6), green = greenStem();
+      stalk(x, foot, x1, y, 4, green);
+      for (let k = 0; k < 2; k++) { const f = span(0.2, 0.55); leaf(x + (x1 - x) * f * 0.6, foot + (y - foot) * f, -1.57 + span(-1, 1), span(40, 66), 9, span(26, 38), 96); }
+      bloom(x1, y, span(...squash));
+    }
+  };
+  const fromAbove = (count, bloom, leaves) => {    // from above: leaves deep down, dark, and the open flowers over them
+    for (const [x, y] of strewn(leaves, 0.36)) leaf(x, y, r() * TAU, span(44, 74), 13, span(20, 34), span(86, 108));
+    for (const [x, y] of strewn(count, 0.42)) bloom(x, y, span(0.8, 1));
+  };
+  tile('daisy', () => standing(9, daisy, [0.35, 0.8])); tile('daisyTop', () => fromAbove(10, daisy, 12));
+  tile('buttercup', () => standing(12, buttercup, [0.5, 0.9])); tile('buttercupTop', () => fromAbove(15, buttercup, 12));
+  tile('knapweed', () => standing(9, knapweed, [0.6, 0.95])); tile('knapweedTop', () => fromAbove(10, knapweed, 14));
+  tile('leavesTop', () => {                        // rosettes of broad leaves (plantain, dandelion) and a mat of clover, with its heads
+    for (const [x, y] of strewn(5, 0.3)) { const turn = r() * TAU, n = 7; for (let i = 0; i < n; i++) leaf(x, y, turn + i / n * TAU + span(-0.2, 0.2), span(70, 112), span(20, 30), span(30, 46), span(82, 98)); }
+    for (const [x, y] of strewn(34, 0.44)) { const turn = r() * TAU, light = span(34, 52), hue = span(92, 112); for (let i = 0; i < 3; i++) head(x + Math.cos(turn + i * 2.094) * 11, y + Math.sin(turn + i * 2.094) * 11, 10, 8.5, turn + i * 2.094, strokeColour(hue, 38, light)); }
+    for (const [x, y] of strewn(4, 0.36)) knapweed(x, y, 1);
+  });
+  tile('tussock', () => {                          // a cushion of marsh grass: last year's straw hanging down all round, this year's blades standing out of the middle
+    for (let i = 0; i < 84; i++) { const side = r() < 0.5 ? -1 : 1, x = T * (0.5 + side * r() * 0.16), out = within(x + side * span(30, 190)); blade(x, foot - span(30, 170), out, foot - span(4, 130), span(5, 8), strokeColour(38, 34, span(36, 52)), strokeColour(span(38, 48), 38, span(56, 80))); }
+    for (let i = 0; i < 96; i++) { const u = span(-1, 1), x = T * (0.5 + u * 0.17), h = foot * span(0.45, 0.97) * (1 - 0.25 * Math.abs(u)); blade(x, foot - span(10, 80), within(x + u * T * 0.27 + span(-46, 46)), foot - h, span(4.5, 8), strokeColour(66, 26, 40), strokeColour(span(52, 88), 30, span(62, 90))); }
+  });
+  tile('cotton', () => {                           // cotton grass: thin stalks, each with a white tuft of wool that hangs over a little
+    for (let i = 0; i < 30; i++) { const x = T * span(0.2, 0.8); blade(x, foot, within(x + span(-70, 70)), foot - T * span(0.25, 0.6), 5, strokeColour(70, 28, 30), strokeColour(span(50, 80), 32, span(42, 58))); }
+    for (let i = 0; i < 10; i++) {
+      const x = T * span(0.25, 0.75), x1 = T * span(0.1, 0.9), y = T * span(0.05, 0.4);
+      stalk(x, foot, x1, y, 3, strokeColour(74, 26, 44));
+      for (let k = 0; k < 26; k++) { const a = span(-1, 1); head(x1 + a * 12, y + span(-6, 22) * (1 - 0.4 * Math.abs(a)), span(1.6, 4.5), span(6, 12), -a * 0.7, strokeColour(48, 20, span(78, 98))); }
+    }
+  });
+  tile('rush', () => {                             // stiff round stems, dark, some brown at the tip, with a brown flower a little below it
+    for (let i = 0; i < 62; i++) {
+      const u = span(-1, 1), x = T * (0.5 + u * 0.24), x1 = within(x + u * 80 + span(-26, 26)), y = foot - foot * span(0.5, 0.97), hue = span(74, 98), light = span(26, 46);
+      blade(x, foot - span(0, 30), x1, y, 6.5, strokeColour(hue, 26, light * 0.6), strokeColour(hue, 30, light));
+      if (r() < 0.4) head(x + (x1 - x) * 0.72 + 6, y + 62, 4.5, 8, 0.4, strokeColour(30, 36, span(28, 42)));
+    }
+  });
+  tile('puddleTop', () => {                        // standing water between the tussocks: black, with the sky in it
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU, d = T * (0.36 + 0.05 * Math.sin(a * 3 + 1) + 0.035 * Math.sin(a * 5 + 2)); ctx[i ? 'lineTo' : 'moveTo'](T / 2 + Math.cos(a) * d, T / 2 + Math.sin(a) * d * 0.86); }
+    const g = ctx.createRadialGradient(T * 0.46, T * 0.44, 20, T / 2, T / 2, T * 0.42);
+    g.addColorStop(0, strokeColour(210, 16, 46)); g.addColorStop(0.75, strokeColour(206, 14, 34)); g.addColorStop(1, strokeColour(60, 20, 12));
+    ctx.fillStyle = g; ctx.fill();
+    for (let i = 0; i < 26; i++) { const [x, y] = [T * span(0.2, 0.8), T * span(0.2, 0.8)]; blade(x, y, x + span(-60, 60), y + span(-60, 60), 4, strokeColour(60, 30, 20), strokeColour(50, 34, 40)); }
+  });
+  tile('thin', () => ctx.drawImage(grassTuft.image, 0, 0));      // the grass of the forest floor again, for a square that has open land in it too
 }), { repeat: false });
 // ── marsh sedge: long narrow blades that rise close together, spread, and bend over at the tip ──
 export const sedgeTuft = finish(makeCanvas(512, (ctx, size) => {
