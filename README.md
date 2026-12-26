@@ -1,43 +1,100 @@
 # Fox Hunt
 
-A 3D game about amateur radio direction finding (ARDF) on the 80 m band, played in the browser.
-Five hidden transmitters ("foxes") take turns on one frequency. You find them with a direction
-finding receiver, a map and a compass, then home in on the finish beacon.
+A first-person 3D game about amateur radio direction finding (ARDF), played in the browser. ARDF is a
+sport: small radio transmitters, the "foxes", are hidden in a forest, and you find them on foot with a
+handheld receiver, a map and a compass. Here there are five foxes, taking turns on one frequency in the
+80 m band. You listen, turn until the tone fades, draw bearings on the map, run to each fox, and then
+follow the finish beacon home before the time limit.
 
 Status: prototype.
 
+![A log cabin at a crossing of forest paths, with the receiver in view, the compass and the map](docs/forest-cabin.jpg)
+
+![The big map open over a marsh: paths, thickets, open land, contours, start and finish](docs/map.jpg)
+
+There are two modes:
+
+- **Arcade** helps you: it shows a signal meter, the antenna pattern, which fox is on air, your stamina,
+  and your position and the foxes you have found on the map.
+- **Simulation** gives you a clock, a compass, a plain map and your ears.
+
+And two formats, both with five foxes:
+
+- **Sprint**: each fox sends for 12 seconds at a time, on a map 800 m across.
+- **Classic**: each fox sends for 60 seconds at a time, on a map 1600 m across.
+
+## How to play
+
+Wear headphones: the game is played by ear.
+
+1. **Listen.** Count the short beeps at the end of each call: one for fox 1, five for fox 5.
+2. **Turn until the tone fades.** The receiver turns with you. The tone is loud with the fox to your
+   side and nearly gone when it is straight ahead or straight behind. That quiet spot is the null.
+3. **Ahead or behind?** In the null, hold the left mouse button, then the right one. Louder with the
+   left: the fox is ahead. Louder with the right: it is behind.
+4. **Draw bearings.** Face the fox while it sends and press Space for a line on the map. Do it again
+   from another place: the fox is where the lines cross. In Simulation you click where you think you are.
+5. **Find the foxes, then the finish.** Run up to a fox's orange and white flag and it is found, in any
+   order. Then press B to hear the finish beacon, and follow the tapes from it to the finish. More foxes
+   beat a faster time, but a run over the time limit does not count.
+
+| Key | What it does |
+|---|---|
+| W A S D, Shift | run, sprint |
+| Mouse, ← → | look and turn; the arrows turn slowly, for a fine null |
+| Left mouse or F, right mouse or G | sense: loud if the fox is ahead, loud if it is behind |
+| Mouse wheel, Q E | gain: up when the tone is faint, down as you get close |
+| B | listen to the foxes or to the finish beacon |
+| Space, Z | draw a bearing, undo the last one |
+| Tab | big map |
+| Esc | close the map, or pause |
+| H | show or hide the list of keys |
+
+The game itself has the full list of keys, the map symbols and the settings, on its start and pause
+screens. A run in progress survives a refresh of the page: it comes back paused.
+
 ## Run it
+
+You need Node 20.19 or later in version 20, or 22.12 or later, and a browser with WebGL 2.
 
 ```
 npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. `npm run build` writes a static site to `dist/` that can be
-hosted anywhere; `npm run preview` serves that build locally.
+Then open http://127.0.0.1:5173. The open page does not reload when you edit a file: reload it by hand.
 
-## Playing
+| Command | What it does |
+|---|---|
+| `npm run build` | writes the game to `dist/`: static files that run from any folder of a static host |
+| `npm run preview` | serves that build at http://127.0.0.1:4173 |
+| `npm test` | checks that a seed still gives the same course (no browser needed) |
+| `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
 
-How to play, the keys and the map symbols open from the start, pause and result screens, and H lists
-the keys during a run. In short: the receiver's ferrite rod gives a sharp null when it points at the
-fox (or directly away), and the two sense buttons tell you which of the two it is.
+## Address parameters
 
-- **Arcade** shows a signal meter, the antenna pattern, who is on air, your stamina, and your position
-  and the foxes you have found on the map.
-- **Simulation** gives you a clock, a compass, a plain map and your ears.
-- **Sprint** is five foxes with 12 second turns on a map 800 m across; **Classic** is five foxes with
-  60 second turns on a map 1600 m across.
+`?seed=…&course=…` fixes the course, so a link is enough to share one. Without a seed you get a new course.
 
-A course is fully described by its URL: `?seed=…&course=sprint|classic&mode=arcade|sim`.
+| Parameter | Values | What it does |
+|---|---|---|
+| `seed` | a whole number, 0 to 4294967295 | which course |
+| `course` | `sprint` (default), `classic` | the format |
+| `mode` | `arcade` (default), `sim` | the mode |
+| `quality` | `auto` (default), `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly |
+| `rx` | `rod` (default), `loop` | which receiver you carry; they differ in looks only |
+| `mute` | `mute=1` | no sound, for automated checks |
+| `test` | `test=1` | test mode, for developing: endless stamina, a very fast sprint, every fox on the map; the run does not count |
 
-Settings (graphics, volume, mouse sensitivity, receiver, key list, test mode) open from the same
-screens and are remembered. Graphics are on Auto: full detail, and a step down if the game runs slowly.
-Hold it at High, Medium or Low there, or in the URL: `?quality=auto|high|medium|low`.
+Graphics, receiver and test mode are also in the settings, which are remembered. The address wins over them.
 
-## Code
+## How it is made
 
-Three.js for rendering, WebAudio for all sound (everything is synthesised), no other runtime
-dependencies. Vite is the dev server and bundler.
+[Three.js](https://threejs.org) draws the picture, WebAudio makes the sound, and Vite is the dev server
+and bundler. There are no image, model or sound files: every texture is painted, every shape built and
+every sound synthesised by the code. The terrain, the paths, the trees and the places of the foxes all
+come from the seed, so the same seed and format always give the same course.
+
+## File map
 
 | File | What it holds |
 |---|---|
@@ -72,6 +129,7 @@ dependencies. Vite is the dev server and bundler.
 | `src/run.js` | saves the run in progress, and takes it up again after a refresh |
 | `src/main.js` | input, race flow, frame loop |
 | `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree |
+| `.github/workflows/ci.yml` | runs both checks and the build on GitHub |
 
 For automated checks, `?mute=1` silences the page and `window.ardf` exposes the game state and a
 deterministic `update(dt)` step.
