@@ -80,7 +80,9 @@ addEventListener('keydown', e => {
       else if (['menu', 'paused'].includes(screen())) $('modes').querySelector('[aria-pressed=false]').click();
       break;
     case 'KeyR': if (!e.ctrlKey && !e.metaKey) newCourse(); break;
-    case 'KeyX': if (screen() !== 'failed') setTest(!S.test); break;
+    case 'KeyX':                                   // where the page shows what it did: the mark in a race, the note under Start and Resume, the switch in the settings
+      if (running || ['menu', 'paused'].includes(screen()) || !$('settings').hidden) setTest(!S.test);
+      break;
     case 'KeyV': setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Ferrite-rod receiver' : 'Loop receiver'); break;
   }
 });
