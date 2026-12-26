@@ -485,23 +485,22 @@ lap('world: buildings');
 export const fenceLines = [];    // runs of points 1 m apart, for the map and for distance queries
 export const fencePosts = [];    // { x, z }
 export const fenceRails = [];    // [postA, postB]
-const fenceIndex = new PointIndex(10);
+let fenceIndex = new PointIndex(10);
+function setFence(run) {
+  if (run.length < 5) return;                      // too short to be a fence
+  fenceLines.push(run);
+  let prev = null;
+  run.forEach((p, j) => {
+    fenceIndex.add(p.x, p.z, null);
+    if (j % 3 && j !== run.length - 1) return;
+    fencePosts.push(p);
+    if (prev) fenceRails.push([prev, p]);
+    prev = p;
+  });
+}
 function layFence(corners, yard) {
   let run = [];
-  const flush = () => {
-    if (run.length > 4) {
-      fenceLines.push(run);
-      let prev = null;
-      run.forEach((p, j) => {
-        fenceIndex.add(p.x, p.z, null);
-        if (j % 3 && j !== run.length - 1) return;
-        fencePosts.push(p);
-        if (prev) fenceRails.push([prev, p]);
-        prev = p;
-      });
-    }
-    run = [];
-  };
+  const flush = () => { setFence(run); run = []; };
   for (let s = 0; s + 1 < corners.length; s++) {
     const p = corners[s], q = corners[s + 1], n = Math.max(1, Math.round(dist(p, q)));
     for (let j = 0, m = s + 2 === corners.length ? n + 1 : n; j < m; j++) {       // the last stretch runs right to its end
@@ -1064,3 +1063,20 @@ export const standAt = (x, z) => noise(x / 44 + 1300, z / 44 + 1350) * 0.72 + no
   }
 }
 lap('world: stands');
+// ───────────────────────── Fences at the pools ─────────────────────────
+// The fences were laid before there were pools. One that meets a pool's water ends a metre short of it
+// and goes on at the far shore. This comes last: all that was planted asked where the fences first ran.
+{
+  const laid = fenceLines.splice(0);
+  fencePosts.length = fenceRails.length = 0;
+  fenceIndex = new PointIndex(10);
+  for (const run of laid) {
+    const wet = [];                                // where its line runs through water, or a rail would hang over it
+    const look = (a, b) => { for (let t = 0; t <= 1; t += 1 / 16) { const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; if (poolAt(x, z)) wet.push({ x, z }); } };
+    run.forEach((p, j) => { if (j) look(run[j - 1], p); if (j % 3 === 0) look(p, run[Math.min(j + 3, run.length - 1)]); });
+    let from = 0;
+    run.forEach((p, j) => { if (wet.some(w => within(w.x, w.z, p, 1))) { setFence(run.slice(from, j)); from = j + 1; } });
+    setFence(from ? run.slice(from) : run);
+  }
+}
+lap('world: fences at the pools');

@@ -109,6 +109,12 @@ for (const b of world.blocks) for (const s of [-1, 0, 1]) for (const t of [-1, 0
 for (const t of world.trails) for (const p of t.pts) rule('trails outside walls', !world.inBlock(p.x, p.z), `a ${t.type.name} runs through a wall at ${place(p)}`);
 for (const t of world.trails) for (const p of t.pts) if (world.cabins.some(c => dist(c, p) < 18)) rule('trails clear of walls', !world.inBlock(p.x, p.z, t.type.half - 0.01), `a ${t.type.name} runs under a wall at ${place(p)}`);
 for (const p of world.fencePosts) rule('fences outside walls', !world.inBlock(p.x, p.z), `a fence post in a wall at ${place(p)}`);
+// A fence stops at the shore of a pool: no post in the water, and no rail across it.
+for (const p of world.fencePosts) rule('fences out of pools', !world.poolAt(p.x, p.z), `a fence post in a pool at ${place(p)}`);
+for (const [a, b] of world.fenceRails) for (let t = 1; t < 16; t++) {
+  const p = { x: a.x + (b.x - a.x) * t / 16, z: a.z + (b.z - a.z) * t / 16 };
+  if (world.poolAt(p.x, p.z)) { rule('fences out of pools', false, `a fence rail over a pool at ${place(p)}`); break; }
+}
 // Trees keep clear of what you run on, look for or walk round; and wherever one was added for a stand, you fit between it and the next.
 let narrowest = Infinity;
 for (const t of world.trees) {
