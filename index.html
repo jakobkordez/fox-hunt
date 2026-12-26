@@ -304,7 +304,7 @@
       <h2>Mode</h2>
       <div class="side" id="modes">
         <button class="choice" data-value="arcade"><b>Arcade</b><span>Meters and a live map</span><span class="bestTime"></span></button>
-        <button class="choice" data-value="sim"><b>Simulation</b><span>Clock, compass, ears</span><span class="bestTime"></span></button>
+        <button class="choice" data-value="sim"><b>Simulation</b><span>Only map, compass and ears</span><span class="bestTime"></span></button>
       </div>
     </section>
     <p class="onPaused quiet" id="modeNote"></p>
@@ -386,8 +386,8 @@
           <dt><canvas data-symbol="marsh"></canvas></dt><dd>marsh, slow; the filled patch is a pool</dd>
           <dt><canvas data-symbol="stream"></canvas></dt><dd>stream</dd>
           <dt><canvas data-symbol="contours"></canvas></dt><dd>contours, every <span id="contourStep"></span> m; every fifth is thicker</dd>
-          <dt><canvas data-symbol="hill"></canvas></dt><dd>a hill: a ring without ticks</dd>
-          <dt><canvas data-symbol="hollow"></canvas></dt><dd>a hollow: ticks point downhill</dd>
+          <dt><canvas data-symbol="hill"></canvas></dt><dd>hill: a ring; ticks, if any, point outward</dd>
+          <dt><canvas data-symbol="hollow"></canvas></dt><dd>hollow: a ring with ticks pointing inward</dd>
           <dt><canvas data-symbol="boulders"></canvas></dt><dd>boulder, large boulder</dd>
         </dl></section>
       <section><h3>Made by people</h3>
@@ -412,7 +412,7 @@
         </dl></section>
       <section><h3>During the race</h3>
         <dl>
-          <dt><canvas data-symbol="bearing"></canvas></dt><dd>Arcade: a bearing, with the number of the fox on air</dd>
+          <dt><canvas data-symbol="bearing"></canvas></dt><dd>Arcade: a bearing, with the number of the fox on air, or B for the finish beacon</dd>
           <dt><canvas data-symbol="pencil"></canvas></dt><dd>Simulation: a bearing from where you clicked</dd>
           <dt><canvas data-symbol="you"></canvas></dt><dd>Arcade: you, and the way you look</dd>
           <dt><canvas data-symbol="found"></canvas></dt><dd>Arcade: a fox you have found</dd>
@@ -426,7 +426,7 @@
     <div class="setting"><label for="setVolume">Volume</label><div class="slide"><input type="range" id="setVolume" min="0" max="100" step="1"><output id="volumeNow" for="setVolume"></output></div><span class="quiet" id="volumeNote"></span></div>
     <div class="setting"><label for="setMouse">Mouse sensitivity</label><div class="slide"><input type="range" id="setMouse" min="-2" max="2" step="0.125"><output id="mouseNow" for="setMouse"></output></div></div>
     <div class="setting"><span>Receiver</span><div class="side" id="setReceiver"><button data-value="rod">Ferrite rod</button><button data-value="loop">Loop</button></div><span class="quiet">They look different and work the same.</span></div>
-    <div class="setting"><span>Key list at the start</span><div class="side" id="setKeys"><button data-value="on">Show</button><button data-value="off">Hide</button></div><span class="quiet">Up for the first 25 seconds of a race. H brings it back at any time.</span></div>
+    <div class="setting"><span>Key list at the start</span><div class="side" id="setKeys"><button data-value="on">Show</button><button data-value="off">Hide</button></div><span class="quiet">Up for the first 25 seconds of a run. H shows or hides it at any time.</span></div>
     <div class="setting developer"><span>Test mode</span><div class="side" id="setTest"><button data-value="off">Off</button><button data-value="on">On</button></div><span class="quiet">For developing the game: endless stamina, a very fast sprint, every fox on the map. A run with it is not kept as a best.</span></div>
   </section>
 </div>

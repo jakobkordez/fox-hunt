@@ -92,7 +92,7 @@ export function drawCompass() {
   cctx.fillStyle = '#fff'; cctx.beginPath(); cctx.moveTo(0, -(R - 20)); cctx.lineTo(9, -(R - 2)); cctx.lineTo(-9, -(R - 2)); cctx.closePath(); cctx.fill();
 }
 
-const GROUND = { gravel: 'Road', dirt: 'Path', grass: 'Open ground', forest: 'Forest', fern: 'Ferns', thicket: 'Thicket', marsh: 'Marsh', water: 'Stream' };
+const GROUND = { gravel: 'Road', dirt: 'Path', grass: 'Open ground', forest: 'Forest', fern: 'Ferns', thicket: 'Thicket', marsh: 'Marsh', water: 'Water' };
 export function updateHud(rx) {
   const time = Math.max(0, clock() - S.raceStart), deg = Math.round(degrees(-player.yaw)) % 360;      // the race starts a moment after the button is pressed
   text('time', fmt(time));

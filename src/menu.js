@@ -79,8 +79,8 @@ export function showResult({ found, time, over, mode, was, better }) {
   $('overrun').textContent = over ? 'Not classified: the run took longer than the limit.' : '';
   $('counted').textContent = mode === S.mode ? '' : 'Counted as Arcade: the assists were on for part of the run.';
   $('best').textContent = over ? '' : S.tested ? 'Test mode was on, so this run is not kept as a best.' : !was ? 'First classified run on this course.'
-    : better ? `New best on this course. It was ${was.found} foxes in ${fmt(was.time)}.`
-    : `Your best on this course: ${was.found} foxes in ${fmt(was.time)}.`;
+    : better ? `New best on this course. It was ${was.found} of ${CFG.foxCount} foxes in ${fmt(was.time)}.`
+    : `Your best on this course: ${was.found} of ${CFG.foxCount} foxes in ${fmt(was.time)}.`;
   const chip = i => `<span class="chip" style="--fox:${FOX_COLORS[i]}">${i + 1}</span>`;
   let before = 0;
   const leg = t => { const l = t - before; before = t; return `+${fmt(l)}`; };
@@ -159,7 +159,7 @@ if (stored('guide') !== 'seen') openPane('guide');
 const showQuality = choice('setQuality', () => quality.mode, mode => quality.set(mode));
 follow(() => {
   showQuality();
-  $('qualityNow').textContent = quality.mode === 'auto' ? `Now at ${quality.level[0].toUpperCase() + quality.level.slice(1)}. Goes down if the game runs slowly.` : 'Held here, however fast the game runs.';
+  $('qualityNow').textContent = quality.mode === 'auto' ? `Now at ${quality.level[0].toUpperCase() + quality.level.slice(1)}. Auto goes down if the game runs slowly, and tries going up again.` : 'Stays at this level, however slowly the game runs.';
 });
 
 // The slider moves in equal steps of loudness, as the keys do: 1% at one end, 100% at the other.

@@ -22,8 +22,9 @@ How to play, the keys and the map symbols open from the start, pause and result 
 the keys during a race. In short: the receiver's ferrite rod gives a sharp null when it points at the
 fox (or directly away), and the two sense buttons tell you which of the two it is.
 
-- **Arcade** shows a signal meter, the antenna pattern, who is on air and your position on the map.
-- **Simulation** gives you a clock, a compass and your ears.
+- **Arcade** shows a signal meter, the antenna pattern, who is on air, your stamina, and your position
+  and the foxes you have found on the map.
+- **Simulation** gives you a clock, a compass, a plain map and your ears.
 - **Sprint** is five foxes with 12 second turns on an 800 m map; **Classic** is 60 second turns on
   a 1600 m map.
 
