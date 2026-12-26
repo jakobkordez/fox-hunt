@@ -585,7 +585,7 @@ export const obstacles = boulders.map(b => ({ x: b.x, z: b.z, r: b.r * 0.95 }));
 lap('world: foxes and boulders');
 // ───────────────────────── Plants ─────────────────────────
 // Forest is open under the canopy; thickets are dense young growth that only slows you.
-export const trees = [];         // { x, z, k (size), cls, rot, hue, sat, lit }
+export const trees = [];         // { x, z, k (size), cls, rot, hue, sat, lit }, and `pole` for those that make the stands (end of this file)
 const treeIndex = new PointIndex(4);
 for (let i = 0, ext = EXT - 20, n = Math.round(CFG.treeDensity * 4 * ext * ext); i < n; i++) {   // the forest runs on past the map
   const x = (rng() * 2 - 1) * ext, z = (rng() * 2 - 1) * ext, cls = vegClass(x, z), roll = rng();
@@ -918,3 +918,30 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
   ferns.length = kept;
 }
 lap('world: trail benches');
+// ───────────────────────── Stands ─────────────────────────
+// The trees above stand about as far apart everywhere. These grow between them and make stands of the forest,
+// some tens of metres across: high forest with a few more tall trees, dense wood of thin young poles, and
+// here and there a gap where nothing is added. They come last and draw from a source of their own, so
+// nothing else about a seed's world depends on them.
+const between = (v, from, to) => Math.max(0, Math.min(1, (v - from) / (to - from)));
+// How far a place is on the way from a gap (0) by way of high forest to the thick of the poles (1).
+export const standAt = (x, z) => noise(x / 44 + 1300, z / 44 + 1350) * 0.72 + noise(x / 17 + 1400, z / 17 + 1450) * 0.28;
+{
+  const own = mulberry32((seed ^ 0x57a2d5) >>> 0), { cell, poles, few, tall } = CFG.stands, ROOM = 0.4, LAND = HALF + 90;      // past the map only as far as you look into the wood from its edge
+  for (let gz = -LAND; gz < LAND; gz += cell) for (let gx = -LAND; gx < LAND; gx += cell) {
+    const x = gx + own() * cell, z = gz + own() * cell, roll = own(), size = own(), t = { rot: own() * 6.283, hue: own(), sat: own(), lit: own() };
+    const stand = standAt(x, z), open = between(stand, 0.3, 0.38), young = few * open + (poles - few) * between(stand, 0.44, 0.62), pole = roll < young;
+    if (!pole && roll > young + tall * open) continue;
+    if (Math.max(Math.abs(x), Math.abs(z)) > LAND - 40 * t.lit) continue;               // it thins out there, and does not end in a line
+    if (vegClass(x, z) !== 1 || marshAt(x, z) || poolAt(x, z)) continue;
+    const k = pole ? 0.6 + size * 0.4 : 0.8 + size * 0.5, r = (pole ? 0.15 : 0.24) * k + 0.3;
+    let room = true;                               // for you between any two trunks, and ROOM to spare
+    treeIndex.each(x, z, 1, o => { if (within(x, z, o, r + o.data + ROOM)) room = false; });
+    if (!room) continue;
+    if (trailEdge(x, z) < 1.6 || streamDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || foxes.some(f => within(x, z, f, 3))) continue;
+    if (obstacles.some(o => within(x, z, o, o.r + 1.5)) || inBlock(x, z, 1.3)) continue;
+    trees.push({ x, z, k, cls: 1, ...t, pole });
+    treeIndex.add(x, z, r);
+  }
+}
+lap('world: stands');

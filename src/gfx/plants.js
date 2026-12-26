@@ -346,14 +346,14 @@ function leafTier(from, a, climb, len, roll) {
   return paint(atlasTile(g, 1), (out, x, y, z) => out.setScalar(0.72 + 0.09 * Math.min(3, Math.hypot(x, z)) + 0.025 * y));
 }
 // The twig that carries one: a single long triangle, tilted so that it shows from above as from the side.
-function leafTwig(from, a, climb, len) {
-  const g = new THREE.BufferGeometry(), w = 0.045, across = [-Math.sin(a) * w, w, Math.cos(a) * w];
+function leafTwig(from, a, climb, len, w = 0.045, bark = beechBark) {
+  const g = new THREE.BufferGeometry(), across = [-Math.sin(a) * w, w, Math.cos(a) * w];
   const tip = [from[0] + Math.cos(a) * Math.cos(climb) * len, from[1] + Math.sin(climb) * len, from[2] + Math.sin(a) * Math.cos(climb) * len];
   g.setAttribute('position', new THREE.Float32BufferAttribute([...from.map((v, k) => v - across[k]), ...from.map((v, k) => v + across[k]), ...tip], 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute([0.4, 0, 0.6, 0, 0.5, 1], 2));
   g.setIndex([0, 1, 2]);
-  return paint(atlasTile(g, beechBark.tile), beechBark);
+  return paint(atlasTile(g, bark.tile), bark);
 }
 function youngBeech() {
   const foot = [0, 0, 0], knee = [0.38, 4.3, -0.16], head = [0.05, 9.3, 0.2];
@@ -487,6 +487,39 @@ const snag = {
   ]),
 };
 
+// The thin young trees of a dense stand: a bare pole up to a narrow crown. There are three times as many of them as
+// of all others, and most stand behind each other, so they are made of few triangles: three shapes for all species.
+const POLE = { spruce: 'dark', fir: 'dark', larch: 'dark', pine: 'pine', beech: 'leafy', oak: 'leafy', birch: 'leafy' };
+function poleTree({ bark, crown, twigs }) {
+  const parts = [stem([0, -0.1, 0], [0, 10.2, 0], 0.155, 0.03, bark, { span: 5.1, sides: 5 })];
+  for (let i = 0; i < twigs; i++) {                 // dead twigs, that the light has left
+    const y = 1.7 + 3.4 * (i + rnd()) / twigs, a = i * 2.4 + rnd(), l = 0.4 + rnd() * 0.5;
+    parts.push(leafTwig([0, y, 0], a, (rnd() - 0.6) * 0.4, l, 0.012, bark));
+  }
+  return mergeGeometries([...parts, ...crown()]);
+}
+const pole = {
+  dark: apart(9031, 0, 1, () => poleTree({ bark: plain(0x6a5645, PLATES), twigs: 6, crown: () => [0, 1, 2, 3, 4].flatMap(i => {
+    const t = i / 4, r = 1.35 - t * 0.95, y = 5.4 + t * 3.9, light = 0.85 + 0.3 * t, tier = new THREE.ConeGeometry(r, 1.9 - t * 0.4, 6, 1, true);
+    tier.rotateY(i * 1.3); tier.translate(0, y + 0.5, 0);
+    const shade = (out, x, _, z) => { const k = light * (0.75 + 0.35 * Math.min(1, Math.hypot(x, z) / r)); out.setRGB(k * 1.12, k * 1.1, k); };
+    return [paint(atlasTile(tier, 0), shade), ...[0, 1, 2].map(b => {
+      const len = r * 1.35, card = new THREE.PlaneGeometry(len * 0.8, len), n = card.attributes.normal;
+      card.translate(0, -len / 2, 0); card.rotateY((rnd() - 0.5) * 0.9); card.rotateX(-(Math.PI / 2 - 0.45)); card.rotateY((b + rnd() * 0.6) / 3 * 6.283 + i * 1.1); card.translate(0, y + 0.5, 0);
+      for (let v = 0; v < n.count; v++) { const x = card.attributes.position.getX(v) * 0.4, z = card.attributes.position.getZ(v) * 0.4, l = Math.hypot(x, 1, z); n.setXYZ(v, x / l, 1 / l, z / l); }
+      return paint(atlasTile(card, 8), shade);
+    })];
+  }) })),
+  pine: apart(9032, 0, 1, () => poleTree({ bark: pineBark, twigs: 6, crown: () => [...Array(11)].map((_, i) => {
+    const t = i / 10, middle = [0, 8.4, 0];
+    return pineSpray(i % 3 ? 11 : 9, [0, 6.6 + t * 3.3, 0], i * 2.4 + rnd(), 0.25 + t * 0.7, 1.9 - t * 0.8, 1.5 - t * 0.4, (rnd() - 0.5) * 1.6, middle, 1.5);
+  }) })),
+  leafy: apart(9033, 0, 1, () => poleTree({ bark: beechBark, twigs: 4, crown: () => [...Array(10)].map((_, i) => {
+    const t = i / 9;
+    return leafTier([0, 4.6 + t * 5, 0], i * 2.4 + rnd() * 0.7, 0.4 + t * 0.8, 2.9 - t * 1.1, (rnd() - 0.5) * 0.9);
+  }) })),
+};
+
 // A tree too far away to tell apart is a picture of itself. Each shape has its picture taken once,
 // at load, from two sides at right angles and without light, all of them into one texture (the second
 // side in its right half); a far tree is those two pictures on two crossed cards, lit as one rounded
@@ -522,16 +555,19 @@ function takePictures(shapes) {
   return { map: target.texture, where };
 }
 // Two upright cards at right angles, to carry the two pictures: the second one's `uv` is 2 further on, to tell
-// it by. Their normals are worked out in the shader (ROUND).
-const crossedCards = (() => {
+// it by. Their normals are worked out in the shader (ROUND). `wide` is how far they reach to either side: a pole's
+// picture is empty but for its middle, and what is empty would cost as much to draw as the rest.
+const crossed = wide => {
   const { half, low, high } = PICTURE;
   return mergeGeometries([0, Math.PI / 2].map(turn => {
-    const g = new THREE.PlaneGeometry(2 * half, high - low), uv = g.attributes.uv;
+    const g = new THREE.PlaneGeometry(2 * wide, high - low), uv = g.attributes.uv;
     g.translate(0, (high + low) / 2, 0);
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 0.5 + (uv.getX(i) - 0.5) * wide / half);
     if (turn) for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + 2);
     return g.rotateY(turn);
   }));
-})();
+};
+const crossedCards = crossed(PICTURE.half), narrowCards = crossed(2.5);
 // The side of a tree that you see faces you, bulges out to the left and right and leans up a little: with the sun
 // behind you it is bright, and against the sun it is dark. The cards are lit as that, from wherever you look.
 const ROUND = /* glsl */`
@@ -555,6 +591,7 @@ const SPECIES = {
   birch:  { shapes: birch, choose: (edge, r) => r < 0.3 ? 'twin' : 'single', lean: 0.15, turning: 0.12, far: true },
   willow: { shapes: willow, choose: (edge, r) => r < 0.35 ? 'upright' : 'weeping', lean: 0.2, far: true },
   hazel:  { shapes: hazel, choose: (edge, r) => r < 0.45 ? 'low' : 'tall', lean: 0.1, far: true },
+  pole:   { shapes: pole, lean: 0.07, far: true },
   snag:   { shapes: snag, choose: (edge, r) => r < 0.4 ? 'broken' : r < 0.75 ? 'spar' : 'stump', lean: 0.24, far: null },   // too thin to see from far away
 };
 
@@ -569,8 +606,8 @@ export function speciesOf(t) {
     const patch = noise(x / 55 + 300, z / 55 + 350);
     return patch > 0.6 ? 'hazel' : roll < (patch < 0.4 ? 0.3 : 0.06) ? 'birch' : 'young';
   }
-  if ((streamDist(x, z) < 10 || marshAt(x, z)) && roll < 0.7) return 'willow';
-  if (roll > 0.982) return 'snag';
+  if (!t.pole && (streamDist(x, z) < 10 || marshAt(x, z)) && roll < 0.7) return 'willow';
+  if (!t.pole && roll > 0.982) return 'snag';
   const ground = soilAt(x, z) + (t.sat - 0.5) * 0.35;      // rich to poor
   const mix = noise(x / 60 + 500, z / 60 + 550) + (t.hue - 0.5) * 0.3;
   const high = (groundAt(x, z) - heightRange.min) / (heightRange.max - heightRange.min);
@@ -582,7 +619,7 @@ export function speciesOf(t) {
 const atEdge = t => t.cls === 1 && [[9, 0], [-9, 0], [0, 9], [0, -9]].some(([dx, dz]) => vegClass(t.x + dx, t.z + dz) === 0);
 
 // A tree's species and which of its shapes it takes.
-export const shapeOf = t => { const kind = speciesOf(t); return [kind, SPECIES[kind].choose(atEdge(t), own(t, 1))]; };
+export const shapeOf = t => { const kind = speciesOf(t); return t.pole ? ['pole', POLE[kind]] : [kind, SPECIES[kind].choose(atEdge(t), own(t, 1))]; };
 
 // ───────────────────────── Planting ─────────────────────────
 // No two trees of a shape stand alike: each has its own size, girth, lean and cast of green, and
@@ -600,16 +637,17 @@ const standFor = spec => (t, d, tint) => {
 // Thicket growth is far too dense to draw in detail at any distance, so it turns simple sooner.
 // Between the two, across `fade` (a distance and a band round it), one dissolves into the other,
 // a whole patch at a time.
-const FAR = 460, FOREST = { size: 100, fade: [185, 40], reach: 'forest' }, THICKET = { size: 80, fade: [130, 30], reach: 'thicket' };
-for (const lod of [FOREST, THICKET]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
+const FAR = 460, FOREST = { size: 100, fade: [145, 30], reach: 'forest' }, THICKET = { size: 80, fade: [130, 30], reach: 'thicket' };
+const POLES = { size: 40, fade: [64, 20], reach: 'thicket', far: 300 };        // thin, and many: pictures from much nearer by, and none in the far haze, where the tall trees make the wood
+for (const lod of [FOREST, THICKET, POLES]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
 const growing = { volume: true, sway: true, canopy: 'low', leaves: true, part: true };
 const foliage = dress(leafy(), growing);         // for the few with no simple version: drawn as they are until they are gone
-for (const lod of [FOREST, THICKET]) lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size, reach: lod.reach });
+for (const lod of [FOREST, THICKET, POLES]) lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size, reach: lod.reach });
 const nearLists = new Map(), farLists = new Map();
 export const treeCount = {};
 for (const t of trees) {
-  const [kind, shape] = shapeOf(t), spec = SPECIES[kind], lod = t.cls === 2 ? THICKET : FOREST, key = shape + lod.size;
+  const [kind, shape] = shapeOf(t), spec = SPECIES[kind], lod = t.pole ? POLES : t.cls === 2 ? THICKET : FOREST, key = shape + lod.size;
   if (!nearLists.has(kind + key)) nearLists.set(kind + key, { spec, shape, lod, list: [] });
   nearLists.get(kind + key).list.push(t);
   if (spec.far) {
@@ -629,17 +667,17 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
 {
   const shapes = [...new Set([...farLists.values()].map(f => f.spec.built[f.shape]))], pictures = takePictures(shapes);
   const where = new Map(shapes.map((geo, i) => [geo, pictures.where[i]]));
-  const ownPicture = (mesh, list) => {
+  const ownPicture = cards => (mesh, list) => {
     const g = new THREE.BufferGeometry(), part = new Float32Array(list.length * 4);
-    for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, crossedCards.attributes[name]);
-    g.setIndex(crossedCards.index);
+    for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, cards.attributes[name]);
+    g.setIndex(cards.index);
     list.forEach((it, n) => part.set(where.get(it.spec.built[it.shape]), n * 4));
     g.setAttribute('picture', new THREE.InstancedBufferAttribute(part, 4));
-    g.boundingSphere = crossedCards.boundingSphere; g.boundingBox = crossedCards.boundingBox;
+    g.boundingSphere = cards.boundingSphere; g.boundingBox = cards.boundingBox;
     mesh.geometry = g;
   };
-  crossedCards.computeBoundingSphere(); crossedCards.computeBoundingBox();
-  for (const lod of [FOREST, THICKET]) {
+  for (const cards of [crossedCards, narrowCards]) { cards.computeBoundingSphere(); cards.computeBoundingBox(); }
+  for (const lod of [FOREST, THICKET, POLES]) {
     const cards = new THREE.MeshLambertMaterial({ map: pictures.map, alphaTest: 0.1, side: THREE.DoubleSide });
     cards.onBeforeCompile = shader => {
       shader.vertexShader = 'attribute vec4 picture;\n' + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
@@ -653,8 +691,9 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     };
     lod.simple = dress(cards, { volume: 'card', canopy: 'low', leaves: true, fadeIn: lod.fade, patch: lod.size, reach: lod.reach, key: 'far' });
     const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape })));
-    instances(crossedCards, lod.simple, list, (it, d, tint) => it.spec.stand(it.t, d, tint),
-      { near: lod.from, far: FAR + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, each: ownPicture });   // always there: it hides itself where the detailed one shows
+    const shape = lod === POLES ? narrowCards : crossedCards;
+    instances(shape, lod.simple, list, (it, d, tint) => it.spec.stand(it.t, d, tint),
+      { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, shrink: lod === POLES, each: ownPicture(shape) });   // always there: it hides itself where the detailed one shows
   }
 }
 

@@ -130,8 +130,8 @@ CARDS.lay = (cx, cz) => {
   for (const t of CARDS.trees(cx, cz)) {
     const wanted = TILES[speciesOf(t)];
     if (wanted === undefined) continue;
-    for (let i = 0; i < 6; i++) list.push({ ...near(t, r, 0.7, 4), wanted });
-    if (r() < 0.6) for (let i = 0; i < 3; i++) list.push({ ...near(t, r, 0.25, 0.6), wanted: 3 });
+    for (let i = 0; i < (t.pole ? 1 : 6); i++) list.push({ ...near(t, r, 0.7, 4), wanted });      // a young pole sheds little
+    if (!t.pole && r() < 0.6) for (let i = 0; i < 3; i++) list.push({ ...near(t, r, 0.25, 0.6), wanted: 3 });
   }
   const n = Math.round(CARDS.size / 1.3);           // and between the trees, whatever grows thereabouts
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -155,6 +155,7 @@ SMALL.trees = treesBySquare(SMALL.size);
 SMALL.lay = (cx, cz) => {
   const r = random(cx, cz, 0x7d19), list = [];
   for (const t of SMALL.trees(cx, cz)) {
+    if (t.pole) continue;                          // too young to bear any
     const kind = speciesOf(t);
     if (kind in SHAPES) for (let i = 0; i < 2; i++) list.push({ ...near(t, r, 0.9, 3.4), wanted: SHAPES[kind] });
     if (r() < 0.16) list.push({ ...near(t, r, 0.55, 1.5), wanted: SHAPES.mushrooms });

@@ -90,6 +90,11 @@ See README.md for the file map.
 - Marsh pools are hollows in the same pass (`world.pools`: an ellipse and a water `level` each;
   `poolAt(x, z)`). They draw from a random source of their own, so adding or changing them
   moves nothing else a seed gives but what is named at `npm test` above. A stream that ends in a marsh runs into one (`stream.pool`).
+- The forest is planted twice in `src/world.js`: the first trees draw from `rng` (leave them, all else hangs on it), and at the end of the file
+  come the stands (`standAt`, `CFG.stands`): tall trees and thin poles (`pole: true`, dense where `standAt` is high; `pole: false` for the tall
+  ones), from a source of their own, so changing them moves only `trees` at `npm test`. All block you, and leave 0.4 m to spare between trunks.
+  Poles have three cheap shapes (`pole` in `src/gfx/plants.js`), turn into pictures at 64 m (`POLES`), on narrower cards, and are not drawn past
+  about 330 m, or nearer at the lower levels (`shrink` in `instances()`). `speciesOf` gives a pole its species, `shapeOf` calls it `pole`.
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
   There are two pictures a shape, one for each crossed card. How thin a card is drawn goes in steps of the antialiasing's samples, quarters with four (`volume: 'card'`

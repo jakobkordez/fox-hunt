@@ -27,7 +27,7 @@ function soften(from, to, n) {
 export const canopyMap = (() => {
   const sum = new Float32Array(N * N);
   for (const t of trees) {
-    const r = (t.cls === 2 ? 4.4 : 3.3) * t.k, area = Math.PI * r * r / (CELL * CELL);
+    const r = (t.cls === 2 ? 4.4 : t.pole ? 1.3 : 3.3) * t.k, area = Math.PI * r * r / (CELL * CELL);
     const fx = (t.x + EXT) / CELL - 0.5, fz = (t.z + EXT) / CELL - 0.5, ix = Math.floor(fx), iz = Math.floor(fz), ax = fx - ix, az = fz - iz;
     for (const [dx, dz, w] of [[0, 0, (1 - ax) * (1 - az)], [1, 0, ax * (1 - az)], [0, 1, (1 - ax) * az], [1, 1, ax * az]]) {
       const x = ix + dx, z = iz + dz;

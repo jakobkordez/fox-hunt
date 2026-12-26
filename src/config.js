@@ -94,6 +94,7 @@ export const CFG = {
   // world content
   treeDensity: 0.023,    // candidate trees per square metre: all of them grow in a thicket
   forestFill: 0.6,       // the share of them that grow in forest you can run through
+  stands: { cell: 3.1, poles: 0.85, few: 0.06, tall: 0.025 },   // what grows between those: one place a cell of so many metres, and the share of them taken by poles in the thick of a pole wood and in high forest, and by tall trees
   cabinCount: FORMAT.cabins, boulderCount: FORMAT.boulders,
   junctionCount: FORMAT.junctions, extraLinks: FORMAT.links, spurCount: FORMAT.spurs,     // trail network size
   streamCount: FORMAT.streams, extraMarshes: FORMAT.marshes, fenceCount: FORMAT.fences,
