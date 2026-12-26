@@ -61,6 +61,7 @@ export const formatName = LESSON ? 'sprint' : askedFormat;
 export const FORMAT = FORMATS[formatName];
 export const query = (s, m, c = formatName) => `?seed=${s}&mode=${m}&course=${c}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}`;
 export const HOME = query(askedSeed, askedMode, askedFormat);
+export const isHome = run => run?.seed === askedSeed && run.format === askedFormat;      // whether a saved run (run.js) is on that course
 
 export const CFG = {
   worldSize: FORMAT.worldSize,       // metres, square

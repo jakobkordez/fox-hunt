@@ -32,13 +32,15 @@ export function save() {
 export function saveNowAndThen() { if (Math.abs(runTime() - last) >= EVERY) save(); }
 
 // The saved run, whatever course it belongs to; null if there is none or it makes no sense.
+// A fox may be found up to a second after the time saved: the first Resume on a fresh page sets the clock back a
+// few hundredths, so a run saved right after a find, in that moment, can be younger than the find.
 const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
 const sound = r => r?.version === VERSION && within(r.seed, 0, 0xffffffff) && ['sprint', 'classic'].includes(r.format)
   && ['arcade', 'sim'].includes(r.mode) && within(r.time, 0, 1e7)
   && within(r.player?.x, -1e4, 1e4) && within(r.player.z, -1e4, 1e4) && Number.isFinite(r.player.yaw) && within(r.player.pitch, -1.2, 1.2)
   && within(r.stamina, 0, 1) && within(r.gain, CFG.gainMin, CFG.gainMax) && ['foxes', 'beacon'].includes(r.channel)
   && [r.exhausted, r.assisted, r.tested].every(v => typeof v === 'boolean')
-  && Array.isArray(r.punches) && r.punches.every(p => FOX_CODES.includes(p?.code) && within(p.t, 0, r.time))
+  && Array.isArray(r.punches) && r.punches.every(p => FOX_CODES.includes(p?.code) && within(p.t, 0, r.time + 1))
   && new Set(r.punches.map(p => p.code)).size === r.punches.length
   && Array.isArray(r.bearings) && r.bearings.every(b => [b?.x, b?.z, b?.yaw].every(Number.isFinite) && typeof b.color === 'string');
 export function saved() {

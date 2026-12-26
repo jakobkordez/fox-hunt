@@ -94,7 +94,9 @@ const steps = [
     hint: 'Press Tab for the big map: the arrow is you. Run across the line, not along it. Before you press Space, check with the sense buttons that the fox is ahead.', wait: 70,
     done: () => crossing() && !wrongLine() },
 
-  { say: () => tooLoud() ? TOO_LOUD : 'The fox is where the two lines cross. Run there, right up to its orange and white flag. Stop now and then to find the null again.',
+  { say: () => tooLoud() ? TOO_LOUD
+      : !crossing() && dist(fox, player) > 15 ? wrongLine() ?? 'Your map no longer has two lines that cross at the fox. Draw them again: find the null with the fox ahead and press Space, then run to one side and do the same there.'
+      : 'The fox is where the two lines cross. Run there, right up to its orange and white flag. Stop now and then to find the null again.',
     hint: 'Look at the map (Tab) for where the lines cross. If the tone gets quieter as you run, check with the sense buttons: the fox may be behind you.', wait: 80,
     done: () => false },                             // finding the fox goes on from any step, see below
 
