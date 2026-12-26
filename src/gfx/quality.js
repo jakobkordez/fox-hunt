@@ -20,7 +20,7 @@ import { initialQuality, keepQuality } from '../config.js';
 // motes     the share of the specks that light up in the sunbeams of a wood
 // glow      the glow round bright things and the sun shafts
 // grade     the grading; without it (and the glow) the picture is not copied at all
-// bothSides trails and water drawn from below as well as from above (see terrain.js)
+// bothSides water drawn from below as well as from above (see terrain.js; the trails are one-sided at every level)
 const LEVELS = {
   high:   { pixels: [1.5, Infinity], shadow: [85, 2048], grass: { reach: 1, share: 1, wide: 1 }, reach: { forest: 1, thicket: 1, under: 1, fern: 1 }, splash: 1, motes: 1, glow: true, grade: true, bothSides: true },
   medium: { pixels: [1.25, 1.5], shadow: [60, 1408], grass: { reach: 0.76, share: 0.6, wide: 1.2 }, reach: { forest: 0.7, thicket: 0.75, under: 0.75, fern: 0.8 }, splash: 1, motes: 0.6, glow: true, grade: true, bothSides: false },

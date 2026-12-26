@@ -46,6 +46,9 @@ See README.md for the file map.
   Facing the sun is `player.yaw = 3.79`: that is where the sun shafts and the warm haze show.
 - Patches of repeated shapes (`src/gfx/instancing.js`) are taken out of the scene while they are out
   of range, so walking the scene finds only the ones being drawn.
+- The trails are one mesh (`src/gfx/terrain.js`, `PIECE`, `REACH`, `STRIDE`): its index holds only the
+  pieces within 460 m of the player and is rebuilt every 20 m gone, so jump the player and `render()`
+  before judging a far view. Road, path and small path share one material; the kind picks the look.
 - Streams run in a channel cut by the same code that benches the trails (end of `src/world.js`).
   Each stream point has `bed`, `y` (water level), `under` and `ford`; `world.crossings` lists where
   a stream meets a trail (`pipe` under a road, `slab` drain under a path, `ford` on a small path).
