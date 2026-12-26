@@ -1,7 +1,7 @@
 // The run in progress, kept in the browser (`foxhunt:run`) so that a refresh, a crash or a lost picture
-// does not end it. Only one is kept. What is only for the eye or the ear (bob, breath) is not in it.
+// does not end it. Only one is kept, and the first lesson neither makes, takes up nor clears one. What is only for the eye or the ear (bob, breath) is not in it.
 
-import { CFG, HALF, FOX_CODES, seed, formatName, stored, keep, forget } from './config.js';
+import { CFG, HALF, LESSON, FOX_CODES, seed, formatName, stored, keep, forget } from './config.js';
 import { foxes } from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
@@ -13,8 +13,8 @@ let on = false;                 // whether there is a run here to keep. Once it 
 let last = 0;                   // the run time at the last save
 const runTime = () => Math.max(0, clock() - S.raceStart);
 
-export function follow() { on = true; }                  // from Start or Resume on
-export function clear() { on = false; forget('run'); }
+export function follow() { on = !LESSON; }                  // from Start or Resume on
+export function clear() { on = false; if (!LESSON) forget('run'); }
 
 // Says whether the run is safe: false if there is none, or the browser keeps nothing.
 export function save() {
@@ -47,6 +47,7 @@ export function saved() {
 
 // At load: takes up the saved run if it is one on this course, as a pause. Says whether it did.
 export function restore() {
+  if (LESSON) return false;
   const r = saved();
   if (!r) { forget('run'); return false; }
   if (r.seed !== seed || r.format !== formatName) return false;      // it waits for its own course

@@ -202,6 +202,10 @@ See README.md for the file map.
   change. For a material that dissolves with distance, `reach` in `dress()` shrinks the fade and the
   range `instances()` draws it in together.
 - `gl.finish()` does not wait for the GPU here: time it with `EXT_disjoint_timer_query_webgl2`.
+- The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`: course 396 in Arcade, and
+  one fox on air all the time (`S.onlyFox`, null in a real run). Drive it like a run (`ardf.keys`, key events, `ardf.update`) and read
+  `#lessonStep`, `#lessonSays`. It must leave `foxhunt:run` and the bests alone; `seed`, `mode` and `course` in its address are the course it goes
+  back to. Mark what a menu shows only there `.inLesson`, only elsewhere `.notLesson`.
 - A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`.
 
 ## Conventions

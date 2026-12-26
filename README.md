@@ -127,6 +127,7 @@ come from the seed, so the same seed and format always give the same course.
 | `src/hud.js` | the HUD: clock, compass, receiver readouts, meters, list of keys |
 | `src/state.js` | everything that changes while you play |
 | `src/run.js` | saves the run in progress, and takes it up again after a refresh |
+| `src/lesson.js` | the first lesson: one fox, found step by step |
 | `src/main.js` | input, race flow, frame loop |
 | `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree |
 | `.github/workflows/ci.yml` | runs both checks and the build on GitHub |
