@@ -131,6 +131,12 @@ for (const pts of world.streams) pts.forEach((p, i) => {
     if (world.waterAt(x, z) && world.trailTypeAt(x, z)) rule('trails dry', groundAt(x, z) < Math.max(a.y, p.y) + 0.25, `a trail counts as stream at ${place({ x, z })}`);
   }
 });
+// Where a stream goes under a trail there is a drain, with open water at both its ends.
+for (const pts of world.streams) for (let i = 0; i < pts.length; i++) if (pts[i].under) {
+  const from = i;
+  while (pts[i + 1]?.under) i++;
+  rule('streams drained', from > 0 && i < pts.length - 1 && pts.slice(from, i + 1).some(p => world.crossings.some(c => c.kind !== 'ford' && c.x === p.x && c.z === p.z)), `a stream vanishes under a trail at ${place(pts[from])}`);
+}
 // The trails as drawn lie on the ground as drawn (see trails.js).
 const FLOATS = 0.08, lies = await trailsOffGround(world);
 if (lies) rule('no trail floats', Math.abs(lies.off) <= FLOATS, `a trail is ${Math.abs(lies.off).toFixed(2)} m ${lies.off < 0 ? 'under' : 'above'} the ground at ${place(lies)}`);

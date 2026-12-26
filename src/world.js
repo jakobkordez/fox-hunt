@@ -653,6 +653,27 @@ export const course = (() => {
 })();
 
 lap('world: the course as set');
+// ───────────────────────── The streams' ends ─────────────────────────
+export const BENCH = { margin: 0.5, bank: 1.7 };    // metres of level ground beside a trail, and the width of each bank
+// A drain leads from one side of a trail to the other, so a stream can neither rise under a road or a
+// path nor end there: it is cut back to where it is clear of the trail's bank. This comes after all
+// that keeps away from streams has its place, and what comes later asks `laidDist` where the stream
+// was laid, so that nothing else about a seed's world moves with it.
+const laidIndex = new PointIndex(10);
+const laidDist = (x, z) => laidIndex.dist(x, z);
+{
+  for (const pts of streams) for (const p of pts) laidIndex.add(p.x, p.z, p);
+  const CLEAR = 4;                                 // points: a shorter piece of open water before the next trail goes too
+  const edge = p => trailIndex.dist(p.x, p.z, 1, type => type.half < 0.5 ? -Infinity : type.half);       // a small path is forded, and has no bank
+  for (const pts of streams) for (const end of [false, true]) {
+    const at = i => pts[end ? pts.length - 1 - i : i];
+    if (edge(at(0)) > 1.5) continue;
+    let cut = 0;
+    for (let i = 0; i < pts.length && i < cut + CLEAR; i++) if (edge(at(i)) < BENCH.margin + BENCH.bank) cut = i + 1;
+    for (const p of end ? pts.splice(pts.length - cut) : pts.splice(0, cut)) streamIndex.remove(p.x, p.z, p);
+  }
+}
+
 // ───────────────────────── Stream channels ─────────────────────────
 // Streams run in a shallow channel: lower the ground grid near them. Done last, so nothing above
 // (which all works from heightAt) is affected; groundAt() and the mesh pick the channel up.
@@ -713,7 +734,7 @@ const poolIndex = new PointIndex(10);
       const room = Math.min(1, (Math.min(edge, 30) - 1.5) / (rx * POOL.shore));                     // it stops short of a trail
       for (const [k, tilt] of [[1, 0.3], [1, 0.6], [0.7, 0.6], [0.45, 0.6]]) if (!pts.pool && k <= room && !inBlock(e.x, e.z, rx * k * POOL.shore)
         && pools.every(p => dist(p, e) > (p.rx + rx * k) * POOL.shore)) pts.pool = add(e.x, e.z, rx * k, rz * k, turn, tilt);
-      if (pts.pool) for (const p of pts.splice(j + 1)) streamIndex.remove(p.x, p.z, p);
+      if (pts.pool) for (const p of pts.splice(j + 1)) { streamIndex.remove(p.x, p.z, p); laidIndex.remove(p.x, p.z, p); }
     }
   }
   for (const m of marshes) for (let n = Math.round(m.r * 0.8), i = 0; i < n; i++) {
@@ -756,7 +777,6 @@ lap('world: marsh pools');
 //
 // The marsh pools are hollowed out here too. All of it is done last, like the stream valleys:
 // groundAt() and the ground mesh pick it up.
-export const BENCH = { margin: 0.5, bank: 1.7 };    // metres of level ground beside a trail, and the width of each bank
 export const CHANNEL = { flat: 0.7, bank: 1.4, depth: 0.45, water: 0.16 };   // half the bed's width, the width of each bank, how deep it is cut, how deep the water lies in it
 export const benchCells = new Uint8Array(GN * GN);  // 1 for every cell of the ground grid that a bench or a channel reaches into
 export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a, b (where the stream goes in and comes out, for a drain), dir (downstream), along (the trail's direction), level (the trail's height) }
@@ -845,8 +865,10 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       const flag = pts[i].under ? 'under' : pts[i].ford ? 'ford' : null;
       if (!flag) continue;
       let last = i;
-      while (last + 1 < n && pts[last + 1][flag]) last++;
-      const run = pts.slice(i, last + 1), middle = run.filter(p => p[flag] === true).reduce((best, p) => p.out < best.out ? p : best), from = pts[Math.max(0, i - 1)], to = pts[Math.min(n - 1, last + 1)];
+      while (last + 1 < n && pts[last + 1][flag] && !(flag === 'ford' && pts[last + 1].under)) last++;       // a ford ends where a drain begins
+      const run = pts.slice(i, last + 1);
+      if (run.every(p => p[flag] !== true)) { i = last; continue; }      // the rest of that ford, past the drain
+      const middle = run.filter(p => p[flag] === true).reduce((best, p) => p.out < best.out ? p : best), from = pts[Math.max(0, i - 1)], to = pts[Math.min(n - 1, last + 1)];
       const flow = Math.hypot(to.x - from.x, to.z - from.z) || 1, line = middle.trail.line, at = Math.min(line.pts.length - 2, Math.floor(middle.trail.at));
       const t0 = line.pts[at], t1 = line.pts[at + 1], tl = Math.hypot(t1.x - t0.x, t1.z - t0.z) || 1;
       const record = { x: middle.x, y: middle.bed, z: middle.z, dir: [(to.x - from.x) / flow, (to.z - from.z) / flow], along: [(t1.x - t0.x) / tl, (t1.z - t0.z) / tl], level: middle.trail.level, half: line.type.half };
@@ -938,7 +960,7 @@ export const standAt = (x, z) => noise(x / 44 + 1300, z / 44 + 1350) * 0.72 + no
     let room = true;                               // for you between any two trunks, and ROOM to spare
     treeIndex.each(x, z, 1, o => { if (within(x, z, o, r + o.data + ROOM)) room = false; });
     if (!room) continue;
-    if (trailEdge(x, z) < 1.6 || streamDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || foxes.some(f => within(x, z, f, 3))) continue;
+    if (trailEdge(x, z) < 1.6 || laidDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || foxes.some(f => within(x, z, f, 3))) continue;
     if (obstacles.some(o => within(x, z, o, o.r + 1.5)) || inBlock(x, z, 1.3)) continue;
     trees.push({ x, z, k, cls: 1, ...t, pole });
     treeIndex.add(x, z, r);

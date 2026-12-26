@@ -924,11 +924,11 @@
   },
   "ground": {
    "count": 90601,
-   "hash": "5880bb33dcf8c3b8"
+   "hash": "5aa2f01699679b84"
   },
   "ground in marshes": {
    "count": 20409,
-   "hash": "4cbbd0d9d8bc8681"
+   "hash": "e1f5d0b5ee93cfff"
   },
   "start": {
    "count": 2,
@@ -964,11 +964,11 @@
   },
   "streams": {
    "count": 9,
-   "hash": "2604a4e5ccf29ffb"
+   "hash": "a396e0f0fa2a7d33"
   },
   "stream levels": {
    "count": 9,
-   "hash": "e0e034a180b139dc"
+   "hash": "cafa009e23b7365f"
   },
   "crossings": {
    "count": 7,
@@ -979,8 +979,8 @@
    "hash": "eb7e55863c6f84b0"
   },
   "pools": {
-   "count": 70,
-   "hash": "461976d92ec56c44"
+   "count": 71,
+   "hash": "0d2504cbb8c5e899"
   },
   "vegetation": {
    "count": 90601,
