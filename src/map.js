@@ -290,11 +290,12 @@ function paintMargin(c, v) {
 // One base for the small map and one for the big one. Both are painted the first time the map is
 // drawn, just after the first frame is on the screen, and again when the window or the page's zoom has given them another size or margin.
 const TOO_SMALL = { boulders: [], stands: [], logStacks: [], fences: [] };       // on the small map of the larger land these are specks that hide the paths
-const bases = { small: document.createElement('canvas'), large: document.createElement('canvas') };
+const bases = { small: null, large: null };
 function baseFor(v) {
-  const base = v.small ? bases.small : bases.large;
-  if (base.painted === v.size) return base;
-  const first = !land;
+  const name = v.small ? 'small' : 'large';
+  if (bases[name]?.painted === v.size) return bases[name];
+  const first = !land, base = bases[name] = document.createElement('canvas');      // a new one each time: the browser warns when one canvas is read (below) twice
+  base.addEventListener('contextrestored', repaint);
   land ??= { ...survey(), north: true };
   base.width = base.height = v.W;
   const c = base.getContext('2d');
@@ -390,7 +391,8 @@ function mapChanged(v) {
   return true;
 }
 // The browser may take a canvas away (a graphics driver restart) and give it back empty.
-for (const c of [mapEl, bases.small, bases.large]) c.addEventListener('contextrestored', () => { bases.small.painted = bases.large.painted = null; shown = null; });
+function repaint() { bases.small = bases.large = shown = null; }
+mapEl.addEventListener('contextrestored', repaint);
 
 export function drawMap() {
   const v = layout();
