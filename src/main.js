@@ -9,7 +9,7 @@ import { activeFox, receiverLevel, clock } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
 import { canvas, resize, render, renderStats, reportShaders, stage, life } from './scene.js';
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
-import { $, fmt, showToast, setReceiver, drawCompass, updateHud } from './hud.js';
+import { $, fmt, showToast, setReceiver, drawCompass, updateHud, toggleKeys } from './hud.js';
 import { moveBody, surfaceAt } from './body.js';
 
 const { foxes, finish, course } = world;
@@ -74,6 +74,7 @@ addEventListener('keydown', e => {
       break;
     case 'KeyT': setMode(S.mode === 'arcade' ? 'sim' : 'arcade'); break;
     case 'KeyR': newCourse(); break;
+    case 'KeyH': if (S.state === 'running') toggleKeys(); break;
     case 'KeyX': S.test = !S.test; showTest(); break;
     case 'KeyV': setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Ferrite-rod receiver' : 'Loop receiver'); break;
   }

@@ -42,9 +42,16 @@ const changed = (name, value) => shown[name] !== value && (shown[name] = value, 
 const text = (id, value) => { if (changed(id, value)) $(id).textContent = value; };
 const style = (id, prop, value) => { if (changed(id + prop, value)) $(id).style.setProperty(prop, value); };
 
-// The list of keys is up for the start of a race.
-const KEYS_SECONDS = 25;
+// The list of keys: up for the start of a race, then only when H asks for it. Putting it away with
+// H during that time is remembered, so whoever knows the keys is not shown them on every course.
+const KEYS_SECONDS = 25, KEYS_KEY = 'foxhunt:keys';
+let keysWanted = null;                               // true or false once H has been pressed
+try { if (localStorage.getItem(KEYS_KEY) === 'off') keysWanted = false; } catch { /* storage off */ }
 const showKeys = on => { if (changed('keys', on)) $('keysHint').classList.toggle('show', on); };
+export function toggleKeys() {
+  if (keysWanted === null && shown.keys) try { localStorage.setItem(KEYS_KEY, 'off'); } catch { /* storage off */ }
+  showKeys(keysWanted = !shown.keys);
+}
 
 // Compass: the card turns so that N points north; the white mark at the top is where you are looking.
 // Arcade also draws the receiver's current antenna pattern over it, relative to your view.
@@ -97,7 +104,7 @@ const GROUND = { gravel: 'Road', dirt: 'Path', grass: 'Open ground', forest: 'Fo
 export function updateHud(rx) {
   const time = Math.max(0, clock() - S.raceStart), deg = Math.round(degrees(-player.yaw)) % 360;      // the race starts a moment after the button is pressed
   text('time', fmt(time));
-  showKeys(time < KEYS_SECONDS);
+  showKeys(keysWanted ?? time < KEYS_SECONDS);
   text('heading', `${String(deg).padStart(3, '0')}° ${CARDINALS[Math.round(deg / 45) % 8]}`);
   text('gain', `${S.gainDb > 0 ? '+' : ''}${S.gainDb} dB`);
   style('gainMark', 'transform', `translateX(${(S.gainDb - CFG.gainMin) / (CFG.gainMax - CFG.gainMin) * 100}%)`);
