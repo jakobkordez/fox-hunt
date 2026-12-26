@@ -462,7 +462,7 @@ function stillness(pool, at) {
 // pieces are PIECE points long and share their corners, so they meet without a seam, and they are
 // always put together in the same order, so where two lines cross, the same one always lies on top.
 const PIECE = 32, REACH = 460, STRIDE = 20;      // points in a piece; metres to the farthest thing drawn; metres you go before it is looked at again
-const CLOSE = 0.025, FINER = 5;                  // metres a strip may be off the ground before it gets more points, and how often its spacing may be halved for that
+const CLOSE = 0.018, FINER = 5;                  // metres a strip may be off the ground before it gets more points, and how often its spacing may be halved for that
 const SOFT = 0.45, LIFT = 0.07, SURFACE = 2.4;   // metres: the rim outside a trail's edge, how high the strip lies over the ground, one repeat of its texture
 export const TRAIL_LIFT = LIFT;                  // for test/trails.js
 

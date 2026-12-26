@@ -20,10 +20,11 @@ const waiting = waitingCourse();
 const askedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : waiting?.seed ?? ((Math.random() * 1e9) >>> 0);
 const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 // ?lesson=1 is the first lesson (src/lesson.js). It has a course of its own, a Sprint in Arcade; the course in the
-// address is then the one the player came from, and goes back to (`HOME`). This seed has a fox 181 m from the start
-// over easy ground, behind you as you start; what else the lesson needs to know it works out from the world.
+// address is then the one the player came from, and goes back to (`HOME`). This seed has a fox 180 m from the start,
+// behind you as you start and a gentle 20 m lower, with no pool, thicket, stream or fence on the way there or on from it to the beacon;
+// what else the lesson needs to know it works out from the world. (A change to the land gives the seed another course: look for a new one then.)
 export const LESSON = params.has('lesson');
-const LESSON_SEED = 396;
+const LESSON_SEED = 165;
 export const seed = LESSON ? LESSON_SEED : askedSeed;
 export const initialMode = LESSON ? 'arcade' : askedMode;
 export const MUTED = params.has('mute');
@@ -75,7 +76,12 @@ export const isHome = run => run?.seed === askedSeed && run.format === askedForm
 
 export const CFG = {
   worldSize: FORMAT.worldSize,       // metres, square
-  landRise: 34,          // metres the gentle ground rises and falls across the whole map
+  // the forms of the land, each a number of metres from its lowest to its highest (heightAt in world.js): 0 leaves that form out
+  landRise: 44,          // the lie of the land: one long rise and fall, some 800 m from bottom to top
+  valleyDepth: 38,       // valleys, some 400 m from one to the next, and the broad heights between them
+  spurs: 18,             // spurs and re-entrants on the hillsides, and knolls and saddles on the heights, some 100 m across
+  knolls: 7,             // the same again, half as large
+  terraces: 0.6,         // how level the steps on some of the hillsides are: 0 none, 1 quite level
   hillCount: FORMAT.hills, gullyCount: FORMAT.gullies,   // the few steep things set down on it
   foxCount: 5,
   slotSeconds: FORMAT.slotSeconds,   // each fox's time on air per cycle

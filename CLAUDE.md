@@ -235,7 +235,7 @@ See README.md for the file map.
   The graphics card slows its clock when it has little to do, and waits for the processor: times then differ by a factor of two. Before each query draw
   some 18 ms of something fixed and heavy in the same context, time that too, and take only samples in which it took as long as ever: then runs agree within 1 or 2 %.
   If something else uses the card at the same time, whatever disturbs a sample adds to it: take 80 or more in turn, and compare the fastest tenth.
-- The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`: course 396 in Arcade, and
+- The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`: course 165 (`LESSON_SEED`; the reasons for it are beside it: choose anew when the land changes) in Arcade, and
   one fox on air all the time (`S.onlyFox`, null in a real run) until it is found. Then the foxes take turns for one step, which asks for a
   bearing on fox `next` (`pickNext()`); the cycle hangs on the audio clock, so move `S.raceStart` by whole slots to test it without waiting. Drive it like a run (`ardf.keys`, key events, `ardf.update`) and read
   `#lessonStep`, `#lessonSays`, `#lessonCount`. It must leave `foxhunt:run` and the bests alone; `seed`, `mode` and `course` in its address are the course it goes
@@ -247,7 +247,20 @@ See README.md for the file map.
   any part of the game runs. `onlyTouch()` in `src/boot.js` decides, by the pointers and the size of the screen. To see it: `resize_window`
   preset `mobile` in the Browser pane, then reload. "Open it anyway" (`#openAnyway`) gets past it, and holds for the tab
   (`foxhunt:anyway` in sessionStorage: remove it to be asked again). Only on that screen is Umami's script added without a picture.
-- A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`.
+- A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`. Places on it (x, z, worked out from the
+  world's data; they move when the terrain or the trails do):
+  - Sprint: meadow 0, 160 · forest (rich soil) -260, 100 · thicket -330, 240 · stream beside a path and its ford -62, 155 · pools at a stream's end 334, 101
+    and -97, 125 · marshes 334, 101 and -326, -285 · road across the steepest slope it has -337, -101 · highest point 90 m at -90, 35 (in the wood) ·
+    open top with a view 30, 130 · lodge -315, -158. It has no drain now: for one take Classic.
+  - Classic: meadow under a high slope -700, 610 · beech wood 170, 700 · pine wood 520, -240 · spruce wood -700, 470 · highest point 101 m, open, with a
+    view all round 15, 350 · valley floor -690, 630 · a stream's end in a pool -393, -309 · small path across a steep slope 233, -386 ·
+    drains under paths -532, -126 and -47, 515 · pipe under a road 160, 527 · ford -474, -181.
+- The land's forms are added up in `heightAt()` (`src/world.js`), and how high each is, is a number in `CFG`: `landRise` (the whole map),
+  `valleyDepth` (valleys some 400 m apart, along where a slow noise passes its middle), `spurs` and `knolls` (100 m and 50 m across: spurs, re-entrants,
+  knolls, saddles), `terraces` (steps on some hillsides, 0 to 1). The two smaller sizes fade out on valley floors, in quiet patches, on the
+  hills and round the start (`forms`, `home`). Slopes are 0.13 in the middle, 0.33 at the 90th percentile and at most about 1; turn a number up and look at trails, buildings and the race's time again.
+- A trail finds its own way over the land (`easeClimb()` in `src/world.js`, `EASY`): the easiest line within 75 m of where it was laid. Junctions, foxes and
+  buildings ask for gentle ground (`slopeAt`, `fallAt`), and which places a path joins counts a metre of height as four along (`wayTo`).
 
 ## Conventions
 
