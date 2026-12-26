@@ -32,6 +32,12 @@ See README.md for the file map.
   not move anything else a seed gives. A stream that ends in a marsh runs into one (`stream.pool`).
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
+- The wind is `gustAt(x, z, t)` in `src/gfx/shading.js`, once in JS and once in GLSL with the same
+  numbers: change both. In a shader, `windIn(instanceMatrix)` is its direction for a turned copy.
+- `window.ardf.life` (`src/gfx/life.js`) moves the leaves, butterflies and birds on without waiting:
+  `life.step(seconds)`, then `render()`; `life.counts` says what is alive, `life.meshes` hides a kind.
+  Midges and wind run on the wall clock in the shaders: replace `performance.now` in the page to
+  hold it still or set it.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
   the canvas keeps an alpha channel that `src/gfx/finish.js` reads and then fills in.
 - `window.ardf.finish` holds `glow` and `grade` (0 turns either off): set them and `render()` to

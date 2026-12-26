@@ -581,10 +581,15 @@ function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low =
         vec3 root = instanceMatrix[3].xyz;
         float last = mix(uFrom, uTo, fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453));
         ${dissolve ? '' : `transformed${low ? '' : '.y'} *= 1.0 - smoothstep(last - 7.0, last, distance(root, cameraPosition));`}
-        float front = 0.5 + 0.5 * sin(uClock * 0.9 - root.x * 0.09 - root.z * 0.06);
-        float gust = (sin(uClock * 1.6 + root.x * 0.31 + root.z * 0.23) * 0.06 + sin(uClock * 3.3 + root.x * 1.1 - root.z * 0.7) * 0.025) * (0.5 + front) + front * 0.05;
-        transformed.x += gust * position.y;
-        transformed.z += gust * 0.6 * position.y;
+        // Grass quivers all the time, and lies over and shows its pale side where a gust is passing.
+        float gust = gustAt(root.xz);
+        float quiver = sin(uClock * 1.6 + root.x * 0.31 + root.z * 0.23) * 0.06 + sin(uClock * 3.3 + root.x * 1.1 - root.z * 0.7) * 0.025;
+        float lean = (0.02 + gust * ${low ? '0.07' : '0.17'} + quiver * (0.45 + gust * 1.0)) * position.y;
+        transformed.xz += windIn(instanceMatrix) * lean;
+        transformed.y -= lean * lean * 0.6;
+        #ifdef USE_INSTANCING_COLOR
+          vColor.rgb *= 1.0 + gust * ${low ? '0.12' : '0.42'} * min(1.0, position.y * 1.6);
+        #endif
       #endif`);
   };
   return dress(m, { canopy: 'full', patchy, fadeOut: dissolve, leaves: low, smooth: true, key: 'tuft' + low });

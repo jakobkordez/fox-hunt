@@ -44,6 +44,25 @@ const f = v => v.toFixed(2);
 
 export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass on it
 
+// The wind blows one way and comes in gusts: patches of stronger air some tens of metres across
+// that travel over the land at the wind's own speed, with calm between them. gustAt() is how
+// strong it is at a place, 0 to 1. The shaders and the things moved by script (falling leaves)
+// ask the same question, so here it is twice, in the same numbers.
+export const WIND = { x: 0.834, z: 0.552 };        // where it blows to
+export const gustAt = (x, z, t) => {
+  const v = Math.sin(x * 0.050 + z * 0.033 - t * 0.50) + 0.7 * Math.sin(x * 0.021 - z * 0.062 - t * 0.31 + 1.3) + 0.25 * Math.sin(x * 0.13 + z * 0.07 - t * 1.3);
+  const k = Math.max(0, Math.min(1, (v - 0.15) / 1.15));
+  return k * k * (3 - 2 * k);
+};
+const GUST = /* glsl */`
+  const vec2 WIND_TO = vec2(0.834, 0.552);
+  float gustAt(vec2 p) {
+    return smoothstep(0.15, 1.3, sin(dot(p, vec2(0.050, 0.033)) - uWind * 0.50) + 0.7 * sin(dot(p, vec2(0.021, -0.062)) - uWind * 0.31 + 1.3) + 0.25 * sin(dot(p, vec2(0.13, 0.07)) - uWind * 1.3));
+  }
+  // The wind's direction as a turned copy of a shape sees it: every tuft and tree has a turn of its
+  // own, and without this each would lean a different way.
+  vec2 windIn(mat4 m) { return vec2(dot(m[0].xz, WIND_TO), dot(m[2].xz, WIND_TO)) / length(m[0].xyz); }`;
+
 // Add any of these to a material:
 //   canopy  'full': darker wherever trees stand over it. 'low': the same, but only its lowest few
 //           metres (a tree's own trunk and lower boughs; its top is in the sun).
@@ -69,6 +88,7 @@ export function dress(material, o = {}) {
     const fade = o.fadeOut ?? o.fadeIn, from = fade ? fade[0] - fade[1] / 2 : 0, to = fade ? fade[0] + fade[1] / 2 : 0;
     shader.vertexShader = /* glsl */`
       uniform float uWind;
+      ${GUST}
       varying vec3 vCanopyPos;
       varying float vCanopyH, vFadeD;
       ${shader.vertexShader}`
@@ -78,9 +98,10 @@ export function dress(material, o = {}) {
           vec3 dressRoot = instanceMatrix[3].xyz;
           vFadeD = distance(${o.patch ? `(floor(dressRoot.xz / ${f(o.patch)}) + 0.5) * ${f(o.patch)}` : 'dressRoot.xz'}, cameraPosition.xz);
           ${o.sway ? /* glsl */`
-            float swayH = max(0.0, position.y - 1.2), swayT = uWind * 0.8 + dressRoot.x * 0.05 + dressRoot.z * 0.04;
-            transformed.xz += vec2(sin(swayT) + 0.5 * sin(swayT * 2.3 + 1.7), 0.6 * cos(swayT * 0.8)) * swayH * swayH * 0.0015;
-            transformed.xz += 0.004 * swayH * vec2(sin(uWind * 3.1 + position.x * 2.3 + position.y * 1.7 + dressRoot.x), cos(uWind * 2.7 + position.z * 2.1 + dressRoot.z));` : ''}
+            // The whole tree leans and rocks, and its leaves shiver: all of it more while a gust passes.
+            float swayH = max(0.0, position.y - 1.2), swayT = uWind * 0.8 + dressRoot.x * 0.05 + dressRoot.z * 0.04, swayG = gustAt(dressRoot.xz);
+            transformed.xz += (vec2(sin(swayT) + 0.5 * sin(swayT * 2.3 + 1.7), 0.6 * cos(swayT * 0.8)) * (0.6 + 1.3 * swayG) + windIn(instanceMatrix) * swayG * 1.6) * swayH * swayH * 0.0015;
+            transformed.xz += (0.0028 + 0.0055 * swayG) * swayH * vec2(sin(uWind * 3.1 + position.x * 2.3 + position.y * 1.7 + dressRoot.x), cos(uWind * 2.7 + position.z * 2.1 + dressRoot.z));` : ''}
           ${o.fadeOut ? `if (vFadeD > ${f(to)}) transformed *= 0.0;` : ''}
           ${o.fadeIn ? `if (vFadeD < ${f(from)}) transformed *= 0.0;` : ''}
         #endif`)

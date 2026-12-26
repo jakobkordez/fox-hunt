@@ -7,7 +7,7 @@ import { FINISH } from './gfx/finish.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
-import { canvas, resize, render, renderStats, stage } from './scene.js';
+import { canvas, resize, render, renderStats, stage, life } from './scene.js';
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, fmt, showToast, setReceiver, drawCompass, updateHud } from './hud.js';
 import { moveBody, surfaceAt } from './body.js';
@@ -211,7 +211,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, plants, finish: FINISH, receiverLevel, activeFox, surfaceAt };
+window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, receiverLevel, activeFox, surfaceAt };
 
 import { lap, laps } from './config.js';
 lap('start');

@@ -47,6 +47,7 @@ dependencies. Vite is the dev server and bundler.
 | `src/gfx/finish.js` | the last touches on the finished picture: sun shafts and glare, glow round bright light, colour grading |
 | `src/gfx/contact.js` | soft dark patches on the ground under trees and buildings |
 | `src/gfx/plants.js` | trees (detailed up close; far away, pictures of those same shapes on crossed cards), ferns, sedge, grass |
+| `src/gfx/life.js` | small things that move: falling leaves, midges over the marsh pools, butterflies, a circling bird of prey, passing flocks |
 | `src/gfx/props.js` | buildings and outbuildings, hunting stands, log stacks, boulders, fences, tapes, gates, control flags |
 | `src/gfx/receiverModel.js` | the two receivers at the side of the view: ferrite rod and loop (they differ in looks only) |
 | `src/gfx/instancing.js` | patches of repeated shapes, hidden when out of range |

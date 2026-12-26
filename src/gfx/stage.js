@@ -190,7 +190,7 @@ const asked = new Set();
 export function warmUp(more = []) {
   const examples = [];
   const see = o => {
-    if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+    if (!(o.isMesh || o.isPoints) || !o.material || Array.isArray(o.material)) return;
     const g = o.geometry, key = o.material.uuid + (o.isInstancedMesh ? 'i' : '') + (o.instanceColor ? 'c' : '') + Object.keys(g.attributes) + (g.attributes.color?.itemSize ?? '');
     if (!asked.has(key)) { asked.add(key); examples.push(o); }
   };

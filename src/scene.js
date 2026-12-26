@@ -10,6 +10,7 @@ import './gfx/props.js';
 import './gfx/horizon.js';
 import './gfx/contact.js';
 import './gfx/crossings.js';
+import { updateLife, life } from './gfx/life.js';
 import { poseReceiver } from './gfx/receiverModel.js';
 import { cull } from './gfx/instancing.js';
 import { finishFrame, warmFinish } from './gfx/finish.js';
@@ -29,6 +30,7 @@ export function render() {
   cull(player.x, player.z);
   updateGrass(player.x, player.z);
   animateTerrain(seconds);
+  updateLife(seconds, player.x, player.z);
   poseReceiver();
   drawFrame(seconds);
   cost = { triangles: renderer.info.render.triangles, calls: renderer.info.render.calls };
@@ -39,3 +41,4 @@ export function render() {
 let cost = { triangles: 0, calls: 0 };
 export const renderStats = () => cost;
 export const stage = { scene, camera, renderer, sun };
+export { life };
