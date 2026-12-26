@@ -10,6 +10,11 @@ const RX_KEY = 'foxhunt:receiver';
 const storedReceiver = () => { try { return localStorage.getItem(RX_KEY); } catch { return null; } };
 export const keepReceiver = rx => { try { localStorage.setItem(RX_KEY, rx); } catch { /* storage off */ } };
 export const initialReceiver = ['rod', 'loop'].includes(params.get('rx')) ? params.get('rx') : storedReceiver() === 'loop' ? 'loop' : 'rod';
+// How much the picture may cost (src/gfx/quality.js): ?quality=auto|high|medium|low, and the last choice is remembered.
+const QUALITY_KEY = 'foxhunt:quality', QUALITIES = ['auto', 'high', 'medium', 'low'];
+const storedQuality = () => { try { return localStorage.getItem(QUALITY_KEY); } catch { return null; } };
+export const keepQuality = q => { try { localStorage.setItem(QUALITY_KEY, q); } catch { /* storage off */ } };
+export const initialQuality = [params.get('quality'), storedQuality()].find(q => QUALITIES.includes(q)) ?? 'auto';
 
 // How long each stage of loading took: laps[i] = [what had just finished, milliseconds since the page opened].
 export const laps = [];

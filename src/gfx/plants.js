@@ -9,6 +9,7 @@ import { scene, clock, renderer, warmUp, warmShadows } from './stage.js';
 import { treeAtlas, atlasTile, grassTuft, hayTuft, flowerTuft, sedgeTuft, herbTop, brushTuft, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
 import { dress, fadingShadow, MEADOW } from './shading.js';
+import { follow, quality, SHARES } from './quality.js';
 
 const rnd = mulberry32(4711);                    // shapes only; nothing here affects the course
 const col = hex => new THREE.Color(hex);
@@ -396,12 +397,12 @@ const standFor = spec => (t, d, tint) => {
 // Thicket growth is far too dense to draw in detail at any distance, so it turns simple sooner.
 // Between the two, across `fade` (a distance and a band round it), one dissolves into the other,
 // a whole patch at a time.
-const FAR = 460, FOREST = { size: 100, fade: [185, 40] }, THICKET = { size: 80, fade: [130, 30] };
+const FAR = 460, FOREST = { size: 100, fade: [185, 40], reach: 'forest' }, THICKET = { size: 80, fade: [130, 30], reach: 'thicket' };
 for (const lod of [FOREST, THICKET]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
 const growing = { volume: true, sway: true, canopy: 'low', leaves: true };
 const foliage = dress(leafy(), growing);         // for the few with no simple version: drawn as they are until they are gone
-for (const lod of [FOREST, THICKET]) lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size });
+for (const lod of [FOREST, THICKET]) lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size, reach: lod.reach });
 const nearLists = new Map(), farLists = new Map();
 export const treeCount = {};
 for (const t of trees) {
@@ -440,7 +441,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     cards.onBeforeCompile = shader => {
       shader.vertexShader = 'attribute vec4 picture;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = picture.xy + uv * picture.zw;');
     };
-    lod.simple = dress(cards, { volume: 'card', canopy: 'low', leaves: true, fadeIn: lod.fade, patch: lod.size, key: 'far' });
+    lod.simple = dress(cards, { volume: 'card', canopy: 'low', leaves: true, fadeIn: lod.fade, patch: lod.size, reach: lod.reach, key: 'far' });
     const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape })));
     instances(crossedCards, lod.simple, list, (it, d, tint) => it.spec.stand(it.t, d, tint),
       { near: lod.from, far: FAR + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, each: ownPicture });   // always there: it hides itself where the detailed one shows
@@ -455,7 +456,7 @@ lap('plants: trees');
 // does not rise out of the ground as you come closer either.
 {
   const REACH = 80, fade = [REACH * 0.82, REACH * 0.3];
-  const small = dress(leafy(), { volume: true, canopy: 'full', leaves: true, fadeOut: fade, key: 'small' }), shadow = fadingShadow(treeAtlas, 0.5, fade);
+  const small = dress(leafy(), { volume: true, canopy: 'full', leaves: true, fadeOut: fade, reach: 'under', key: 'small' }), shadow = fadingShadow(treeAtlas, 0.5, fade, 'under');
   const wood = plain(0x7a6a58), cut = plain(0xc9ad82);
   const disc = (radius, turn, at) => { const c = new THREE.CircleGeometry(radius, 7); turn(c); c.translate(...at); return paint(atlasTile(c, 2), cut); };
   const fallen = (length, r) => mergeGeometries([               // lying along x, sawn or snapped at both ends
@@ -540,7 +541,7 @@ lap('plants: under the trees');
   g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, k) => k % 3 === 1 ? 1 : 0), 3));   // lit like the ground
   g.setIndex(idx);
-  instances(g, dress(new THREE.MeshLambertMaterial({ map: fernFrond, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }), { canopy: 'full', key: 'fern' }), ferns, (f, d, tint) => {
+  instances(g, dress(new THREE.MeshLambertMaterial({ map: fernFrond, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }), { canopy: 'full', reach: 'fern', key: 'fern' }), ferns, (f, d, tint) => {
     d.position.set(f.x, groundAt(f.x, f.z), f.z); d.rotation.y = f.rot; d.scale.setScalar(f.k * 0.95);
     tint.setHSL(0.24 + (f.k % 0.1) * 0.4, 0.3, 0.62 + (f.rot % 1) * 0.25);
     return true;
@@ -578,15 +579,17 @@ const moundGeo = (() => {
 // blades standing on it: it shrinks away whole, and its leaves are cut out smoothly.
 function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low = false) {
   const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide });
+  m.userData.tuft = { uFrom: { value: from }, uTo: { value: to }, uWide: { value: 1 } };
   m.onBeforeCompile = shader => {
     shader.uniforms.uClock = clock;
-    shader.uniforms.uFrom = { value: from }; shader.uniforms.uTo = { value: to };      // numbers, not text: tufts that differ only in these share a shader
-    shader.vertexShader = 'uniform float uClock, uFrom, uTo;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
+    Object.assign(shader.uniforms, m.userData.tuft);      // numbers, not text: tufts that differ only in these share a shader
+    shader.vertexShader = 'uniform float uClock, uFrom, uTo, uWide;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
       #include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 root = instanceMatrix[3].xyz;
         float last = mix(uFrom, uTo, fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453));
         ${dissolve ? '' : `transformed${low ? '' : '.y'} *= 1.0 - smoothstep(last - 7.0, last, distance(root, cameraPosition));`}
+        transformed.xz *= uWide;
         // Grass quivers all the time, and lies over and shows its pale side where a gust is passing.
         float gust = gustAt(root.xz);
         float quiver = sin(uClock * 1.6 + root.x * 0.31 + root.z * 0.23) * 0.06 + sin(uClock * 3.3 + root.x * 1.1 - root.z * 0.7) * 0.025;
@@ -615,6 +618,15 @@ const SQUARE = 24, REACH = 50, STEP = 0.38, UNDER_TREES = 0.68;   // a planting 
 const BRUSH_FADE = [45, 11];     // the distance at which brush dissolves, and the width of the band it does so in
 const grassMaterial = tuftMaterial(grassTuft, 13, 50, true), hayMaterial = tuftMaterial(hayTuft, 28, 50, true), flowerMaterial = tuftMaterial(flowerTuft, 24, 48);
 const herbMaterial = tuftMaterial(herbTop, 26, 50, false, undefined, true), brushMaterial = tuftMaterial(brushTuft, 0, 0, false, BRUSH_FADE), brushShadow = fadingShadow(brushTuft, 0.5, BRUSH_FADE);
+// At the lower quality levels these four reach less far and stand thinner, each tuft a little wider.
+// A square is planted whole all the same, its tufts in order: first those that every level draws.
+const thins = new Set([grassMaterial, hayMaterial, flowerMaterial, herbMaterial]);
+for (const m of thins) {
+  const { uFrom, uTo, uWide } = m.userData.tuft, from = uFrom.value, to = uTo.value;
+  follow(({ grass }) => { uFrom.value = from * grass.reach; uTo.value = to * grass.reach; uWide.value = grass.wide; });
+}
+const fromFewest = [...SHARES].sort((a, b) => a - b), ownShare = t => (t.hue * 977) % 1;
+const thinned = list => fromFewest.flatMap((share, i) => list.filter(t => ownShare(t) < share && (!i || ownShare(t) >= fromFewest[i - 1])));
 // Grass is the colour of the ground under it, a little darker at the foot and lighter at the tip.
 const GRASS = MEADOW.clone().multiplyScalar(1.5), SHADE_GRASS = MEADOW.clone().lerp(col(0x5a5236), 0.35).multiplyScalar(1.2), MARSH_GRASS = MEADOW.clone().lerp(col(0x3f4a33), 0.45).multiplyScalar(1.3);
 const HAY = col(0xa3a862), FLOWERS = [col(0xf4f4ee), col(0xffd21f), col(0xb690ff)];
@@ -652,8 +664,9 @@ function plantSquare(cx, cz) {
   const meshes = [];
   for (const [list, material] of [[grass, grassMaterial], [hay, hayMaterial], [flowers, flowerMaterial], [herbs, herbMaterial], [brush, brushMaterial]]) {
     if (!list.length) continue;
+    const thin = thins.has(material);
     const mesh = new THREE.InstancedMesh(list === herbs ? moundGeo : tuftGeo, material, list.length);
-    list.forEach((t, n) => {
+    (thin ? thinned(list) : list).forEach((t, n) => {
       let w, h;
       if (list === brush) { w = 1.3 + t.size * 1.1; h = 1.3 + t.hue * 1.4; tint.setHSL(0.2 + t.size * 0.09, 0.22, 0.74 + t.hue * 0.24); }
       else if (list === herbs) { w = 0.5 + t.size * 0.4; h = 0.14 + t.size * 0.16; tint.setHSL(0.19 + t.hue * 0.1, 0.2, 0.56 + t.size * 0.3); }
@@ -671,12 +684,14 @@ function plantSquare(cx, cz) {
     mesh.computeBoundingSphere();
     mesh.receiveShadow = true;
     if (list === brush) { mesh.castShadow = true; mesh.customDepthMaterial = brushShadow; }      // head-high, so it shades the ground and its neighbours
+    if (thin) mesh.userData.drawn = Object.fromEntries(SHARES.map(share => [share, list.filter(t => ownShare(t) < share).length]));
     scene.add(mesh);
     meshes.push(mesh);
   }
   return meshes;
 }
 export function updateGrass(x, z) {
+  const { grass } = quality.settings;
   const cx0 = Math.floor(x / SQUARE), cz0 = Math.floor(z / SQUARE), n = Math.ceil(REACH / SQUARE) + 1;
   let planted = 0;
   for (let dz = -n; dz <= n && planted < 2; dz++) for (let dx = -n; dx <= n && planted < 2; dx++) {
@@ -686,8 +701,12 @@ export function updateGrass(x, z) {
     planted++;
   }
   for (const [key, meshes] of squares) {
-    const [cx, cz] = key.split(',').map(Number);
-    if (Math.hypot((cx + 0.5) * SQUARE - x, (cz + 0.5) * SQUARE - z) < REACH + SQUARE * 2.5) continue;
+    const [cx, cz] = key.split(',').map(Number), far = Math.hypot((cx + 0.5) * SQUARE - x, (cz + 0.5) * SQUARE - z);
+    for (const mesh of meshes) if (mesh.userData.drawn) {
+      mesh.count = mesh.userData.drawn[grass.share];
+      mesh.visible = grass.reach === 1 || far < REACH * grass.reach + SQUARE * 0.75;
+    }
+    if (far < REACH + SQUARE * 2.5) continue;
     for (const mesh of meshes) { scene.remove(mesh); mesh.dispose(); }
     squares.delete(key);
   }

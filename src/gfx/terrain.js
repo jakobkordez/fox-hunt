@@ -330,6 +330,17 @@ if (pools.length) {
   scene.add(sheet);
 }
 
+// Being see-through and two-sided, these three are drawn whole and twice a frame, back and then
+// front, and the trails alone are a tenth of the picture's triangles. You only ever see them from
+// above, so the lower quality levels draw just that side: the back of the trails and streams, as
+// their strips happen to be wound, and the front of the pools. (See scene.js.)
+export function drawSides({ bothSides }) {
+  for (const [material, above] of [[trailMaterial, THREE.BackSide], [streamMaterial, THREE.BackSide], [waterMaterial, THREE.FrontSide]]) {
+    material.side = bothSides ? THREE.DoubleSide : above;
+    material.needsUpdate = true;
+  }
+}
+
 export function animateTerrain(seconds) {
   waterNormal.offset.set(seconds * 0.03, seconds * 0.11);
   flow.value = seconds;
