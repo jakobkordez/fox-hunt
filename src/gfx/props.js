@@ -243,6 +243,9 @@ cabins.forEach((c, i) => {
 
 // ── hunting stands: a boarded hide on four splayed legs, a ladder up the back ──
 {
+  // weathered greyer than the buildings, and shaded by the trees round it also beyond the reach of the shadows
+  const planks = dress(new THREE.MeshStandardMaterial({ map: plankMap, roughness: 0.9, color: new THREE.Color(1.12, 1.15, 1.2) }), { canopy: 'low', key: 'prop' });
+  const shingles = dress(new THREE.MeshStandardMaterial({ map: roofMap, roughness: 0.85 }), { canopy: 'low', key: 'prop' });
   const k = kit();
   k.frame();
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -254,7 +257,7 @@ cabins.forEach((c, i) => {
     k.beam(planks, [-s * 1.0, 0.1, s * 1.0], [s * 0.73, 2.8, s * 0.73], 0.07); k.beam(planks, [s * 1.0, 0.1, s * 1.0], [s * 0.73, 2.8, -s * 0.73], 0.07);
     k.put(planks, box(0.05, 0.95, 1.5, 1.4), s * 0.75, 3.52, 0); k.put(planks, box(0.05, 0.28, 1.5, 1.4), s * 0.75, 4.62, 0);
     k.put(planks, box(1.5, 0.28, 0.05, 1.4), 0, 4.62, s * 0.75);
-    k.beam(planks, [s * 0.28, -0.3, 1.8], [s * 0.28, 3.1, 0.88], 0.07);
+    k.beam(planks, [s * 0.28, -0.7, 1.91], [s * 0.28, 3.1, 0.88], 0.07);
   }
   k.put(planks, box(1.75, 0.08, 1.75, 1.4), 0, 3, 0);
   k.put(planks, box(1.5, 0.95, 0.05, 1.4), 0, 3.52, -0.75);
@@ -265,9 +268,16 @@ cabins.forEach((c, i) => {
     instances(geo, mat, stands, (s, d) => { d.position.set(s.x, groundAt(s.x, s.z), s.z); d.rotation.y = s.rot; }, { far: 420, shadow: true });
 }
 
+// Lay a copy on the slope at (x, z), judged over `reach` metres either way, turned by `rot` about its upright.
+const slant = new THREE.Vector3(), spin = new THREE.Quaternion();
+function lean(d, x, z, rot, reach) {
+  slant.set(groundAt(x - reach, z) - groundAt(x + reach, z), 2 * reach, groundAt(x, z - reach) - groundAt(x, z + reach)).normalize();
+  d.quaternion.setFromUnitVectors(UP, slant).multiply(spin.setFromAxisAngle(UP, rot));
+}
+
 // ── log stacks: felled timber piled beside the trail between stakes, waiting for the truck ──
 {
-  const bark = new THREE.MeshLambertMaterial({ map: treeAtlas, color: 0xb8a48c }), ends = new THREE.MeshLambertMaterial({ map: logEndMap });
+  const bark = dress(matte(0xb8a48c, { map: treeAtlas }), { canopy: 'full', key: 'prop' }), ends = dress(matte(0xffffff, { map: logEndMap }), { canopy: 'full', key: 'prop' });
   for (const big of [true, false]) {
     const k = kit(), r = big ? 0.2 : 0.23, rows = big ? [5, 4, 3] : [4, 3];
     k.frame();
@@ -275,16 +285,19 @@ cabins.forEach((c, i) => {
       for (let n = 0; n < count; n++) {
         const wob = Math.sin(row * 7.3 + n * 4.1), rr = r * (0.9 + 0.12 * Math.sin(n * 2.7 + row)), len = 4.25 + 0.2 * wob;
         const x = (n - (count - 1) / 2) * 2 * r, y = r + row * r * 1.72, z = 0.12 * Math.sin(n * 5.3 + row * 2.1);
-        const side = new THREE.CylinderGeometry(rr, rr * 0.94, len, 8, 4, true), uv = side.attributes.uv;
+        const side = new THREE.CylinderGeometry(rr, rr * 0.94, len, 10, 4, true), uv = side.attributes.uv;
         for (let i = 0; i < uv.count; i++) uv.setY(i, Math.abs((uv.getY(i) * 4) % 2 - 1));     // the bark tile mirrored along the log
         k.put(bark, atlasTile(side, 2), x, y, z, 0, Math.PI / 2);
-        k.put(ends, new THREE.CircleGeometry(rr, 8), x, y, z + len / 2);
-        k.put(ends, new THREE.CircleGeometry(rr * 0.94, 8), x, y, z - len / 2, Math.PI);
+        k.put(ends, new THREE.CircleGeometry(rr, 10), x, y, z + len / 2);
+        k.put(ends, new THREE.CircleGeometry(rr * 0.94, 10), x, y, z - len / 2, Math.PI);
       }
     });
     for (const sx of [-1, 1]) for (const z of [-1.3, 1.3]) k.put(bark, atlasTile(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 6, 1, true), 2), sx * (rows[0] * r + 0.06), 0.6, z);
     for (const [mat, geo] of k.merged())
-      instances(geo, mat, logStacks.filter(s => s.big === big), (s, d) => { d.position.set(s.x, groundAt(s.x, s.z) - 0.04, s.z); d.rotation.y = s.rot; }, { far: 300, shadow: true });
+      instances(geo, mat, logStacks.filter(s => s.big === big), (s, d) => {
+        d.position.set(s.x, groundAt(s.x, s.z) - 0.04, s.z);
+        lean(d, s.x, s.z, s.rot + (Math.floor(s.x) % 2 ? Math.PI : 0), 2.1);      // the logs lie along the ground, and half the stacks show their other end
+      }, { far: 300, shadow: true });
   }
 }
 
@@ -370,22 +383,18 @@ export function weather(material, foot = -1e6) {
     g.computeVertexNormals();
     return g;
   });
-  const lie = new THREE.Vector3(), turn = new THREE.Quaternion();
   boulders.forEach((b, i) => {
     const mesh = place(new THREE.Mesh(shapes[i % shapes.length], mat), b.x, groundAt(b.x, b.z), b.z);
     mesh.scale.set(b.r, b.r, b.r * 1.05);
-    // on a slope it leans with the ground, a good part of the way, so that its lower side is not left in the air
-    lie.set(groundAt(b.x - b.r, b.z) - groundAt(b.x + b.r, b.z), 2.6 * b.r, groundAt(b.x, b.z - b.r) - groundAt(b.x, b.z + b.r)).normalize();
-    mesh.quaternion.setFromUnitVectors(UP, lie).multiply(turn.setFromAxisAngle(UP, b.x));
+    lean(mesh, b.x, b.z, b.x, b.r);                            // so that its lower side is not left in the air
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
   });
   // the ground is dark where it closes round the rock (the same patches as in contact.js)
   const patch = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   instances(patch, new THREE.MeshBasicMaterial({ color: 0x05080b, alphaMap: roundShade, opacity: 0.75, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), boulders, (b, d) => {
-    lie.set(groundAt(b.x - b.r, b.z) - groundAt(b.x + b.r, b.z), 2 * b.r, groundAt(b.x, b.z - b.r) - groundAt(b.x, b.z + b.r)).normalize();
     d.position.set(b.x, groundAt(b.x, b.z) + 0.05, b.z);
-    d.quaternion.setFromUnitVectors(UP, lie);
+    lean(d, b.x, b.z, 0, b.r);
     d.scale.set(b.r * 3.3, 1, b.r * 3.3);
   }, { far: 100, size: 120, receive: false });
 }
@@ -399,11 +408,28 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   d.scale.z = Math.hypot(b.x - a.x, yb - ya, b.z - a.z);
 };
 {
-  const postG = new THREE.CylinderGeometry(0.06, 0.07, 1.3, 6); postG.translate(0, 0.55, 0);
-  const railG = new THREE.BoxGeometry(0.045, 0.1, 1.04), wood = matte(0x86796a);
-  instances(postG, wood, fencePosts, (p, d) => { d.position.set(p.x, groundAt(p.x, p.z), p.z); d.rotation.y = p.x; }, { far: 300, shadow: true });
-  for (const h of [0.5, 0.95])
-    instances(railG, wood, fenceRails.map(([a, b]) => ({ a, b })), span(h), { far: 300, shadow: true, at: r => r.a });
+  // Split posts, each leaning its own way with its top cut on a slant, and sawn rails with the grain along them.
+  const postG = new THREE.CylinderGeometry(0.058, 0.07, 1.4, 6, 1).translate(0, 0.5, 0), railG = new THREE.BoxGeometry(0.045, 0.1, 1.04);
+  for (let p = postG.attributes.position, i = 0; i < p.count; i++) if (p.getY(i) > 1) p.setY(i, p.getY(i) + p.getX(i) * 0.7);
+  for (let uv = postG.attributes.uv, i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.5, uv.getY(i));
+  for (let { uv, position: p } = railG.attributes, i = 0; i < uv.count; i++) uv.setXY(i, 0.02 + 0.085 * (p.getX(i) / 0.045 + p.getY(i) / 0.1 + 1) / 2, p.getZ(i) * 2);     // within one board of the picture
+  // bare wood goes silver-grey in the weather, so the picture's brown is taken out and it is lightened
+  const wood = dress(matte(new THREE.Color(2.0, 2.15, 2.35), { map: plankMap }), { canopy: 'full', key: 'prop' });
+  const chance = (p, n) => { const v = Math.sin(p.x * 12.9898 + p.z * 78.233 + n * 37.7) * 43758.5453; return v - Math.floor(v); };      // the same for a post whenever it is asked
+  const age = (p, n, tint) => { const k = 0.74 + 0.36 * chance(p, n); tint.setRGB(k, k * (0.97 + 0.03 * chance(p, n + 1)), k * (0.92 + 0.1 * chance(p, n + 2))); return true; };
+  instances(postG, wood, fencePosts, (p, d, tint) => {
+    d.position.set(p.x, groundAt(p.x, p.z) - 0.07 * chance(p, 1), p.z);
+    d.rotation.set((chance(p, 2) - 0.5) * 0.12, p.x * 7, (chance(p, 3) - 0.5) * 0.12);
+    return age(p, 4, tint);
+  }, { far: 300, shadow: true });
+  for (const h of [0.5, 0.95]) {
+    const lay = span(h);
+    instances(railG, wood, fenceRails.map(([a, b]) => ({ a, b })), (rail, d, tint) => {
+      lay(rail, d);
+      d.position.y += (chance(rail.a, h) - 0.5) * 0.05;
+      return age(rail.a, h + 8, tint);
+    }, { far: 300, shadow: true, at: rail => rail.a });
+  }
 }
 
 // ── corridor tapes: stakes every 5 m down both sides of the trail, red-and-white tape sagging between them ──
