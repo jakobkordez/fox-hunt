@@ -34,7 +34,7 @@ const lump = (() => {
   return g;
 })();
 
-const GREY = new THREE.Color(0x9a968c), MOSSY = new THREE.Color(0x6f7f48), WET = new THREE.Color(0x5f5d57);
+const GREY = new THREE.Color(0x9a968c), MOSSY = new THREE.Color(0x6f7f48), WET = new THREE.Color(0x858176);
 const stones = [];
 // Along a stream: on its bed, where they stand out of the water, and on its banks.
 for (const pts of streams) pts.forEach((p, i) => {
