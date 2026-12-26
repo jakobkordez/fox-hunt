@@ -1,12 +1,13 @@
 // Everything that changes while you play. Modules share it through these objects.
 
-import { initialMode } from './config.js';
-import { start } from './world.js';
+import { initialMode, initialReceiver, initialTest } from './config.js';
+import { start, startHeading } from './world.js';
 
 export const S = {
-  state: 'menu',         // menu | running | paused | finished
+  state: 'menu',         // menu | running | paused | finished | lost (the picture is gone)
   mode: initialMode,     // arcade | sim
   // receiver
+  rx: initialReceiver,   // rod | loop: which one you carry, a look only
   gainDb: 0,
   channel: 'foxes',      // foxes | beacon
   sense: false,
@@ -14,9 +15,13 @@ export const S = {
   rxAngle: 0,            // how far the receiver is turned right now, -90° … +90° in radians
   // body
   stamina: 1, exhausted: false, breath: 0, breathPhase: 0,
+  test: initialTest,            // test mode: endless stamina and a much faster sprint
+  tested: false,         // it was on at some point in this run, so the result does not count
   stepDist: 0, bobT: 0, bobAmp: 0,
   // race
   raceStart: 0, finalTime: 0,
+  assisted: false,       // the assists were on at some point in this run, so it counts as Arcade
+  left: false,           // this pause came of leaving the page (the window lost focus, or the tab was hidden)
   punches: [],           // { code, t } in the order you found them
   // simulation mode: a bearing waiting to be drawn on the map, and where the cursor is
   placing: null, ghost: null,
@@ -24,7 +29,7 @@ export const S = {
   audio: null, nextBird: 3,
 };
 
-export const player = { x: start.x, z: start.z, yaw: 0, pitch: 0 };
+export const player = { x: start.x, z: start.z, yaw: startHeading, pitch: 0 };
 export const keys = new Set();
 export const bearings = [];      // { x, z, yaw, color }
 

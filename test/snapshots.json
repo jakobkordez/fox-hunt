@@ -1,0 +1,1302 @@
+{
+ "336359053 sprint": {
+  "hills": {
+   "count": 9,
+   "hash": "9d7023cebc37bc9e"
+  },
+  "gullies": {
+   "count": 1,
+   "hash": "7e3c68617852a63b"
+  },
+  "heights": {
+   "count": 34597,
+   "hash": "db87fa7f6028d543"
+  },
+  "ground": {
+   "count": 34596,
+   "hash": "c3a683456834fd44"
+  },
+  "ground in marshes": {
+   "count": 9927,
+   "hash": "e6abe1bea4b0ddf6"
+  },
+  "start": {
+   "count": 2,
+   "hash": "6c089fec59e712aa",
+   "at": "0.0,300.0"
+  },
+  "finish": {
+   "count": 1,
+   "hash": "b529f0dff23f489e",
+   "at": "-208.6,-311.6"
+  },
+  "beacon": {
+   "count": 1,
+   "hash": "06dc1d67886bf68e",
+   "at": "-205.3,-253.1"
+  },
+  "corridors": {
+   "count": 2,
+   "hash": "a1b31c244a72b095"
+  },
+  "foxes": {
+   "count": 5,
+   "hash": "ca4935c96edab357",
+   "at": "311.0,-54.7  -59.3,-106.9  104.1,-210.0  -77.5,-312.0  -144.5,101.7"
+  },
+  "course length": {
+   "count": 1,
+   "hash": "88335a5d75a0c431"
+  },
+  "trails": {
+   "count": 27,
+   "hash": "607f18b0d8ff0d55"
+  },
+  "streams": {
+   "count": 3,
+   "hash": "82d34177681137c2"
+  },
+  "stream levels": {
+   "count": 3,
+   "hash": "3289d17069e350c9"
+  },
+  "crossings": {
+   "count": 4,
+   "hash": "bfa7e731f7922d78"
+  },
+  "marshes": {
+   "count": 5,
+   "hash": "680556439b2ee093"
+  },
+  "pools": {
+   "count": 31,
+   "hash": "e8b62f627ebd0ebf"
+  },
+  "vegetation": {
+   "count": 34596,
+   "hash": "703b86772594fec6"
+  },
+  "trees": {
+   "count": 20540,
+   "hash": "05c074af7c20291e"
+  },
+  "ferns": {
+   "count": 28381,
+   "hash": "79540b13ea70a2da"
+  },
+  "reeds": {
+   "count": 1084,
+   "hash": "27ab3032285b0f11"
+  },
+  "boulders": {
+   "count": 16,
+   "hash": "458aefad8a6d1194"
+  },
+  "cabins": {
+   "count": 3,
+   "hash": "f285afb8d63aac0c"
+  },
+  "outbuildings": {
+   "count": 3,
+   "hash": "b6262bc7c030c5ba"
+  },
+  "footprints": {
+   "count": 13,
+   "hash": "9779ef5405574bd9"
+  },
+  "stands": {
+   "count": 3,
+   "hash": "7df69fbf4765ef8b"
+  },
+  "log stacks": {
+   "count": 4,
+   "hash": "0b67ee36feac66f2"
+  },
+  "fence lines": {
+   "count": 7,
+   "hash": "f00e07f95d02e0c9"
+  },
+  "fence posts": {
+   "count": 203,
+   "hash": "3ac16c37f698c928"
+  },
+  "fence rails": {
+   "count": 196,
+   "hash": "dd7826629f01e40d"
+  },
+  "next rng": {
+   "count": 1,
+   "hash": "cfacc64aba3dbd88"
+  }
+ },
+ "336359053 classic": {
+  "hills": {
+   "count": 13,
+   "hash": "8729945bd979d0de"
+  },
+  "gullies": {
+   "count": 3,
+   "hash": "129e388590d60ce1"
+  },
+  "heights": {
+   "count": 90602,
+   "hash": "1121d245e6fb90d0"
+  },
+  "ground": {
+   "count": 90601,
+   "hash": "fe97cd558cd5503c"
+  },
+  "ground in marshes": {
+   "count": 20135,
+   "hash": "44f9c93f1ef149c7"
+  },
+  "start": {
+   "count": 2,
+   "hash": "32b0bd6d76b4d1a3",
+   "at": "0.0,700.0"
+  },
+  "finish": {
+   "count": 1,
+   "hash": "f2f6262c3fcca9ba",
+   "at": "-686.9,-343.9"
+  },
+  "beacon": {
+   "count": 1,
+   "hash": "354809e2d2851337",
+   "at": "-647.8,-302.8"
+  },
+  "corridors": {
+   "count": 2,
+   "hash": "f031aa01d351942d"
+  },
+  "foxes": {
+   "count": 5,
+   "hash": "30e3501346fd8983",
+   "at": "-699.9,138.3  587.8,268.2  690.8,-38.1  178.9,-262.5  496.8,-691.3"
+  },
+  "course length": {
+   "count": 1,
+   "hash": "ea62a205befb1497"
+  },
+  "trails": {
+   "count": 90,
+   "hash": "e9616b737f2e005b"
+  },
+  "streams": {
+   "count": 9,
+   "hash": "c29a1113e3cb3b78"
+  },
+  "stream levels": {
+   "count": 9,
+   "hash": "9e85a0f98eb8c63b"
+  },
+  "crossings": {
+   "count": 10,
+   "hash": "9612a8134b44902e"
+  },
+  "marshes": {
+   "count": 13,
+   "hash": "6cf27494d47838bc"
+  },
+  "pools": {
+   "count": 68,
+   "hash": "15f31d837e78a262"
+  },
+  "vegetation": {
+   "count": 90601,
+   "hash": "2f5c161036dd2e32"
+  },
+  "trees": {
+   "count": 52872,
+   "hash": "612b2e8ed472fd05"
+  },
+  "ferns": {
+   "count": 114408,
+   "hash": "fd3ea1ea3439a042"
+  },
+  "reeds": {
+   "count": 2261,
+   "hash": "52914f4b6a90ffd1"
+  },
+  "boulders": {
+   "count": 60,
+   "hash": "b182a340f7204c8a"
+  },
+  "cabins": {
+   "count": 6,
+   "hash": "7f5431931515390e"
+  },
+  "outbuildings": {
+   "count": 6,
+   "hash": "35ed63738e4006b5"
+  },
+  "footprints": {
+   "count": 32,
+   "hash": "90a06bed048ffa84"
+  },
+  "stands": {
+   "count": 8,
+   "hash": "9e4d6e29ddca07f9"
+  },
+  "log stacks": {
+   "count": 12,
+   "hash": "3eb14ba861f26103"
+  },
+  "fence lines": {
+   "count": 29,
+   "hash": "657a3144ed671a73"
+  },
+  "fence posts": {
+   "count": 632,
+   "hash": "d8c331bf4779c0b6"
+  },
+  "fence rails": {
+   "count": 603,
+   "hash": "c1cf83e47154c8df"
+  },
+  "next rng": {
+   "count": 1,
+   "hash": "699f8fd11fcfd8b5"
+  }
+ },
+ "109747996 sprint": {
+  "hills": {
+   "count": 9,
+   "hash": "466c11b6f88cb6bb"
+  },
+  "gullies": {
+   "count": 1,
+   "hash": "59fdb4c1bf3a71bc"
+  },
+  "heights": {
+   "count": 34597,
+   "hash": "3a6c1cc7617a5949"
+  },
+  "ground": {
+   "count": 34596,
+   "hash": "e37421f648675973"
+  },
+  "ground in marshes": {
+   "count": 6409,
+   "hash": "b8cca861e8bfe34a"
+  },
+  "start": {
+   "count": 2,
+   "hash": "ac18deaca7fcdf5b",
+   "at": "0.0,300.0"
+  },
+  "finish": {
+   "count": 1,
+   "hash": "306f0ed2c1b82be6",
+   "at": "224.6,-276.6"
+  },
+  "beacon": {
+   "count": 1,
+   "hash": "5af4b461fd68250e",
+   "at": "164.2,-279.4"
+  },
+  "corridors": {
+   "count": 2,
+   "hash": "9899c68699bde624"
+  },
+  "foxes": {
+   "count": 5,
+   "hash": "9db06105ee0ae355",
+   "at": "65.8,-122.5  -261.4,-20.1  -115.7,-131.4  318.9,-65.6  -158.6,80.2"
+  },
+  "course length": {
+   "count": 1,
+   "hash": "6f520b06c716529d"
+  },
+  "trails": {
+   "count": 26,
+   "hash": "627feb146d1070d9"
+  },
+  "streams": {
+   "count": 3,
+   "hash": "0abf87a5e6aa4018"
+  },
+  "stream levels": {
+   "count": 3,
+   "hash": "22b99c5427607b9d"
+  },
+  "crossings": {
+   "count": 3,
+   "hash": "1594c7030a88e745"
+  },
+  "marshes": {
+   "count": 4,
+   "hash": "b1f34ad8dcaf8c86"
+  },
+  "pools": {
+   "count": 25,
+   "hash": "a94c9dce2303ef8f"
+  },
+  "vegetation": {
+   "count": 34596,
+   "hash": "276058d6f2411ac5"
+  },
+  "trees": {
+   "count": 18898,
+   "hash": "567e3c1193a3bb66"
+  },
+  "ferns": {
+   "count": 38186,
+   "hash": "662adf191b7e8e88"
+  },
+  "reeds": {
+   "count": 709,
+   "hash": "83825c1da0c62090"
+  },
+  "boulders": {
+   "count": 16,
+   "hash": "54ea18d7237d83aa"
+  },
+  "cabins": {
+   "count": 3,
+   "hash": "b2e4332f0c38d934"
+  },
+  "outbuildings": {
+   "count": 4,
+   "hash": "deb2553f1f3d5906"
+  },
+  "footprints": {
+   "count": 14,
+   "hash": "d5eceee93b3e2926"
+  },
+  "stands": {
+   "count": 3,
+   "hash": "d8193d1fb6dd1ddc"
+  },
+  "log stacks": {
+   "count": 4,
+   "hash": "558dda2e4c3d4067"
+  },
+  "fence lines": {
+   "count": 9,
+   "hash": "a6afd419a28029b8"
+  },
+  "fence posts": {
+   "count": 213,
+   "hash": "06237700086696f0"
+  },
+  "fence rails": {
+   "count": 204,
+   "hash": "be3d5434e951e597"
+  },
+  "next rng": {
+   "count": 1,
+   "hash": "a4617b7889cd938d"
+  }
+ },
+ "109747996 classic": {
+  "hills": {
+   "count": 13,
+   "hash": "15b6439c071a0cf7"
+  },
+  "gullies": {
+   "count": 3,
+   "hash": "645bcbb5f0d329e5"
+  },
+  "heights": {
+   "count": 90602,
+   "hash": "80bc983b670ea692"
+  },
+  "ground": {
+   "count": 90601,
+   "hash": "97f388a0e873fee4"
+  },
+  "ground in marshes": {
+   "count": 21018,
+   "hash": "eeccafebf530697f"
+  },
+  "start": {
+   "count": 2,
+   "hash": "9c880e918a685ba0",
+   "at": "0.0,700.0"
+  },
+  "finish": {
+   "count": 1,
+   "hash": "7e0f1712f595f0bf",
+   "at": "-411.6,-382.2"
+  },
+  "beacon": {
+   "count": 1,
+   "hash": "eb527ec3e326947c",
+   "at": "-353.4,-398.3"
+  },
+  "corridors": {
+   "count": 2,
+   "hash": "dcdfd970c7192d37"
+  },
+  "foxes": {
+   "count": 5,
+   "hash": "2228a04d7bf0b03f",
+   "at": "-275.3,74.4  694.4,-649.7  390.6,192.3  81.4,-646.7  709.4,483.2"
+  },
+  "course length": {
+   "count": 1,
+   "hash": "dcf58a0e292b6ea0"
+  },
+  "trails": {
+   "count": 92,
+   "hash": "24a7bad59fadecf8"
+  },
+  "streams": {
+   "count": 9,
+   "hash": "11c1546b5383b4be"
+  },
+  "stream levels": {
+   "count": 9,
+   "hash": "d16c2be1af080f66"
+  },
+  "crossings": {
+   "count": 13,
+   "hash": "6378748d6196e17b"
+  },
+  "marshes": {
+   "count": 14,
+   "hash": "5dd7838ce9e7f34d"
+  },
+  "pools": {
+   "count": 65,
+   "hash": "1f67bfefb4b74e13"
+  },
+  "vegetation": {
+   "count": 90601,
+   "hash": "7c977b70d8badda7"
+  },
+  "trees": {
+   "count": 49154,
+   "hash": "50e59222e49ad4f5"
+  },
+  "ferns": {
+   "count": 122086,
+   "hash": "27f00082911695aa"
+  },
+  "reeds": {
+   "count": 2496,
+   "hash": "710b4ef9b6cd716c"
+  },
+  "boulders": {
+   "count": 60,
+   "hash": "238275abcc1b0680"
+  },
+  "cabins": {
+   "count": 6,
+   "hash": "ce896327a61f3ac1"
+  },
+  "outbuildings": {
+   "count": 7,
+   "hash": "8d4bdb0180d4d347"
+  },
+  "footprints": {
+   "count": 33,
+   "hash": "39aa1ca8848afcf2"
+  },
+  "stands": {
+   "count": 8,
+   "hash": "253202c50a03eca1"
+  },
+  "log stacks": {
+   "count": 12,
+   "hash": "03cb12e9f7162924"
+  },
+  "fence lines": {
+   "count": 30,
+   "hash": "521cf18a0f7dd992"
+  },
+  "fence posts": {
+   "count": 588,
+   "hash": "53cf0daa13b91f95"
+  },
+  "fence rails": {
+   "count": 558,
+   "hash": "fc14507979ee2ff0"
+  },
+  "next rng": {
+   "count": 1,
+   "hash": "91bd54af8d5d8aed"
+  }
+ },
+ "1001 sprint": {
+  "hills": {
+   "count": 9,
+   "hash": "2ce3c7da825ea853"
+  },
+  "gullies": {
+   "count": 1,
+   "hash": "9873da7ab2d91cb3"
+  },
+  "heights": {
+   "count": 34597,
+   "hash": "c978a270a072d735"
+  },
+  "ground": {
+   "count": 34596,
+   "hash": "0f9c6772fac2ddc5"
+  },
+  "ground in marshes": {
+   "count": 7082,
+   "hash": "26a9e56b4910561e"
+  },
+  "start": {
+   "count": 2,
+   "hash": "df929dd875d89b97",
+   "at": "0.0,300.0"
+  },
+  "finish": {
+   "count": 1,
+   "hash": "f7f7c10675344386",
+   "at": "-130.3,-259.6"
+  },
+  "beacon": {
+   "count": 1,
+   "hash": "cefbb88cd168db07",
+   "at": "-96.6,-208.8"
+  },
+  "corridors": {
+   "count": 2,
+   "hash": "b071ad8dd81642a3"
+  },
+  "foxes": {
+   "count": 5,
+   "hash": "4b09a0ccce389cc6",
+   "at": "-246.7,-49.8  -92.6,173.2  77.7,-199.8  -236.8,217.8  -143.8,39.4"
+  },
+  "course length": {
+   "count": 1,
+   "hash": "b49e9d00794ade9a"
+  },
+  "trails": {
+   "count": 26,
+   "hash": "956ccb1199b6aaaa"
+  },
+  "streams": {
+   "count": 3,
+   "hash": "fae266567096f3f1"
+  },
+  "stream levels": {
+   "count": 3,
+   "hash": "8645066d2395fb76"
+  },
+  "crossings": {
+   "count": 4,
+   "hash": "8045beec47bba18f"
+  },
+  "marshes": {
+   "count": 5,
+   "hash": "443d38af4970db7e"
+  },
+  "pools": {
+   "count": 19,
+   "hash": "3244db60ec95b86d"
+  },
+  "vegetation": {
+   "count": 34596,
+   "hash": "cdca2a533d947fad"
+  },
+  "trees": {
+   "count": 20711,
+   "hash": "7acd4596ac327949"
+  },
+  "ferns": {
+   "count": 28268,
+   "hash": "e2cca6a38bafefac"
+  },
+  "reeds": {
+   "count": 805,
+   "hash": "08cdbce6ccb98800"
+  },
+  "boulders": {
+   "count": 16,
+   "hash": "82262aa12f8eee9e"
+  },
+  "cabins": {
+   "count": 3,
+   "hash": "36e0dccfa5c7de20"
+  },
+  "outbuildings": {
+   "count": 2,
+   "hash": "71e306a019034581"
+  },
+  "footprints": {
+   "count": 12,
+   "hash": "e4fe9921976e5ff4"
+  },
+  "stands": {
+   "count": 3,
+   "hash": "d6dd4959dd6761c7"
+  },
+  "log stacks": {
+   "count": 4,
+   "hash": "a18c18dbe1df9e6d"
+  },
+  "fence lines": {
+   "count": 8,
+   "hash": "9a420296565b4df5"
+  },
+  "fence posts": {
+   "count": 179,
+   "hash": "b6aa16607a7f76c0"
+  },
+  "fence rails": {
+   "count": 171,
+   "hash": "442ef971f2018739"
+  },
+  "next rng": {
+   "count": 1,
+   "hash": "f4e3599d0914d244"
+  }
+ },
+ "1001 classic": {
+  "hills": {
+   "count": 13,
+   "hash": "0f87675ba562c32b"
+  },
+  "gullies": {
+   "count": 3,
+   "hash": "c6c64a0de886bf40"
+  },
+  "heights": {
+   "count": 90602,
+   "hash": "a4b9e60c6ca26eb5"
+  },
+  "ground": {
+   "count": 90601,
+   "hash": "32119800f8aef39a"
+  },
+  "ground in marshes": {
+   "count": 15161,
+   "hash": "885322dbe34d8264"
+  },
+  "start": {
+   "count": 2,
+   "hash": "5861a5d422d93df0",
+   "at": "0.0,700.0"
+  },
+  "finish": {
+   "count": 1,
+   "hash": "0e457b14b2e556db",
+   "at": "-254.1,-247.1"
+  },
+  "beacon": {
+   "count": 1,
+   "hash": "960616c3713d6d77",
+   "at": "-211.0,-288.7"
+  },
+  "corridors": {
+   "count": 2,
+   "hash": "e357311e0beb7c1b"
+  },
+  "foxes": {
+   "count": 5,
+   "hash": "faea52fd72f44fd1",
+   "at": "360.4,-47.3  530.5,-487.4  189.6,-420.9  -472.7,-456.9  -340.1,193.9"
+  },
+  "course length": {
+   "count": 1,
+   "hash": "78f7828bbd3dccf1"
+  },
+  "trails": {
+   "count": 92,
+   "hash": "ebab1f5392ba2ad6"
+  },
+  "streams": {
+   "count": 6,
+   "hash": "4e246679f1e1dd2c"
+  },
+  "stream levels": {
+   "count": 6,
+   "hash": "79de364f20776ecf"
+  },
+  "crossings": {
+   "count": 2,
+   "hash": "7ac342a03289472b"
+  },
+  "marshes": {
+   "count": 9,
+   "hash": "549dc0349df133b3"
+  },
+  "pools": {
+   "count": 53,
+   "hash": "8982635d98cc680f"
+  },
+  "vegetation": {
+   "count": 90601,
+   "hash": "530e10b25f323baf"
+  },
+  "trees": {
+   "count": 55116,
+   "hash": "c4886971822a13ff"
+  },
+  "ferns": {
+   "count": 116050,
+   "hash": "722f7f8b13f3b6b1"
+  },
+  "reeds": {
+   "count": 1862,
+   "hash": "12dce28fb7999697"
+  },
+  "boulders": {
+   "count": 60,
+   "hash": "af1e1aa58c9780bf"
+  },
+  "cabins": {
+   "count": 6,
+   "hash": "22a41ae5cbad96d1"
+  },
+  "outbuildings": {
+   "count": 7,
+   "hash": "4ac74b9e3232a9c2"
+  },
+  "footprints": {
+   "count": 33,
+   "hash": "cfd025a1e74aaccd"
+  },
+  "stands": {
+   "count": 8,
+   "hash": "ede70d29a77d6555"
+  },
+  "log stacks": {
+   "count": 12,
+   "hash": "14c0a074180e7a25"
+  },
+  "fence lines": {
+   "count": 27,
+   "hash": "9b8b0bbfa60a3321"
+  },
+  "fence posts": {
+   "count": 627,
+   "hash": "e53bbafe362cf47b"
+  },
+  "fence rails": {
+   "count": 600,
+   "hash": "7a43fe0367c4e153"
+  },
+  "next rng": {
+   "count": 1,
+   "hash": "747e7be43fd4d58a"
+  }
+ },
+ "2024 sprint": {
+  "hills": {
+   "count": 9,
+   "hash": "33eec9670e5b407a"
+  },
+  "gullies": {
+   "count": 1,
+   "hash": "125e97aa9d7bd2fa"
+  },
+  "heights": {
+   "count": 34597,
+   "hash": "73cd9c4f286548ae"
+  },
+  "ground": {
+   "count": 34596,
+   "hash": "6aa219309082039e"
+  },
+  "ground in marshes": {
+   "count": 8342,
+   "hash": "d0752d452fe75fa3"
+  },
+  "start": {
+   "count": 2,
+   "hash": "e460c8e3642702bd",
+   "at": "0.0,300.0"
+  },
+  "finish": {
+   "count": 1,
+   "hash": "d5a9c8f8ffe742b2",
+   "at": "-320.3,-313.0"
+  },
+  "beacon": {
+   "count": 1,
+   "hash": "7c31d92282a4e69c",
+   "at": "-313.2,-253.9"
+  },
+  "corridors": {
+   "count": 2,
+   "hash": "eb1e335e05e4a043"
+  },
+  "foxes": {
+   "count": 5,
+   "hash": "b3f292038dde3233",
+   "at": "-288.0,-115.6  273.6,-197.1  290.0,288.7  140.0,-160.7  245.2,26.9"
+  },
+  "course length": {
+   "count": 1,
+   "hash": "616898624c01e0d4"
+  },
+  "trails": {
+   "count": 27,
+   "hash": "cc0b8d4536e61a07"
+  },
+  "streams": {
+   "count": 3,
+   "hash": "674e6529c04d7fae"
+  },
+  "stream levels": {
+   "count": 3,
+   "hash": "f67d73eaed172f59"
+  },
+  "crossings": {
+   "count": 7,
+   "hash": "322ce2284eaf7039"
+  },
+  "marshes": {
+   "count": 4,
+   "hash": "b8b4e712cac57ceb"
+  },
+  "pools": {
+   "count": 25,
+   "hash": "c15aa6605bf5f233"
+  },
+  "vegetation": {
+   "count": 34596,
+   "hash": "b5ec81b948d272ea"
+  },
+  "trees": {
+   "count": 20752,
+   "hash": "00e8a3cf72c29521"
+  },
+  "ferns": {
+   "count": 38357,
+   "hash": "3f38dad61d3175bd"
+  },
+  "reeds": {
+   "count": 875,
+   "hash": "c7d69a8b52254209"
+  },
+  "boulders": {
+   "count": 16,
+   "hash": "779cf1fe1a6a18af"
+  },
+  "cabins": {
+   "count": 3,
+   "hash": "1c9e89b7419d6149"
+  },
+  "outbuildings": {
+   "count": 4,
+   "hash": "a96cf5d13823f8b0"
+  },
+  "footprints": {
+   "count": 14,
+   "hash": "2b14516d4727250c"
+  },
+  "stands": {
+   "count": 3,
+   "hash": "3af645949183d928"
+  },
+  "log stacks": {
+   "count": 4,
+   "hash": "a5e48ac84806f3c5"
+  },
+  "fence lines": {
+   "count": 8,
+   "hash": "3adde07313f49214"
+  },
+  "fence posts": {
+   "count": 182,
+   "hash": "ffe8c263bf3542ca"
+  },
+  "fence rails": {
+   "count": 174,
+   "hash": "ae3a70f4127bf676"
+  },
+  "next rng": {
+   "count": 1,
+   "hash": "ece67d97444b3f5e"
+  }
+ },
+ "2024 classic": {
+  "hills": {
+   "count": 13,
+   "hash": "9e72ea5d6ad706d8"
+  },
+  "gullies": {
+   "count": 3,
+   "hash": "1284d7ca1e755256"
+  },
+  "heights": {
+   "count": 90602,
+   "hash": "8409bcffa49e6151"
+  },
+  "ground": {
+   "count": 90601,
+   "hash": "5880bb33dcf8c3b8"
+  },
+  "ground in marshes": {
+   "count": 20409,
+   "hash": "4cbbd0d9d8bc8681"
+  },
+  "start": {
+   "count": 2,
+   "hash": "99049003695d5b61",
+   "at": "0.0,700.0"
+  },
+  "finish": {
+   "count": 1,
+   "hash": "0c083270b53e0798",
+   "at": "585.1,-325.9"
+  },
+  "beacon": {
+   "count": 1,
+   "hash": "d8dbfaba620fd424",
+   "at": "584.6,-266.3"
+  },
+  "corridors": {
+   "count": 2,
+   "hash": "ef8e9762d89c20f3"
+  },
+  "foxes": {
+   "count": 5,
+   "hash": "5fbc64d3668f5651",
+   "at": "273.5,119.7  -614.4,406.1  301.3,-299.1  -257.7,-396.1  -282.4,43.5"
+  },
+  "course length": {
+   "count": 1,
+   "hash": "75e6cda43853c194"
+  },
+  "trails": {
+   "count": 93,
+   "hash": "c527023f46d40c3b"
+  },
+  "streams": {
+   "count": 9,
+   "hash": "2604a4e5ccf29ffb"
+  },
+  "stream levels": {
+   "count": 9,
+   "hash": "e0e034a180b139dc"
+  },
+  "crossings": {
+   "count": 7,
+   "hash": "1d310eac8d6fcf81"
+  },
+  "marshes": {
+   "count": 12,
+   "hash": "eb7e55863c6f84b0"
+  },
+  "pools": {
+   "count": 70,
+   "hash": "461976d92ec56c44"
+  },
+  "vegetation": {
+   "count": 90601,
+   "hash": "4c58a6165018a77d"
+  },
+  "trees": {
+   "count": 54113,
+   "hash": "5241e33ecb0bd721"
+  },
+  "ferns": {
+   "count": 130400,
+   "hash": "2e6e93f84c10f524"
+  },
+  "reeds": {
+   "count": 2379,
+   "hash": "ec1237ac467e05bb"
+  },
+  "boulders": {
+   "count": 60,
+   "hash": "39071c5b738145d3"
+  },
+  "cabins": {
+   "count": 6,
+   "hash": "eb28eaa55125cee1"
+  },
+  "outbuildings": {
+   "count": 5,
+   "hash": "e637e880e5f1a2cb"
+  },
+  "footprints": {
+   "count": 31,
+   "hash": "4a6d72378b1b5062"
+  },
+  "stands": {
+   "count": 8,
+   "hash": "f6e49390d9ebdbc5"
+  },
+  "log stacks": {
+   "count": 12,
+   "hash": "c2dab9dbf5c724c1"
+  },
+  "fence lines": {
+   "count": 28,
+   "hash": "42aa8cd355b7ad69"
+  },
+  "fence posts": {
+   "count": 680,
+   "hash": "11269b70c96a0b60"
+  },
+  "fence rails": {
+   "count": 652,
+   "hash": "504e4929e26f5b88"
+  },
+  "next rng": {
+   "count": 1,
+   "hash": "0feed9bcb3f774df"
+  }
+ },
+ "7 sprint": {
+  "hills": {
+   "count": 9,
+   "hash": "7fa5b4a2dce70b56"
+  },
+  "gullies": {
+   "count": 1,
+   "hash": "eb9bdbeafc7bb8c2"
+  },
+  "heights": {
+   "count": 34597,
+   "hash": "0be592f2dc5209a8"
+  },
+  "ground": {
+   "count": 34596,
+   "hash": "9f19fb819714c06a"
+  },
+  "ground in marshes": {
+   "count": 8634,
+   "hash": "dde1e3bf96f1482e"
+  },
+  "start": {
+   "count": 2,
+   "hash": "e5e50ce17934446d",
+   "at": "0.0,300.0"
+  },
+  "finish": {
+   "count": 1,
+   "hash": "76ad389968309b2d",
+   "at": "-127.6,-179.0"
+  },
+  "beacon": {
+   "count": 1,
+   "hash": "83e71da7cd7156fc",
+   "at": "-80.7,-216.7"
+  },
+  "corridors": {
+   "count": 2,
+   "hash": "885f88160b967c1c"
+  },
+  "foxes": {
+   "count": 5,
+   "hash": "3ee84b8d645e75bf",
+   "at": "-204.1,23.3  66.5,-119.5  -218.3,284.5  198.0,114.0  -91.3,161.4"
+  },
+  "course length": {
+   "count": 1,
+   "hash": "681b39067b951d9d"
+  },
+  "trails": {
+   "count": 28,
+   "hash": "38d7346cd4b22ff4"
+  },
+  "streams": {
+   "count": 3,
+   "hash": "da24f5621eea023e"
+  },
+  "stream levels": {
+   "count": 3,
+   "hash": "9479fcdfe3c9574c"
+  },
+  "crossings": {
+   "count": 3,
+   "hash": "ac734a7e9346aa9a"
+  },
+  "marshes": {
+   "count": 4,
+   "hash": "ee7f071c44d60a15"
+  },
+  "pools": {
+   "count": 28,
+   "hash": "eebc918b0d5cbd98"
+  },
+  "vegetation": {
+   "count": 34596,
+   "hash": "eac9c4ba98c3dc47"
+  },
+  "trees": {
+   "count": 19375,
+   "hash": "a9707ef6c4e0438a"
+  },
+  "ferns": {
+   "count": 26923,
+   "hash": "f79ed193aa8dec4a"
+  },
+  "reeds": {
+   "count": 929,
+   "hash": "537f897aa24050dd"
+  },
+  "boulders": {
+   "count": 16,
+   "hash": "47c5611d05623061"
+  },
+  "cabins": {
+   "count": 3,
+   "hash": "2298c6fc0a7092d9"
+  },
+  "outbuildings": {
+   "count": 4,
+   "hash": "8197f5efc45b160a"
+  },
+  "footprints": {
+   "count": 14,
+   "hash": "f7868b00a3856a3a"
+  },
+  "stands": {
+   "count": 3,
+   "hash": "088a83796b35aec9"
+  },
+  "log stacks": {
+   "count": 4,
+   "hash": "2a3d3c88798463ed"
+  },
+  "fence lines": {
+   "count": 10,
+   "hash": "5c8b9fe275962375"
+  },
+  "fence posts": {
+   "count": 221,
+   "hash": "9e9194fe905fca09"
+  },
+  "fence rails": {
+   "count": 211,
+   "hash": "62dd58de8977255f"
+  },
+  "next rng": {
+   "count": 1,
+   "hash": "c289357ca22d7b09"
+  }
+ },
+ "7 classic": {
+  "hills": {
+   "count": 13,
+   "hash": "0ef46611069d7aea"
+  },
+  "gullies": {
+   "count": 3,
+   "hash": "97d5fa1f548cf0ab"
+  },
+  "heights": {
+   "count": 90602,
+   "hash": "eb0cf349f9361f08"
+  },
+  "ground": {
+   "count": 90601,
+   "hash": "8d5b42fc323e0a09"
+  },
+  "ground in marshes": {
+   "count": 23478,
+   "hash": "1f819d32c6989628"
+  },
+  "start": {
+   "count": 2,
+   "hash": "081cde78031d02bc",
+   "at": "0.0,700.0"
+  },
+  "finish": {
+   "count": 1,
+   "hash": "fee63bf630be0022",
+   "at": "-487.2,-735.2"
+  },
+  "beacon": {
+   "count": 1,
+   "hash": "d04712fe0860ee0d",
+   "at": "-459.0,-684.7"
+  },
+  "corridors": {
+   "count": 2,
+   "hash": "331e65e917c330ab"
+  },
+  "foxes": {
+   "count": 5,
+   "hash": "093d957debf072ed",
+   "at": "165.0,9.1  -238.0,-197.7  535.9,-704.0  -303.4,206.8  186.6,-410.0"
+  },
+  "course length": {
+   "count": 1,
+   "hash": "9013f9a9295ccb3d"
+  },
+  "trails": {
+   "count": 89,
+   "hash": "6893de515908dc59"
+  },
+  "streams": {
+   "count": 9,
+   "hash": "879ef41c12554bff"
+  },
+  "stream levels": {
+   "count": 9,
+   "hash": "9cc072d44f2f7be6"
+  },
+  "crossings": {
+   "count": 2,
+   "hash": "f8e2297f32225743"
+  },
+  "marshes": {
+   "count": 13,
+   "hash": "3d048a76b30cb286"
+  },
+  "pools": {
+   "count": 77,
+   "hash": "3e7ca7d93417c969"
+  },
+  "vegetation": {
+   "count": 90601,
+   "hash": "ec3e61db550316b5"
+  },
+  "trees": {
+   "count": 54533,
+   "hash": "c883364701daa8e2"
+  },
+  "ferns": {
+   "count": 103280,
+   "hash": "a649ea291db26612"
+  },
+  "reeds": {
+   "count": 2721,
+   "hash": "af053f2e0988cdbc"
+  },
+  "boulders": {
+   "count": 60,
+   "hash": "1df0d9e29849c159"
+  },
+  "cabins": {
+   "count": 6,
+   "hash": "c31eacab6cde9af0"
+  },
+  "outbuildings": {
+   "count": 6,
+   "hash": "5b1c48985f3f1de5"
+  },
+  "footprints": {
+   "count": 32,
+   "hash": "7353f8569c49c5c7"
+  },
+  "stands": {
+   "count": 8,
+   "hash": "7c0d8da5ce41c03d"
+  },
+  "log stacks": {
+   "count": 12,
+   "hash": "9dd1a251da794ccb"
+  },
+  "fence lines": {
+   "count": 21,
+   "hash": "3d852c2fa0ac0337"
+  },
+  "fence posts": {
+   "count": 616,
+   "hash": "46cbef46f44613f0"
+  },
+  "fence rails": {
+   "count": 595,
+   "hash": "f52bd215dd14e135"
+  },
+  "next rng": {
+   "count": 1,
+   "hash": "d642b4340e293f88"
+  }
+ }
+}

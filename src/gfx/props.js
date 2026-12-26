@@ -1,0 +1,582 @@
+// Things people put in the forest: buildings, hunting stands, log stacks, fences, the course's
+// tapes, gates and control flags.
+// Boulders are here too.
+
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors } from '../world.js';
+import { scene, place } from './stage.js';
+import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, tapeMap, treeAtlas, atlasTile, flagMap, roundShade } from './textures.js';
+import { instances } from './instancing.js';
+import { dress } from './shading.js';
+import { mulberry32, lap } from '../config.js';
+
+const matte = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
+const add = (group, geo, mat, x, y, z) => {
+  const m = place(new THREE.Mesh(geo, mat), x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  group.add(m);
+  return m;
+};
+
+// ── building kit ──
+// A building is put together from boxes, beams and prisms, then fused into one mesh per material.
+// A part's material can also be just a colour, for plain painted things.
+const painted = new THREE.MeshLambertMaterial({ vertexColors: true });
+const m4 = new THREE.Matrix4(), base = new THREE.Matrix4(), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), euler = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
+function kit() {
+  const byMat = new Map();
+  const lay = (mat, geo) => {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    g.applyMatrix4(m4.premultiply(base));
+    if (mat.isColor) {                             // plain painted parts differ only in colour, so they share one mesh
+      const n = g.attributes.position.count, c = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) mat.toArray(c, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      mat = painted;
+    }
+    if (!byMat.has(mat)) byMat.set(mat, []);
+    byMat.get(mat).push(g);
+  };
+  return {
+    // everything put after this is placed relative to (x, y, z), turned by `turn`
+    frame(x = 0, y = 0, z = 0, turn = 0) { base.compose(v3.set(x, y, z), q4.setFromEuler(euler.set(0, turn, 0)), ONE); },
+    put(mat, geo, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
+      m4.compose(v3.set(x, y, z), q4.setFromEuler(euler.set(rx, ry, rz)), ONE);
+      lay(mat, geo);
+    },
+    beam(mat, a, b, thick) {                       // a square timber from a to b
+      const dir = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = dir.length();
+      m4.compose(v3.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), q4.setFromUnitVectors(UP, dir.normalize()), ONE);
+      lay(mat, box(thick, len, thick, 1.4));
+    },
+    merged: () => [...byMat].map(([mat, list]) => [mat, mergeGeometries(list)]),
+  };
+}
+// A box whose texture repeats every `per` metres on every face, whatever its size.
+function box(w, h, d, per = 0) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  if (per) {
+    const uv = g.attributes.uv, faces = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * faces[i >> 2][0] / per, uv.getY(i) * faces[i >> 2][1] / per);
+  }
+  return g;
+}
+// The triangle under a roof: a prism with its ridge along x, w long and d across its foot.
+function gable(w, d, rise, per) {
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, rise)]), { depth: w, bevelEnabled: false });
+  g.rotateY(Math.PI / 2); g.translate(-w / 2, 0, 0);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / per, uv.getY(i) / per);
+  return g;
+}
+
+const logs = new THREE.MeshStandardMaterial({ map: logMap, normalMap: logNormal, roughness: 0.9 });
+const firewood = new THREE.MeshStandardMaterial({ map: firewoodMap, roughness: 0.9 });
+const planks = new THREE.MeshStandardMaterial({ map: plankMap, roughness: 0.9 });
+const timber = new THREE.MeshStandardMaterial({ map: plankMap, roughness: 0.9, color: 0x9a7354 });     // oiled dark
+const shingles = new THREE.MeshStandardMaterial({ map: roofMap, roughness: 0.85 });
+const stone = new THREE.MeshStandardMaterial({ map: masonryMap, normalMap: rockNormal, roughness: 0.95 });
+const plaster = new THREE.MeshStandardMaterial({ map: plasterMap, color: 0xe6e0d0, roughness: 0.95 });
+const straw = new THREE.MeshStandardMaterial({ map: hayMap, roughness: 1 });
+const logEnds = matte(0xffffff, { map: oldEndMap });
+const dark = new THREE.Color(0x3a2a1e), pale = new THREE.Color(0xd8d2c2), shutter = new THREE.Color(0x2f5a3c), batten = new THREE.Color(0x274c32), iron = new THREE.Color(0x1c1c1c), soot = new THREE.Color(0x0c0b0a);
+const glass = new THREE.MeshStandardMaterial({ color: 0x1b2730, roughness: 0.08, metalness: 0.2 });
+
+// Two roof slopes over walls w × d whose tops are at y, meeting `rise` higher.
+function roof(k, w, d, y, rise, { eave = 0.45, over = 0.6 } = {}) {
+  const run = d / 2 + eave, pitch = Math.atan2(rise, d / 2), len = run / Math.cos(pitch) + 0.06;
+  for (const s of [1, -1]) k.put(shingles, box(w + 2 * over, 0.14, len, 1.9), 0, y + rise - run / 2 * Math.tan(pitch) + 0.1, s * run / 2, 0, s * pitch);
+  k.put(dark, box(w + 2 * over, 0.12, 0.3), 0, y + rise + 0.19, 0);
+  for (const s of [1, -1]) for (const e of [1, -1])            // the boards that close the roof's edge over each gable
+    k.put(dark, box(0.05, 0.24, len), e * (w / 2 + over + 0.02), y + rise - run / 2 * Math.tan(pitch) + 0.07, s * run / 2, 0, s * pitch);
+}
+// A window in the wall facing `turn` (0 = front, π/2 = right …), optionally with shutters. The wall
+// may face either way: everything stands out on both sides, and one of them is inside.
+function windowAt(k, x, y, z, turn, shutters) {
+  const cos = Math.cos(turn), sin = Math.sin(turn);
+  k.put(pale, box(1.1, 1, 0.08), x, y, z, turn);
+  k.put(glass, box(0.9, 0.8, 0.1), x, y, z, turn);
+  k.put(pale, box(0.045, 0.8, 0.13), x, y, z, turn); k.put(pale, box(0.9, 0.04, 0.125), x, y + 0.1, z, turn);      // glazing bars
+  k.put(pale, box(1.22, 0.06, 0.24), x, y - 0.52, z, turn);                                                         // sill
+  if (shutters) for (const s of [-0.78, 0.78]) {
+    k.put(shutter, box(0.42, 1, 0.05), x + s * cos, y, z - s * sin, turn);
+    for (const h of [-0.32, 0.32]) k.put(batten, box(0.36, 0.08, 0.09), x + s * cos, y + h, z - s * sin, turn);
+  }
+}
+// A boarded door in the front wall, whose face is at z: posts and lintel, the leaf with two
+// cross-battens, a handle. `leaf` is what it is made of, w × h its size, and its foot is at y.
+function doorAt(k, leaf, y, z, w, h) {
+  for (const s of [-1, 1]) k.put(pale, box(0.1, h + 0.1, 0.16), s * (w / 2 + 0.05), y + (h + 0.1) / 2, z);
+  k.put(pale, box(w, 0.1, 0.16), 0, y + h + 0.05, z);
+  k.put(leaf, box(w, h, 0.1, 1.4), 0, y + h / 2, z);
+  for (const f of [0.18, 0.8]) k.put(leaf === shutter ? batten : dark, box(w * 0.9, 0.12, 0.14), 0, y + h * f, z);
+  k.put(iron, box(0.05, 0.16, 0.18), w * 0.38, y + 1, z); k.put(iron, box(0.13, 0.03, 0.03), w * 0.34, y + 1.03, z + 0.09);
+}
+// A chimney of w × h round its middle at (x, y, z), with a stone cap and a dark mouth.
+function chimney(k, w, h, x, y, z) {
+  k.put(stone, box(w, h, w, 2), x, y, z);
+  k.put(stone, box(w + 0.16, 0.1, w + 0.16, 2), x, y + h / 2 + 0.05, z);
+  for (const s of [-1, 1]) k.put(stone, box(w * 0.26, 0.22, w * 0.9, 2), x + s * w * 0.32, y + h / 2 + 0.21, z);
+  k.put(soot, box(w * 0.4, 0.04, w * 0.86), x, y + h / 2 + 0.12, z);
+  k.put(stone, box(w + 0.06, 0.07, w + 0.06, 2), x, y + h / 2 + 0.355, z);
+}
+// The ends of a wall's logs where they cross at the corners, sticking out past the walls: w × d is
+// the building, `rows` logs high, each `pitch` thick, to match the wall's picture.
+function crossedLogs(k, w, d, rows, pitch) {
+  const r = pitch * 0.46, out = 0.24, own = mulberry32(3307);
+  const put = (x, y, z, turn) => {
+    const side = new THREE.CylinderGeometry(r, r, out, 7, 1, true).rotateX(Math.PI / 2), uv = side.attributes.uv;
+    const row = Math.round(y / pitch - 0.5);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * 0.1 + x * 0.3, (row + 0.3 + 0.4 * Math.abs(uv.getX(i) * 2 - 1)) / 8);      // the same log as in the wall
+    k.put(logs, side, x + Math.sin(turn) * out / 2, y, z + Math.cos(turn) * out / 2, turn);
+    const end = new THREE.CircleGeometry(r, 7), at = end.attributes.uv, which = Math.floor(own() * 4), roll = own() * 6.283;      // one of four pictures, turned at random
+    for (let i = 0; i < at.count; i++) {
+      const a = at.getX(i) - 0.5, b = at.getY(i) - 0.5;
+      at.setXY(i, (which % 2 + 0.5 + a * Math.cos(roll) - b * Math.sin(roll)) / 2, ((which >> 1) + 0.5 + a * Math.sin(roll) + b * Math.cos(roll)) / 2);
+    }
+    k.put(logEnds, end, x + Math.sin(turn) * out, y, z + Math.cos(turn) * out, turn);
+  };
+  for (let n = 0; n < rows; n++) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const y = (n + 0.5) * pitch;
+    put(sx * w / 2, y, sz * (d / 2 - r), sx * Math.PI / 2);
+    put(sx * (w / 2 - r), y, sz * d / 2, sz > 0 ? 0 : Math.PI);
+  }
+}
+
+const BUILD = {
+  // log walls on a stone footing, shingle roof with eaves, a door, four windows, a chimney, a bench
+  cabin(k) {
+    k.put(stone, box(6.3, 0.9, 4.8, 2), 0, -0.15, 0);
+    const walls = box(6, 3, 4.5, 3), top = gable(5.98, 4.5, 1.9, 3), uv = walls.attributes.uv, up = top.attributes.uv;
+    for (let i = 0; i < 8; i++) uv.setX(i, uv.getX(i) - 0.383);        // the picture has its streaks below the windows: bring those of the end walls over them
+    for (let i = 0; i < up.count; i++) up.setY(i, up.getY(i) + 0.25);  // the gables take the logs from the middle of it, not the damp ones at the foot
+    k.put(logs, walls, 0, 1.5, 0);
+    k.put(logs, top, 0, 3, 0);
+    roof(k, 6, 4.5, 3, 1.9);
+    crossedLogs(k, 6, 4.5, 8, 0.375);
+    chimney(k, 0.7, 1.6, 1.8, 4.7, -0.9);
+    doorAt(k, timber, 0.12, 2.27, 1, 2);
+    k.put(stone, box(1.6, 0.6, 0.8, 2), 0, -0.16, 2.65);
+    for (const [x, z, turn] of [[-1.9, 2.25, 0], [1.9, 2.25, 0], [3, 0, Math.PI / 2], [-3, 0, Math.PI / 2]]) windowAt(k, x, 1.7, z, turn);
+    k.put(dark, box(1.5, 0.06, 0.36), -1.9, 0.5, 2.55);
+    for (const x of [-2.5, -1.3]) k.put(dark, box(0.08, 0.5, 0.32), x, 0.25, 2.55);
+  },
+  // a hunting lodge: plastered ground floor, dark timber above, green shutters, a porch along the front
+  lodge(k) {
+    k.put(stone, box(7.8, 0.9, 5.8, 2), 0, -0.15, 0);
+    const walls = box(7.5, 2.8, 5.5, 5), uv = walls.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 5 / 2.8 * 0.99 + 0.005);      // its picture runs from the ground to the top of the wall
+    k.put(plaster, walls, 0, 1.4, 0);
+    k.put(timber, box(7.62, 1.2, 5.62, 1.4), 0, 3.4, 0);
+    k.put(timber, gable(7.6, 5.62, 2.5, 1.4), 0, 4, 0);
+    roof(k, 7.62, 5.62, 4, 2.5, { eave: 0.7, over: 0.7 });
+    chimney(k, 0.8, 1.9, -2.2, 5.9, 0.9);
+    doorAt(k, shutter, 0.3, 2.78, 1.05, 2.05);
+    for (const [x, z, turn] of [[-2.4, 2.75, 0], [2.4, 2.75, 0], [3.75, 0, Math.PI / 2], [-3.75, 0, Math.PI / 2], [-2, -2.75, 0], [2, -2.75, 0]]) windowAt(k, x, 1.75, z, turn, true);
+    for (const x of [-3.81, 3.81]) windowAt(k, x, 4.9, 0, Math.PI / 2);
+    // the porch: a deck, four posts, a lean-to roof, rails either side of the steps
+    k.put(planks, box(7.5, 0.18, 2, 1.4), 0, 0.21, 3.75);
+    k.put(stone, box(7.3, 0.8, 1.8, 2), 0, -0.28, 3.75);                          // the deck lies on a low wall, so no daylight shows under it on a slope
+    k.put(shingles, box(8.3, 0.1, 2.6, 1.9), 0, 2.78, 3.9, 0, 0.2);
+    for (const x of [-3.62, -1.25, 1.25, 3.62]) k.put(timber, box(0.16, 2.3, 0.16, 1.4), x, 1.45, 4.62);
+    for (const y of [0.75, 1.2]) {
+      for (const x of [-2.44, 2.44]) k.put(timber, box(2.37, 0.08, 0.08), x, y, 4.62);
+      for (const x of [-3.62, 3.62]) k.put(timber, box(0.08, 0.08, 1.9), x, y, 3.7);
+    }
+    k.put(stone, box(2.2, 0.5, 0.5, 2), 0, -0.13, 4.98);
+    k.put(dark, box(1.7, 0.06, 0.4), -2.4, 0.75, 3.05);
+    for (const x of [-3.1, -1.7]) k.put(dark, box(0.08, 0.45, 0.36), x, 0.52, 3.05);
+  },
+  // an open hay barn: posts on stone pads, drying rails along both sides hung with hay, a boarded loft
+  barn(k) {
+    for (const x of [-3.88, 0, 3.88]) {
+      for (const z of [-2.08, 2.08]) { k.put(timber, box(0.24, 4.1, 0.24, 1.4), x, 2.05, z); k.put(stone, box(0.5, 0.9, 0.5, 2), x, -0.2, z); }
+      k.put(timber, box(0.2, 0.2, 4.4, 1.4), x, 3.95, 0);
+    }
+    for (const z of [-2.08, 2.08]) {
+      for (let y = 0.7; y < 3.8; y += 0.5) k.put(timber, box(8, 0.08, 0.1), 0, y, z);
+      for (const x of [-1.94, 1.94]) for (let n = 0; n < 5; n++) {          // hay drying: a swath hung over each rail, one lapping over the next
+        const wob = Math.sin(n * 5.1 + x * 3 + z), long = 3.45 + 0.2 * wob;
+        k.put(straw, box(long, 0.62 + 0.08 * wob, 0.2, 1.1), x + 0.1 * Math.sin(n * 3.7 + x), 1.05 + n * 0.5, z * 0.89 + 0.03 * wob, 0, -Math.sign(z) * 0.13, 0.012 * wob);
+      }
+    }
+    const heap = new THREE.IcosahedronGeometry(1, 3), hp = heap.attributes.position, huv = heap.attributes.uv;     // and a heap of it on the ground
+    for (let i = 0; i < hp.count; i++) {
+      const x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i), lump = 1 + 0.09 * Math.sin(x * 7 + z * 3) + 0.06 * Math.sin(z * 9 - x * 4 + y * 5) + 0.09 * Math.sin(x * 23 + z * 17) * Math.sin(y * 19 - z * 13 + x * 5);
+      const slump = 1.12 - 0.55 * Math.max(0, y) ** 1.5 + 0.12 * Math.max(0, 0.35 - Math.abs(y));                     // wide at the foot, drawn in towards the top
+      hp.setXYZ(i, x * 3.1 * lump * slump, y * 1.75 * lump, z * 1.25 * lump * slump); huv.setXY(i, x * 2.8 + z, y * 1.6 + z * 0.8);
+    }
+    const hn = heap.attributes.normal;               // lit as one soft heap: the ball's own normals, bent to its new shape, or its triangles would show as facets
+    for (let i = 0; i < hn.count; i++) { v3.set(hn.getX(i) / 3.1, hn.getY(i) / 1.5 + 0.25, hn.getZ(i) / 1.25).normalize(); hn.setXYZ(i, v3.x, v3.y, v3.z); }
+    k.put(straw, heap, 0, 0, 0);
+    k.put(planks, box(8, 0.1, 4.4, 1.4), 0, 4.1, 0);
+    k.put(planks, gable(8, 4.4, 1.9, 1.4), 0, 4.15, 0);
+    roof(k, 8, 4.4, 4.15, 1.9, { eave: 0.9, over: 0.8 });
+  },
+  // a lean-to, open at the front, stacked with split firewood
+  woodshed(k) {
+    k.put(planks, box(3, 1.9, 0.06, 1.4), 0, 0.95, -0.8);
+    for (const x of [-1.47, 1.47]) { k.put(planks, box(0.06, 1.9, 1.6, 1.4), x, 0.95, 0); k.put(timber, box(0.12, 2.15, 0.12, 1.4), x, 1.07, 0.8); }
+    k.put(shingles, box(3.5, 0.08, 2.3, 1.9), 0, 2.08, 0.05, 0, -0.12);
+    k.put(firewood, box(2.7, 1.5, 1.1, 1.05), 0, 0.55, -0.18);
+  },
+  outhouse(k) {
+    k.put(planks, box(1.1, 2, 1.1, 1.4), 0, 1, 0);
+    k.put(shingles, box(1.5, 0.07, 1.6, 1.9), 0, 2.1, 0, 0, -0.2);
+    k.put(timber, box(0.72, 1.72, 0.05, 1.4), 0, 0.92, 0.56);
+    for (const y of [0.4, 1.6]) k.put(dark, box(0.66, 0.09, 0.09), 0, y, 0.56);
+    k.put(soot, box(0.15, 0.15, 0.07), 0, 1.3, 0.56, 0, 0, Math.PI / 4);
+    k.put(iron, box(0.04, 0.13, 0.12), 0.28, 0.95, 0.56);
+  },
+  // firewood stacked against the wall under a board
+  woodpile(k) {
+    k.put(firewood, box(2.6, 1.3, 0.6, 1.05), 0, 0.45, 0);
+    k.put(dark, box(2.8, 0.05, 0.8), 0, 1.14, 0, 0, 0.1);
+  },
+};
+cabins.forEach((c, i) => {
+  const k = kit(), y = groundAt(c.x, c.z);
+  k.frame();
+  BUILD[c.kind](k);
+  for (const o of outbuildings) if (o.home === i) {            // its outbuildings are part of the same few meshes
+    const dx = o.x - c.x, dz = o.z - c.z, cos = Math.cos(c.rot), sin = Math.sin(c.rot);
+    k.frame(dx * cos - dz * sin, groundAt(o.x, o.z) - y, dx * sin + dz * cos, o.rot - c.rot);
+    BUILD[o.kind](k);
+  }
+  for (const [mat, geo] of k.merged()) {
+    const mesh = place(new THREE.Mesh(geo, mat), c.x, y, c.z);
+    mesh.rotation.y = c.rot;
+    mesh.receiveShadow = true; mesh.castShadow = mat !== glass && mat !== logEnds;      // these lie on something that casts the same shadow
+    scene.add(mesh);
+  }
+});
+
+// ── hunting stands: a boarded hide on four splayed legs, a ladder up the back ──
+{
+  // weathered greyer than the buildings, and shaded by the trees round it also beyond the reach of the shadows
+  const planks = dress(new THREE.MeshStandardMaterial({ map: plankMap, roughness: 0.9, color: new THREE.Color(1.12, 1.15, 1.2) }), { canopy: 'low', key: 'prop' });
+  const shingles = dress(new THREE.MeshStandardMaterial({ map: roofMap, roughness: 0.85 }), { canopy: 'low', key: 'prop' });
+  const k = kit();
+  k.frame();
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    k.beam(planks, [sx * 1.05, -0.6, sz * 1.05], [sx * 0.7, 3, sz * 0.7], 0.13);
+    k.put(planks, box(0.08, 1.8, 0.08, 1.4), sx * 0.73, 3.9, sz * 0.73);
+  }
+  for (const s of [-1, 1]) {                                     // a tie and a brace on each of the four sides
+    k.beam(planks, [-0.87, 1.5, s * 0.87], [0.87, 1.5, s * 0.87], 0.08); k.beam(planks, [s * 0.87, 1.5, -0.87], [s * 0.87, 1.5, 0.87], 0.08);
+    k.beam(planks, [-s * 1.0, 0.1, s * 1.0], [s * 0.73, 2.8, s * 0.73], 0.07); k.beam(planks, [s * 1.0, 0.1, s * 1.0], [s * 0.73, 2.8, -s * 0.73], 0.07);
+    k.put(planks, box(0.05, 0.95, 1.5, 1.4), s * 0.75, 3.52, 0); k.put(planks, box(0.05, 0.28, 1.5, 1.4), s * 0.75, 4.62, 0);
+    k.put(planks, box(1.5, 0.28, 0.05, 1.4), 0, 4.62, s * 0.75);
+    k.beam(planks, [s * 0.28, -0.7, 1.91], [s * 0.28, 3.1, 0.88], 0.07);
+  }
+  k.put(planks, box(1.75, 0.08, 1.75, 1.4), 0, 3, 0);
+  k.put(planks, box(1.5, 0.95, 0.05, 1.4), 0, 3.52, -0.75);
+  k.put(planks, box(0.85, 0.95, 0.05, 1.4), -0.33, 3.52, 0.75);  // the way in is beside this board, at the top of the ladder
+  for (let n = 1; n <= 9; n++) k.put(planks, box(0.62, 0.05, 0.06), 0, -0.3 + n * 0.34, 1.8 - n * 0.092);
+  k.put(shingles, box(2.05, 0.07, 2.15, 1.9), 0, 4.84, 0, 0, 0.12);
+  for (const [mat, geo] of k.merged())
+    instances(geo, mat, stands, (s, d) => { d.position.set(s.x, groundAt(s.x, s.z), s.z); d.rotation.y = s.rot; }, { far: 420, shadow: true });
+}
+
+// Lay a copy on the slope at (x, z), judged over `reach` metres either way, turned by `rot` about its upright.
+const slant = new THREE.Vector3(), spin = new THREE.Quaternion();
+function lean(d, x, z, rot, reach) {
+  slant.set(groundAt(x - reach, z) - groundAt(x + reach, z), 2 * reach, groundAt(x, z - reach) - groundAt(x, z + reach)).normalize();
+  d.quaternion.setFromUnitVectors(UP, slant).multiply(spin.setFromAxisAngle(UP, rot));
+}
+
+// ── log stacks: felled timber piled beside the trail between stakes, waiting for the truck ──
+{
+  const bark = dress(matte(0xb8a48c, { map: treeAtlas }), { canopy: 'full', key: 'prop' }), ends = dress(matte(0xffffff, { map: logEndMap }), { canopy: 'full', key: 'prop' });
+  for (const big of [true, false]) {
+    const k = kit(), r = big ? 0.2 : 0.23, rows = big ? [5, 4, 3] : [4, 3];
+    k.frame();
+    rows.forEach((count, row) => {
+      for (let n = 0; n < count; n++) {
+        const wob = Math.sin(row * 7.3 + n * 4.1), rr = r * (0.9 + 0.12 * Math.sin(n * 2.7 + row)), len = 4.25 + 0.2 * wob;
+        const x = (n - (count - 1) / 2) * 2 * r, y = r + row * r * 1.72, z = 0.12 * Math.sin(n * 5.3 + row * 2.1);
+        const side = new THREE.CylinderGeometry(rr, rr * 0.94, len, 10, 4, true), uv = side.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setY(i, Math.abs((uv.getY(i) * 4) % 2 - 1));     // the bark tile mirrored along the log
+        k.put(bark, atlasTile(side, 2), x, y, z, 0, Math.PI / 2);
+        k.put(ends, new THREE.CircleGeometry(rr, 10), x, y, z + len / 2);
+        k.put(ends, new THREE.CircleGeometry(rr * 0.94, 10), x, y, z - len / 2, Math.PI);
+      }
+    });
+    for (const sx of [-1, 1]) for (const z of [-1.3, 1.3]) k.put(bark, atlasTile(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 6, 1, true), 2), sx * (rows[0] * r + 0.06), 0.6, z);
+    for (const [mat, geo] of k.merged())
+      instances(geo, mat, logStacks.filter(s => s.big === big), (s, d) => {
+        d.position.set(s.x, groundAt(s.x, s.z) - 0.04, s.z);
+        lean(d, s.x, s.z, s.rot + (Math.floor(s.x) % 2 ? Math.PI : 0), 2.1);      // the logs lie along the ground, and half the stacks show their other end
+      }, { far: 300, shadow: true });
+  }
+}
+
+// ── boulders: blocks split along flat faces, weathered round at the edges, sunk into the ground ──
+// Rock that has lain in the open: moss on top and on the north-west side, which the sun does not
+// reach, pale rounds of lichen where it does, and a dark damp foot. It goes by the way a surface
+// faces in the world, so copies turned differently each have their moss on the right side.
+// The grain is laid on from the three sides of the world and blended, so the shapes need no UVs, no
+// seam shows, and two copies of a shape do not have the same markings.
+// `foot` is the height in the shape's own measure up to which it is damp. To be passed to dress(),
+// whose noise and world position it uses.
+export function weather(material, foot = -1e6) {
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { uFoot: { value: foot }, uRock: { value: rockMap } });
+    shader.vertexShader = 'varying float vRockY;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockY = position.y;');
+    shader.fragmentShader = /* glsl */`
+      uniform float uFoot;
+      uniform sampler2D uRock;
+      varying float vRockY;
+      float rockGrain(vec3 p, vec3 w) {               // 0 to 1, about 0.5 in the middle
+        float g = texture2D(uRock, p.zy).g * w.x + texture2D(uRock, p.xz).g * w.y + texture2D(uRock, p.xy).g * w.z;
+        return clamp((sqrt(g) - 0.565) * 5.0 + 0.5, 0.0, 1.0);
+      }
+      ${shader.fragmentShader}`.replace('#include <normal_fragment_maps>', /* glsl */`
+      #include <normal_fragment_maps>
+      {
+        vec3 at = vCanopyPos, face = inverseTransformDirection(normal, viewMatrix), w = pow(abs(face), vec3(4.0));
+        w /= w.x + w.y + w.z;
+        float coarse = rockGrain(at * 0.55, w), grain = rockGrain(at * 2.3 + 0.37, w), specks = rockGrain(at * 1.15 + 0.71, w);
+        float n = 0.5 + 1.6 * (dressNoise(at.xz * 1.5) * 0.4 + dressNoise(at.xy * 1.5 + 9.0) * 0.3 + dressNoise(at.zy * 1.5 + 21.0) * 0.3 - 0.5);      // broad patches
+        // Cracks: two sets of bent planes through the rock, one lying and one steep, a metre or so apart. Each
+        // is wide in places and closes to nothing in others. x: the open crack, y: the hollow either side of it.
+        vec2 crack = vec2(0.0);
+        for (int i = 0; i < 2; i++) {
+          vec3 across = i == 0 ? vec3(0.26, 0.86, 0.17) : vec3(0.52, 0.12, -0.44);
+          float bend = (n - 0.5) * 0.17 + (coarse - 0.5) * 0.12 + (grain - 0.5) * 0.035;
+          float off = abs(fract(dot(at, across) + bend + 0.31) - 0.5);
+          float open = smoothstep(0.42, 0.66, dressNoise(at.xz * 0.9 + at.y * 0.7 + 31.0 * float(i + 1)) + (specks - 0.5) * 0.12);
+          if (i == 0) open *= smoothstep(0.85, 0.6, face.y);      // lying cracks show on the sides only: on a flat top they would run in rings
+          crack = max(crack, open * vec2(smoothstep(0.006 + 0.016 * open, 0.002, off), smoothstep(0.1, 0.0, off)));
+        }
+        // bumps: the slope of the grain across the surface, as three.js does for a bump map
+        float high = coarse * 0.05 + grain * 0.016 - crack.y * 0.035;
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+        float det = dot(sx, r1);
+        normal = normalize(abs(det) * normal - sign(det) * (dFdx(high) * r1 + dFdy(high) * r2));
+        vec3 fine = inverseTransformDirection(normal, viewMatrix);
+
+        diffuseColor.rgb *= (0.5 + coarse) * (0.65 + 0.7 * grain) * (0.75 + 0.5 * n);
+        diffuseColor.rgb *= 1.0 - 0.38 * crack.y;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.34) * (0.7 + 0.6 * grain), smoothstep(0.72, 0.88, specks + crack.y * 0.14) * smoothstep(0.75, 0.4, n) * 0.55);      // lichen
+        float shaded = dot(face.xz, vec2(-0.604, -0.797));                         // towards the north-west
+        float moss = smoothstep(0.62, 0.78, face.y * 0.46 + fine.y * 0.14 + shaded * 0.3 + n * 0.42 + (specks - 0.5) * 0.16 + (grain - 0.5) * 0.12 + 0.05 + crack.y * 0.16
+          + 0.3 * smoothstep(uFoot + 0.2, uFoot - 0.2, vRockY + (n - 0.5) * 0.5 + (specks - 0.5) * 0.3));      // it follows the cracks, and climbs from the turf
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.04, 0.062, 0.012), vec3(0.13, 0.17, 0.035), grain), moss * 0.94);
+        diffuseColor.rgb *= 1.0 - 0.8 * crack.x;                                     // dark in its depth, moss or no moss
+        diffuseColor.rgb *= mix(0.22, 1.0, smoothstep(uFoot - 0.24, uFoot + 0.26, vRockY + (n - 0.5) * 0.25));
+      }`);
+  };
+  return material;
+}
+{
+  const mat = dress(weather(new THREE.MeshStandardMaterial({ color: 0x7e7d77, roughness: 0.95 }), 0.46), { canopy: 'full', key: 'boulder' });
+  const own = mulberry32(6011), v = new THREE.Vector3();
+  // The balls, one fine and, for far away, one coarse, with the triangles sharing their corners so that
+  // they shade as one surface. (Three.js has mergeVertices() for this; it took 8 ms of loading.)
+  const balls = [8, 3].map(fine => {
+    const all = new THREE.IcosahedronGeometry(1, fine).attributes.position, seen = new Map(), corners = [], index = [];
+    for (let i = 0; i < all.count; i++) {
+      const x = all.getX(i), y = all.getY(i), z = all.getZ(i), key = (Math.round((x + 1) * 5000) * 20000 + Math.round((y + 1) * 5000)) * 20000 + Math.round((z + 1) * 5000);
+      if (!seen.has(key)) { seen.set(key, seen.size); corners.push(x, y, z); }
+      index.push(seen.get(key));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3)); g.setIndex(index);
+    return g;
+  });
+  // Each shape is a ball cut by flat faces: how tall it is, how many faces, how sharp their edges,
+  // the lean of its top, and a cleft through some.
+  const shapes = [
+    { tall: 0.85, faces: 9, edge: 30 },                       // a block
+    { tall: 0.7, faces: 15, edge: 16 },                        // a worn dome
+    { tall: 1.0, faces: 8, edge: 38, lean: 0.3 },             // a tooth, leaning
+    { tall: 0.78, faces: 10, edge: 32, cleft: 0.34 },          // split by frost
+    { tall: 0.62, faces: 8, edge: 38, lean: -0.22 },          // a low slab
+  ].map(({ tall, faces, edge, lean = 0, cleft = 0 }) => {
+    const cuts = [...Array(faces)].map((_, i) => {             // faces spread evenly over its upper half, then nudged: none is undercut
+      const y = Math.max(0, 1 - 1.3 * (i + 0.5) / faces + (own() - 0.5) * 0.16), a = i * 2.39996 + (own() - 0.5) * 0.7, s = Math.sqrt(Math.max(0, 1 - y * y));
+      return { n: new THREE.Vector3(Math.cos(a) * s, y, Math.sin(a) * s).normalize(), h: 0.74 + own() * 0.24 };
+    });
+    const split = own() * 6.283, cx = Math.cos(split), cz = Math.sin(split), wave = own() * 6.283;
+    return balls.map(ball => {
+      const g = ball.clone(), p = g.attributes.position;
+      let wide = 0, rings = 0, top = 0;
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i);
+        let sum = 0;
+        for (const { n, h } of cuts) sum += Math.max(0, (v.x * n.x + Math.max(0, v.y) * n.y + v.z * n.z) / h) ** edge;
+        let r = Math.min(1.5, sum ** (-1 / edge));               // no face closes it from below
+        r *= 1 + 0.035 * Math.sin(v.x * 5.1 + wave) * Math.sin(v.y * 4.3 + wave * 2) + 0.018 * Math.sin(v.x * 13 + v.y * 9) * Math.sin(v.z * 12 - v.y * 7 + wave);
+        if (cleft) r *= 1 - cleft * Math.exp(-(((v.x * cx + v.z * cz) - 0.2 - 0.12 * v.y) ** 2) / 0.009) * Math.max(0, Math.min(1, v.y * 1.6 + 0.5));
+        if (v.y < 0) { const out = Math.max(0.05, 1 - v.y * v.y) ** -0.56; v.x *= out; v.z *= out; }      // widest below the ground: it is the top of something bigger
+        v.multiplyScalar(r);
+        if (Math.abs(v.y) < 0.25) { wide += Math.hypot(v.x, v.z); rings++; }
+        top = Math.max(top, v.y);
+        p.setXYZ(i, v.x + lean * Math.max(0, v.y) ** 1.5, v.y, v.z);
+      }
+      const across = rings / wide;                               // as wide as the round you cannot run through
+      for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * across, p.getY(i) * (p.getY(i) > 0 ? tall / top : 0.75) + 0.2, p.getZ(i) * across);
+      g.computeVertexNormals();
+      return g;
+    });
+  });
+  boulders.forEach((b, i) => {
+    const rock = place(new THREE.LOD(), b.x, groundAt(b.x, b.z), b.z);
+    shapes[i % shapes.length].forEach((g, far) => {
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.castShadow = mesh.receiveShadow = true;
+      rock.addLevel(mesh, far ? 100 : 0, 0.05);
+    });
+    rock.scale.set(b.r, b.r, b.r * 1.05);
+    lean(rock, b.x, b.z, b.x, b.r);                            // so that its lower side is not left in the air
+    scene.add(rock);
+  });
+  // the ground is dark where it closes round the rock (the same patches as in contact.js)
+  const patch = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  instances(patch, new THREE.MeshBasicMaterial({ color: 0x05080b, alphaMap: roundShade, opacity: 0.75, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), boulders, (b, d) => {
+    d.position.set(b.x, groundAt(b.x, b.z) + 0.05, b.z);
+    lean(d, b.x, b.z, 0, b.r);
+    d.scale.set(b.r * 3.9, 1, b.r * 3.9);
+  }, { far: 100, size: 120, receive: false });
+}
+
+// ── fences: weathered posts with two rails ──
+const to = new THREE.Vector3();
+const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a to b, h above the ground
+  const ya = groundAt(a.x, a.z) + h, yb = groundAt(b.x, b.z) + h;
+  d.position.set((a.x + b.x) / 2, (ya + yb) / 2, (a.z + b.z) / 2);
+  d.lookAt(to.set(b.x, yb, b.z));
+  d.scale.z = Math.hypot(b.x - a.x, yb - ya, b.z - a.z);
+};
+{
+  // Split posts, each leaning its own way with its top cut on a slant, and sawn rails with the grain along them.
+  const postG = new THREE.CylinderGeometry(0.058, 0.07, 1.4, 6, 1).translate(0, 0.5, 0), railG = new THREE.BoxGeometry(0.045, 0.1, 1.04);
+  for (let p = postG.attributes.position, i = 0; i < p.count; i++) if (p.getY(i) > 1) p.setY(i, p.getY(i) + p.getX(i) * 0.7);
+  for (let uv = postG.attributes.uv, i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.5, uv.getY(i));
+  for (let { uv, position: p } = railG.attributes, i = 0; i < uv.count; i++) uv.setXY(i, 0.02 + 0.085 * (p.getX(i) / 0.045 + p.getY(i) / 0.1 + 1) / 2, p.getZ(i) * 2);     // within one board of the picture
+  // bare wood goes silver-grey in the weather, so the picture's brown is taken out and it is lightened
+  const wood = dress(matte(new THREE.Color(2.0, 2.15, 2.35), { map: plankMap }), { canopy: 'full', key: 'prop' });
+  const chance = (p, n) => { const v = Math.sin(p.x * 12.9898 + p.z * 78.233 + n * 37.7) * 43758.5453; return v - Math.floor(v); };      // the same for a post whenever it is asked
+  const age = (p, n, tint) => { const k = 0.74 + 0.36 * chance(p, n); tint.setRGB(k, k * (0.97 + 0.03 * chance(p, n + 1)), k * (0.92 + 0.1 * chance(p, n + 2))); return true; };
+  instances(postG, wood, fencePosts, (p, d, tint) => {
+    d.position.set(p.x, groundAt(p.x, p.z) - 0.07 * chance(p, 1), p.z);
+    d.rotation.set((chance(p, 2) - 0.5) * 0.12, p.x * 7, (chance(p, 3) - 0.5) * 0.12);
+    return age(p, 4, tint);
+  }, { far: 300, shadow: true });
+  for (const h of [0.5, 0.95]) {
+    const lay = span(h);
+    instances(railG, wood, fenceRails.map(([a, b]) => ({ a, b })), (rail, d, tint) => {
+      lay(rail, d);
+      d.position.y += (chance(rail.a, h) - 0.5) * 0.05;
+      return age(rail.a, h + 8, tint);
+    }, { far: 300, shadow: true, at: rail => rail.a });
+  }
+}
+
+// ── corridor tapes: stakes every 5 m down both sides of the trail, red-and-white tape sagging between them ──
+{
+  const stakes = [], tapes = [];
+  for (const { pts, half } of corridors) {
+    const side = Math.max(2, half + 0.9), last = pts.length - 1;
+    for (const s of [-side, side]) {
+      let prev = null;
+      for (let i = 0; i <= last; i += Math.min(5, Math.max(1, last - i))) {
+        const a = pts[Math.max(0, i - 2)], b = pts[Math.min(last, i + 2)], len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const p = { x: pts[i].x - (b.z - a.z) / len * s, z: pts[i].z + (b.x - a.x) / len * s };
+        stakes.push(p);
+        if (prev) tapes.push({ a: prev, b: p });
+        prev = p;
+        if (i === last) break;
+      }
+    }
+  }
+  const stakeG = new THREE.CylinderGeometry(0.018, 0.018, 1.1, 5); stakeG.translate(0, 0.55, 0);
+  instances(stakeG, matte(0xdedede), stakes, (p, d) => { d.position.set(p.x, groundAt(p.x, p.z), p.z); }, { far: 250, shadow: true });
+  // The tape: a strip five metres long before it is fitted between two stakes, hanging down in the
+  // middle and turned over once along the way, as tape does.
+  const lay = span(1), tapeG = new THREE.PlaneGeometry(1, 0.075, 10, 1).rotateY(Math.PI / 2);
+  for (let { position: p, uv } = tapeG.attributes, i = 0; i < p.count; i++) {
+    const z = p.getZ(i), y = p.getY(i), twist = 0.9 * Math.sin((z + 0.5) * Math.PI) * Math.sin(z * 5);
+    p.setXYZ(i, y * Math.sin(twist), y * Math.cos(twist) - 0.11 * (1 - 4 * z * z), z);
+    uv.setX(i, uv.getX(i) * 5);
+  }
+  tapeG.computeVertexNormals();
+  instances(tapeG, matte(0xffffff, { map: tapeMap, side: THREE.DoubleSide }), tapes, lay, { far: 250, at: t => t.a });
+}
+
+// ── controls: the orange-and-white prism on a stake. Foxes and the beacon also have the
+// transmitter box at the foot and its antenna wire going up into the trees. ──
+{
+  const flag = flagMap.clone(); flag.wrapS = THREE.RepeatWrapping; flag.repeat.set(3, 1); flag.needsUpdate = true;
+  const prismG = new THREE.CylinderGeometry(0.2, 0.2, 0.3, 3, 1, true), wireG = new THREE.CylinderGeometry(0.006, 0.006, 7, 4);
+  const cloth = matte(0xffffff, { map: flag, side: THREE.DoubleSide }), steel = matte(0x3a3a3a);
+  // The transmitter: a case with a lid, two straps and a carrying handle, its antenna lead, and the
+  // stake. All of it as dark as before or darker: it must not be seen from farther off.
+  const gear = kit(), olive = new THREE.Color(0x4a5238), strap = new THREE.Color(0x23271c), metal = new THREE.Color(0x3a3a3a);
+  gear.frame();
+  gear.put(metal, new THREE.CylinderGeometry(0.012, 0.012, 1.25, 5), 0, 0.525, 0);
+  gear.frame(0.3, 0, 0.1);
+  gear.put(olive, box(0.26, 0.2, 0.18), 0, 0.01, 0);
+  gear.put(olive, box(0.272, 0.03, 0.192), 0, 0.125, 0);
+  gear.put(strap, box(0.262, 0.008, 0.182), 0, 0.107, 0);
+  for (const x of [-0.08, 0.08]) gear.put(strap, box(0.022, 0.2, 0.198), x, 0.045, 0);
+  gear.beam(strap, [-0.04, 0.14, 0], [-0.04, 0.165, 0], 0.012); gear.beam(strap, [0.04, 0.14, 0], [0.04, 0.165, 0], 0.012); gear.beam(strap, [-0.046, 0.17, 0], [0.046, 0.17, 0], 0.012);
+  const [[, gearG]] = gear.merged();
+  for (const p of [...foxes, beacon]) {
+    const g = new THREE.Group();
+    add(g, prismG, cloth, 0, 1.0, 0);
+    add(g, gearG, painted, 0, 0, 0);
+    add(g, wireG, steel, 0.3, 3.6, 0.1).castShadow = false;
+    g.position.set(p.x, groundAt(p.x, p.z), p.z); g.rotation.y = p.x;
+    scene.add(g);
+  }
+}
+
+// ── gates: a banner between two posts across each corridor, at the start line and the finish line ──
+{
+  const banner = (text, colour) => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = colour; ctx.fillRect(0, 0, 512, 96);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 64px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 256, 52);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return matte(0xffffff, { map: t });
+  };
+  // The cloth: a front and a back, so that the lettering reads from both sides, hanging in shallow
+  // folds between its two ends and drawn in a little where it is not tied.
+  const sheet = new THREE.PlaneGeometry(4.5, 0.8, 24, 2), cloth = mergeGeometries([sheet, sheet.clone().rotateY(Math.PI)]);
+  for (let p = cloth.attributes.position, i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), slack = 1 - (x / 2.25) ** 2;
+    p.setXYZ(i, x, y - 0.05 * slack + (y < -0.1 ? 0.025 * Math.cos(x * 5.6) * slack : 0), slack * (0.05 * Math.sin(x * 2.9 + 0.6) + 0.02 * Math.sin(x * 7.3 + y * 2)) * (0.9 - y * 0.8) + (i < p.count / 2 ? 0.004 : -0.004));
+  }
+  cloth.computeVertexNormals();
+  const white = new THREE.Color(0xe6e6e6), rope = new THREE.Color(0xb9b29a), peg = new THREE.Color(0x4a3a28);
+  corridors.forEach(({ pts }, i) => {
+    const p = i ? pts.at(-1) : pts[0], g = new THREE.Group();
+    const a = i ? pts.at(-4) ?? pts[0] : pts[0], b = i ? pts.at(-1) : pts[Math.min(3, pts.length - 1)];   // the way the trail runs through the gate
+    const turn = Math.atan2(b.x - a.x, b.z - a.z) + (i ? 0 : Math.PI);      // the lettering faces the runner coming up to it
+    const y0 = groundAt(p.x, p.z), ground = (x, z) => groundAt(p.x + x * Math.cos(turn) + z * Math.sin(turn), p.z - x * Math.sin(turn) + z * Math.cos(turn)) - y0;
+    const frame = kit();
+    frame.frame();
+    for (const s of [-1, 1]) {                                 // each post stands on its own ground, tied back by two ropes
+      const foot = ground(s * 2.3, 0) - 0.3;
+      frame.put(white, new THREE.CylinderGeometry(0.045, 0.05, 3.14 - foot, 8), s * 2.3, (3.14 + foot) / 2, 0);
+      for (const y of [2.36, 3.04]) frame.put(rope, new THREE.CylinderGeometry(0.056, 0.056, 0.05, 8, 1, true), s * 2.3, y, 0);
+      for (const z of [-1.3, 1.3]) {
+        const x = s * 3.15, y = ground(x, z);
+        frame.beam(rope, [s * 2.3, 3.02, 0], [x, y + 0.06, z], 0.012);
+        frame.beam(peg, [x - s * 0.02, y + 0.14, z * 0.985], [x + s * 0.02, y - 0.1, z * 1.015], 0.035);
+      }
+    }
+    add(g, frame.merged()[0][1], painted, 0, 0, 0);
+    add(g, cloth, i ? banner('FINISH', '#c22424') : banner('START', '#1d5fb0'), 0, 2.7, 0);
+    g.position.set(p.x, y0, p.z);
+    g.rotation.y = turn;
+    scene.add(g);
+  });
+}
+
+lap('props');

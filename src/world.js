@@ -1,24 +1,61 @@
 // The world as data: terrain, the course, and everything on the map. No rendering here.
 // Generation runs once, top to bottom, drawing from the seeded rng, so a seed fixes the course.
 
-import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise } from './config.js';
+import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, lap, seed, mulberry32 } from './config.js';
 
 // ───────────────────────── Terrain ─────────────────────────
+// The ground is gentle: it rolls, but nowhere does it make you climb. The few real hills are
+// separate things set down on it, steep enough that it pays to run round them (and the trails
+// do); gullies are the same, cut into it. Bigger hills stand beyond the map as a backdrop.
 const smooth = t => t * t * (3 - 2 * t);
+export const hills = [];         // { x, z, r, h, wide, cos, sin }: a dome h metres high, about r metres from top to foot
+export const gullies = [];       // { ax, az, bx, bz, w, depth }: a trench from a to b, w metres from its bed to its rim
+{
+  const hill = (x, z, r, turn = rng() * Math.PI) => ({ x, z, r, h: r * (0.28 + rng() * 0.16), wide: 0.78 + rng() * 0.44, cos: Math.cos(turn), sin: Math.sin(turn) });
+  const apart = (p, gap) => hills.every(o => Math.hypot(p.x - o.x, p.z - o.z) > p.r + o.r + gap);
+  for (let i = 0; i < CFG.hillCount; i++) for (let tries = 0; tries < 80; tries++) {          // on the map, clear of the start
+    const p = hill((rng() * 2 - 1) * (HALF - 90), (rng() * 2 - 1) * (HALF - 90), (60 + rng() * 55) * (HALF < 500 ? 0.75 : 1));   // smaller on a small map
+    if (Math.hypot(p.x, p.z - (HALF - 100)) < p.r + 110 || !apart(p, 60)) continue;
+    hills.push(p);
+    break;
+  }
+  for (let i = 0; i < 7; i++) for (let tries = 0; tries < 80; tries++) {                       // beyond it
+    const p = hill((rng() * 2 - 1) * (HALF + 600), (rng() * 2 - 1) * (HALF + 600), 130 + rng() * 110);
+    if (Math.max(Math.abs(p.x), Math.abs(p.z)) < HALF + p.r * 1.2 + 30 || !apart(p, 20)) continue;
+    hills.push(p);
+    break;
+  }
+  for (let i = 0; i < CFG.gullyCount; i++) {
+    const x = (rng() * 2 - 1) * (HALF - 140), z = (rng() * 2 - 1) * (HALF - 220), a = rng() * 6.283, l = 150 + rng() * 170;
+    gullies.push({ ax: x, az: z, bx: x + Math.cos(a) * l, bz: z + Math.sin(a) * l, w: 20 + rng() * 10, depth: 5 + rng() * 5 });
+  }
+}
+// Is this point on a hill? `margin` widens (or narrows) the hills.
+export const onHill = (p, margin = 1) => hills.some(k => Math.hypot(p.x - k.x, p.z - k.z) < k.r * margin);
 export function heightAt(x, z) {
-  const base = smooth(noise(x / 340 + 10, z / 340 + 10));            // big landforms: flat floors and tops, steep flanks
-  const mid = noise(x / 110 + 50, z / 110 + 50);                     // spurs and re-entrants
-  const rough = noise(x / 420 + 300, z / 420 + 310);                 // where the ground is rugged
-  const ridge = 1 - Math.abs(2 * noise(x / 150 + 70, z / 150 + 75) - 1);   // sharp crests, only in rugged parts
-  return CFG.relief * (0.68 * base + 0.16 * mid + 0.22 * rough * rough * ridge * ridge)
-    + 3 * noise(x / 28 + 90, z / 28 + 90);
+  let h = CFG.landRise * smooth(noise(x / 800 + 10, z / 800 + 10))  // the lie of the land
+    + 9 * noise(x / 230 + 50, z / 230 + 50)                          // rolling ground
+    + 1.1 * noise(x / 36 + 90, z / 36 + 90);                         // bumps and hollows underfoot
+  for (const k of hills) {
+    const dx = x - k.x, dz = z - k.z;
+    if (dx * dx + dz * dz > k.r * k.r * 2.3) continue;
+    const u = (dx * k.cos + dz * k.sin) / k.wide, v = (dz * k.cos - dx * k.sin) * k.wide;
+    const t = Math.hypot(u, v) / (k.r * (0.88 + 0.24 * noise(x / 45 + k.x, z / 45 + k.z)));      // the foot is not a neat oval
+    if (t < 1) h += k.h * (1 - t * t) * (1 - t * t);
+  }
+  for (const g of gullies) {
+    const dx = g.bx - g.ax, dz = g.bz - g.az, f = Math.max(0, Math.min(1, ((x - g.ax) * dx + (z - g.az) * dz) / (dx * dx + dz * dz)));
+    const t = Math.hypot(x - g.ax - dx * f, z - g.az - dz * f) / (g.w * (0.85 + 0.3 * noise(x / 50 + g.ax, z / 50 + g.az)));
+    if (t < 1) h -= g.depth * (1 - t * t) * (1 - t * t) * Math.sin(Math.PI * Math.min(1, 0.08 + f * 0.92));   // shallow where it begins and ends
+  }
+  return h;
 }
 export const slopeAt = (x, z) =>
   Math.hypot(heightAt(x + 3, z) - heightAt(x - 3, z), heightAt(x, z + 3) - heightAt(x, z - 3)) / 6;
 
 // The ground mesh is a 5 m grid. groundAt() returns the exact height of that mesh, so the runner,
 // trails and objects sit on it without floating or sinking.
-export const GRID = 5, EXT = HALF + 150, GN = Math.round(2 * EXT / GRID), GN1 = GN + 1;
+export const GRID = 5, EXT = HALF + 250, GN = Math.round(2 * EXT / GRID), GN1 = GN + 1;
 export const GH = new Float32Array(GN1 * GN1);
 let hMin = Infinity, hMax = -Infinity;
 for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) {
@@ -27,13 +64,21 @@ for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) {
   if (Math.abs(x) <= HALF && Math.abs(z) <= HALF) { hMin = Math.min(hMin, h); hMax = Math.max(hMax, h); }
 }
 export const heightRange = { min: hMin, max: hMax };
-export function groundAt(x, z) {
+// The ground as the grid has it, before the trails are benched into it.
+export function baseAt(x, z) {
   const gx = Math.max(0, Math.min(GN - 1e-6, (x + EXT) / GRID)), gz = Math.max(0, Math.min(GN - 1e-6, (z + EXT) / GRID));
   const ix = Math.floor(gx), iz = Math.floor(gz), u = gx - ix, v = gz - iz, i = ix + GN1 * iz;
   const ha = GH[i], hd = GH[i + 1], hb = GH[i + GN1], hc = GH[i + GN1 + 1];
   return u + v <= 1 ? ha + (hd - ha) * u + (hb - ha) * v : hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v);
 }
+// The ground you stand on: the same, with the trails cut level into it (see the end of this file).
+let bench = null;
+export function groundAt(x, z) {
+  const base = baseAt(x, z);
+  return bench ? bench(x, z, base) : base;
+}
 
+lap('world: terrain');
 // ───────────────────────── Helpers ─────────────────────────
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const inside = (v, margin = 15) => Math.max(-HALF + margin, Math.min(HALF - margin, v));
@@ -50,73 +95,78 @@ function pick(ok, span = HALF - 60) {
 }
 
 // Points in a grid of cells, for "how far is the nearest trail / stream / fence / tree" queries.
+// The cells are a plain table over the whole ground: these questions are asked some hundred
+// thousand times while the world is made, and most of the answers are "nothing here".
 class PointIndex {
-  constructor(cell = 10) { this.cell = cell; this.cells = new Map(); this.last = null; }
-  key(cx, cz) { return (cx + 500) * 1000 + (cz + 500); }
+  constructor(cell = 10) {
+    this.cell = cell; this.half = Math.ceil((EXT + 50) / cell); this.n = 2 * this.half;
+    this.cells = new Array(this.n * this.n).fill(null); this.last = null;
+  }
+  at(cx, cz) { return cx >= -this.half && cz >= -this.half && cx < this.half && cz < this.half ? (cx + this.half) * this.n + cz + this.half : -1; }
   add(x, z, data) {
-    const k = this.key(Math.floor(x / this.cell), Math.floor(z / this.cell));
-    let c = this.cells.get(k);
-    if (!c) this.cells.set(k, c = []);
-    c.push({ x, z, data });
+    const k = this.at(Math.floor(x / this.cell), Math.floor(z / this.cell));
+    if (k >= 0) (this.cells[k] ??= []).push({ x, z, data });
+  }
+  remove(x, z, data) {
+    const k = this.at(Math.floor(x / this.cell), Math.floor(z / this.cell));
+    if (k >= 0) this.cells[k] = this.cells[k]?.filter(p => p.data !== data) ?? null;
   }
   each(x, z, reach, fn) {
     const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
-    for (let dx = -reach; dx <= reach; dx++) for (let dz = -reach; dz <= reach; dz++)
-      this.cells.get(this.key(cx + dx, cz + dz))?.forEach(fn);
+    for (let dx = -reach; dx <= reach; dx++) for (let dz = -reach; dz <= reach; dz++) {
+      const k = this.at(cx + dx, cz + dz);
+      if (k >= 0) this.cells[k]?.forEach(fn);
+    }
   }
   // Distance to the nearest point, exact up to reach × cell (Infinity beyond). `pad(data)` is
   // subtracted, e.g. a trail's half-width. The winner's data is left in `last`.
   dist(x, z, reach = 1, pad = null) {
+    const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
     let best = Infinity;
     this.last = null;
-    this.each(x, z, reach, p => {
-      const d = Math.hypot(p.x - x, p.z - z) - (pad ? pad(p.data) : 0);
-      if (d < best) { best = d; this.last = p.data; }
-    });
+    for (let dx = -reach; dx <= reach; dx++) for (let dz = -reach; dz <= reach; dz++) {
+      const k = this.at(cx + dx, cz + dz), cell = k >= 0 ? this.cells[k] : null;
+      if (cell) for (const p of cell) {
+        const d = Math.sqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)) - (pad ? pad(p.data) : 0);
+        if (d < best) { best = d; this.last = p.data; }
+      }
+    }
     return best;
   }
 }
 
+lap('world: helpers');
 // ───────────────────────── Start, finish, cabins ─────────────────────────
-// You leave the start line along a taped corridor heading north. The finish beacon stands where
-// the finish corridor begins; the corridor leads from it to the finish line, where time is taken.
+// The start and the finish line both stand on a trail. The taped corridors, and the beacon at the
+// mouth of the finish corridor, are laid out along those trails once the trails exist (below).
 export const start = { x: 0, z: HALF - 100 };
-export const finish = pick((p, k) => dist(p, start) > 0.55 * CFG.worldSize * k && slopeAt(p.x, p.z) < 0.22 / k);
-export const beacon = (() => {                   // on the side of the finish that faces the forest, on gentle ground
-  const inward = Math.atan2(-finish.x, -finish.z);
-  let best = null;
-  for (let i = 0; i < 12; i++) {
-    const a = inward + (rng() - 0.5) * 1.6;
-    const p = { x: finish.x + Math.sin(a) * CFG.finishCorridor, z: finish.z + Math.cos(a) * CFG.finishCorridor };
-    const cost = slopeAt(p.x, p.z) + (Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF - 30 ? 9 : 0);
-    if (!best || cost < best.cost) best = { ...p, cost };
-  }
-  return { x: best.x, z: best.z };
-})();
-export const corridors = [[start, { x: start.x, z: start.z - CFG.startCorridor }], [beacon, finish]];
-export function corridorDist(x, z) {             // distance to the centre line of the nearer corridor
-  let best = Infinity;
-  for (const [a, b] of corridors) {
-    const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
-    best = Math.min(best, Math.hypot(x - a.x - dx * t, z - a.z - dz * t));
-  }
-  return best;
-}
-const courseMarks = [start, finish, beacon];
+export const finish = pick((p, k) => dist(p, start) > 0.55 * CFG.worldSize * k && slopeAt(p.x, p.z) < 0.22 / k && !onHill(p, 1.15));
+const courseMarks = [start, finish];             // the beacon joins them when it has a place
 const clearOf = (p, d) => courseMarks.every(m => dist(p, m) > d);
-export const cabins = [];
+// Buildings: a log cabin, a hunting lodge with a porch, an open hay barn. `w` runs along the front,
+// `d` from back to front, and `front` is how far the front (porch included) is from the middle.
+// Which way each one faces is settled once the trails are known; see "Buildings" below.
+export const BUILDINGS = {
+  cabin: { w: 6, d: 4.5, front: 2.25 },
+  lodge: { w: 7.5, d: 5.5, front: 4.75 },
+  barn: { w: 8, d: 4.4, front: 2.2 },
+};
+// A point given in a building's own frame (x to its right, z out of the front) as a point in the world.
+const local = (c, lx, lz, rot = c.rot) => ({ x: c.x + lx * Math.cos(rot) + lz * Math.sin(rot), z: c.z - lx * Math.sin(rot) + lz * Math.cos(rot) });
+export const cabins = [];        // { x, z, kind, rot, door, yard? }
 for (let i = 0; i < CFG.cabinCount; i++) {
-  const c = pick((p, k) => clearOf(p, 120 * k) && corridorDist(p.x, p.z) > 30
+  const c = pick((p, k) => clearOf(p, 120 * k) && !onHill(p, 1.2)
     && cabins.every(o => dist(p, o) > 170 * k) && slopeAt(p.x, p.z) < 0.1 / k);
-  c.rot = rng() * Math.PI * 2;
-  c.door = { x: c.x + Math.sin(c.rot) * 7, z: c.z + Math.cos(c.rot) * 7 };
+  c.kind = ['cabin', 'lodge', 'barn'][i % 3];
   cabins.push(c);
 }
 
+lap('world: start, finish, cabins');
 // ───────────────────────── Streams and marshes ─────────────────────────
 // A stream starts high and follows the fall line, with a little meander, until it leaves the map,
 // joins another stream, or pools in a hollow. Where it pools there is a marsh.
-export const streams = [];       // each: points about 1.5 m apart, running downhill
+export const streams = [];       // each: points about 1.5 m apart, running downhill. Once the channels are cut (at the end of this file) every point also has
+                                 // `bed` and `y` (the heights of the bed and of the water), `under` (it runs under a trail there) and `ford`
 export const marshes = [];       // blobs { x, z, r }
 const streamIndex = new PointIndex(10);
 function traceStream(src, id) {
@@ -145,10 +195,12 @@ for (let tries = 0; streams.length < CFG.streamCount && tries < 40; tries++) {
   if (pts.length < 50) continue;                                     // under 75 m: not worth a line on the map
   if (pts.some(p => !clearOf(p, 25) || cabins.some(c => dist(p, c) < 10))) continue;
   streams.push(pts);
-  for (const p of pts) streamIndex.add(p.x, p.z, null);
+  for (const p of pts) streamIndex.add(p.x, p.z, p);
   const e = pts[pts.length - 1];
-  if (pooled && clearOf(e, 45) && cabins.every(c => dist(e, c) > 45))
+  if (pooled && clearOf(e, 45) && cabins.every(c => dist(e, c) > 45)) {
     marshes.push({ x: e.x, z: e.z, r: 14 + rng() * 16 });
+    pts.endsInMarsh = true;
+  }
 }
 for (let i = 0; i < CFG.extraMarshes; i++) {                         // plus a few on flat, low ground
   const m = pick((p, k) => slopeAt(p.x, p.z) < 0.06 / k && heightAt(p.x, p.z) < hMin + (hMax - hMin) * (1 - 0.6 * k)
@@ -157,14 +209,22 @@ for (let i = 0; i < CFG.extraMarshes; i++) {                         // plus a f
   marshes.push(m);
 }
 export const streamDist = (x, z) => streamIndex.dist(x, z);
+// Is there open water here to step in? Not where the stream runs under a trail, nor up on the bank
+// of a trail that runs close beside it. (The 0.1 is for a stream that falls from one point to the next.)
+export function waterAt(x, z) {
+  if (streamIndex.dist(x, z) >= 1.15) return false;
+  const p = streamIndex.last;
+  return !p.under && groundAt(x, z) < p.y + 0.1;
+}
 export function marshAt(x, z) {
   for (const m of marshes) {
-    const d = Math.hypot(x - m.x, z - m.z);
-    if (d < m.r * 1.3 && d < m.r * (0.7 + 0.6 * noise(x / 16 + 7, z / 16 + 3))) return true;   // ragged edge
+    const dd = (x - m.x) * (x - m.x) + (z - m.z) * (z - m.z);
+    if (dd < m.r * m.r * 1.69 && Math.sqrt(dd) < m.r * (0.7 + 0.6 * noise(x / 16 + 7, z / 16 + 3))) return true;   // ragged edge
   }
   return false;
 }
 
+lap('world: streams and marshes');
 // ───────────────────────── Trails ─────────────────────────
 // A minimum spanning tree over the nodes, extra links for loops, and dead-end spurs.
 // Three sizes, as on an orienteering map: forest road, path and small path.
@@ -174,9 +234,9 @@ export const TRAIL_TYPES = [
   { name: 'small path', half: 0.38, speed: 1.07, color: 0x7b6a4a, dash: [5, 5],  line: 2.2 },
 ];
 const majorCount = 2 + cabins.length;            // start, finish and the cabin doors
-const trailNodes = [start, finish, ...cabins.map(c => c.door)];
+const trailNodes = [start, finish, ...cabins.map(c => ({ x: c.x, z: c.z }))];    // a building stands in for its door until it has one
 for (let i = 0; i < CFG.junctionCount; i++)
-  trailNodes.push(pick((p, k) => trailNodes.every(n => dist(p, n) > 110 * k)));
+  trailNodes.push(pick((p, k) => trailNodes.every(n => dist(p, n) > 110 * k) && !onHill(p, 1.15)));
 const trailEdges = [];
 {
   const inTree = new Set([0]);
@@ -210,9 +270,39 @@ const trailEdges = [];
     if (trailEdges.some(e => (e.a === a && e.b === b) || (e.a === b && e.b === a))) continue;
     extra.push({ a, b, d: dist(trailNodes[a], trailNodes[b]), type: rng() < 0.4 ? 1 : 2 });
   }
+  // Extra links tie the tree into loops. Shortest candidates first, but a link is only worth
+  // cutting where the way round by existing trails is at least half as long again.
   extra.sort((p, q) => p.d - q.d);
-  trailEdges.push(...extra.slice(0, CFG.extraLinks));
+  const wayRound = (from, to) => {                 // shortest distance along the trails so far
+    const best = trailNodes.map(() => Infinity), open = [from];
+    best[from] = 0;
+    while (open.length) {
+      const n = open.pop();
+      for (const [m, e] of adj[n]) if (best[n] + e.d < best[m]) { best[m] = best[n] + e.d; open.push(m); }
+    }
+    return best[to];
+  };
+  for (let added = 0, i = 0; added < CFG.extraLinks && i < extra.length; i++) {
+    const e = extra[i];
+    if (e.d > 0.45 * CFG.worldSize || wayRound(e.a, e.b) < 1.5 * e.d) continue;
+    trailEdges.push(e); added++;
+    adj[e.a].push([e.b, e]); adj[e.b].push([e.a, e]);
+  }
 }
+// Each building turns its back on the widest gap between the trails that reach it, so none of them
+// has to come round the house, and they meet a few steps in front of the door.
+cabins.forEach((c, i) => {
+  const n = 2 + i, to = trailEdges.filter(e => e.a === n || e.b === n)
+    .map(e => trailNodes[e.a === n ? e.b : e.a]).map(o => Math.atan2(o.x - c.x, o.z - c.z)).sort((p, q) => p - q);
+  let back = 0, widest = -1;
+  to.forEach((a, j) => {
+    const gap = (j + 1 < to.length ? to[j + 1] : to[0] + 2 * Math.PI) - a;
+    if (gap > widest) { widest = gap; back = a + gap / 2; }
+  });
+  c.rot = back + Math.PI;
+  c.door = local(c, 0, BUILDINGS[c.kind].front + 4.5);
+  trailNodes[n] = c.door;
+});
 function wobblyPath(a, b, id) {                  // points every metre, bending away from the straight line
   const len = Math.max(1, dist(a, b)), n = Math.max(2, Math.round(len));
   const nx = -(b.z - a.z) / len, nz = (b.x - a.x) / len, amp = Math.min(38, len * 0.15), pts = [];
@@ -223,11 +313,72 @@ function wobblyPath(a, b, id) {                  // points every metre, bending 
   }
   return pts;
 }
-export const trails = trailEdges.map((e, id) => ({ type: TRAIL_TYPES[e.type], pts: wobblyPath(trailNodes[e.a], trailNodes[e.b], id) }));
+// A path that would cross a hill bends round its foot instead, on the side it was already nearer,
+// and one that would pass through a building and its outbuildings goes round those. Then the
+// corners are eased and the points spaced a metre apart again.
+const HOMESTEAD = 13;            // metres round a building that passing trails keep out of
+function skirtHills(pts) {
+  const a = pts[0], b = pts[pts.length - 1], len = dist(a, b) || 1, ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+  let bent = false;
+  const round = [...hills.map(k => ({ x: k.x, z: k.z, R: k.r * 0.92 })),
+    ...cabins.map(c => {       // its own path starts at the door, so it only has to clear the walls
+      const own = Math.min(dist(a, c), dist(b, c));
+      return { x: c.x, z: c.z, R: own > HOMESTEAD + 1 ? HOMESTEAD : own - 0.6, small: true };
+    })];
+  for (const k of round) {
+    const R = k.R, cu = (k.x - a.x) * ux + (k.z - a.z) * uz, cv = (k.z - a.z) * ux - (k.x - a.x) * uz;     // the hill, along and across the path
+    if (Math.abs(cv) > R + 45 || cu < -R || cu > len + R) continue;
+    let side = cv > 0 ? -1 : 1;
+    if (k.small) {               // smaller than the path's own wander: only if it really comes through, and on the side it is on
+      let near = pts[0];
+      for (const p of pts) if (dist(p, k) < dist(near, k)) near = p;
+      if (dist(near, k) >= R) continue;
+      side = (near.z - a.z) * ux - (near.x - a.x) * uz >= cv ? 1 : -1;
+    }
+    for (const p of pts) {
+      const pu = (p.x - a.x) * ux + (p.z - a.z) * uz, pv = (p.z - a.z) * ux - (p.x - a.x) * uz, du = pu - cu;
+      if (Math.abs(du) >= R) continue;
+      const clear = cv + side * Math.sqrt(R * R - du * du), nv = side > 0 ? Math.max(pv, clear) : Math.min(pv, clear);
+      if (nv !== pv) { p.x = a.x + ux * pu - uz * nv; p.z = a.z + uz * pu + ux * nv; bent = true; }
+    }
+  }
+  if (!bent) return pts;
+  for (let pass = 0; pass < 3; pass++) {
+    const was = pts.map(p => ({ x: p.x, z: p.z }));
+    for (let i = 1; i < pts.length - 1; i++) {
+      const w = Math.min(7, i, pts.length - 1 - i);
+      let x = 0, z = 0;
+      for (let j = i - w; j <= i + w; j++) { x += was[j].x; z += was[j].z; }
+      pts[i].x = x / (2 * w + 1); pts[i].z = z / (2 * w + 1);
+    }
+  }
+  const out = [pts[0]];
+  for (let i = 1, need = 1; i < pts.length; i++) {
+    let p = pts[i - 1], seg = dist(p, pts[i]);
+    while (seg >= need) {
+      p = { x: p.x + (pts[i].x - p.x) * need / seg, z: p.z + (pts[i].z - p.z) * need / seg };
+      out.push(p); seg -= need; need = 1;
+    }
+    need -= seg;
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+export const trails = trailEdges.map((e, id) => ({ type: TRAIL_TYPES[e.type], pts: skirtHills(wobblyPath(trailNodes[e.a], trailNodes[e.b], id)) }));
 for (let i = 0; i < CFG.spurCount; i++) {        // dead-end small paths branching off the network
-  const from = trails[Math.floor(rng() * trails.length)].pts;
-  const a = from[Math.floor(rng() * from.length)], ang = rng() * Math.PI * 2, len = 50 + rng() * 110;
-  trails.push({ type: TRAIL_TYPES[2], pts: wobblyPath(a, { x: inside(a.x + Math.cos(ang) * len), z: inside(a.z + Math.sin(ang) * len) }, 100 + i) });
+  let a;
+  for (let tries = 0; tries < 20; tries++) {     // not from a building's doorstep
+    const from = trails[Math.floor(rng() * trails.length)].pts;
+    a = from[Math.floor(rng() * from.length)];
+    if (cabins.every(c => dist(a, c) > 25)) break;
+  }
+  const ang = rng() * Math.PI * 2, len = 50 + rng() * 110;
+  trails.push({ type: TRAIL_TYPES[2], pts: skirtHills(wobblyPath(a, { x: inside(a.x + Math.cos(ang) * len), z: inside(a.z + Math.sin(ang) * len) }, 100 + i)) });
+}
+for (const c of cabins) {                        // and the few steps from where the trails meet to the door
+  const f = BUILDINGS[c.kind].front, pts = [];
+  for (let s = 4.5; s >= 0.5; s -= 1) pts.push(local(c, 0, f + s));
+  trails.push({ type: TRAIL_TYPES[2], pts });
 }
 const trailIndex = new PointIndex(10);
 for (const { pts, type } of trails) for (const p of pts) trailIndex.add(p.x, p.z, type);
@@ -237,31 +388,105 @@ export const trailEdge = (x, z, reach = 1) => trailIndex.dist(x, z, reach, halfW
 // The trail you are standing on, or null.
 export const trailTypeAt = (x, z) => trailIndex.dist(x, z, 1, halfWidth) < 0.45 ? trailIndex.last : null;
 
+lap('world: trails');
+// ───────────────────────── Corridors and the beacon ─────────────────────────
+// You leave the start along a taped corridor and come in to the finish along another. Both follow
+// a trail. The finish beacon stands beside the trail where the finish corridor begins; the
+// corridor leads from it to the finish line, where time is taken.
+function alongTrail(node, metres) {              // the widest trail out of a node, as far as `metres` along it
+  let best = null;
+  trailEdges.forEach((e, id) => { if ((e.a === node || e.b === node) && (!best || e.type < best.e.type)) best = { e, id }; });
+  const all = best.e.a === node ? trails[best.id].pts : [...trails[best.id].pts].reverse(), pts = [all[0]];
+  for (let i = 1, len = 0; i < all.length - 1 && len < metres; i++) { len += dist(all[i - 1], all[i]); pts.push(all[i]); }
+  return { pts, half: trails[best.id].type.half };
+}
+// Each corridor: `pts` every metre in the direction you run it, and `half`, the trail's half-width.
+export const corridors = [alongTrail(0, CFG.startCorridor), alongTrail(1, CFG.finishCorridor)];
+corridors[1].pts.reverse();
+for (const c of corridors) {
+  const xs = c.pts.map(p => p.x), zs = c.pts.map(p => p.z);
+  c.box = [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
+}
+// Distance to the centre line of the nearer corridor; Infinity when it is more than 40 m away.
+export function corridorDist(x, z) {
+  let best = Infinity;
+  for (const { pts, box } of corridors) {
+    if (x < box[0] || x > box[1] || z < box[2] || z > box[3]) continue;
+    for (const p of pts) best = Math.min(best, (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z));
+  }
+  return Math.sqrt(best);
+}
+// Which way you face on the start line: along the corridor (see `forward` in state.js).
+export const startHeading = (() => {
+  const ahead = corridors[0].pts[Math.min(8, corridors[0].pts.length - 1)];
+  return Math.atan2(start.x - ahead.x, start.z - ahead.z);
+})();
+export const beacon = (() => {                   // beside the trail, on whichever side is dry
+  const { pts: [a, b], half } = corridors[1], len = dist(a, b) || 1, off = half + 1.1;
+  const sides = [1, -1].map(s => ({ x: a.x - (b.z - a.z) / len * off * s, z: a.z + (b.x - a.x) / len * off * s }));
+  return sides.find(p => streamDist(p.x, p.z) > 3 && !marshAt(p.x, p.z)) ?? sides[0];
+})();
+courseMarks.push(beacon);
+
+lap('world: corridors and the beacon');
 // ───────────────────────── Vegetation ─────────────────────────
 // 0 = open land, 1 = forest, 2 = thicket
+const within = (x, z, p, r) => (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z) < r * r;
+const clearings = cabins.map(c => ({ x: c.x, z: c.z }));             // round where each building was first put (it may be set back a little at the end)
 export function vegClass(x, z) {
-  if (Math.hypot(x - start.x, z - start.z) < 12 || Math.hypot(x - finish.x, z - finish.z) < 12) return 0;
-  if (corridorDist(x, z) < 4 || Math.hypot(x - beacon.x, z - beacon.z) < 8) return 0;   // corridors are mown strips
-  for (const c of cabins) if (Math.hypot(x - c.x, z - c.z) < 17) return 0;
+  if (within(x, z, start, 12) || within(x, z, finish, 12)) return 0;
+  if (corridorDist(x, z) < 4 || within(x, z, beacon, 8)) return 0;   // corridors are mown strips
+  for (const c of clearings) if (within(x, z, c, 17)) return 0;
   const v = noise(x / 120 + 200, z / 120 + 300) * 0.75 + noise(x / 45 + 400, z / 45 + 500) * 0.25;
   return v < 0.33 ? 0 : v > 0.67 ? 2 : 1;
 }
 // Fern patches: knee-high undergrowth in the forest that slows you a little.
 export const fernNoise = (x, z) => noise(x / 60 + 700, z / 60 + 800) > 0.7;
+// What the soil is like, from rich (0) to poor (1). It decides which trees grow where (speciesOf in
+// gfx/plants.js), and so what lies on the ground under them.
+export const soilAt = (x, z) => noise(x / 90 + 900, z / 90 + 950);
 export const fernAt = (x, z) => fernNoise(x, z) && vegClass(x, z) === 1 && !marshAt(x, z);
 
+lap('world: vegetation');
+// ───────────────────────── Buildings ─────────────────────────
+// What stands around each building, and the footprints you cannot walk through. A footprint is a
+// box: { x, z, rot, cos, sin, hw, hd } with half-sizes hw across and hd deep, and r reaching its corners.
+export const blocks = [];
+export const outbuildings = [];  // { kind: woodshed | outhouse | woodpile, x, z, rot, home (index into cabins) }
+const addBlock = (p, rot, w, d) => blocks.push({ x: p.x, z: p.z, rot, cos: Math.cos(rot), sin: Math.sin(rot), hw: w / 2, hd: d / 2, r: Math.hypot(w, d) / 2 });
+// Is this point inside a footprint, or within `margin` of one?
+export const inBlock = (x, z, margin = 0) => blocks.some(b => {
+  const dx = x - b.x, dz = z - b.z;
+  return Math.abs(dx * b.cos - dz * b.sin) < b.hw + margin && Math.abs(dx * b.sin + dz * b.cos) < b.hd + margin;
+});
+cabins.forEach((c, i) => {
+  const size = BUILDINGS[c.kind], second = i >= 3, side = rng() < 0.5 ? 1 : -1;      // no two homesteads on a map are alike
+  if (c.kind === 'lodge') addBlock(local(c, 0, 1), c.rot, size.w, size.d + 2);       // the porch is part of it
+  else addBlock(c, c.rot, size.w, size.d);
+  const has = { cabin: second ? ['yard', 'woodpile'] : ['woodshed', 'outhouse'], lodge: second ? ['woodshed', 'outhouse'] : ['yard', 'woodpile', 'outhouse'], barn: second ? ['yard'] : [] }[c.kind];
+  const spot = {                 // where it stands in the building's frame, its turn, and its footprint
+    woodshed: [side * (size.w / 2 + 3.2), -1, 0, 3, 1.7],
+    outhouse: [-side * (size.w / 2 + 3.4), -(size.d / 2 + 2.6), 0, 1.2, 1.2],
+    woodpile: [-side * (size.w / 2 + 0.42), -0.3, Math.PI / 2, 2.6, 0.7],            // against the side wall, under the eaves
+  };
+  for (const kind of has) {
+    if (kind === 'yard') { c.yard = { hw: size.w / 2 + 6, back: size.d / 2 + 5, front: size.front + 3 }; continue; }
+    const [lx, lz, turn, w, d] = spot[kind], p = local(c, lx, lz);
+    if (trailEdge(p.x, p.z) < Math.hypot(w, d) / 2 + 0.8) continue;                  // a trail got there first
+    outbuildings.push({ kind, ...p, rot: c.rot + turn, home: i });
+    addBlock(p, c.rot + turn, w, d);
+  }
+});
+
+lap('world: buildings');
 // ───────────────────────── Fences ─────────────────────────
-// Straight runs with one corner. They break where a trail or stream passes, and you can climb them.
+// Field fences are straight runs with one corner; a yard fence goes round a building. They break
+// where a trail or stream passes (which is also the yard's gate), and you can climb them.
 export const fenceLines = [];    // runs of points 1 m apart, for the map and for distance queries
 export const fencePosts = [];    // { x, z }
 export const fenceRails = [];    // [postA, postB]
 const fenceIndex = new PointIndex(10);
-for (let i = 0; i < CFG.fenceCount; i++) {
-  const a = pick((p, k) => vegClass(p.x, p.z) !== 2 && dist(p, start) > 30 && dist(p, finish) > 30
-    && cabins.every(c => dist(p, c) > 25) && fenceLines.every(l => dist(p, l[0]) > 150 * k), HALF - 40);
-  const ang = rng() * Math.PI * 2, bend = (rng() < 0.5 ? 1 : -1) * (0.9 + rng() * 0.7), l1 = 50 + rng() * 90, l2 = 40 + rng() * 80;
-  const b = { x: inside(a.x + Math.cos(ang) * l1, 10), z: inside(a.z + Math.sin(ang) * l1, 10) };
-  const c = { x: inside(b.x + Math.cos(ang + bend) * l2, 10), z: inside(b.z + Math.sin(ang + bend) * l2, 10) };
+function layFence(corners, yard) {
   let run = [];
   const flush = () => {
     if (run.length > 4) {
@@ -277,49 +502,98 @@ for (let i = 0; i < CFG.fenceCount; i++) {
     }
     run = [];
   };
-  for (const [p, q] of [[a, b], [b, c]]) {
-    const n = Math.max(1, Math.round(dist(p, q)));
-    for (let j = 0; j < n; j++) {
+  for (let s = 0; s + 1 < corners.length; s++) {
+    const p = corners[s], q = corners[s + 1], n = Math.max(1, Math.round(dist(p, q)));
+    for (let j = 0, m = s + 2 === corners.length ? n + 1 : n; j < m; j++) {       // the last stretch runs right to its end
       const x = p.x + (q.x - p.x) * j / n, z = p.z + (q.z - p.z) * j / n;
-      if (trailEdge(x, z) < 2 || streamDist(x, z) < 2 || corridorDist(x, z) < 5 || cabins.some(cb => Math.hypot(x - cb.x, z - cb.z) < 7)) flush();
+      if (trailEdge(x, z) < 2 || streamDist(x, z) < 2 || corridorDist(x, z) < 5 || (yard ? inBlock(x, z, 0.5) : cabins.some(cb => Math.hypot(x - cb.x, z - cb.z) < 17))) flush();
       else run.push({ x, z });
     }
   }
   flush();
 }
+for (const c of cabins) if (c.yard) {
+  const { hw, back, front } = c.yard, at = [[hw, front], [hw, -back], [-hw, -back], [-hw, front]].map(([lx, lz]) => local(c, lx, lz));
+  at.forEach((p, j) => layFence([p, at[(j + 1) % 4]], true));         // side by side, so every corner gets a post
+}
+for (let i = 0; i < CFG.fenceCount; i++) {
+  const a = pick((p, k) => vegClass(p.x, p.z) !== 2 && dist(p, start) > 30 && dist(p, finish) > 30
+    && cabins.every(c => dist(p, c) > 25) && fenceLines.every(l => dist(p, l[0]) > 150 * k), HALF - 40);
+  const ang = rng() * Math.PI * 2, bend = (rng() < 0.5 ? 1 : -1) * (0.9 + rng() * 0.7), l1 = 50 + rng() * 90, l2 = 40 + rng() * 80;
+  const b = { x: inside(a.x + Math.cos(ang) * l1, 10), z: inside(a.z + Math.sin(ang) * l1, 10) };
+  const c = { x: inside(b.x + Math.cos(ang + bend) * l2, 10), z: inside(b.z + Math.sin(ang + bend) * l2, 10) };
+  layFence([a, b, c], false);
+}
 export const fenceDist = (x, z) => fenceIndex.dist(x, z);
 
+lap('world: fences');
+// ───────────────────────── Hunting stands and log stacks ─────────────────────────
+// Small things that are on the map and tell you where you are.
+export const stands = [];        // { x, z, rot }: a hide on stilts just inside the forest, looking out over open ground
+for (let i = 0; i < FORMAT.stands; i++) {
+  let view = 0;
+  const p = pick((q, k) => {
+    if (vegClass(q.x, q.z) !== 1 || trailEdge(q.x, q.z) < 5 || !clearOf(q, 40) || corridorDist(q.x, q.z) < 12 || slopeAt(q.x, q.z) > 0.2
+      || streamDist(q.x, q.z) < 5 || fenceDist(q.x, q.z) < 4 || marshAt(q.x, q.z)
+      || cabins.some(c => dist(q, c) < 50) || stands.some(s => dist(q, s) < 140 * k)) return false;
+    for (let n = 0; n < 8; n++) {
+      const a = n * Math.PI / 4 + 0.3, sx = Math.sin(a), sz = Math.cos(a);
+      if (vegClass(q.x + sx * 9, q.z + sz * 9) === 0 && vegClass(q.x + sx * 24, q.z + sz * 24) === 0) { view = a; return true; }
+    }
+    return false;
+  }, HALF - 30);
+  stands.push({ ...p, rot: view + Math.PI });                         // its back, where the ladder is, is to the forest
+  addBlock(p, view + Math.PI, 2, 2);
+}
+export const logStacks = [];     // { x, z, rot, big }: timber stacked beside a road or path, the logs lying along it
+for (let tries = 0; logStacks.length < FORMAT.logStacks && tries < 900; tries++) {
+  const t = trails[Math.floor(rng() * trails.length)], j = 10 + Math.floor(rng() * Math.max(1, t.pts.length - 20)), s = rng() < 0.5 ? 1 : -1, big = rng() < 0.5;
+  if (t.type.half < 0.7 || t.pts.length < 40) continue;
+  const a = t.pts[j - 3], b = t.pts[j + 3], len = dist(a, b) || 1, off = t.type.half + 3.5;    // clear of the bank beside the trail
+  const p = { x: t.pts[j].x - (b.z - a.z) / len * s * off, z: t.pts[j].z + (b.x - a.x) / len * s * off };
+  if (Math.abs(p.x) > HALF - 20 || Math.abs(p.z) > HALF - 20 || vegClass(p.x, p.z) === 2 || trailEdge(p.x, p.z) < 2.3 || slopeAt(p.x, p.z) > 0.14
+    || !clearOf(p, 30) || corridorDist(p.x, p.z) < 8 || streamDist(p.x, p.z) < 5 || fenceDist(p.x, p.z) < 3 || marshAt(p.x, p.z)
+    || cabins.some(c => dist(p, c) < 30) || blocks.some(k => dist(p, k) < 12) || logStacks.some(o => dist(p, o) < 90)) continue;
+  const rot = Math.atan2(b.x - a.x, b.z - a.z);
+  logStacks.push({ ...p, rot, big });
+  addBlock(p, rot, big ? 2.3 : 1.9, 4.6);
+}
+
+lap('world: hunting stands and log stacks');
 // ───────────────────────── Foxes and boulders ─────────────────────────
+const offTrail = (q, k) => { const d = trailEdge(q.x, q.z, 2); return d > CFG.foxOffTrail[0] && d < CFG.foxOffTrail[1] / k; };
 export const foxes = [];
 while (foxes.length < CFG.foxCount) {
-  // course-setting rules: far enough from the start, the beacon, the finish and each other; and
-  // hidden, so not beside a trail or a cabin, and not standing in water
-  const p = pick((q, k) => dist(q, start) > FORMAT.foxFromStart * k && dist(q, beacon) > FORMAT.foxFromBeacon * k
+  // course-setting rules: far enough from the start, the beacon, the finish and each other; a few
+  // metres off a trail, as they are usually set; not beside a cabin and not standing in water
+  const p = pick((q, k) => !onHill(q) && dist(q, start) > FORMAT.foxFromStart * k && dist(q, beacon) > FORMAT.foxFromBeacon * k
     && dist(q, finish) > FORMAT.foxFromBeacon * k && foxes.every(f => dist(q, f) > FORMAT.foxApart * k)
-    && trailEdge(q.x, q.z, 2) > 15 * k && cabins.every(c => dist(q, c) > 40 * k)
+    && offTrail(q, k) && cabins.every(c => dist(q, c) > 40 * k) && blocks.every(b => dist(q, b) > b.r + 8)
     && streamDist(q.x, q.z) > 5 && fenceDist(q.x, q.z) > 5 && !marshAt(q.x, q.z));
   foxes.push({ ...p, found: false, code: FOX_CODES[foxes.length], color: FOX_COLORS[foxes.length] });
 }
 export const boulders = [];
 for (let i = 0; i < CFG.boulderCount; i++) {
   const b = pick(q => trailEdge(q.x, q.z) > 4 && cabins.every(c => dist(q, c) > 12) && clearOf(q, 10) && corridorDist(q.x, q.z) > 5
-    && foxes.every(f => dist(q, f) > 6) && streamDist(q.x, q.z) > 4 && fenceDist(q.x, q.z) > 3, HALF - 20);
+    && foxes.every(f => dist(q, f) > 6) && streamDist(q.x, q.z) > 4 && fenceDist(q.x, q.z) > 3 && !inBlock(q.x, q.z, 5), HALF - 20);
   b.r = 0.9 + rng() * 1.5;
   boulders.push(b);
 }
-// things you cannot run through: cabins and boulders (trees are handled by their own index)
-export const obstacles = [...cabins.map(c => ({ x: c.x, z: c.z, r: 4.4 })), ...boulders.map(b => ({ x: b.x, z: b.z, r: b.r * 0.95 }))];
+// round things you cannot run through (buildings are `blocks`; trees are handled by their own index)
+export const obstacles = boulders.map(b => ({ x: b.x, z: b.z, r: b.r * 0.95 }));
 
+lap('world: foxes and boulders');
 // ───────────────────────── Plants ─────────────────────────
 // Forest is open under the canopy; thickets are dense young growth that only slows you.
 export const trees = [];         // { x, z, k (size), cls, rot, hue, sat, lit }
 const treeIndex = new PointIndex(4);
-for (let i = 0, ext = HALF + 130, n = Math.round(CFG.treeDensity * 4 * ext * ext); i < n; i++) {
+for (let i = 0, ext = EXT - 20, n = Math.round(CFG.treeDensity * 4 * ext * ext); i < n; i++) {   // the forest runs on past the map
   const x = (rng() * 2 - 1) * ext, z = (rng() * 2 - 1) * ext, cls = vegClass(x, z), roll = rng();
-  if (cls === 0 || (cls === 1 && roll > 0.32)) continue;
+  if (cls === 0 || (cls === 1 && roll > CFG.forestFill)) continue;
+  if (cls === 1 && treeIndex.dist(x, z) < 1.4) continue;             // trunks leave room to pass between them
   if (marshAt(x, z) && rng() > 0.1) continue;
-  if (trailEdge(x, z) < 1.6 || streamDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || foxes.some(f => Math.hypot(x - f.x, z - f.z) < 3)) continue;
-  if (obstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + 1.5)) continue;
+  if (trailEdge(x, z) < 1.6 || streamDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || foxes.some(f => within(x, z, f, 3))) continue;
+  if (obstacles.some(o => within(x, z, o, o.r + 1.5)) || inBlock(x, z, 1.3)) continue;
   const k = cls === 2 ? 0.38 + rng() * 0.34 : 0.75 + rng() * 0.8;
   trees.push({ x, z, k, cls, rot: rng() * 6.283, hue: rng(), sat: rng(), lit: rng() });
   if (cls === 1) treeIndex.add(x, z, 0.24 * k + 0.3);                // full-grown trunks block; radius includes you
@@ -327,19 +601,43 @@ for (let i = 0, ext = HALF + 130, n = Math.round(CFG.treeDensity * 4 * ext * ext
 // Calls fn({ x, z, data: radius }) for every full-grown tree close to (x, z).
 export const eachTreeNear = (x, z, fn) => treeIndex.each(x, z, 1, fn);
 
+lap('world: trees');
 export const ferns = [];         // { x, z, k, rot }, on a jittered grid so a patch reads as a patch
 for (let gz = -HALF - 40; gz < HALF + 40; gz += 1.7) for (let gx = -HALF - 40; gx < HALF + 40; gx += 1.7) {
   if (!fernNoise(gx, gz)) continue;
   const x = gx + (rng() - 0.5) * 1.6, z = gz + (rng() - 0.5) * 1.6;
-  if (!fernAt(x, z) || trailEdge(x, z) < 0.6 || streamDist(x, z) < 1) continue;
+  if (!fernAt(x, z) || trailEdge(x, z) < 0.6 || streamDist(x, z) < 1 || inBlock(x, z, 0.3)) continue;
   ferns.push({ x, z, k: 0.7 + rng() * 0.8, rot: rng() * 6.283 });
 }
+lap('world: ferns');
 export const reeds = [];         // { x, z, k } tufts standing in the marshes
 for (const m of marshes) for (let i = 0, n = Math.round(m.r * m.r * 0.6); i < n; i++) {
   const a = rng() * 6.283, d = Math.sqrt(rng()) * m.r * 1.3, x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
   if (marshAt(x, z) && trailEdge(x, z) > 0.5) reeds.push({ x, z, k: 0.6 + rng() * 0.8 });
 }
 
+// A trail that leaves the door at a slant can cut a corner of the building. Then the building, with
+// what stands round it, is moved the shortest way that takes its walls off the trail: by half a metre
+// to a metre as a rule. This comes last because all of the above was measured from where it stood.
+{
+  const wall = (b, p, sx = 0, sz = 0) => {         // how far outside the footprint p is, were it moved by (sx, sz)
+    const dx = p.x - b.x - sx, dz = p.z - b.z - sz;
+    return Math.max(Math.abs(dx * b.cos - dz * b.sin) - b.hw, Math.abs(dx * b.sin + dz * b.cos) - b.hd);
+  };
+  cabins.forEach((c, i) => {
+    const close = trails.flatMap(t => t.pts.filter(p => within(p.x, p.z, c, 16))), own = blocks.filter(b => within(b.x, b.z, c, 10));
+    if (close.every(p => own.every(b => wall(b, p) > 0))) return;
+    close.push(...fenceLines.flat().filter(p => within(p.x, p.z, c, 16)));             // nor into a fence, its own yard's above all
+    for (let r = 0.1; r < 3.5; r += 0.1) for (let a = 0; a < 16; a++) {
+      const sx = Math.cos(a * Math.PI / 8) * r, sz = Math.sin(a * Math.PI / 8) * r;
+      if (close.some(p => own.some(b => wall(b, p, sx, sz) < 0.3))) continue;
+      for (const o of [c, ...own, ...outbuildings.filter(o => o.home === i)]) { o.x += sx; o.z += sz; }
+      return;
+    }
+  });
+}
+
+lap('world: plants');
 // ───────────────────────── The course as set ─────────────────────────
 // The shortest way round: out of the start corridor, every fox in the best order, the beacon, and
 // down the finish corridor. The time limit follows from it.
@@ -349,11 +647,12 @@ export const course = (() => {
     if (!left.length) { best = Math.min(best, len + dist(at, beacon)); return; }
     left.forEach((f, i) => visit(f, left.filter((_, j) => j !== i), len + dist(at, f)));
   };
-  visit(corridors[0][1], foxes, CFG.startCorridor);
+  visit(corridors[0].pts.at(-1), foxes, CFG.startCorridor);
   const length = best + CFG.finishCorridor;
   return { length, limitMin: Math.max(15, Math.ceil(length / CFG.limitPace / 300) * 5) };
 })();
 
+lap('world: the course as set');
 // ───────────────────────── Stream channels ─────────────────────────
 // Streams run in a shallow channel: lower the ground grid near them. Done last, so nothing above
 // (which all works from heightAt) is affected; groundAt() and the mesh pick the channel up.
@@ -370,3 +669,252 @@ export const course = (() => {
   }
   for (let i = 0; i < GH.length; i++) GH[i] -= cut[i];
 }
+
+lap('world: stream channels');
+// ───────────────────────── Marsh pools ─────────────────────────
+// Standing water in the marshes: hollows a few strides across. Each has a level of its own, just
+// under the lowest ground around it, so it lies level however the marsh slopes, and its shore is
+// wherever the ground rises through that level. Where a stream ends in a marsh it runs into one.
+// They are made after the course is set and draw from a source of their own, so nothing else
+// about a seed's world depends on them.
+export const pools = [];         // { x, z, rx, rz, cos, sin, level, depth }: an ellipse, the height of its water, and how deep its middle is
+export const POOL = { depth: 0.24, under: 0.04, shore: 1.3 };     // how deep the hollow is in its middle, how far the water lies under the lowest ground around, and how far out the shore can be
+const poolIndex = new PointIndex(10);
+{
+  const roll = mulberry32((seed ^ 0x51ed270b) >>> 0);
+  const dry = [...boulders, ...foxes, beacon];     // a pool gives way to what was there before it: its water reaches out to about 1.2 (as poolReach() counts), at most
+  // Null where the ground around tilts too much to hold water, and where one of those would stand in it.
+  const add = (x, z, rx, rz, turn, tilt = 0.3) => {
+    const cos = Math.cos(turn), sin = Math.sin(turn);
+    let low = Infinity, high = -Infinity;
+    for (let s = 0; s < 12; s++) {
+      const t = s / 12 * 6.283, px = Math.cos(t) * rx * POOL.shore, pz = Math.sin(t) * rz * POOL.shore, h = baseAt(x + px * cos - pz * sin, z + px * sin + pz * cos);
+      low = Math.min(low, h); high = Math.max(high, h);
+    }
+    if (high - low > tilt) return null;
+    if (dry.some(p => {
+      const dx = p.x - x, dz = p.z - z;
+      if (dx * dx + dz * dz > 40) return false;
+      const u = (dx * cos + dz * sin) / rx, v = (dz * cos - dx * sin) / rz;
+      return u * u + v * v < 1.2;
+    })) return null;
+    const pool = { x, z, rx, rz, cos, sin, level: low - POOL.under, depth: POOL.depth };
+    pools.push(pool); poolIndex.add(x, z, pool);
+    return pool;
+  };
+  for (const pts of streams) if (pts.endsInMarsh) {
+    const rx = 3.6 + roll() * 1.2, rz = 2.8 + roll() * 0.8, turn = roll() * 3.14, last = pts.length - 1;
+    pts.pool = null;
+    // Where there is no room at its very end, for a trail or a slope, the stream ends in a pool a
+    // little sooner; but not on the other side of a trail, and still in its marsh.
+    for (let j = last; j > last - 14 && !pts.pool; j--) {
+      const e = pts[j], edge = trailEdge(e.x, e.z);
+      if (edge < 1.5 || !marshAt(e.x, e.z)) break;                                                 // a ford or a drain
+      const room = Math.min(1, (Math.min(edge, 30) - 1.5) / (rx * POOL.shore));                     // it stops short of a trail
+      for (const [k, tilt] of [[1, 0.3], [1, 0.6], [0.7, 0.6], [0.45, 0.6]]) if (!pts.pool && k <= room && !inBlock(e.x, e.z, rx * k * POOL.shore)
+        && pools.every(p => dist(p, e) > (p.rx + rx * k) * POOL.shore)) pts.pool = add(e.x, e.z, rx * k, rz * k, turn, tilt);
+      if (pts.pool) for (const p of pts.splice(j + 1)) streamIndex.remove(p.x, p.z, p);
+    }
+  }
+  for (const m of marshes) for (let n = Math.round(m.r * 0.8), i = 0; i < n; i++) {
+    const a = roll() * 6.283, d = Math.sqrt(roll()) * m.r * 1.1, x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
+    const rx = 1.9 + roll() * 2.4, rz = 1.5 + roll() * 1.5, turn = roll() * 3.14, reach = rx * POOL.shore;
+    if (!marshAt(x, z) || trailEdge(x, z) < reach + 1.5 || streamDist(x, z) < reach + 2.2 || inBlock(x, z, reach + 0.5)) continue;
+    if (pools.some(p => (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < (p.rx + rx) * (p.rx + rx) * 1.7)) continue;      // no two run into each other: their levels differ
+    add(x, z, rx, rz, turn);
+  }
+}
+// How far inside a pool (x, z) is: under 1 in the water, 0 at its middle; 9 where there is none.
+let poolHere = null;
+function poolReach(x, z) {
+  let best = 9;
+  poolHere = null;
+  poolIndex.each(x, z, 1, q => {
+    const p = q.data, dx = x - p.x, dz = z - p.z, u = (dx * p.cos + dz * p.sin) / p.rx, v = (dz * p.cos - dx * p.sin) / p.rz, qq = u * u + v * v;
+    if (qq < best) { best = qq; poolHere = p; }
+  });
+  return best;
+}
+// Whether (x, z) is under a pool's water: the shore is where the ground comes up through its level.
+export function poolAt(x, z) {
+  if (poolReach(x, z) >= POOL.shore * POOL.shore) return false;
+  const pool = poolHere;
+  return groundAt(x, z) < pool.level - 0.02;
+}
+
+lap('world: marsh pools');
+// ───────────────────────── Trail benches, stream beds and crossings ─────────────────────────
+// A trail across a hillside is cut level into it: flat from side to side, with a bank up on one
+// side and down on the other. Along its length it still climbs and falls with the ground.
+//
+// Inside its shallow valley a stream runs in a channel of its own: a level bed between earth
+// banks, falling steadily downstream, with the water lying in it.
+//
+// Where the two meet, a road or a path keeps its level and crosses on a bank of earth, and the
+// stream goes under it: through a pipe under a road, through a drain roofed with stone slabs under
+// a path. A small path gives way instead and goes down through the water: a ford.
+//
+// The marsh pools are hollowed out here too. All of it is done last, like the stream valleys:
+// groundAt() and the ground mesh pick it up.
+export const BENCH = { margin: 0.5, bank: 1.7 };    // metres of level ground beside a trail, and the width of each bank
+export const CHANNEL = { flat: 0.7, bank: 1.4, depth: 0.45, water: 0.16 };   // half the bed's width, the width of each bank, how deep it is cut, how deep the water lies in it
+export const benchCells = new Uint8Array(GN * GN);  // 1 for every cell of the ground grid that a bench or a channel reaches into
+export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a, b (where the stream goes in and comes out, for a drain), dir (downstream), along (the trail's direction), level (the trail's height) }
+{
+  const TRAIL = 0, SMALL = 1, STREAM = 2;
+  const lines = trails.map(t => ({ kind: t.type.half < 0.5 ? SMALL : TRAIL, type: t.type, pts: t.pts, flat: t.type.half + BENCH.margin, bank: BENCH.bank, h: t.pts.map(p => baseAt(p.x, p.z)) }));
+  const index = new PointIndex(4);
+  const enter = (line, t) => line.pts.forEach((p, i) => {
+    index.add(p.x, p.z, { t, i });
+    const reach = line.flat + line.bank * (line.wide ? 2 : 1) + 0.2, cell = v => Math.floor((v + EXT) / GRID);
+    for (let iz = cell(p.z - reach); iz <= cell(p.z + reach); iz++) for (let ix = cell(p.x - reach); ix <= cell(p.x + reach); ix++)
+      if (ix >= 0 && iz >= 0 && ix < GN && iz < GN) benchCells[ix + GN * iz] = 1;
+  });
+  lines.forEach(enter);
+  const poolCells = new Uint8Array(GN * GN);       // the cells a pool reaches into: the only ones where one is looked for
+  for (const p of pools) {
+    const reach = Math.max(p.rx, p.rz) * POOL.shore + 0.3, cell = v => Math.floor((v + EXT) / GRID);
+    for (let iz = cell(p.z - reach); iz <= cell(p.z + reach); iz++) for (let ix = cell(p.x - reach); ix <= cell(p.x + reach); ix++)
+      if (ix >= 0 && iz >= 0 && ix < GN && iz < GN) benchCells[ix + GN * iz] = poolCells[ix + GN * iz] = 1;
+  }
+  // The point of a line nearest to (x, z), looking at the two stretches that meet at its point i.
+  const near = { d: 0, level: 0, at: 0 };
+  const nearest = (line, i, x, z) => {
+    const { pts, h } = line;
+    near.d = Infinity;
+    for (let j = Math.max(0, i - 1); j <= i && j < pts.length - 1; j++) {
+      const a = pts[j], b = pts[j + 1], dx = b.x - a.x, dz = b.z - a.z;
+      const f = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      const dd = Math.hypot(x - a.x - dx * f, z - a.z - dz * f);
+      if (dd < near.d) { near.d = dd; near.level = h[j] + (h[j + 1] - h[j]) * f; near.at = j + f; }
+    }
+    return near;
+  };
+
+  // ── each stream's bed, and where it meets a trail ──
+  const COVER = { road: 0.85, path: 0.66 };         // how far a trail's surface is above the bed of the drain under it
+  // The trail whose bench is nearest: how far outside its level top (x, z) is. Where a small path
+  // meets a road or a path and the stream passes under the larger one, it is the larger one, however
+  // near the small path is: the ground there is the larger one's (see `closed` below).
+  const trailOver = (x, z) => {
+    let best = null, large = null;
+    index.each(x, z, 2, q => {
+      const line = lines[q.data.t], n = nearest(line, q.data.i, x, z), out = n.d - line.flat;
+      if (!best || out < best.out) best = { out, line, level: n.level, at: n.at };
+      if (line.kind === TRAIL && (!large || out < large.out)) large = { out, line, level: n.level, at: n.at };
+    });
+    if (large && large.out < large.line.bank / 2) best = large;
+    if (best) best.large = large ? large.out : Infinity;
+    return best;
+  };
+  for (const pts of streams) {
+    const n = pts.length;
+    let bed = Infinity;
+    const banks = [];                              // the lower of the two banks at each point, as the land lies
+    pts.forEach((p, i) => {
+      const ramp = Math.min(1, i / 6, pts.pool ? 1 : (n - 1 - i) / 6), over = trailOver(p.x, p.z);        // a stream starts without a channel, and ends without one unless it runs into a pool
+      // The bed is cut below the lower of its two banks, so that on a hillside the water still lies between them.
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l * (CHANNEL.flat + CHANNEL.bank), sz = (b.x - a.x) / l * (CHANNEL.flat + CHANNEL.bank);
+      banks.push(Math.min(baseAt(p.x + sx, p.z + sz), baseAt(p.x - sx, p.z - sz)));
+      let natural = Math.min(baseAt(p.x, p.z), banks[i]) - CHANNEL.depth * ramp;
+      p.under = p.ford = false; p.out = over ? over.out : Infinity; p.trail = null;
+      if (over && over.out < over.line.bank) {
+        p.trail = over;
+        if (over.line.kind === TRAIL) { natural = Math.min(natural, over.level - COVER[over.line.type.name]); p.under = over.out < over.line.bank / 2; }
+        else p.ford = over.out < 0.6;
+      }
+      bed = Math.max(Math.min(bed, natural), natural - 1.2);          // always downhill; but never a gorge, so if the ground climbs the bed does too
+      p.bed = bed; p.y = bed + CHANNEL.water * ramp;
+    });
+    if (pts.pool) {
+      // The pool backs up into the end of the channel, so its water can be no higher than the
+      // banks there, or it would stand above the ground beside the stream.
+      const pool = pts.pool, inPool = p => poolReach(p.x, p.z) < POOL.shore * POOL.shore && poolHere === pool;
+      for (let i = n - 1; i >= 0 && (inPool(pts[i]) || pts[i].y < pool.level); i--) if (!inPool(pts[i])) pool.level = Math.min(pool.level, Math.max(banks[i] - POOL.under, pts[i].y));
+      for (const p of pts) {
+        if (inPool(p)) { p.bed = Math.min(p.bed, pool.level - CHANNEL.water); p.y = pool.level; }
+        else if (p.y < pool.level) p.y = pool.level;
+      }
+      pool.depth = Math.max(POOL.depth, pool.level - 0.03 - pts[n - 1].bed);      // as deep in its middle as the bed that runs into it
+    }
+    // A stream that winds under a trail and straight back is under it all the way.
+    for (const flag of ['under', 'ford']) pts.forEach((p, i) => {
+      if (!p[flag] && pts.slice(Math.max(0, i - 3), i).some(q => q[flag]) && pts.slice(i + 1, i + 4).some(q => q[flag] === true)) p[flag] = 'between';
+    });
+    for (let i = 0; i < n; i++) {
+      const flag = pts[i].under ? 'under' : pts[i].ford ? 'ford' : null;
+      if (!flag) continue;
+      let last = i;
+      while (last + 1 < n && pts[last + 1][flag]) last++;
+      const run = pts.slice(i, last + 1), middle = run.filter(p => p[flag] === true).reduce((best, p) => p.out < best.out ? p : best), from = pts[Math.max(0, i - 1)], to = pts[Math.min(n - 1, last + 1)];
+      const flow = Math.hypot(to.x - from.x, to.z - from.z) || 1, line = middle.trail.line, at = Math.min(line.pts.length - 2, Math.floor(middle.trail.at));
+      const t0 = line.pts[at], t1 = line.pts[at + 1], tl = Math.hypot(t1.x - t0.x, t1.z - t0.z) || 1;
+      const record = { x: middle.x, y: middle.bed, z: middle.z, dir: [(to.x - from.x) / flow, (to.z - from.z) / flow], along: [(t1.x - t0.x) / tl, (t1.z - t0.z) / tl], level: middle.trail.level, half: line.type.half };
+      if (flag === 'ford') crossings.push({ kind: 'ford', ...record });
+      else if (i > 0 && last < n - 1) {
+        // The drain's two mouths: where the stream passes half-way up the trail's bank, going in and coming out.
+        const mouth = (inside, outside) => {
+          const half = line.bank / 2, end = outside.trail ? outside.trail.large : outside.out;      // a small path beside the mouth does not count
+          const f = inside.out >= half || end === inside.out ? 0 : Math.max(0, Math.min(1, (half - inside.out) / (end - inside.out)));
+          return { x: inside.x + (outside.x - inside.x) * f, y: inside.bed + (outside.bed - inside.bed) * f, z: inside.z + (outside.z - inside.z) * f };
+        };
+        crossings.push({ kind: line.type.name === 'road' ? 'pipe' : 'slab', ...record, a: mouth(pts[i], pts[i - 1]), b: mouth(pts[last], pts[last + 1]) });
+      }
+      i = last;
+    }
+    // At a ford the banks are trodden down: twice as wide, so the path can get down them.
+    const wide = pts.map((p, i) => 1 + Math.max(0, ...pts.slice(Math.max(0, i - 4), i + 5).map((q, k) => q.ford ? 1 - Math.abs(Math.max(0, i - 4) + k - i) / 5 : 0)));
+    lines.push({ kind: STREAM, pts, flat: CHANNEL.flat, bank: CHANNEL.bank, wide, h: pts.map(p => p.bed) });
+    enter(lines[lines.length - 1], lines.length - 1);
+  }
+
+  const seenT = [], seenI = [], seenD = [], seenW = [], seenH = [];         // the nearest point of each line close by
+  const OUT = POOL.shore * POOL.shore;             // poolReach() counts in squares
+  bench = (x, z, base) => {
+    const cx = Math.floor((x + EXT) / GRID), cz = Math.floor((z + EXT) / GRID);
+    if (cx < 0 || cz < 0 || cx >= GN || cz >= GN || !benchCells[cx + GN * cz]) return base;
+    let n = 0;
+    index.each(x, z, 1, p => {
+      const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z), t = p.data.t;
+      let k = 0;
+      while (k < n && seenT[k] !== t) k++;
+      if (k === n) { seenT[n] = t; seenD[n] = Infinity; n++; }
+      if (d < seenD[k]) { seenD[k] = d; seenI[k] = p.data.i; }
+    });
+    // How strongly each line pulls the ground to its own height here: fully on its level part,
+    // less and less across its bank.
+    let trail = 0, stream = 0;
+    for (let k = 0; k < n; k++) {
+      const line = lines[seenT[k]], { d, level, at } = nearest(line, seenI[k], x, z);
+      let bank = line.bank, w = 0;
+      if (line.wide) { const j = Math.min(line.wide.length - 2, Math.floor(at)); bank *= line.wide[j] + (line.wide[j + 1] - line.wide[j]) * (at - j); }
+      if (d < line.flat + bank) { const s = d <= line.flat ? 1 : 1 - (d - line.flat) / bank; w = s * s * (3 - 2 * s); }
+      seenW[k] = w; seenH[k] = level;
+      if (line.kind === TRAIL && w > trail) trail = w; else if (line.kind === STREAM && w > stream) stream = w;
+    }
+    // Where a stream meets a road or a path, the upper half of the trail's bank is the trail's and
+    // the stream keeps its channel through the lower half. A small path has no say against a stream.
+    const s = Math.max(0, Math.min(1, trail * 2 - 1)), closed = s * s * (3 - 2 * s), open = stream * (1 - closed);
+    let sumW = 0, sumH = 0, top = 0;
+    for (let k = 0; k < n; k++) {
+      const w = seenW[k] * (lines[seenT[k]].kind === STREAM ? 1 - closed : 1 - open);
+      sumW += w; sumH += w * seenH[k];
+      if (w > top) top = w;
+    }
+    const ground = sumW ? base + (sumH / sumW - base) * top : base;
+    if (!poolCells[cx + GN * cz]) return ground;
+    const in1 = poolReach(x, z);                   // a pool is a hollow: deepest in its middle, and all of it under its water
+    if (in1 >= OUT) return ground;
+    const floor = poolHere.level - 0.03 - poolHere.depth * Math.max(0, 1 - in1);
+    if (in1 <= 1) return Math.min(ground, floor);
+    const t = (in1 - 1) / (OUT - 1);               // outside it the hollow runs out into the land as it lies
+    return Math.min(ground, floor + (ground - floor) * t * t * (3 - 2 * t));
+  };
+}
+// Ferns were planted before the pools were made: none stands in the water. (Trees may, a few to a marsh.)
+{
+  let kept = 0;
+  for (const f of ferns) if (!poolAt(f.x, f.z)) ferns[kept++] = f;
+  ferns.length = kept;
+}
+lap('world: trail benches');

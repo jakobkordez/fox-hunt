@@ -10,14 +10,197 @@ See README.md for the file map.
   tab when done. The game is all audio; the owner found unmuted test runs far too loud.
 - The Browser pane throttles animation frames when hidden, so do not time things with the frame
   loop. Step the simulation yourself: `window.ardf.update(1 / 60)` in a loop.
-- `window.ardf` exposes `CFG`, `S` (live state), `world`, `player`, `keys`, `begin(mode)`,
-  `update(dt)`, `render()`, `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`.
+- `window.ardf` exposes `CFG`, `S` (live state), `world`, `player`, `keys`, `bearings`, `begin(mode)`,
+  `update(dt)`, `render()`, `renderStats()` (triangles and draw calls of the last frame), `stage`
+  (scene, camera, renderer, sun, clouds), `plants` (`treeCount`, `speciesOf(tree)`, `shapeOf(tree)`),
+  `finish` (`glow`, `grade`: 0 and `render()` shows the view without it), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`.
+- `window.ardf.drawMap()` draws the map if anything on it has changed (`render()` does not call it).
+  Anything new drawn over its base must also be listed in `mapShows()` in `src/map.js`, or it will not
+  appear until something else changes.
+- The map (`src/map.js`) has two bases, small and big, each painted at the screen's own pixels: both on
+  the first `drawMap()`, and one again when its `size` in `layout()` changes (window or page zoom). `survey()` works out
+  the land's outlines and contours once, in metres; `paintLand(c, v, f)` paints any piece of land.
+  Symbols are sized in units (`q` metres or `u` pixels each). In Classic the small map leaves out `TOO_SMALL`.
+- The "Map symbols" pane is painted by the same code: a `<canvas data-symbol=…>` in `index.html` and an
+  entry in `SAMPLES` (`src/map.js`) for each. A new or changed symbol needs both.
+- `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
+  Loading ends at `first frame: drawing`; the map's base is painted after that, on first use
+  (`map: base painted`). Shader compiling is the slowest single part: anything new that is only
+  made once the game runs should be handed to `warmUp()` (`src/gfx/stage.js`) at load, and to
+  `warmShadows()` too if it casts a shadow.
+- The full log of a shader that does not build is only fetched with `?test=1` (asking for it holds
+  up the first frame); without it, a broken shader is named on the console about 3 s after the
+  first frame.
+- Keep numbers that depend on the seed out of shader text (use a uniform): a new course would
+  otherwise have to compile its shaders again. The height of the valley floor travels as the fog's
+  density for this reason; the real density is `HAZE_DENSITY` in `src/gfx/stage.js`.
+- `npm test` (Node, no browser, a few seconds) makes the world for five seeds in both formats and
+  compares every piece of it (heights, ground, foxes, trails, trees, pools, the next `rng` value …)
+  with `test/snapshots.json`; it names each piece that moved, and checks some rules (five foxes, on
+  the map, off the trails, apart; nothing in a pool, no trail through a wall, no NaN …). Run it after any change to `src/world.js` or `src/config.js`.
+  A difference means seeds now give another course: that has to be intended. If it is, and only the
+  pieces you meant to change are listed, `npm run test:update` rewrites the snapshot; commit it with
+  the change. A change to the pools also shows in `ground in marshes` and `stream levels`, and
+  may show in `streams` (one ends where its pool is) and `ferns` (none stands in water).
+- New data exported by `src/world.js` has to be added to `pieces` in `test/worldCase.js`; the test says so.
+- `npm run check:shaders` checks that the JS and the GLSL wind (below) still give the same numbers, and the clouds too.
+- Do not `import()` a source module from the page yourself: after an edit the dev server hands
+  out a second copy, and everything it builds (every tree, for one) is then in the scene twice.
+- What stands on open land and in marshes (grass, hay, flowers, tussocks, rushes, puddles) is one mesh a square
+  and one picture, `meadowPlants` (`src/gfx/textures.js`; tiles by name in `MEADOW_TILES`, each with its own
+  random source). A tuft's kind travels in whole fours added to its instance colour (`kindOf` in
+  `src/gfx/plants.js`), so a tint must stay below 4. The second card can lie flat and show the plant from above.
+  `meadowAt` and `tawnyAt` (`src/gfx/shading.js`) say where it is mown, long, dry or straw-coloured: the ground
+  and the tufts both ask them, so that the land looks the same from afar as underfoot. Forest grass keeps `grassTuft`.
+- The motes are strewn with `Math.random`: two loads of one view differ in a few pixels until
+  `ardf.life.meshes.motes.material.visible = false`.
+- Grass is planted a little in every frame (`plantSquare` is a generator; what is needed at once is
+  finished at once, two squares a frame), so call `render()` about 40 times after moving
+  the player before judging a screenshot. Hide `#hud` for a clear view (the map, compass,
+  crosshair and toast are inside it).
+- Shadows fall to the north-west (the sun is low in the south-east); look that way to check them.
+  Facing the sun is `player.yaw = 3.79`: that is where the sun shafts and the warm haze show.
+- Patches of repeated shapes (`src/gfx/instancing.js`) are taken out of the scene while they are out
+  of range, so walking the scene finds only the ones being drawn.
+- The trails are one mesh (`src/gfx/terrain.js`, `PIECE`, `REACH`, `STRIDE`): its index holds only the
+  pieces within 460 m of the player and is rebuilt every 20 m gone, so jump the player and `render()`
+  before judging a far view. Road, path and small path share one material; the kind picks the look.
+- A patch is filled when you first come near it, during the race: `set` in `instances()` may draw no
+  random numbers and depend on nothing but its item, and what a patch needs at load (a shader, a
+  texture) must show in the first patch of its kind, which is filled at once. `cull()` looks at a patch
+  again only after you have gone `due` metres, so whether it shows may depend on your place and the level only.
+- What casts a shadow is drawn for it only while the shadow can fall in view: `cull()` and
+  `updateGrass()` set `castShadow` every frame by `shadowShows(ball)` (`src/gfx/stage.js`), after
+  `look()` has taken up where the camera is. Anything new that moves the camera must do so before `look()`.
+- To compare two versions pixel by pixel, hold `performance.now` and `requestAnimationFrame` before the
+  modules run, give both the same frames, `render()` and `readPixels` at once. A few pixels may differ
+  where crossing cards are equally far away: which is drawn first goes by which patch was filled first.
+- Streams run in a channel cut by the same code that benches the trails (end of `src/world.js`).
+  Each stream point has `bed`, `y` (water level), `under` and `ford`; `world.crossings` lists where
+  a stream meets a trail (`pipe` under a road, `slab` drain under a path, `ford` on a small path).
+- The strip of stream water (`src/gfx/terrain.js`) is drawn narrower than the channel: its edge is measured
+  against the ground as drawn (`drawnAt`, whose cells are 1.25 m wide), or the ground would cut it off in a
+  zigzag. Where you get your feet wet (`waterAt`) does not follow from it. The pebbles seen through the water
+  are painted by the water's own shader. Water has no `dress()`: it reads the canopy map itself, above the water
+  and along the mirrored line of sight (woods are mirrored dark). The fourth number of its `water` attribute
+  (`stillness()`) calms a stream over its last metres before a pool, so that the two meet without a line.
+- Plants of the banks (`src/gfx/banks.js`) are laid a 60 m square a frame as you come near, like the forest floor.
+- Marsh pools are hollows in the same pass (`world.pools`: an ellipse and a water `level` each;
+  `poolAt(x, z)`). They draw from a random source of their own, so adding or changing them
+  moves nothing else a seed gives but what is named at `npm test` above. A stream that ends in a marsh runs into one (`stream.pool`).
+- Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
+  `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
+  There are two pictures a shape, one for each crossed card. How thin a card is drawn goes in steps of the antialiasing's samples, quarters with four (`volume: 'card'`
+  in `dress()`): any other alpha makes the graphics card lay a chequered pattern over far trees. To compare the two
+  versions, stand inside the change-over band, where both are in the scene, and set each material's `uFade` by hand.
+- Leaves part at the camera: `part` in `dress()` (`src/gfx/shading.js`) thins a material out from about 1.6 m
+  of the eye and has it gone by 0.5 m, in pieces a few pixels wide at any distance (`part: true` for tree
+  leaves, sparing bark; `part: 'all'`, from 0.95 m to 0.45 m, for the thicket brush).
+  Grass and other tufts follow the slope at their foot (up to a slope of 1.2), and so does the brush.
+- Each tile of the tree atlas (`src/gfx/textures.js`) but birch bark draws from a random source of
+  its own. The `skip()` calls stand for what the old tiles drew from the common one: leave them, or
+  every texture painted after the atlas changes.
+- The wind is `gustAt(x, z, t)` in `src/gfx/shading.js`, once in JS and once in GLSL with the same
+  numbers: change both (`npm run check:shaders` compares them). In a shader, `windIn(instanceMatrix)` is its direction for a turned copy.
+- The forest floor's litter (`src/gfx/floor.js`) is laid square by square as you come near, one square
+  a layer a frame, and dropped when you are 60 m out of its reach (`drop` in `instancing.js`; the plants
+  of the banks likewise); `render()` some 40 times after a jump, as for the grass. What lies
+  where follows the trees: `speciesOf`, and `soilAt` (`src/world.js`) for the colour of the ground.
+- The soil itself, within 26 m, is `forestSoil` (`src/gfx/textures.js`: needles in one half, leaves in the other,
+  2 m a repeat), laid by the ground's shader where the mesh's `soil` attribute says forest (`src/gfx/terrain.js`).
+  From 47 m on the ground takes a second colour, `afar` (woods by their undergrowth, meadows as dark as their grass),
+  and the land outside the map (`beyond`) is mottled like crowns and sinks into the colour under the horizon
+  (`landAfar`, `landBeyond`): judge a change to the ground's colours from both near and far.
+- `window.ardf.life` (`src/gfx/life.js`) moves the leaves, butterflies and birds on without waiting:
+  `life.step(seconds)`, then `render()`; `life.counts` says what is alive, `life.meshes` hides a kind.
+  Midges and wind run on the wall clock in the shaders: replace `performance.now` in the page to
+  hold it still or set it.
+- `life` also has the splashes (`drops`, `rings`) and the motes in the sunbeams. A splash comes when
+  `S.stepDist` starts over: hold W in `ardf.keys`, then `update(1 / 60)` and `life.step(1 / 60)` in
+  turn. How many there are goes by `splash` and `motes` in `src/gfx/quality.js`. Look for motes in a wood, facing the sun.
+- The clouds' shade on the land is in every lit material by way of three.js's own light chunks
+  (`src/gfx/stage.js`, "clouds"), not in `dress()`. The sky and the shade use one GLSL function;
+  `skyCloud` in JS must bend the sky as the sky shader does (`npm run check:shaders`). An unlit
+  material gets no shade by itself. `ardf.stage.clouds.shade = 0` and `render()` turns it off, to compare.
+- How dark the shade is, is set by `shadeLight` in `src/gfx/stage.js` (more is lighter; `ardf.stage.shadeLight.value = 0` and
+  `render()` shows the shade without it). The end of `dress()` adds that much sky light, and dulls the greens, only where
+  the sun is kept off: in a wood in full, in the open a tenth. Water and the receiver do not take part.
+- A uniform that all materials share goes through `THREE.UniformsUtils.clone`, which `stage.js` wraps:
+  three.js would otherwise give each material a copy of its own.
+- Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
+  the canvas keeps an alpha channel that `src/gfx/finish.js` reads and then fills in.
+- The HUD (`src/hud.js`, styles in `index.html`) writes to the page only when a value has changed: use
+  its `text()` and `style()` helpers. It is sized in em from the window. `updateHud` runs in `update()`;
+  the compass and map are drawn by `frame()`, so after stepping call `ardf.drawCompass()` and
+  `ardf.drawMap()` before a screenshot. The pane may hold back CSS fades and `resize` while hidden.
+- H lists the keys in a race. The list also shows for the first 25 s, unless it was once put away
+  with H in that time, or in the settings (`foxhunt:keys` in localStorage).
+- The menus are `#overlay` in `index.html`, driven by `src/menu.js`; `src/main.js` holds what their
+  buttons do to the race. `#overlay[data-screen]` is `loading`, `menu`, `paused`, `finished` or `failed`,
+  and `.onMenu`, `.onPaused`, `.onEither` (those two), `.onFinished` … mark what belongs to which. Beside
+  it, one `.pane` at a time: `guide`, `keyTable`, `legend`, `settings` (`[data-pane=…]` opens it, Esc closes it).
+  While a menu is up the HUD is hidden, all but its messages; one that is only about the running race
+  (`showToast(text, true)`) goes too. `ardf.begin(mode)` starts or resumes a race
+  without clicking (on the result screen it loads a new course instead); by hand it is `[data-start]`, `[data-new]`, `[data-again]`. On the start screen
+  `[data-start]` first looks at the course field (`takeCourse()`): with another course typed there it opens that
+  one's start screen, with nonsense it says so, and neither starts a race. `begin()` does not look at the field.
+- Leaving the page pauses a running race: on `blur` of the window, and when the tab turns hidden. Only the
+  event counts, not how the page is when it loads, so a pane that is hidden or unfocused all along runs on. A pane
+  that had the focus (a `computer` click gives it) or was on screen can lose it half-way: then
+  `ardf.S.state` is `paused` and `ardf.S.left` is true (false for a pause by Esc), and the race clock
+  stands still. `ardf.begin(ardf.S.mode)` goes on.
+- What a run counts as (`S.assisted`, `S.tested`) is marked only while `S.state` is `running`, or on Resume. T in a
+  pause or on the start screen presses the other mode button, and does nothing where those are not shown. X (test mode) works
+  in a race, on those two screens, and wherever the settings are open; not on the result or failure screen.
+- Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `auto`, `volume`,
+  `mouse` (times `CFG.mouseSens`), `receiver`, `keys`, `test`, `guide` (`seen` once How to play has been closed
+  or a race started; until then it stands open), and `<format>:<seed>:<mode>` for a best run. The browser
+  keeps them between test runs: clear what you changed, `foxhunt:test` above all.
+- The page starts at `src/boot.js`, which imports the game in five parts with a pause after each, so that the
+  loading screen can be drawn. The parts must stay a beginning of the order in which `src/main.js` would
+  run the modules anyway: `rng` is shared, and drawing from it in another order gives other colours.
+  The build is one file all the same (`codeSplitting: false`), and the dev server asks for all modules at once.
+- `src/fail.js` has the screen for a browser without WebGL 2, for an error while loading and for a lost
+  picture. To see them: make `getContext` return null before the modules run; throw in a module;
+  `ardf.stage.renderer.forceContextLoss()`. A lost picture is not taken back, only reloaded.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
+- Test mode (`?test=1`, the X key, or the settings): endless stamina, a 14 m/s sprint and every fox
+  shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
+  (that also takes `test=1` out of the address).
+- `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
+- The receiver model (`src/gfx/receiverModel.js`) shows what the player has set (gain, sense, foxes or beacon)
+  and nothing of the signal, in either mode: Simulation has only ears. Its bob and lag are for the eye:
+  `moveReceiver(dt)`, called in `update()`, reads the state and writes none of it. Keep the sideways turn
+  (`LAG.yaw`, 1.5°) small, or it would seem to point where the null is not.
+- All that is printed, painted or worn on a receiver is one picture, `receiverSkin()` at the end of
+  `src/gfx/textures.js`, laid out by `SKIN`. Both use one shader, which also works out the receiver's shadow on
+  itself from plain shapes (`shades` in `rod` and `loop`: change them with the body). It is drawn in front of
+  everything by its depth, so nothing in the world can cut into it, or cover it.
+- `?quality=auto|high|medium|low` sets how much the picture may cost (`src/gfx/quality.js`; the row
+  "Graphics" in the settings, and the choice is remembered, so say `&quality=high` when comparing views).
+  `high` is the full picture. Lower levels have fewer pixels, a smaller shadow square, thinner grass
+  that reaches less far, and simple trees, undergrowth and ferns sooner; `low` has no glow, sun shafts
+  or grading. The brush in a thicket is an obstacle and stays whole.
+- `window.ardf.quality`: `level`, `mode`, `settings`, `set(mode)`, and `feed(ms, hidden)`, which takes the
+  time of one race frame: call it with made-up times to drive the automatic mode. That mode goes down
+  a level after 3 s under 40 frames a second (plus 2 s it ignores at the start and after a change), and
+  tries the next level up after 45 s of full speed, each level once only. If the lowest is slow too, it
+  goes to the highest one that was as fast (a 30 Hz cap, a slow processor) and takes that for full speed.
+  Where it settled is `foxhunt:auto` (`medium`, or `high 33.3` with the ms a frame took), and the next
+  page starts there: clear it after driving `feed`. `quality.set('auto')` starts again from `high`.
+- A level may change nothing that needs a new shader, and `follow(fn)` is how a module hears of a
+  change. For a material that dissolves with distance, `reach` in `dress()` shrinks the fade and the
+  range `instances()` draws it in together.
+- `gl.finish()` does not wait for the GPU here: time it with `EXT_disjoint_timer_query_webgl2`.
 - A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`.
 
 ## Conventions
 
-- World generation is deterministic per seed: draw only from `rng` / `noise` in `src/config.js`.
-- `src/world.js` is data only (no rendering); `src/scene.js` draws it.
+- World generation is deterministic per seed: draw only from `rng` / `noise` in `src/config.js`,
+  or from a source of its own made from the seed (`mulberry32(seed ^ …)`, as the pools do).
+- `src/world.js` is data only (no rendering); `src/scene.js` and `src/gfx/` draw it.
+- No image or model files: textures are painted in `src/gfx/textures.js`, shapes are built in code.
+- The installed Three.js is r188. Check `node_modules/three/src` before relying on an API from
+  memory (for example `PCFSoftShadowMap` is still exported, but only gives a warning and `PCFShadowMap`).
 - Two modes must keep working: Arcade (assists) and Simulation (clock, compass and audio only:
   no signal meter, no on-air display, no position or found foxes on the map).

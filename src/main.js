@@ -1,24 +1,26 @@
 // Entry point: input, the race flow (start, pause, finish) and the frame loop.
 
-import { CFG, FORMAT, FOX_COLORS, COURSE_COLOR, PENCIL, MUTED, seed, formatName, query } from './config.js';
+import { CFG, FOX_COLORS, COURSE_COLOR, PENCIL, seed, query } from './config.js';
 import * as world from './world.js';
+import * as plants from './gfx/plants.js';
+import { FINISH } from './gfx/finish.js';
+import { quality } from './gfx/quality.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
-import { canvas, resize, render } from './scene.js';
+import { canvas, resize, render, renderStats, reportShaders, stage, life } from './scene.js';
+import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
-import { $, fmt, showToast, drawCompass, updateHud } from './hud.js';
+import { $, showToast, drawCompass, updateHud, toggleKeys } from './hud.js';
+import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
+import { pictureLost } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
 
 const { foxes, finish, course } = world;
 
 // ───────────────────────── Receiver controls, map plotting ─────────────────────────
 const setGain = d => { S.gainDb = Math.max(CFG.gainMin, Math.min(CFG.gainMax, S.gainDb + d)); };
-function setVolume(v) {
-  CFG.volume = Math.max(0.01, Math.min(1, v));
-  if (S.audio) S.audio.master.gain.value = MUTED ? 0 : CFG.volume;
-  showToast(`Volume ${Math.round(CFG.volume * 100)}%`);
-}
+function turnVolume(by) { setVolume(CFG.volume * by); showToast(`Volume ${Math.round(CFG.volume * 100)}%`); }
 
 function plotBearing() {
   if (S.state !== 'running' || S.placing) return;
@@ -30,7 +32,7 @@ function plotBearing() {
     S.placing = { yaw: player.yaw }; S.ghost = null;
     document.body.classList.add('placing');
     setMapLarge(true);
-    document.exitPointerLock?.();
+    if (document.pointerLockElement === canvas) giveMouseBack();
   }
 }
 function endPlacing(relock) {
@@ -49,39 +51,57 @@ mapEl.addEventListener('mousedown', e => {
 
 // ───────────────────────── Keyboard and mouse ─────────────────────────
 addEventListener('keydown', e => {
+  if (e.target instanceof HTMLInputElement && e.target.type === 'text' && e.code !== 'Escape') return;    // typing a course number
+  const running = S.state === 'running';
   // While running, Tab and Space belong to the game. This has to cover the repeats of a held key
   // too, or the browser moves keyboard focus off the page on the first repeat.
-  if (S.state === 'running' && (e.code === 'Tab' || e.code === 'Space')) e.preventDefault();
-  if (e.repeat) { if (e.code === 'KeyQ') setGain(-CFG.gainStep); if (e.code === 'KeyE') setGain(CFG.gainStep); return; }
+  if (running && (e.code === 'Tab' || e.code === 'Space')) e.preventDefault();
+  if (!running && (e.ctrlKey || e.metaKey || e.altKey)) return;      // in a menu, Ctrl+V and the like are the browser's
+  if (e.repeat) { if (running && e.code === 'KeyQ') setGain(-CFG.gainStep); if (running && e.code === 'KeyE') setGain(CFG.gainStep); return; }
   keys.add(e.code);
   switch (e.code) {
-    case 'KeyQ': setGain(-CFG.gainStep); break;
-    case 'KeyE': setGain(CFG.gainStep); break;
-    case 'KeyB': S.channel = S.channel === 'foxes' ? 'beacon' : 'foxes'; break;
-    case 'Minus': case 'NumpadSubtract': setVolume(CFG.volume / 1.4); break;
-    case 'Equal': case 'NumpadAdd': setVolume(CFG.volume * 1.4); break;
-    case 'Space': e.preventDefault(); plotBearing(); break;
-    case 'KeyZ': bearings.pop(); break;
+    // the receiver and the map, which are only on the screen during a race
+    case 'KeyQ': if (running) setGain(-CFG.gainStep); break;
+    case 'KeyE': if (running) setGain(CFG.gainStep); break;
+    case 'KeyB': if (running) S.channel = S.channel === 'foxes' ? 'beacon' : 'foxes'; break;
+    case 'Space': plotBearing(); break;
+    case 'KeyZ': if (running) bearings.pop(); break;
     case 'Tab':                                    // open and close the big map
-      if (S.state !== 'running') break;
-      e.preventDefault();
+      if (!running) break;
       if (S.placing) endPlacing(true); else setMapLarge(!mapIsLarge());
       break;
-    case 'Escape':                                 // with the map open, Esc only closes it
-      if (S.placing) endPlacing(true); else if (mapIsLarge()) setMapLarge(false);
+    case 'KeyH': if (running) toggleKeys(); break;
+    // the game, race or no race
+    case 'Escape': escape(); break;
+    case 'Minus': case 'NumpadSubtract': turnVolume(1 / 1.4); break;
+    case 'Equal': case 'NumpadAdd': turnVolume(1.4); break;
+    case 'KeyT':                                   // where there is a choice of mode on the screen, T presses the other button
+      if (running) setMode(S.mode === 'arcade' ? 'sim' : 'arcade');
+      else if (['menu', 'paused'].includes(screen())) $('modes').querySelector('[aria-pressed=false]').click();
       break;
-    case 'KeyT': setMode(S.mode === 'arcade' ? 'sim' : 'arcade'); break;
-    case 'KeyR': newCourse(); break;
+    case 'KeyR': if (!e.ctrlKey && !e.metaKey) newCourse(); break;
+    case 'KeyX':                                   // where the page shows what it did: the mark in a race, the note under Start and Resume, the switch in the settings
+      if (running || ['menu', 'paused'].includes(screen()) || !$('settings').hidden) setTest(!S.test);
+      break;
+    case 'KeyV': setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Receiver: ferrite rod' : 'Receiver: loop'); break;
   }
 });
 addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); mouseSenseL = mouseSenseR = false; });
+// Leaving the page (another window, another tab) pauses the race. Only the leaving itself counts: a
+// page that was never in front, as in automated checks, runs on.
+function leave() {
+  keys.clear(); mouseSenseL = mouseSenseR = false;
+  if (S.state === 'running') { pause(); S.left = true; }
+}
+addEventListener('blur', leave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
 addEventListener('wheel', e => { if (S.state === 'running') setGain(-Math.sign(e.deltaY) * CFG.gainStep); }, { passive: true });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
   if (document.pointerLockElement !== canvas || S.state !== 'running') return;
-  player.yaw -= e.movementX * CFG.mouseSens;
-  player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - e.movementY * CFG.mouseSens));
+  const turn = CFG.mouseSens * CFG.mouseScale;
+  player.yaw -= e.movementX * turn;
+  player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - e.movementY * turn));
 });
 // The two mouse buttons are the two sense buttons: left turns the receiver left, right turns it right.
 let mouseSenseL = false, mouseSenseR = false;
@@ -95,42 +115,69 @@ canvas.addEventListener('mousedown', e => {
 });
 addEventListener('mouseup', e => { if (e.button === 0) mouseSenseL = false; if (e.button === 2) mouseSenseR = false; });
 
+// The browser may refuse: it does for about a second after Esc, for one. The race goes on, and the next click asks again.
 function lockPointer() {
-  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+  const refused = () => { if (S.state === 'running' && !S.placing) showToast('Click to look around', true); };
+  try { canvas.requestPointerLock()?.catch?.(refused); } catch { /* ignore */ }
 }
 // Esc releases the mouse, and the browser does not let a page stop that. With the big map open it
 // only closes the map and the race goes on (the next click takes the mouse back); otherwise it pauses.
+let released = -Infinity;
+let letGo = -Infinity;             // when the game itself last let the mouse go, for a bearing or a menu: that release may come late, and is no Esc
+function giveMouseBack() { letGo = performance.now(); document.exitPointerLock(); }
 document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement === canvas || S.state !== 'running' || S.placing) return;
-  if (mapIsLarge()) { setMapLarge(false); showToast('Map closed · click to look around'); } else pause();
+  if (document.pointerLockElement === canvas) {
+    // The browser answers late: by now a menu may be up, or a bearing being placed, and both need the cursor.
+    if (S.state !== 'running' || S.placing) giveMouseBack();
+    return;
+  }
+  released = performance.now();
+  const ours = released - letGo < 1000;
+  letGo = -Infinity;
+  if (S.state !== 'running' || S.placing) return;
+  if (ours) { showToast('Click to look around', true); return; }
+  if (mapIsLarge()) { setMapLarge(false); showToast('Map closed · click to look around', true); } else pause();
 });
+// Esc as a key press. While the mouse is held it is the release above that counts, even in a browser that sends both.
+function escape() {
+  if (S.state !== 'running') { closePane(); return; }
+  if (S.placing) { endPlacing(true); return; }
+  if (document.pointerLockElement === canvas || performance.now() - released < 300) return;
+  if (mapIsLarge()) setMapLarge(false); else pause();
+}
 
 // ───────────────────────── Race flow ─────────────────────────
-const overlay = $('overlay');
+const racing = () => S.state === 'running' || S.state === 'paused';
+const screen = () => $('overlay').dataset.screen;                 // the menu that is up; during a race, the last one that was
 function setMode(m) {
   if (S.placing) endPlacing(true);
   S.mode = m;
+  if (m === 'arcade' && S.state === 'running') S.assisted = true;
   document.body.classList.toggle('arcade', m === 'arcade');
+  chooseMode(m);
   try { history.replaceState(null, '', query(seed, m)); } catch { /* file:// */ }
 }
 setMode(S.mode);
 
 function begin(m) {
+  if (S.state === 'lost') return;
   if (S.state === 'finished') { newCourse(); return; }
   setMode(m);
   lockPointer();
   if (!S.audio) S.audio = initAudio();
   S.audio.ctx.resume();
-  if (S.state === 'menu') { S.raceStart = S.audio.t0; $('formats').style.display = 'none'; }
-  S.state = 'running';
-  overlay.classList.add('hide');
+  if (S.state === 'menu') S.raceStart = S.audio.t0;
+  S.state = 'running'; S.left = false;
+  // What a run counts as goes by what was on while it was run. Whatever was only tried in a menu costs nothing.
+  if (m === 'arcade') S.assisted = true;
+  if (S.test) S.tested = true;
+  hideMenus();
 }
 function pause() {
+  if (S.placing) endPlacing(false);
   S.state = 'paused';
   S.audio?.ctx.suspend();
-  $('title').textContent = 'Paused';
-  $('btnA').textContent = 'Continue · Arcade'; $('btnS').textContent = 'Continue · Simulation';
-  overlay.classList.remove('hide');
+  showScreen('paused');
 }
 function finishRace() {
   S.finalTime = clock() - S.raceStart;
@@ -139,26 +186,34 @@ function finishRace() {
   beep(1320, 0.5);
   setTimeout(() => S.audio?.ctx.suspend(), 900);
   document.exitPointerLock?.();
-  const found = S.punches.length, over = S.finalTime > course.limitMin * 60;
-  $('title').textContent = over ? 'Over the time limit' : found === CFG.foxCount ? 'Clean run' : 'Finished';
-  $('result').textContent = `${found} of ${CFG.foxCount} foxes · ${fmt(S.finalTime)}${over ? ` (limit ${course.limitMin}:00, not classified)` : ''}`
-    + ` · ${FORMAT.label} · ${S.mode === 'sim' ? 'Simulation' : 'Arcade'}`;
-  $('splits').textContent = [...S.punches.map(p => `${p.code} ${fmt(p.t)}`), `finish ${fmt(S.finalTime)}`].join(' · ');
+  const found = S.punches.length, time = S.finalTime, over = time > course.limitMin * 60;
+  // A run is a Simulation run only if the assists were off all the way from the start.
+  const mode = S.assisted ? 'arcade' : 'sim';
   // Classification as in a real race: more foxes first, then the faster time; over the limit does
   // not count. With nobody else on the course yet, the result to beat is your own best on it.
-  const key = `foxhunt:${formatName}:${seed}:${S.mode}`, read = () => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
-  const best = read(), better = !over && (!best || found > best.found || (found === best.found && S.finalTime < best.time));
-  if (better) try { localStorage.setItem(key, JSON.stringify({ found, time: S.finalTime })); } catch { /* storage off */ }
-  $('best').textContent = over ? '' : !best ? 'First classified run on this course.'
-    : better ? `New best on this course (was ${best.found} foxes · ${fmt(best.time)}).`
-    : `Your best on this course: ${best.found} foxes · ${fmt(best.time)}.`;
-  $('btnA').textContent = 'New course'; $('btnS').style.display = 'none';
-  overlay.classList.remove('hide');
+  const was = readBest(mode), better = !over && !S.tested && (!was || found > was.found || (found === was.found && time < was.time));
+  if (better) keepBest(mode, { found, time });
+  showResult({ found, time, over, mode, was, better });
+  showScreen('finished');
 }
 function newCourse() {
-  location.href = location.pathname + query((Math.random() * 1e9) >>> 0, S.mode);
+  location.href = location.pathname + query((Math.random() * 1e9) >>> 0, chosenMode());
 }
-for (const b of document.querySelectorAll('#overlay button[data-mode]')) b.addEventListener('click', () => begin(b.dataset.mode));
+const onClick = (selector, fn) => { for (const b of document.querySelectorAll(selector)) b.addEventListener('click', fn); };
+onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) begin(chosenMode()); });     // the mouse and the sound may only be taken inside the click
+onClick('[data-new]', newCourse);
+onClick('[data-again]', () => { location.href = location.pathname + query(seed, S.mode); });
+onClick('#modes button', () => { if (S.state === 'menu') setMode(chosenMode()); });
+
+// The picture lost (fail.js), now or already while loading (boot.js): there is no race without it.
+if (screen() === 'failed') S.state = 'lost';
+canvas.addEventListener('webglcontextlost', () => {
+  const wasRacing = racing();
+  S.state = 'lost';
+  S.audio?.ctx.suspend();
+  document.exitPointerLock?.();
+  pictureLost(wasRacing);
+});
 
 // ───────────────────────── Loop ─────────────────────────
 function update(dt) {
@@ -172,6 +227,7 @@ function update(dt) {
   S.senseDir = (mouseSenseL || keys.has('KeyF')) ? 1 : (mouseSenseR || keys.has('KeyG')) ? -1 : 0;
   S.sense = S.senseDir !== 0;
   S.rxAngle += (S.senseDir * Math.PI / 2 - S.rxAngle) * Math.min(1, dt * 11);
+  moveReceiver(dt);                                // the model in the picture, not the antenna
 
   // punch
   foxes.forEach((f, i) => {
@@ -180,7 +236,7 @@ function update(dt) {
     S.punches.push({ code: f.code, t: clock() - S.raceStart });
     $('dot' + i).classList.add('found');
     beep(1760, 0.12);
-    showToast(S.mode === 'arcade' ? `Fox ${i + 1} (${f.code}) found` : 'Punched');
+    showToast(S.mode === 'arcade' ? `Fox ${i + 1} (${f.code}) found` : 'Fox found', true);
   });
   if (Math.hypot(finish.x - player.x, finish.z - player.z) < CFG.finishRadius) { finishRace(); return; }
 
@@ -194,13 +250,22 @@ addEventListener('resize', resize); resize();
 let last = performance.now(), frameCount = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (S.state === 'running') update(dt);
+  const gap = now - last, dt = Math.min(0.05, gap / 1000); last = now;
+  if (S.state === 'running') { quality.feed(gap); update(dt); }
+  const drawn = frameCount ? 0 : performance.now();
   render();
-  if (S.placing || ++frameCount % 3 === 0) drawMap();   // the map is a big canvas; 20 Hz is plenty
+  if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); setTimeout(reportShaders, 3000); ready(); }
+  if (S.placing || ++frameCount % 3 === 0) drawMap();   // at most 20 Hz, and only when something on it has changed
   drawCompass();
 }
 requestAnimationFrame(frame);
 
+// The start screen comes up with the first picture. A page nobody is looking at has no frames, so there it does not wait for one.
+function ready() { if (S.state === 'menu' && $('overlay').dataset.screen === 'loading') showScreen('menu'); }
+setTimeout(ready, 500);
+
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, world, player, keys, bearings, begin, update, render, receiverLevel, activeFox, surfaceAt };
+window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, quality, receiverLevel, activeFox, surfaceAt, drawCompass, drawMap };
+
+import { lap, laps } from './config.js';
+lap('start');

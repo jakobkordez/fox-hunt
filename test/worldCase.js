@@ -1,0 +1,124 @@
+// One case of `npm test`, run in a worker of its own: a worker has its own globals and its own copy
+// of every module, so each case gets a world made from scratch. Sends back what it found (see run.js).
+
+import { createHash } from 'node:crypto';
+import { parentPort, workerData } from 'node:worker_threads';
+
+// What src/config.js reads from the browser. It has to be there before the module is imported.
+globalThis.location = { search: `?seed=${workerData.seed}&course=${workerData.course}&mode=arcade&mute=1` };
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+
+const { FORMAT, HALF, rng } = await import('../src/config.js');
+const world = await import('../src/world.js');
+const next = rng();                                // first thing, before anything here could draw from it
+
+// ── the pieces: everything a seed fixes, each hashed by itself ──
+const grid = (step, fn) => {                       // over all the ground there is, the land beyond the map included
+  const out = [];
+  for (let z = -world.EXT; z <= world.EXT; z += step) for (let x = -world.EXT; x <= world.EXT; x += step) out.push(fn(x, z));
+  return out;
+};
+// Pools are hollows in the ground and always lie in a marsh, so the ground there is a piece of its
+// own: a change to the pools then leaves "ground" alone. (The marsh's ragged edge reaches 1.3 r, and
+// a pool's hollow some metres beyond its middle.)
+const byMarsh = (x, z) => world.marshes.some(m => Math.hypot(x - m.x, z - m.z) < m.r * 1.3 + 8);
+const STEP = 7;                                    // not a multiple of the 5 m ground grid, so samples fall all over its cells
+const marshGround = [];
+for (const m of world.marshes) for (let z = -m.r * 1.3; z <= m.r * 1.3; z += 1.5) for (let x = -m.r * 1.3; x <= m.r * 1.3; x += 1.5) marshGround.push(world.groundAt(m.x + x, m.z + z));
+
+const line = pts => pts.map(p => [p.x, p.z]);
+const pieces = {
+  hills: world.hills,
+  gullies: world.gullies,
+  heights: [world.heightRange, ...grid(STEP, world.heightAt)],
+  ground: grid(STEP, (x, z) => byMarsh(x, z) ? null : world.groundAt(x, z)),
+  'ground in marshes': marshGround,
+  start: [world.start, world.startHeading],
+  finish: [world.finish],
+  beacon: [world.beacon],
+  corridors: world.corridors,
+  foxes: world.foxes.map(f => ({ x: f.x, z: f.z, code: f.code })),
+  'course length': [world.course],
+  trails: world.trails.map(t => ({ type: t.type.name, pts: line(t.pts) })),
+  streams: world.streams.map(line),
+  'stream levels': world.streams.map(s => s.map(p => [p.bed, p.y, p.under, p.ford])),
+  crossings: world.crossings,
+  marshes: world.marshes,
+  pools: world.pools,
+  vegetation: grid(STEP, world.vegClass),
+  trees: world.trees,
+  ferns: world.ferns,
+  reeds: world.reeds,
+  boulders: world.boulders,
+  cabins: world.cabins,
+  outbuildings: world.outbuildings,
+  footprints: world.blocks,
+  stands: world.stands,
+  'log stacks': world.logStacks,
+  'fence lines': world.fenceLines,
+  'fence posts': world.fencePosts,
+  'fence rails': world.fenceRails,
+  'next rng': [Math.round(next * 1e9)],
+};
+// The other data world.js exports: constants, and what is worked out from the pieces above.
+const NOT_HASHED = ['BENCH', 'BUILDINGS', 'CHANNEL', 'POOL', 'TRAIL_TYPES', 'GRID', 'EXT', 'GN', 'GN1', 'GH', 'benchCells', 'obstacles'];
+
+// Numbers are rounded to a thousandth (1 mm, for lengths) before they are hashed, so that harmless
+// floating-point noise between machines or versions of Node does not count as a change. (A number that
+// lies right on the edge between two thousandths can still tip over: with noise around 1e-12 that is
+// very unlikely, with 1e-9 it happens to about one number in the whole test.)
+const problems = [], hashes = {};
+for (const [name, items] of Object.entries(pieces)) {
+  let bad = 0;
+  const text = JSON.stringify(items, (key, v) => {
+    if (typeof v !== 'number') return v === undefined ? 'undefined' : v;
+    if (!Number.isFinite(v)) { bad++; return String(v); }
+    return Math.round(v * 1000) || 0;              // || 0: no minus zero
+  });
+  if (bad) problems.push({ rule: 'finite', text: `${bad} NaN or infinite numbers in ${name}` });
+  hashes[name] = { count: items.length, hash: createHash('sha256').update(text).digest('hex').slice(0, 16) };
+}
+const place = p => `${p.x.toFixed(1)},${p.z.toFixed(1)}`;
+for (const name of ['start', 'finish', 'beacon', 'foxes']) hashes[name].at = pieces[name].filter(p => typeof p === 'object').map(place).join('  ');   // for people to read
+
+// ── rules every course keeps ──
+const { foxes, start, finish, beacon, trailEdge, groundAt } = world;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const onMap = p => Math.abs(p.x) <= HALF && Math.abs(p.z) <= HALF;
+const rule = (name, ok, text) => { if (!ok) problems.push({ rule: name, text }); };
+rule('five foxes', foxes.length === 5, `${foxes.length} foxes`);
+rule('start on map', onMap(start), `start at ${place(start)}`);
+rule('finish on map', onMap(finish), `finish at ${place(finish)}`);
+foxes.forEach((f, i) => {
+  rule('foxes on map', onMap(f), `${f.code} at ${place(f)}`);
+  const edge = trailEdge(f.x, f.z, 2);
+  rule('foxes off trails', edge > 0, `${f.code} stands on a trail, ${(-edge).toFixed(1)} m in from its edge`);
+  for (const g of foxes.slice(i + 1)) {            // the generator's own rule, which it may bend on a course too tight to keep it
+    const d = dist(f, g);
+    rule('foxes apart', d > FORMAT.foxApart, `${f.code} and ${g.code} are ${d.toFixed(1)} m apart, less than ${FORMAT.foxApart} m`);
+  }
+});
+// Nothing that was set down before the marsh pools stands in one.
+for (const [name, list] of Object.entries({ boulder: world.boulders, fern: world.ferns, fox: foxes, beacon: [beacon], start: [start], finish: [finish] }))
+  for (const p of list) rule('nothing in a pool', !world.poolAt(p.x, p.z), `${name} in a pool at ${place(p)}`);
+for (const b of world.blocks) for (const s of [-1, 0, 1]) for (const t of [-1, 0, 1]) {      // corners, walls and middle
+  const lx = s * b.hw, lz = t * b.hd, x = b.x + lx * b.cos + lz * b.sin, z = b.z - lx * b.sin + lz * b.cos;
+  rule('nothing in a pool', !world.poolAt(x, z), `a building or stand in a pool at ${place({ x, z })}`);
+}
+for (const t of world.trails) for (const p of t.pts) rule('trails outside walls', !world.inBlock(p.x, p.z), `a ${t.type.name} runs through a wall at ${place(p)}`);
+for (const p of world.fencePosts) rule('fences outside walls', !world.inBlock(p.x, p.z), `a fence post in a wall at ${place(p)}`);
+// A stream is open water or it runs under a trail; what counts as water to step in is never the dry trail above or beside it.
+for (const pts of world.streams) pts.forEach((p, i) => {
+  if (!p.under) rule('streams open', groundAt(p.x, p.z) < p.y + 0.1, `the ground is ${(groundAt(p.x, p.z) - p.y).toFixed(2)} m above the water at ${place(p)}`);
+  const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = dist(a, b) || 1;
+  for (const s of [-1, -0.5, 0.5, 1]) {
+    const x = p.x - (b.z - a.z) / l * s, z = p.z + (b.x - a.x) / l * s;
+    if (world.waterAt(x, z) && world.trailTypeAt(x, z)) rule('trails dry', groundAt(x, z) < Math.max(a.y, p.y) + 0.25, `a trail counts as stream at ${place({ x, z })}`);
+  }
+});
+// New world data must not slip past this test unseen.
+const used = new Set([...Object.values(pieces), world.start, world.finish, world.beacon, world.startHeading, world.course, world.heightRange, world.trails, world.streams, world.foxes]);
+for (const [name, v] of Object.entries(world))
+  rule('all data covered', typeof v === 'function' || used.has(v) || NOT_HASHED.includes(name), `world.js exports \`${name}\`, which no piece hashes: add it to pieces (or NOT_HASHED) in test/worldCase.js`);
+
+parentPort.postMessage({ hashes, problems });

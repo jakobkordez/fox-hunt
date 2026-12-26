@@ -5,6 +5,35 @@ const params = new URLSearchParams(location.search);
 export const seed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : ((Math.random() * 1e9) >>> 0);
 export const initialMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 export const MUTED = params.has('mute');
+// What the player has chosen is remembered in localStorage, under foxhunt:<name>. Where there is a
+// URL parameter for the same thing, the URL wins.
+export const stored = name => { try { return localStorage.getItem('foxhunt:' + name); } catch { return null; } };
+export const keep = (name, value) => { try { localStorage.setItem('foxhunt:' + name, value); } catch { /* storage off */ } };
+const storedNumber = (name, min, max, otherwise) => { const v = parseFloat(stored(name)); return v >= min && v <= max ? v : otherwise; };
+// Which receiver you carry, which is a look only: ?rx=rod|loop.
+export const keepReceiver = rx => keep('receiver', rx);
+export const initialReceiver = ['rod', 'loop'].includes(params.get('rx')) ? params.get('rx') : stored('receiver') === 'loop' ? 'loop' : 'rod';
+// How much the picture may cost (src/gfx/quality.js): ?quality=auto|high|medium|low.
+const QUALITIES = ['auto', 'high', 'medium', 'low'];
+export const keepQuality = q => keep('quality', q);
+export const initialQuality = [params.get('quality'), stored('quality')].find(q => QUALITIES.includes(q)) ?? 'auto';
+
+// How long each stage of loading took: laps[i] = [what had just finished, milliseconds since the page opened].
+export const laps = [];
+export const lap = name => laps.push([name, Math.round(performance.now())]);
+lap('page and libraries');
+export const TEST = params.has('test');          // ?test=1 starts in test mode (X, or the settings, switch it), and has shader errors read as they happen
+export const initialTest = TEST || stored('test') === 'on';
+let testInUrl = TEST;
+// Switching test mode off takes it out of the page's address too, or a reload or the next course would start with it again.
+export function keepTest(on) {
+  keep('test', on ? 'on' : 'off');
+  if (on || !testInUrl) return;
+  testInUrl = false;
+  const url = new URL(location.href);
+  url.searchParams.delete('test');
+  try { history.replaceState(null, '', url); } catch { /* file:// */ }
+}
 
 // The two race formats. Both have five foxes taking turns on one frequency. The distances are the
 // course-setting rules: how far a fox must be from the start, from the other foxes and from the
@@ -12,34 +41,38 @@ export const MUTED = params.has('mute');
 export const FORMATS = {
   sprint: {
     label: 'Sprint', worldSize: 800, slotSeconds: 12, foxFromStart: 150, foxApart: 130, foxFromBeacon: 130,
-    cabins: 3, boulders: 16, junctions: 8, links: 4, spurs: 6, streams: 3, marshes: 2, fences: 3,
+    cabins: 3, boulders: 16, junctions: 8, links: 8, spurs: 6, streams: 3, marshes: 2, fences: 3, hills: 2, gullies: 1, stands: 3, logStacks: 4,
   },
   classic: {
     label: 'Classic', worldSize: 1600, slotSeconds: 60, foxFromStart: 500, foxApart: 280, foxFromBeacon: 280,
-    cabins: 6, boulders: 60, junctions: 30, links: 14, spurs: 22, streams: 9, marshes: 6, fences: 10,
+    cabins: 6, boulders: 60, junctions: 30, links: 28, spurs: 22, streams: 9, marshes: 6, fences: 10, hills: 6, gullies: 3, stands: 8, logStacks: 12,
   },
 };
 export const formatName = params.get('course') === 'classic' ? 'classic' : 'sprint';
 export const FORMAT = FORMATS[formatName];
-export const query = (s, m, c = formatName) => `?seed=${s}&mode=${m}&course=${c}${MUTED ? '&mute=1' : ''}`;
+export const query = (s, m, c = formatName) => `?seed=${s}&mode=${m}&course=${c}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}`;
 
 export const CFG = {
   worldSize: FORMAT.worldSize,       // metres, square
-  relief: 120,           // metres between the lowest valley floor and the highest top, roughly
+  landRise: 34,          // metres the gentle ground rises and falls across the whole map
+  hillCount: FORMAT.hills, gullyCount: FORMAT.gullies,   // the few steep things set down on it
   foxCount: 5,
   slotSeconds: FORMAT.slotSeconds,   // each fox's time on air per cycle
+  foxOffTrail: [4, 12],  // metres: a fox stands this far from the edge of the nearest trail
   startCorridor: 50,     // metres of taped corridor out of the start
   finishCorridor: 60,    // metres of taped corridor from the beacon to the finish line
   limitPace: 1.3,        // m/s along the shortest route that still makes the time limit
   wpm: 12,
   toneHz: 700,
-  volume: 0.12,          // master output level, 0 … 1 (the - and + keys change it in game)
+  volume: storedNumber('volume', 0.01, 1, 0.12),   // master output level (the - and + keys and the settings change it)
   worldVolume: 0.8,      // footsteps, wind, birds and breathing, relative to the receiver
   runSpeed: 3.8,         // m/s, steady run in open forest on the flat
   sprintSpeed: 5.6,      // m/s with Shift held
+  testSprint: 14,        // m/s with Shift held in test mode, for getting round the map quickly
   walkSpeed: 2.0,        // m/s when exhausted
   keyTurnRate: 0.45,     // rad/s for arrow keys
-  mouseSens: 0.0018,     // rad per pixel
+  mouseSens: 0.0018,     // rad per pixel, times the player's own setting:
+  mouseScale: storedNumber('mouse', 0.25, 4, 1),
   punchRadius: 2.5,      // metres
   finishRadius: 4,
   gainMin: -40, gainMax: 24, gainStep: 2,   // dB
@@ -49,7 +82,8 @@ export const CFG = {
   // stamina: effort 0.45 is break-even; above it stamina drains, below it recovers
   staminaDrain: 0.065, staminaRecover: 0.16, climbEffort: 1.1,
   // world content
-  treeDensity: 0.023,    // candidate trees per square metre
+  treeDensity: 0.023,    // candidate trees per square metre: all of them grow in a thicket
+  forestFill: 0.6,       // the share of them that grow in forest you can run through
   cabinCount: FORMAT.cabins, boulderCount: FORMAT.boulders,
   junctionCount: FORMAT.junctions, extraLinks: FORMAT.links, spurCount: FORMAT.spurs,     // trail network size
   streamCount: FORMAT.streams, extraMarshes: FORMAT.marshes, fenceCount: FORMAT.fences,

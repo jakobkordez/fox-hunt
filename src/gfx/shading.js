@@ -1,0 +1,276 @@
+// Shader work shared by the ground and everything that grows on it: shade under the canopy,
+// crowns lit as one mass, sway in the wind, and a dithered change between a detailed tree and
+// its simple stand-in.
+
+import * as THREE from 'three';
+import { noise } from '../config.js';
+import { EXT, trees } from '../world.js';
+import { clock, shadowBox, shadeLight, renderer } from './stage.js';
+import { follow } from './quality.js';
+
+// ── canopy map: how much of the sky the trees close off, over the whole ground ──
+const N = 512, CELL = 2 * EXT / N;
+// Every point of `to` is the mean of the nine round it in `from`, or of as many as there are at the border.
+function soften(from, to, n) {
+  const some = (x, z) => {
+    let v = 0, count = 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const px = x + dx, pz = z + dz;
+      if (px >= 0 && pz >= 0 && px < n && pz < n) { v += from[pz * n + px]; count++; }
+    }
+    return v / count;
+  };
+  for (let k = 0; k < n; k++) { to[k] = some(k, 0); to[(n - 1) * n + k] = some(k, n - 1); to[k * n] = some(0, k); to[k * n + n - 1] = some(n - 1, k); }
+  for (let z = 1; z < n - 1; z++) for (let i = z * n + 1, end = z * n + n - 1; i < end; i++)
+    to[i] = (from[i - n - 1] + from[i - n] + from[i - n + 1] + from[i - 1] + from[i] + from[i + 1] + from[i + n - 1] + from[i + n] + from[i + n + 1]) / 9;
+}
+export const canopyMap = (() => {
+  const sum = new Float32Array(N * N);
+  for (const t of trees) {
+    const r = (t.cls === 2 ? 4.4 : 3.3) * t.k, area = Math.PI * r * r / (CELL * CELL);
+    const fx = (t.x + EXT) / CELL - 0.5, fz = (t.z + EXT) / CELL - 0.5, ix = Math.floor(fx), iz = Math.floor(fz), ax = fx - ix, az = fz - iz;
+    for (const [dx, dz, w] of [[0, 0, (1 - ax) * (1 - az)], [1, 0, ax * (1 - az)], [0, 1, (1 - ax) * az], [1, 1, ax * az]]) {
+      const x = ix + dx, z = iz + dz;
+      if (x >= 0 && z >= 0 && x < N && z < N) sum[z * N + x] += area * w;
+    }
+  }
+  let a = new Float32Array(N * N), b = new Float32Array(N * N);
+  for (let i = 0; i < a.length; i++) a[i] = Math.min(1, sum[i] * 1.5);
+  for (let pass = 0; pass < 2; pass++) { soften(a, b, N); [a, b] = [b, a]; }       // the shade of a wood has no hard edge
+  const bytes = new Uint8Array(N * N);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = Math.round(a[i] * 255);
+  const tex = new THREE.DataTexture(bytes, N, N, THREE.RedFormat);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+})();
+
+const shared = {
+  uCanopy: { value: canopyMap }, uCanopyScale: { value: 1 / (2 * EXT) }, uWind: clock,
+  uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up }, uShadowHalf: shadowBox.half, uShadeLight: shadeLight,
+};
+
+export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass on it
+// How open land differs from place to place, the same for the ground and for what grows there, so that
+// what you see far off is what you find when you come near. Each is 0 to 1.
+//   mown   cut not long ago: short, even and pale. It ends within a step or two, as a mown strip does
+//   long   standing hay
+//   dry    straw-coloured grass instead of deep green
+//   tawny  (marsh) last year's straw on the tussocks instead of dark, wet ground
+const slide = (v, from, to) => { const k = Math.max(0, Math.min(1, (v - from) / (to - from))); return k * k * (3 - 2 * k); };
+export const meadowAt = (x, z) => {
+  const mown = slide(noise(x / 52 + 21, z / 38 + 77), 0.55, 0.6);
+  return { mown, long: slide(noise(x / 19 + 3, z / 19 + 8), 0.42, 0.68) * (1 - mown), dry: slide(noise(x / 27 + 54, z / 27 + 18) * 0.65 + noise(x / 9 + 15, z / 9 + 83) * 0.35, 0.36, 0.62) };
+};
+export const tawnyAt = (x, z) => slide(noise(x / 13 + 71, z / 13 + 35), 0.3, 0.66);
+// What they do to the colour of a meadow; `c` is changed and given back.
+const STUBBLE = new THREE.Color(0x7f9246), STRAW = new THREE.Color(0x9a9350), DEEP = new THREE.Color(0x4d7533);
+export const meadowTint = (c, { mown, long, dry }) => c.lerp(DEEP, 0.45 * (1 - dry) * (1 - mown)).lerp(STRAW, 0.5 * long + 0.36 * dry * (1 - mown)).lerp(STUBBLE, 0.5 * mown);
+
+// The wind blows one way and comes in gusts: patches of stronger air some tens of metres across
+// that travel over the land at the wind's own speed, with calm between them. gustAt() is how
+// strong it is at a place, 0 to 1. The shaders and the things moved by script (falling leaves)
+// ask the same question, so here it is twice, in the same numbers.
+export const WIND = { x: 0.834, z: 0.552 };        // where it blows to
+export const gustAt = (x, z, t) => {
+  const v = Math.sin(x * 0.050 + z * 0.033 - t * 0.50) + 0.7 * Math.sin(x * 0.021 - z * 0.062 - t * 0.31 + 1.3) + 0.25 * Math.sin(x * 0.13 + z * 0.07 - t * 1.3);
+  const k = Math.max(0, Math.min(1, (v - 0.15) / 1.15));
+  return k * k * (3 - 2 * k);
+};
+const GUST = /* glsl */`
+  const vec2 WIND_TO = vec2(0.834, 0.552);
+  float gustAt(vec2 p) {
+    return smoothstep(0.15, 1.3, sin(dot(p, vec2(0.050, 0.033)) - uWind * 0.50) + 0.7 * sin(dot(p, vec2(0.021, -0.062)) - uWind * 0.31 + 1.3) + 0.25 * sin(dot(p, vec2(0.13, 0.07)) - uWind * 1.3));
+  }
+  // The wind's direction as a turned copy of a shape sees it: every tuft and tree has a turn of its
+  // own, and without this each would lean a different way.
+  vec2 windIn(mat4 m) { return vec2(dot(m[0].xz, WIND_TO), dot(m[2].xz, WIND_TO)) / length(m[0].xyz); }`;
+
+// Add any of these to a material:
+//   canopy  'full': darker wherever trees stand over it. 'low': the same, but only its lowest few
+//           metres (a tree's own trunk and lower boughs; its top is in the sun).
+//   volume  lit as part of a rounded mass: soft light that wraps round, the far side of a leaf
+//           card a little darker instead of lit backwards. 'card' leaves out the darker far
+//           side, for a whole tree drawn on a card, and lets it be half see-through where its leaves are thin.
+//   leaves  for cut-out leaf cards: their cut edges are smoothed (with the antialiasing the
+//           canvas already has), and a card seen edge-on fades out instead of showing as a line.
+//   part    leaves within arm's reach of the camera thin out and are gone before they are against
+//           it, as if pushed aside: the camera runs through boughs, and one card would fill the
+//           picture. For things that use the tree atlas; its bark stays. 'all' is for the
+//           thicket's brush, which has a texture of its own: wood and all, a leaf at a time, and
+//           only from nearer by, since its leaves are small and it has to stay dense.
+//   smooth  only the smoothed cut edges of `leaves`, for blades that are looked down on.
+//   sway    bends with the wind, more the higher up it is.
+//   fadeOut / fadeIn  [distance, band]: dissolves away, or in, across `band` metres centred on
+//           `distance` from the camera. A pair of these swaps two versions of a thing unseen.
+//           The distance is to the middle of the `patch`-metre square the thing stands in (the
+//           same squares instances() draws by), so a whole patch changes over together.
+//   patchy  drifts between lush and dry over tens of metres, the same way on everything that has it.
+//   reach   the name of a distance in quality.js (`reach`) that the fade shrinks with at the lower
+//           quality levels. instances() draws the patches of such a material by the same distance.
+// `key` tells apart materials whose own shader changes differ only in their numbers.
+// Where a fade begins and how wide it is, kept up with the quality level.
+function liveFade([distance, band], reach) {
+  const uniform = { value: new THREE.Vector2(distance - band / 2, band) };
+  if (reach) follow(q => uniform.value.set((distance - band / 2) * q.reach[reach], band * q.reach[reach]));
+  return uniform;
+}
+const SAMPLES = Math.max(1, renderer.getContext().getParameter(renderer.getContext().SAMPLES) | 0);      // of the antialiasing, a pixel: what this machine gives
+export function dress(material, o = {}) {
+  const before = material.onBeforeCompile;
+  if (o.leaves || o.smooth) material.alphaToCoverage = true;
+  const fade = o.fadeOut ?? o.fadeIn, uFade = fade && liveFade(fade, o.reach), uPatch = { value: o.patch };
+  if (o.fadeOut && !o.patch) material.userData.gone = fade[0] + fade[1] / 2;        // each copy is gone at this distance from you, at full reach
+  if (o.reach) material.userData.reach = { name: o.reach, end: o.fadeIn ? 'near' : 'far' };
+  material.onBeforeCompile = (shader, renderer) => {
+    before?.call(material, shader, renderer);
+    Object.assign(shader.uniforms, shared);
+    if (fade) shader.uniforms.uFade = uFade;       // where it begins, and how wide it is
+    if (o.patch) shader.uniforms.uPatch = uPatch;
+    shader.vertexShader = /* glsl */`
+      uniform float uWind;
+      ${fade ? 'uniform vec2 uFade;' : ''}
+      ${o.patch ? 'uniform float uPatch;' : ''}
+      ${GUST}
+      varying vec3 vCanopyPos;
+      varying float vCanopyH, vFadeD;
+      ${shader.vertexShader}`
+      .replace('#include <begin_vertex>', /* glsl */`
+        #include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 dressRoot = instanceMatrix[3].xyz;
+          vFadeD = distance(${o.patch ? '(floor(dressRoot.xz / uPatch) + 0.5) * uPatch' : 'dressRoot.xz'}, cameraPosition.xz);
+          ${o.sway ? /* glsl */`
+            // The whole tree leans and rocks, and its leaves shiver: all of it more while a gust passes.
+            float swayH = max(0.0, position.y - 1.2), swayT = uWind * 0.8 + dressRoot.x * 0.05 + dressRoot.z * 0.04, swayG = gustAt(dressRoot.xz);
+            transformed.xz += (vec2(sin(swayT) + 0.5 * sin(swayT * 2.3 + 1.7), 0.6 * cos(swayT * 0.8)) * (0.6 + 1.3 * swayG) + windIn(instanceMatrix) * swayG * 1.6) * swayH * swayH * 0.0015;
+            transformed.xz += (0.0028 + 0.0055 * swayG) * swayH * vec2(sin(uWind * 3.1 + position.x * 2.3 + position.y * 1.7 + dressRoot.x), cos(uWind * 2.7 + position.z * 2.1 + dressRoot.z));` : ''}
+          ${o.fadeOut ? `if (vFadeD > uFade.x + uFade.y) transformed *= 0.0;` : ''}
+          ${o.fadeIn ? `if (vFadeD < uFade.x) transformed *= 0.0;` : ''}
+        #endif`)
+      .replace('#include <project_vertex>', /* glsl */`
+        #include <project_vertex>
+        vec4 dressAt = vec4(transformed, 1.0);
+        vCanopyH = 0.0;
+        #ifdef USE_INSTANCING
+          dressAt = instanceMatrix * dressAt;
+          vCanopyH = dressAt.y - instanceMatrix[3].y;
+        #endif
+        vCanopyPos = (modelMatrix * dressAt).xyz;`);
+    let fs = /* glsl */`
+      uniform sampler2D uCanopy;
+      uniform float uCanopyScale, uShadowHalf, uShadeLight;
+      ${fade ? 'uniform vec2 uFade;' : ''}
+      uniform vec3 uShadowCentre, uShadowRight, uShadowUp;
+      varying vec3 vCanopyPos;
+      varying float vCanopyH, vFadeD;
+      float dressHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float dressNoise(vec2 p) {
+        vec2 i = floor(p), w = fract(p);
+        w = w * w * (3.0 - 2.0 * w);
+        return mix(mix(dressHash(i), dressHash(i + vec2(1, 0)), w.x), mix(dressHash(i + vec2(0, 1)), dressHash(i + vec2(1, 1)), w.x), w.y);
+      }
+      // The same for the ground and for what grows on it, so that a meadow drifts between lush
+      // and dry in patches tens of metres across, with a finer mottle over that.
+      vec3 dressPatch(vec2 p) {
+        float dry = smoothstep(0.38, 0.74, dressNoise(p * 0.043) * 0.62 + dressNoise(p * 0.15 + 17.0) * 0.38);
+        return mix(vec3(0.9, 1.0, 0.88), vec3(1.2, 1.07, 0.72), dry) * (0.88 + 0.24 * dressNoise(p * 0.55 + 5.0));
+      }
+      ${shader.fragmentShader}`;
+    if (fade) fs = fs.replace('#include <clipping_planes_fragment>', /* glsl */`
+      #include <clipping_planes_fragment>
+      {
+        float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        float gone = (vFadeD - uFade.x) / uFade.y;
+        if (${o.fadeOut ? 'gone > dither' : 'gone <= dither'}) discard;
+      }`);
+    if (o.patchy) fs = fs.replace('#include <color_fragment>', /* glsl */`
+      #include <color_fragment>
+      diffuseColor.rgb *= dressPatch(vCanopyPos.xz);`);
+    if (o.leaves) fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
+      {
+        vec3 flatNormal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+        diffuseColor.a *= smoothstep(0.08, 0.42, abs(dot(flatNormal, normalize(vViewPosition))));
+      }
+      #include <alphatest_fragment>`);
+    if (o.part) fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
+      {
+        // Which pieces go is a pattern painted on the leaf, so it stays put on it; but its grain is doubled as
+        // the leaf comes nearer, to stay a few pixels wide: at one size on the leaf it would be flakes across the picture.
+        float reachD = length(vViewPosition);
+        vec2 grainX = dFdx(vMapUv), grainY = dFdy(vMapUv);
+        ${o.part === 'all' ? 'bool parts = reachD < 0.95;' : /* glsl */`
+        vec2 atlasAt = floor(vMapUv * vec2(4.0, 3.0));       // rows count from the bottom: bark is [2] and [3], [4], and [10]
+        bool isBark = atlasAt.y > 1.5 ? atlasAt.x > 1.5 : atlasAt.y > 0.5 ? atlasAt.x < 0.5 : atlasAt.x > 1.5;
+        bool parts = reachD < 1.6 && !isBark;`}
+        if (parts) {
+          float grain = exp2(floor(log2(0.35 / sqrt(max(1e-12, abs(grainX.x * grainY.y - grainX.y * grainY.x))))));
+          float gone = ${o.part === 'all' ? '(0.95 - reachD) / 0.5' : '(1.6 - reachD) / 1.1'};
+          diffuseColor.a *= smoothstep(-0.12, 0.12, dressNoise(vMapUv * grain) - mix(-0.12, 1.12, min(1.0, gone)));
+        }
+      }
+      #include <alphatest_fragment>`);
+    // Most of a far tree's picture is pixels partly full of leaves. Each covers as much of the screen as it is full,
+    // and is not sharpened to all or nothing: thin crowns would close up, thin trunks go. In quarters, which is
+    // what the antialiasing has: for anything between, the graphics card lays a chequered pattern over the tree.
+    if (o.volume === 'card') fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
+      if (diffuseColor.a < alphaTest) discard;
+      diffuseColor.a = floor(diffuseColor.a * ${SAMPLES}.0 + 0.5) / ${SAMPLES}.0;     // quarters with four samples a pixel; with one it is all or nothing
+      if (diffuseColor.a <= 0.0) discard;`);
+    if (o.volume) fs = fs
+      .replace('#include <normal_fragment_begin>', /* glsl */`
+        #include <normal_fragment_begin>
+        #ifdef DOUBLE_SIDED
+          normal *= faceDirection;                    // back to the way the crown faces, whichever side of the card this is
+          nonPerturbedNormal = normal;
+          ${o.volume === 'card' ? '' : 'if (!gl_FrontFacing) diffuseColor.rgb *= 0.74;'}
+        #endif`)
+      .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment
+        .replace('saturate( dot( geometryNormal, directLight.direction ) )', 'saturate( dot( geometryNormal, directLight.direction ) * 0.62 + 0.38 )'));
+    if (o.canopy) fs = fs.replace('#include <opaque_fragment>', /* glsl */`
+      #include <opaque_fragment>
+      {
+        vec2 at = vCanopyPos.xz * uCanopyScale + 0.5;
+        float cover = texture2D(uCanopy, at).r * step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5);
+        // Where the sun is kept off, light comes in from the sky at the side and off the ground around, most
+        // of all in a wood (shadeLight in stage.js), and greens are duller. It goes by how sun and sky share
+        // the light at this point, so what the sun shines on stays as it is.
+        float fromSun = dot(reflectedLight.directDiffuse, vec3(1.0)), fromSky = dot(reflectedLight.indirectDiffuse, vec3(1.0));
+        float inShade = uShadeLight * mix(0.1, 1.0, cover * cover) * (1.0 - smoothstep(0.0, 1.5, fromSun / max(fromSky, 0.00001)));
+        gl_FragColor.rgb += reflectedLight.indirectDiffuse * vec3(0.96, 1.0, 1.1) * inShade;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.08, 1.0, 0.86), min(0.3 * inShade, 0.4));
+        ${o.canopy === 'low' ? 'cover *= 1.0 - smoothstep(1.5, 7.0, vCanopyH);\n        gl_FragColor.rgb *= 0.6 + 0.4 * smoothstep(-0.1, 1.1, vCanopyH);   // and its foot is dark, where it meets the ground' : ''}
+        // Past the reach of the real shadows, shade stands in for them, broken by patches of sun.
+        vec3 rel = vCanopyPos - uShadowCentre;
+        float beyond = smoothstep(0.8, 0.98, max(abs(dot(rel, uShadowRight)), abs(dot(rel, uShadowUp))) / uShadowHalf);
+        float sunPatch = smoothstep(0.42, 0.72, dressNoise(vCanopyPos.xz * 0.19) * 0.65 + dressNoise(vCanopyPos.xz * 0.47 + 31.0) * 0.35);
+        gl_FragColor.rgb *= 1.0 - cover * (0.3 + beyond * 0.36 * (1.0 - 0.75 * sunPatch));
+      }`);
+    shader.fragmentShader = fs;
+  };
+  // Materials that differ only in what is a uniform share one shader. `key` stays, for what `before` puts in the text.
+  const text = JSON.stringify({ ...o, reach: undefined, patch: !!o.patch, fadeOut: !!o.fadeOut, fadeIn: !!o.fadeIn }) + (before ? before.toString() : '');
+  material.customProgramCacheKey = () => text;
+  return material;
+}
+
+// What casts the shadow of a thing that dissolves away from the camera (`fadeOut`, with no `patch`):
+// the shadow dissolves with it, or it would lie on the ground with nothing standing there. The
+// shadow is drawn from the sun, so where you are is read off the middle of the square it covers.
+export function fadingShadow(map, alphaTest, fade, reach) {
+  const m = new THREE.MeshDepthMaterial({ map, alphaTest, side: THREE.DoubleSide }), uFade = liveFade(fade, reach);
+  m.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { uShadowCentre: shared.uShadowCentre, uFade });
+    shader.vertexShader = 'uniform vec3 uShadowCentre;\nuniform vec2 uFade;\nvarying float vGone;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
+      #include <begin_vertex>
+      vGone = (distance(instanceMatrix[3].xz, uShadowCentre.xz) - uFade.x) / uFade.y;
+      if (vGone > 1.0) transformed *= 0.0;`);
+    shader.fragmentShader = 'varying float vGone;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', /* glsl */`
+      #include <clipping_planes_fragment>
+      if (vGone > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;`);
+  };
+  return m;
+}
+
+import { lap } from '../config.js';
+lap('canopy map');
