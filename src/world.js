@@ -639,6 +639,13 @@ for (const m of marshes) for (let i = 0, n = Math.round(m.r * m.r * 0.6); i < n;
       }
       return false;
     };
+    if (offTrails(true, 3.5)) return;
+    // No room: it may be a dead-end path that happened to end against the building. Such a path stops short of the walls.
+    for (const { type, pts } of trails.slice(trailEdges.length, trailEdges.length + CFG.spurCount)) {
+      if (!pts.some(p => own.some(b => wall(b, p) < 0))) continue;
+      const into = pts.findIndex(p => own.some(b => wall(b, p) < 0.3));
+      for (const p of pts.splice(Math.max(2, into - 2))) trailIndex.remove(p.x, p.z, type);
+    }
     offTrails(true, 3.5) || offTrails(true, 6) || offTrails(false, 3.5);
   });
 }
