@@ -116,6 +116,9 @@ See README.md for the file map.
   There are two pictures a shape, one for each crossed card. How thin a card is drawn goes in steps of the antialiasing's samples, quarters with four (`volume: 'card'`
   in `dress()`): any other alpha makes the graphics card lay a chequered pattern over far trees. To compare the two
   versions, stand inside the change-over band, where both are in the scene, and set each material's `uFade` by hand.
+- Shape and picture change over in the same steps of the antialiasing's samples (`patch` in `dress()`): first the picture comes in, then the shape goes,
+  each tree in its own stretch of the band (`TURNS`). Do not leave out pixels by a pattern there: a patch goes by the distance to its middle,
+  so at `low` trees 20 m from you are in the band, and the pattern shows as a dotted screen. The shape's shadow comes and goes with it (`fadingShadow` with a `patch`).
 - Leaves part at the camera: `part` in `dress()` (`src/gfx/shading.js`) thins a material out from about 1.6 m
   of the eye and has it gone by 0.5 m, in pieces a few pixels wide at any distance (`part: true` for tree
   leaves, sparing bark; `part: 'all'`, from 0.95 m to 0.45 m, for the thicket brush).
@@ -223,8 +226,8 @@ See README.md for the file map.
   that reaches less far, and simple trees, undergrowth and ferns sooner; `low` has no glow, sun shafts
   or grading. The brush in a thicket is an obstacle and stays whole.
 - The lower levels also pay for the stands with fewer trees far off (`thin`: `mesh.count` of a far patch, whose copies are sorted for it;
-  one that comes in grows to its width over 8 m) and fewer leaf cards on the near ones (`leaves`: the draw range of the shape, whose triangles
-  `thinLeaves` in `src/gfx/plants.js` puts in order after the far pictures are taken). Trees block you, so all are drawn up to `full` metres: 46 at `low`, 60 at `medium`.
+  one that comes in grows to its width over 8 m, in the shader of the far pictures) and fewer leaf cards on the near ones (`leaves`: the draw range of the shape, whose triangles
+  `thinLeaves` in `src/gfx/plants.js` puts in order after the far pictures are taken: `needsUpdate`, or the old order is drawn and trees lose their tops). Trees block you, so all are drawn up to `full` metres: 46 at `low`, 60 at `medium`.
 - `window.ardf.quality`: `level`, `mode`, `settings`, `set(mode)`, and `feed(ms, hidden)`, which takes the
   time of one race frame: call it with made-up times to drive the automatic mode. That mode goes down
   a level after 3 s under 40 frames a second (plus 2 s it ignores at the start and after a change), and

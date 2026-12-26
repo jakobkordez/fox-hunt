@@ -7,7 +7,7 @@ import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
 import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
-import { instances } from './instancing.js';
+import { instances, GROW } from './instancing.js';
 import { dress, fadingShadow, MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
 import { follow, quality, SHARES } from './quality.js';
 
@@ -710,7 +710,10 @@ for (const lod of [FOREST, THICKET, POLES]) { lod.from = lod.fade[0] - lod.fade[
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
 const growing = { volume: true, sway: true, canopy: 'low', leaves: true, part: true };
 const foliage = dress(leafy(), growing);         // for the few with no simple version: drawn as they are until they are gone
-for (const lod of [FOREST, THICKET, POLES]) lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size, reach: lod.reach });
+for (const lod of [FOREST, THICKET, POLES]) {
+  lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size, reach: lod.reach });
+  lod.shadow = fadingShadow(treeAtlas, 0.5, lod.fade, lod.reach, lod.size);       // or the shadows of a whole patch would be there all at once
+}
 // The lower quality levels draw a detailed tree with fewer of its leaf cards (`leaves` in quality.js): what costs most
 // is not the triangles but the leaves behind leaves. The cards are put in an order in which any first part of them
 // is spread evenly over the crown, after all that is always drawn: trunk, branches and the tiers of a conifer.
@@ -729,6 +732,7 @@ function thinLeaves(geo) {
   const inTurn = cards.map((p, i) => [i < TOP ? -1 : (i * 0.618034) % 1, p]).sort((a, b) => a[0] - b[0]), ends = [always.flat().length];
   for (const [, p] of inTurn) ends.push(ends.at(-1) + p.length);
   index.set([...always.flat(), ...inTurn.flatMap(c => c[1])]);
+  geo.index.needsUpdate = true;                    // the old order went to the graphics card when the pictures were taken
   return share => geo.setDrawRange(0, ends[Math.min(cards.length, Math.max(FEWEST, Math.round(cards.length * share)))]);
 }
 const nearLists = new Map(), farLists = new Map();
@@ -747,19 +751,21 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
   spec.stand ??= standFor(spec);
   spec.built ??= {};
   instances(spec.built[shape] ??= spec.shapes[shape](), spec.far ? lod.detailed : foliage, list, spec.stand,
-    spec.far ? { far: lod.to, exact: true, size: lod.size, shadow: true, crowd: true, order: lod === POLES ? ORDER.poles : ORDER.trees } : { far: lod.to + 80, size: lod.size, shadow: true, crowd: true, order: ORDER.trees });
+    spec.far ? { far: lod.to, exact: true, size: lod.size, shadow: lod.shadow, crowd: true, order: lod === POLES ? ORDER.poles : ORDER.trees } : { far: lod.to + 80, size: lod.size, shadow: true, crowd: true, order: ORDER.trees });
 }
 // Every far tree in a patch is one draw, whatever its shape: each copy carries the corner and size
 // of its own picture in the texture.
 {
   const shapes = [...new Set([...farLists.values()].map(f => f.spec.built[f.shape]))], pictures = takePictures(shapes);
   const where = new Map(shapes.map((geo, i) => [geo, pictures.where[i]]));
-  const ownPicture = cards => (mesh, list) => {
+  const ownPicture = cards => (mesh, list, { order, x0, x1, z0, z1 }) => {
     const g = new THREE.BufferGeometry(), part = new Float32Array(list.length * 4);
     for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, cards.attributes[name]);
     g.setIndex(cards.index);
     list.forEach((it, n) => part.set(where.get(it.spec.built[it.shape]), n * 4));
     g.setAttribute('picture', new THREE.InstancedBufferAttribute(part, 4));
+    g.setAttribute('turn', new THREE.InstancedBufferAttribute(new Float32Array(order ?? list.length), 1));
+    g.setAttribute('box', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(() => [x0, z0, x1, z1])), 4));
     g.boundingSphere = cards.boundingSphere; g.boundingBox = cards.boundingBox;
     mesh.geometry = g;
   };
@@ -770,9 +776,18 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
   for (const cards of [crossedCards, narrowCards]) { cards.computeBoundingSphere(); cards.computeBoundingBox(); }
   for (const lod of [FOREST, THICKET, POLES]) {
     const cards = new THREE.MeshLambertMaterial({ map: pictures.map, alphaTest: 0.1, side: THREE.DoubleSide });
+    // The lower levels leave out far trees (`thin` in quality.js; see instances()): each is at its full width up to a distance that
+    // goes by its `turn`, and gone GROW metres on. The distance is to the box round its patch, as for the count of what is drawn.
+    const uThin = { value: new THREE.Vector3() };
+    follow(({ thin }) => { const [full, end, least] = thin[lod.thin?.[0]] ?? [Infinity]; if (full < Infinity) uThin.value.set(full, end, least); else uThin.value.set(1e6, 1e6, 0); });
     cards.onBeforeCompile = shader => {
-      shader.vertexShader = 'attribute vec4 picture;\n' + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
-        .replace('#include <uv_vertex>', '#include <uv_vertex>\n  float second = step(1.5, uv.x);\n  vMapUv = picture.xy + vec2(second * 0.5, 0.0) + (uv - vec2(second * 2.0, 0.0)) * picture.zw;');
+      shader.uniforms.uThin = uThin;
+      shader.vertexShader = 'attribute vec4 picture, box;\nattribute float turn;\nuniform vec3 uThin;\n' + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\n  float second = step(1.5, uv.x);\n  vMapUv = picture.xy + vec2(second * 0.5, 0.0) + (uv - vec2(second * 2.0, 0.0)) * picture.zw;')
+        .replace('#include <begin_vertex>', /* glsl */`
+          #include <begin_vertex>
+          float upTo = turn < uThin.z ? 1.0e6 : uThin.x + (uThin.y - uThin.x) * (1.0 - turn) / (1.0 - uThin.z);
+          transformed.xz *= clamp((upTo - length(max(max(box.xy - cameraPosition.xz, cameraPosition.xz - box.zw), 0.0))) / ${GROW.toFixed(1)} + 1.0, 0.0, 1.0);`);
       // The two cards fill each other's gaps, so each is a little thinner than its picture. Not at the trunk, where they
       // meet: that is solid, or it would show as a dotted line.
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
