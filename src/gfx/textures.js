@@ -114,10 +114,24 @@ export const rockNormal = normalsFrom(256, rock, 7);
 
 // ── cabin walls: stacked logs with grain along them ──
 const logGrain = fbmTile(256, 4, [4, 8, 16, 32], 1, 6);
+// One tile is a wall from the ground to the eaves: eight logs, each weathered to a grey or a brown of its
+// own, damp and dark at the foot, in the shade of the roof at the top, with streaks where rain runs off the sills.
+const logTones = [[104, 95, 85], [124, 109, 92], [112, 105, 96], [132, 113, 92], [118, 109, 99], [108, 95, 80], [128, 115, 101], [114, 100, 84]];      // from the top
 export const logMap = finish(fromHeights(256, logGrain, (v, x, y) => {
-  const round = Math.sin((y % 32) / 32 * Math.PI);        // each 32-pixel band is one log, dark in the gaps
-  const k = (0.42 + v * 0.38) * (0.35 + 0.65 * Math.pow(round, 0.6));
-  return [k * 190, k * 135, k * 88];
+  const row = y >> 5, inLog = (y % 32) / 32, round = Math.sin(inLog * Math.PI), long = logGrain[((row * 53 + 7) % 256) * 256 + x], tone = logTones[row];
+  let k = (0.5 + v * 0.95) * (0.3 + 0.7 * Math.pow(round, 0.6)) * (0.78 + long * 0.44) * (1.08 - 0.3 * inLog);
+  const split = logGrain[((row * 32 + 11 + (y % 32 >> 3)) % 256) * 256 + (x >> 1)];
+  const wide = Math.max(0, Math.min(1, (split - 0.47) * 6)) * 0.05, off = Math.abs(inLog - 0.42 - (row * 5 % 7) * 0.03 - (long - 0.5) * 0.3);
+  if (off < wide) k *= 0.5 + 0.4 * off / wide;                                                                    // a drying crack along it, thin at its ends
+  k *= (0.62 + 0.38 * Math.min(1, y / 44)) * (0.55 + 0.45 * Math.min(1, (256 - y) / 60));                         // under the eaves, near the ground
+  let wet = 0;
+  for (const sill of [0.367, 0.633]) {
+    const off = Math.abs(x / 256 - sill);
+    if (y > 154 && off < 0.2) wet = Math.max(wet, Math.min(1, (0.2 - off) * 30) * Math.max(0, 1 - (y - 154) / 90) * Math.max(0, logGrain[40 * 256 + (x * 5) % 256] * 3.2 - 1.1));
+  }
+  k *= 1 - 0.42 * Math.min(1, wet);
+  const green = Math.max(0, (y - 200) / 56) * Math.max(0, long * 2 - 0.8) * 0.3;                                  // a breath of algae on the lowest
+  return [k * tone[0] * (1 - green), k * tone[1], k * tone[2] * (1 - green)];
 }));
 export const logNormal = normalsFrom(256, logGrain.map((v, i) => v * 0.15 + Math.sin((Math.floor(i / 256) % 32) / 32 * Math.PI)), 3);
 
@@ -140,12 +154,36 @@ export const logEndMap = finish(makeCanvas(128, (ctx, size) => {
   ctx.strokeStyle = '#3a2a1d'; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(size / 2, size / 2, size / 2 - 3, 0, 7); ctx.stroke();
 }), { repeat: false });
 
+// The ends of a cabin's logs after many winters: four in one picture, grey to brown, each with its own
+// rings, checks that run in from the rim, and a dark edge.
+export const oldEndMap = finish(makeCanvas(128, ctx => {
+  const own = mulberry32(1907), T = 64;
+  [[106, 100, 92], [112, 95, 76], [86, 81, 75], [124, 113, 99]].forEach(([r, g, b], n) => {
+    const left = (n % 2) * T, top = (n >> 1) * T, mx = left + T / 2 + (own() - 0.5) * 11, my = top + T / 2 + (own() - 0.5) * 11;
+    ctx.save(); ctx.beginPath(); ctx.rect(left, top, T, T); ctx.clip();
+    const wood = ctx.createRadialGradient(mx, my, 1, mx, my, T * 0.56), shade = k => `rgb(${r * k | 0},${g * k | 0},${b * k | 0})`;
+    wood.addColorStop(0, shade(0.6)); wood.addColorStop(0.3 + own() * 0.2, shade(0.82)); wood.addColorStop(0.7, shade(1.05)); wood.addColorStop(1, shade(0.7));
+    ctx.fillStyle = wood; ctx.fillRect(left, top, T, T);
+    for (let q = 2; q < 38; q += 1.5 + own() * 2.2) { ctx.strokeStyle = `rgba(34,25,18,${0.14 + own() * 0.34})`; ctx.lineWidth = 0.5 + own() * 0.8; ctx.beginPath(); ctx.ellipse(mx, my, q, q * (0.88 + own() * 0.1), n, 0, 7); ctx.stroke(); }
+    for (let c = 0, many = 1 + Math.floor(own() * 3); c < many; c++) {        // checks: wedges, widest at the rim
+      const a = own() * 6.283, w = 0.02 + own() * 0.045, inner = 3 + own() * 16, bend = (own() - 0.5) * 0.3;
+      ctx.fillStyle = 'rgba(20,14,10,.8)'; ctx.beginPath(); ctx.moveTo(mx + Math.cos(a + bend) * inner, my + Math.sin(a + bend) * inner);
+      ctx.lineTo(mx + Math.cos(a - w) * 40, my + Math.sin(a - w) * 40); ctx.lineTo(mx + Math.cos(a + w) * 40, my + Math.sin(a + w) * 40); ctx.fill();
+    }
+    ctx.strokeStyle = '#2a211a'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(left + T / 2, top + T / 2, T / 2 - 1.5, 0, 7); ctx.stroke();
+    ctx.restore();
+  });
+}), { repeat: false });
+
 // ── cabin roof: rows of wooden shingles ──
 const shingleGrain = fbmTile(256, 5, [8, 16, 32, 64], 6, 1);
+const roofMoss = fbmTile(256, 71, [3, 6, 12, 24, 48]);
 export const roofMap = finish(fromHeights(256, shingleGrain, (v, x, y) => {
-  const row = Math.floor(y / 32), inRow = (y % 32) / 32, col = (x + (row % 2) * 16) % 32;
-  const k = (0.3 + v * 0.4) * (0.6 + 0.4 * inRow) * (col < 2 ? 0.55 : 1);
-  return [k * 150, k * 130, k * 115];
+  const row = Math.floor(y / 32), at = (x + (row % 2) * 16) % 256, one = at >> 5, col = at % 32;
+  const odd = ((one * 37 + row * 61 + one * row * 13) % 17) / 16, slip = Math.floor(odd * 5), inRow = ((y + 32 - slip) % 32) / 32;      // no two of one tone, and some have slipped
+  const k = (0.3 + v * 0.4) * (0.5 + 0.5 * inRow) * (col < 2 ? 0.5 : 1) * (0.74 + 0.5 * odd);
+  const moss = Math.max(0, Math.min(1, (roofMoss[y * 256 + x] - 0.53 + (inRow - 0.5) * 0.09 + (col < 5 ? 0.05 : 0)) * 11)) * 0.75, g = 0.55 + v * 0.9;
+  return [k * 150 * (1 - moss) + 58 * g * moss, k * 134 * (1 - moss) + 68 * g * moss, k * 120 * (1 - moss) + 32 * g * moss];
 }));
 
 // ── tree atlas: twelve tiles in one texture, so a whole tree is one draw call ──
@@ -925,18 +963,22 @@ export const firewoodMap = finish(makeCanvas(256, (ctx, size) => {
     }
   }
 }));
-// Hay: a mat of thin stalks, mostly hanging. Drawn a colour at a time, which is much the quickest.
+// Hay: loose stalks lying over one another, mostly hanging, with dark gaps between the bunches. Laid from the
+// deepest and darkest to the palest on top, each layer over a shadow of its own.
 export const hayMap = finish(makeCanvas(256, (ctx, size) => {
-  ctx.fillStyle = '#7d6a38'; ctx.fillRect(0, 0, size, size);
-  for (let tone = 0; tone < 18; tone++) {
-    const dark = tone % 3 === 0;
-    ctx.strokeStyle = `hsla(${42 + mason() * 14}, ${34 + mason() * 18}%, ${dark ? 18 + mason() * 12 : 46 + mason() * 24}%, .75)`; ctx.lineWidth = 0.9 + mason() * 1.3;
-    ctx.beginPath();
-    for (let i = 0; i < 130; i++) {
-      const x = mason() * size, y = mason() * size, a = 1.57 + (mason() - 0.5) * (mason() < 0.25 ? 3 : 1.1), len = 14 + mason() * 34, dx = Math.cos(a) * len, dy = Math.sin(a) * len;
-      for (const ox of [0, dx < 0 ? size : -size]) for (const oy of [0, -size]) { ctx.moveTo(x + ox, y + oy); ctx.lineTo(x + ox + dx, y + oy + dy); }      // what runs over an edge comes back in on the far side
+  const own = mulberry32(7253);
+  ctx.fillStyle = '#4c3a18'; ctx.fillRect(0, 0, size, size);
+  const LAYERS = 16, bunches = [...Array(110)].map(() => [own() * size, own() * size, 1.57 + (own() - 0.5) * 1.1]);
+  for (let n = 0; n < LAYERS; n++) {
+    const f = n / (LAYERS - 1), stalks = new Path2D();
+    for (let i = 0; i < 120 - f * 40; i++) {
+      const [bx, by, lie] = bunches[Math.floor(own() * bunches.length)], x = (bx + (own() + own() - 1) * 30 + size) % size, y = (by + (own() + own() - 1) * 40 + size) % size;
+      const a = lie + (own() - 0.5) * (own() < 0.2 ? 3 : 0.8), len = 18 + own() * 44, bend = (own() - 0.5) * 14, dx = Math.cos(a) * len, dy = Math.sin(a) * len;
+      for (const ox of [0, dx < 0 ? size : -size]) for (const oy of [0, dy < 0 ? size : -size]) { stalks.moveTo(x + ox, y + oy); stalks.quadraticCurveTo(x + ox + dx / 2 - dy / len * bend, y + oy + dy / 2 + dx / len * bend, x + ox + dx, y + oy + dy); }      // what runs over an edge comes back in on the far side
     }
-    ctx.stroke();
+    const wide = 1 + own() * 0.9;
+    ctx.save(); ctx.translate(1, 1.5); ctx.strokeStyle = 'rgba(48,34,12,.42)'; ctx.lineWidth = wide + 1; ctx.stroke(stalks); ctx.restore();
+    ctx.strokeStyle = `hsl(${35 + own() * 8}, ${56 + own() * 14}%, ${28 + f * 31 + own() * 8}%)`; ctx.lineWidth = wide; ctx.stroke(stalks);
   }
 }));
 // Barrier tape: half a metre red, half a metre white, the change between them on the slant.
