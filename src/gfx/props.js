@@ -3,7 +3,7 @@
 // Boulders are here too.
 
 import * as THREE from 'three';
-import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors } from '../world.js';
 import { scene, place } from './stage.js';
 import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, masonryMap, plasterMap, firewoodMap, hayMap, tapeMap, treeAtlas, atlasTile, flagMap, roundShade } from './textures.js';
@@ -349,6 +349,19 @@ export function weather(material, foot = -1e6) {
 {
   const mat = dress(weather(new THREE.MeshStandardMaterial({ color: 0x7e7d77, roughness: 0.95 }), 0.24), { canopy: 'full', key: 'boulder' });
   const own = mulberry32(6011), v = new THREE.Vector3();
+  // The balls, one fine and, for far away, one coarse, with the triangles sharing their corners so that
+  // they shade as one surface. (Three.js has mergeVertices() for this; it took 8 ms of loading.)
+  const balls = [8, 3].map(fine => {
+    const all = new THREE.IcosahedronGeometry(1, fine).attributes.position, seen = new Map(), corners = [], index = [];
+    for (let i = 0; i < all.count; i++) {
+      const x = all.getX(i), y = all.getY(i), z = all.getZ(i), key = (Math.round((x + 1) * 5000) * 20000 + Math.round((y + 1) * 5000)) * 20000 + Math.round((z + 1) * 5000);
+      if (!seen.has(key)) { seen.set(key, seen.size); corners.push(x, y, z); }
+      index.push(seen.get(key));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3)); g.setIndex(index);
+    return g;
+  });
   // Each shape is a ball cut by flat faces: how tall it is, how many faces, how sharp their edges,
   // the lean of its top, and a cleft through some.
   const shapes = [
@@ -363,32 +376,38 @@ export function weather(material, foot = -1e6) {
       return { n: new THREE.Vector3(Math.cos(a) * s, y, Math.sin(a) * s).normalize(), h: 0.74 + own() * 0.24 };
     });
     const split = own() * 6.283, cx = Math.cos(split), cz = Math.sin(split), wave = own() * 6.283;
-    const g = mergeVertices(new THREE.IcosahedronGeometry(1, 8).deleteAttribute('normal').deleteAttribute('uv')), p = g.attributes.position;
-    let wide = 0, rings = 0, top = 0;
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      let sum = 0;
-      for (const { n, h } of cuts) sum += Math.max(0, (v.x * n.x + Math.max(0, v.y) * n.y + v.z * n.z) / h) ** edge;
-      let r = sum ** (-1 / edge);
-      r *= 1 + 0.035 * Math.sin(v.x * 5.1 + wave) * Math.sin(v.y * 4.3 + wave * 2) + 0.018 * Math.sin(v.x * 13 + v.y * 9) * Math.sin(v.z * 12 - v.y * 7 + wave);
-      if (cleft) r *= 1 - cleft * Math.exp(-(((v.x * cx + v.z * cz) - 0.2 - 0.12 * v.y) ** 2) / 0.009) * Math.max(0, Math.min(1, v.y * 1.6 + 0.5));
-      if (v.y < 0) { const out = Math.max(0.05, 1 - v.y * v.y) ** -0.56; v.x *= out; v.z *= out; }      // widest below the ground: it is the top of something bigger
-      v.multiplyScalar(r);
-      if (Math.abs(v.y) < 0.25) { wide += Math.hypot(v.x, v.z); rings++; }
-      top = Math.max(top, v.y);
-      p.setXYZ(i, v.x + lean * Math.max(0, v.y) ** 1.5, v.y, v.z);
-    }
-    const across = rings / wide;                               // as wide as the round you cannot run through
-    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * across, p.getY(i) * (p.getY(i) > 0 ? tall / top : 0.75) + 0.2, p.getZ(i) * across);
-    g.computeVertexNormals();
-    return g;
+    return balls.map(ball => {
+      const g = ball.clone(), p = g.attributes.position;
+      let wide = 0, rings = 0, top = 0;
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i);
+        let sum = 0;
+        for (const { n, h } of cuts) sum += Math.max(0, (v.x * n.x + Math.max(0, v.y) * n.y + v.z * n.z) / h) ** edge;
+        let r = Math.min(1.5, sum ** (-1 / edge));               // no face closes it from below
+        r *= 1 + 0.035 * Math.sin(v.x * 5.1 + wave) * Math.sin(v.y * 4.3 + wave * 2) + 0.018 * Math.sin(v.x * 13 + v.y * 9) * Math.sin(v.z * 12 - v.y * 7 + wave);
+        if (cleft) r *= 1 - cleft * Math.exp(-(((v.x * cx + v.z * cz) - 0.2 - 0.12 * v.y) ** 2) / 0.009) * Math.max(0, Math.min(1, v.y * 1.6 + 0.5));
+        if (v.y < 0) { const out = Math.max(0.05, 1 - v.y * v.y) ** -0.56; v.x *= out; v.z *= out; }      // widest below the ground: it is the top of something bigger
+        v.multiplyScalar(r);
+        if (Math.abs(v.y) < 0.25) { wide += Math.hypot(v.x, v.z); rings++; }
+        top = Math.max(top, v.y);
+        p.setXYZ(i, v.x + lean * Math.max(0, v.y) ** 1.5, v.y, v.z);
+      }
+      const across = rings / wide;                               // as wide as the round you cannot run through
+      for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * across, p.getY(i) * (p.getY(i) > 0 ? tall / top : 0.75) + 0.2, p.getZ(i) * across);
+      g.computeVertexNormals();
+      return g;
+    });
   });
   boulders.forEach((b, i) => {
-    const mesh = place(new THREE.Mesh(shapes[i % shapes.length], mat), b.x, groundAt(b.x, b.z), b.z);
-    mesh.scale.set(b.r, b.r, b.r * 1.05);
-    lean(mesh, b.x, b.z, b.x, b.r);                            // so that its lower side is not left in the air
-    mesh.castShadow = mesh.receiveShadow = true;
-    scene.add(mesh);
+    const rock = place(new THREE.LOD(), b.x, groundAt(b.x, b.z), b.z);
+    shapes[i % shapes.length].forEach((g, far) => {
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.castShadow = mesh.receiveShadow = true;
+      rock.addLevel(mesh, far ? 100 : 0, 0.05);
+    });
+    rock.scale.set(b.r, b.r, b.r * 1.05);
+    lean(rock, b.x, b.z, b.x, b.r);                            // so that its lower side is not left in the air
+    scene.add(rock);
   });
   // the ground is dark where it closes round the rock (the same patches as in contact.js)
   const patch = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
