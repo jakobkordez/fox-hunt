@@ -174,7 +174,11 @@ See README.md for the file map.
   stands still. `ardf.begin(ardf.S.mode)` goes on.
 - What a run counts as (`S.assisted`, `S.tested`) is marked only while `S.state` is `running`, or on Resume. T in a
   pause or on the start screen presses the other mode button, and does nothing where those are not shown. X (test mode) works
-  in a race, on those two screens, and wherever the settings are open; not on the result or failure screen.
+  in a race, on those two screens, and wherever the settings are open; not on the result or failure screen. In a running run the first T
+  from Simulation to Arcade, and the first X that turns test mode on, only ask, as R does (below); not where the run counts so already.
+- Messages the running race gives by itself: the time limit (`tellLimit` in `src/hud.js`, worked out from the run's time, so nothing is saved),
+  the finish with foxes missing (`tellFinish`, Arcade), and "Click to look around" (`tellLook`, both in `src/main.js`), which stands as long as the mouse is
+  not held: under automation that is always. `standToast()` is for such a standing message; any other covers it for its time.
 - Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `auto`, `volume`,
   `mouse` (times `CFG.mouseSens`), `receiver`, `keys`, `test`, `guide` (`seen` once How to play has been closed
   or a race started; until then it stands open), `run` (below), and `<format>:<seed>:<mode>` for a best run. The browser
@@ -187,8 +191,8 @@ See README.md for the file map.
   added to `save()`, `sound()` and `restore()`, and `VERSION` counted up. `ardf.run` has `save()`, `saved()` and `clear()` (which
   also stops the saving until the next `begin()`). Clear `foxhunt:run` after tests, or the next page starts in that run.
 - R in a run (`running` or `paused`) only asks; a second R within 3 s opens the new course. Keys other than those for moving
-  and listening, a pause and Resume forget the first. Where no run is on, R is immediate;
-  on the screen for a lost picture it reloads the page.
+  and listening, a pause and Resume forget the first (`sure(key)` in `src/main.js`; one key is asked about at a time). Where no run is on, R is immediate;
+  on the screen for a lost picture it reloads the page. The pause screen's `[data-again]` and `[data-new]` ask too: they need a second click within 3 s.
 - The page starts at `src/boot.js`, which imports the game in five parts with a pause after each, so that the
   loading screen can be drawn. The parts must stay a beginning of the order in which `src/main.js` would
   run the modules anyway: `rng` is shared, and drawing from it in another order gives other colours.

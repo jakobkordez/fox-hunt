@@ -32,6 +32,8 @@
   #race { position: absolute; left: var(--edge); top: var(--edge); display: flex; flex-direction: column; align-items: flex-start; gap: .5em; }
   #clock { display: flex; align-items: center; gap: .8em; padding: .2em .7em; }
   #time { font-size: 1.75em; font-weight: 600; line-height: 1.25; letter-spacing: .02em; }
+  #time.late { color: #ff6a5c; }                                       /* the last five minutes; then over the limit, the red of the test mark: neither run counts */
+  #time.over { background: #c8432b; border-radius: .15em; padding: 0 .2em; margin: 0 -.2em; text-shadow: none; }
   #foxDots { display: flex; gap: .3em; }
   .chip { display: inline-block; flex: none; width: 1.55em; height: 1.55em; box-sizing: border-box; border-radius: .3em; background: var(--fox);
     color: #fff; font-size: .85em; font-weight: 700; line-height: 1.55em; text-align: center; }
@@ -144,7 +146,7 @@
   #sheet { flex: none; box-sizing: border-box; width: 30em; height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 1.25em;
     padding: 2.2em 1.8em 1.4em; background: rgba(11,17,12,.92); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   #title { margin: 0; font-size: 3em; line-height: 1.08; font-weight: 700; letter-spacing: -.02em; }
-  #sub { margin-top: .35em !important; }
+  #sub { margin-top: .35em !important; white-space: pre-line; }
   #sheet h2 { margin: 0 0 .45em; font-size: .92em; font-weight: 600; color: var(--quiet); }
   #sheet .end { margin-top: auto; }
   .stack { display: flex; flex-direction: column; gap: .6em; }
