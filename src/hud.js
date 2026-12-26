@@ -6,7 +6,6 @@ import { CFG, LESSON, FOX_CODES, FOX_COLORS, COURSE_COLOR, stored, keep } from '
 import { foxes } from './world.js';
 import { S, player } from './state.js';
 import { activeFox, antennaPattern, clock } from './receiver.js';
-import { surfaceAt } from './body.js';
 
 export const $ = id => document.getElementById(id);
 export const fmt = seconds => {                       // the race clock starts a moment after the race: before that it is 0
@@ -93,7 +92,6 @@ export function drawCompass() {
   cctx.fillStyle = '#fff'; cctx.beginPath(); cctx.moveTo(0, -(R - 20)); cctx.lineTo(9, -(R - 2)); cctx.lineTo(-9, -(R - 2)); cctx.closePath(); cctx.fill();
 }
 
-const GROUND = { gravel: 'Road', dirt: 'Path', grass: 'Open land', forest: 'Forest', fern: 'Ferns', thicket: 'Thicket', marsh: 'Marsh', water: 'Water' };
 export function updateHud(rx) {
   const time = Math.max(0, clock() - S.raceStart), deg = Math.round(degrees(-player.yaw)) % 360;      // the race starts a moment after the button is pressed
   text('time', fmt(time));
@@ -117,8 +115,4 @@ export function updateHud(rx) {
   style('meter', 'transform', `scaleX(${Math.round(Math.max(0, Math.min(1, (db + 40) / 40)) * 200) / 200})`);
   style('stamina', 'transform', `scaleX(${Math.round(S.stamina * 200) / 200})`);
   style('stamina', 'background', S.exhausted ? '#e0573d' : '#7fd67f');
-  // what is underfoot, tinted where it runs slower than open forest
-  const ground = surfaceAt(player.x, player.z);
-  text('ground', GROUND[ground.name]);
-  style('ground', 'color', ground.speed < 0.745 ? '#ff9a6b' : ground.speed < 0.995 ? '#ffd34d' : '');
 }

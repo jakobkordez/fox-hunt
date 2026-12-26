@@ -63,9 +63,8 @@
   #senseTag.on { display: block; }
 
   /* bottom middle, in the strip the big map leaves free: the body */
-  #body { position: absolute; left: 50%; bottom: calc(3vmin - .85em); transform: translateX(-50%); width: 17.2em; height: 1.7em; padding: 0 .7em;
+  #body { position: absolute; left: 50%; bottom: calc(3vmin - .85em); transform: translateX(-50%); width: 11em; height: 1.7em; padding: 0 .7em;
     display: flex; align-items: center; gap: .55em; white-space: nowrap; }
-  #ground { width: 5.8em; margin-left: .3em; }
 
   /* bottom right: compass and map. The big map leaves the row, and the compass takes its corner. */
   #nav { position: absolute; right: var(--edge); bottom: var(--edge); display: flex; align-items: flex-end; gap: .8em; }
@@ -105,7 +104,7 @@
      so; the list of keys makes way for it. */
   @container (max-width: 76.6em) {
     #body { left: auto; right: var(--edge); bottom: calc(var(--edge) + 17.6em); transform: none; }
-    #hud:has(#map.large) #body { right: auto; left: calc(var(--edge) + 17.6em); bottom: var(--edge); width: min(17.2em, 100vw - 28.2em); }
+    #hud:has(#map.large) #body { right: auto; left: calc(var(--edge) + 17.6em); bottom: var(--edge); width: min(11em, 100vw - 28.2em); }
     #map.large { --size: max(17em, var(--between), min(100vw - 2 * var(--edge), 100vh - 23.2em)); }
     #hud:has(#map.large) #keysHint { visibility: hidden; transition: none; }
     #hud:has(#map.large) #lesson { --between: min(90vmin, 100vw - 2 * (var(--side) + var(--edge)), 100vh - 6vmin - 1.7em - 2px);
@@ -275,7 +274,7 @@
     <div class="row arcadeOnly"><span class="label">Signal</span><span id="signal" class="bar"><i id="meter"></i></span></div>
     <div class="row"><span class="label">Gain</span><span id="dial"><i id="gainMark"></i></span><span id="gain">0 dB</span></div>
   </div>
-  <div id="body" class="plate arcadeOnly"><span class="label">Stamina</span><span class="bar"><i id="stamina"></i></span><span id="ground">–</span></div>
+  <div id="body" class="plate arcadeOnly"><span class="label">Stamina</span><span class="bar"><i id="stamina"></i></span></div>
   <div id="nav">
     <div id="bearing"><span id="heading" class="plate">000° N</span><canvas id="compass" width="248" height="248"></canvas></div>
     <canvas id="map" width="1024" height="1024"></canvas>
