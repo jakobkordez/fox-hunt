@@ -115,7 +115,7 @@ addEventListener('mouseup', e => { if (e.button === 0) mouseSenseL = false; if (
 
 // The browser may refuse: it does for about a second after Esc, for one. The race goes on, and the next click asks again.
 function lockPointer() {
-  const refused = () => { if (S.state === 'running' && !S.placing) showToast('Click to look around'); };
+  const refused = () => { if (S.state === 'running' && !S.placing) showToast('Click to look around', true); };
   try { canvas.requestPointerLock()?.catch?.(refused); } catch { /* ignore */ }
 }
 // Esc releases the mouse, and the browser does not let a page stop that. With the big map open it
@@ -128,8 +128,8 @@ document.addEventListener('pointerlockchange', () => {
   const ours = released - letGo < 1000;
   letGo = -Infinity;
   if (S.state !== 'running' || S.placing) return;
-  if (ours) { showToast('Click to look around'); return; }
-  if (mapIsLarge()) { setMapLarge(false); showToast('Map closed · click to look around'); } else pause();
+  if (ours) { showToast('Click to look around', true); return; }
+  if (mapIsLarge()) { setMapLarge(false); showToast('Map closed · click to look around', true); } else pause();
 });
 // Esc as a key press. While the mouse is held it is the release above that counts, even in a browser that sends both.
 function escape() {
@@ -229,7 +229,7 @@ function update(dt) {
     S.punches.push({ code: f.code, t: clock() - S.raceStart });
     $('dot' + i).classList.add('found');
     beep(1760, 0.12);
-    showToast(S.mode === 'arcade' ? `Fox ${i + 1} (${f.code}) found` : 'Punched');
+    showToast(S.mode === 'arcade' ? `Fox ${i + 1} (${f.code}) found` : 'Punched', true);
   });
   if (Math.hypot(finish.x - player.x, finish.z - player.z) < CFG.finishRadius) { finishRace(); return; }
 

@@ -6,7 +6,7 @@ import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, seed, formatName, q
 import { course } from './world.js';
 import { S } from './state.js';
 import { clock } from './receiver.js';
-import { $, fmt, keysAtStart, setKeysAtStart } from './hud.js';
+import { $, fmt, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
 import { paintSymbols, contourStep } from './map.js';
 
@@ -58,6 +58,7 @@ export function showScreen(name) {
   }
   chooseMode(S.mode);
   document.body.classList.add('menus');
+  dropRaceToast();
   overlay.classList.remove('hide');
   // Enter goes on. Not after a race: a key still held down at the finish would press the button.
   (name === 'finished' ? $('title') : overlay.querySelector(`[data-start].${name === 'menu' ? 'onMenu' : 'onPaused'}`)).focus({ preventScroll: true });

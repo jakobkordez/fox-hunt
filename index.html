@@ -92,9 +92,9 @@
   #overlay[data-screen=paused] { background: rgba(11,17,12,.6); }
   #overlay[data-screen=failed] { background: #101510; }                /* a lost picture is a white one */
   #overlay.hide { display: none; }
-  body.menus #hud { z-index: 1; }                                      /* only its messages show then, over the menus */
+  body.menus #hud { z-index: 1; }                                      /* only its messages show then, over the menus, and of those not the ones about the race */
   body.menus #hud > :not(#toast) { visibility: hidden; }
-  body.menus #hud #keysHint { visibility: hidden; transition: none; }  /* at once: its fade would show over the menu */
+  body.menus #hud :is(#keysHint, #toast.ofRace) { visibility: hidden; transition: none; }  /* at once: their fade would show over the menu */
   #overlay:not([data-screen=loading]) .onLoading, #overlay:not([data-screen=menu]) .onMenu, #overlay:not([data-screen=paused]) .onPaused,
   #overlay:not([data-screen=menu], [data-screen=paused]) .onEither,
   #overlay:not([data-screen=finished]) .onFinished, #overlay:not([data-screen=failed]) .onFailed,

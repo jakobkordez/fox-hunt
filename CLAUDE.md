@@ -118,7 +118,8 @@ See README.md for the file map.
   buttons do to the race. `#overlay[data-screen]` is `loading`, `menu`, `paused`, `finished` or `failed`,
   and `.onMenu`, `.onPaused`, `.onEither` (those two), `.onFinished` … mark what belongs to which. Beside
   it, one `.pane` at a time: `guide`, `keyTable`, `legend`, `settings` (`[data-pane=…]` opens it, Esc closes it).
-  While a menu is up the HUD is hidden, all but its messages. `ardf.begin(mode)` starts a race from any
+  While a menu is up the HUD is hidden, all but its messages; one that is only about the running race
+  (`showToast(text, true)`) goes too. `ardf.begin(mode)` starts a race from any
   of them without clicking; by hand it is `[data-start]`, `[data-new]`, `[data-again]`. On the start screen
   `[data-start]` first looks at the course field (`takeCourse()`): with another course typed there it opens that
   one's start screen, with nonsense it says so, and neither starts a race. `begin()` does not look at the field.

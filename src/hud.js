@@ -14,12 +14,15 @@ const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 $('foxDots').innerHTML = foxes.map((f, i) => `<span class="chip dot" id="dot${i}" style="--fox:${f.color}">${i + 1}</span>`).join('');
 
+// Messages show over the menus too, as some keys work in both. One that is only about the running race
+// (`ofRace`) goes at once when a menu comes up, and does not come back on Resume.
 let toastTimer = 0;
-export function showToast(text) {
+export function showToast(text, ofRace = false) {
   const toast = $('toast');
-  toast.textContent = text; toast.classList.add('show');
+  toast.textContent = text; toast.classList.add('show'); toast.classList.toggle('ofRace', ofRace);
   clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
 }
+export function dropRaceToast() { if ($('toast').classList.contains('ofRace')) $('toast').classList.remove('show'); }
 
 const shown = {};                                    // what is on the screen now, by name
 const changed = (name, value) => shown[name] !== value && (shown[name] = value, true);
