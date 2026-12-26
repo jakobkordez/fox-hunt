@@ -9,7 +9,10 @@ import { activeFox, antennaPattern, clock } from './receiver.js';
 import { surfaceAt } from './body.js';
 
 export const $ = id => document.getElementById(id);
-export const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export const fmt = seconds => {                       // the race clock starts a moment after the race: before that it is 0
+  const s = Math.max(0, seconds);
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+};
 const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 $('foxDots').innerHTML = foxes.map((f, i) => `<span class="chip dot" id="dot${i}" style="--fox:${f.color}">${i + 1}</span>`).join('');

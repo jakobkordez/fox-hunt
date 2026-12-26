@@ -35,9 +35,9 @@ function layout() {
 const inMetres = (c, v) => c.setTransform(v.k, 0, 0, v.k, v.cx, v.cy);
 const inPixels = c => c.setTransform(1, 0, 0, 1, 0, 0);
 export const mapToWorld = e => {
-  const r = mapEl.getBoundingClientRect(), m = marginOf(r.width), k = CFG.worldSize / (r.width - 2 * m);
-  const at = v => Math.max(-HALF, Math.min(HALF, v * k - HALF));     // a click in the margin counts as one on the map's edge
-  return { x: at(e.clientX - r.left - m), z: at(e.clientY - r.top - m) };
+  const r = mapEl.getBoundingClientRect(), v = layout(), perPixel = v.W / r.width;     // the canvas is whole pixels, its box on the page need not be
+  const at = p => Math.max(-HALF, Math.min(HALF, (p * perPixel - v.m) / v.k - HALF));  // a click in the margin counts as one on the map's edge
+  return { x: at(e.clientX - r.left), z: at(e.clientY - r.top) };
 };
 
 // ───────────────────────── Lines round areas ─────────────────────────
@@ -279,8 +279,9 @@ function paintMargin(c, v) {
   c.strokeStyle = c.fillStyle = '#222'; c.lineWidth = dpr; c.strokeRect(m, m, W - 2 * m, W - 2 * m);
   c.font = `${text}px system-ui, sans-serif`; c.textBaseline = 'middle';
   c.fillRect(m, y - m * 0.11, bar / 2 * k, m * 0.22); c.strokeRect(m, y - m * 0.11, bar * k, m * 0.22);
-  c.textAlign = 'left'; c.fillText(`${bar} m`, m + bar * k + text * 0.5, y);
-  c.textAlign = 'right'; c.fillText(`contours ${CONTOUR} m · north lines ${NORTH_LINES} m`, W - m, y);
+  const scale = `${bar} m`, from = m + bar * k + text * 0.5, lines = `contours ${CONTOUR} m · north lines ${NORTH_LINES} m`;
+  c.textAlign = 'left'; c.fillText(scale, from, y);
+  if (from + c.measureText(scale).width + text < W - m - c.measureText(lines).width) { c.textAlign = 'right'; c.fillText(lines, W - m, y); }     // a small sheet has no room for both
   const x = m * 1.4;
   c.beginPath(); c.moveTo(x, m * 0.15); c.lineTo(x + m * 0.27, m * 0.85); c.lineTo(x, m * 0.66); c.lineTo(x - m * 0.27, m * 0.85); c.fill();
   c.textAlign = 'left'; c.fillText('N', x + m * 0.45, m / 2);
@@ -401,7 +402,8 @@ export function drawMap() {
   if (S.placing) {                                   // in the margin, so that it hides nothing you may want to click
     mctx.fillStyle = '#111'; mctx.fillRect(0, 0, v.W, v.m);
     mctx.fillStyle = '#fff'; mctx.font = `600 ${v.m * 0.62}px system-ui, sans-serif`; mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
-    mctx.fillText('Click where you are to draw the bearing · right-click, Tab or Esc cancels', v.W / 2, v.m / 2);
+    const says = ['Click where you are to draw the bearing · right-click, Tab or Esc cancels', 'Click where you are · Esc cancels'];
+    mctx.fillText(says.find(s => mctx.measureText(s).width < v.W - v.m) ?? says[1], v.W / 2, v.m / 2, v.W);
   }
   mctx.save();
   mctx.beginPath(); mctx.rect(v.m, v.m, v.W - 2 * v.m, v.W - 2 * v.m); mctx.clip();
