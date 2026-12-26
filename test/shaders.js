@@ -28,5 +28,13 @@ for (let i = 0; i < 20000; i++) {
 const failures = [];
 if (!(worst.off < 1e-9)) failures.push(`gustAt differs: at x, z, t = ${worst.at.map(v => v.toFixed(2))} JS gives ${worst.a} and GLSL ${worst.b}`);
 if (wind.some((v, i) => v !== windTo[i])) failures.push(`the wind's direction differs: WIND is ${wind} and WIND_TO is ${windTo}`);
-console.log(failures.length ? failures.join('\n') : 'The wind is the same in JS and in GLSL.');
+
+// The clouds: the shade on the ground starts from where the sky shader looks in the noise towards the
+// sun, which stage.js works out in JS (`skyCloud`). Both must bend the sky the same way.
+const stage = readFileSync(new URL('../src/gfx/stage.js', import.meta.url), 'utf8');
+const inStage = (what, pattern) => { const m = stage.match(pattern); if (!m) throw new Error(`Could not find ${what} in src/gfx/stage.js: if it was rewritten, bring test/shaders.js up to date.`); return m.slice(1).map(Number); };
+const [scale, lift] = inStage('skyCloud', /skyCloud = \(x, y, z\) => new THREE\.Vector2\(x, z\)\.multiplyScalar\(([\d.]+) \/ \(y \+ ([\d.]+)\)\)/);
+const [liftGl, scaleGl] = inStage("the sky shader's look into the clouds", /vec2 uv = d\.xz \/ \(d\.y \+ ([\d.]+)\) \* ([\d.]+) \+ cloudShift;/);
+if (scale !== scaleGl || lift !== liftGl) failures.push(`the sky's clouds and their shade differ: skyCloud has ${scale} and ${lift}, the sky shader ${scaleGl} and ${liftGl}`);
+console.log(failures.length ? failures.join('\n') : 'The wind and the clouds are the same in JS and in GLSL.');
 process.exitCode = failures.length ? 1 : 0;

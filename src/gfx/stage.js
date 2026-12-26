@@ -132,10 +132,106 @@ function aimSun(p) {
   sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 260);
 }
 
+// ── clouds, and the shade they throw. The clouds are noise on a flat layer (`cloudCover`): the sky
+// draws them, and the shade on the land is the same noise looked up where the line from a point to
+// the sun meets the layer, so the ground darkens where you stand when a cloud slides over the sun.
+// The layer stands still over the land (but for its drift), so running moves you under it.
+//
+// The noise is far too dear to work out for every point of every leaf. It is painted once into a
+// small picture, and that is what the lit materials read. The picture is fixed to the clouds and
+// not to you, so it is painted again only after they and you have moved apart by 150 m. ──
+const CLOUD_SCALE = 1 / 450;                     // of the noise, to a metre of land: the biggest clouds are some hundreds of metres across
+const CLOUD_DRIFT = new THREE.Vector2(0.004, 0.0015);      // of the noise, a second: 1.9 m/s over the land
+const CLOUD_LEAN = new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).divideScalar(SUN_DIR.y);      // how far the line to the sun goes sideways for each metre up
+const skyCloud = (x, y, z) => new THREE.Vector2(x, z).multiplyScalar(1.3 / (y + 0.12));  // where in the noise you look, in a direction; the sky shader does the same
+const CLOUD_SUN = skyCloud(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z);
+const CLOUD_MEAN = 0.17;                         // the shade there is on average, over all the noise
+// How much of the sunlight the thickest cloud takes (a fifth, less what is given back). What the clouds take on average is given back
+// everywhere, so the land as a whole is as bright as without them.
+export const clouds = { shade: 0.24 };
+// `cloudShade`: a cloud need not be thick to dull the sun.
+const CLOUD_GLSL = /* glsl */`
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  float fbm(vec2 p) {
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 5; i++) { v += a * vnoise(p); p = p * 2.03 + 17.0; a *= 0.5; }
+    return v;
+  }
+  float cloudCover(vec2 uv) { return smoothstep(0.52, 0.8, fbm(uv)); }
+  float cloudShade(vec2 uv) { return smoothstep(0.0, 0.5, cloudCover(uv)); }
+`;
+const vec2 = v => `vec2( ${v.x.toFixed(6)}, ${v.y.toFixed(6)} )`;
+// Where in the noise a point of the land has its shade from, before the drift (`uCloud.xy`).
+const CLOUD_OVER = /* glsl */`
+  vec2 cloudOver( vec3 p ) { return ( p.xz - p.y * ${vec2(CLOUD_LEAN)} ) * ${CLOUD_SCALE.toFixed(8)}; }`;
+const CLOUD_TEXELS = 256, CLOUD_SPAN = 16 / 3;   // the picture's width in texels, and in units of the noise: 2400 m of land, 9.4 m a texel
+const cloudMap = new THREE.WebGLRenderTarget(CLOUD_TEXELS, CLOUD_TEXELS, { depthBuffer: false });
+const cloudShift = { value: new THREE.Vector2() };          // what the drift, and where you are, add to where the sky looks in the noise
+const uCloudMap = { value: cloudMap.texture }, uCloud = { value: new THREE.Vector4() };      // where the picture lies, how deep the shade is, what is given back
+export const cloudUniforms = { uCloudMap, uCloud };
+// For the shaders: how strong the sun is at a point of the world, about 1.
+export const SUN_THROUGH_CLOUDS = /* glsl */`
+  uniform sampler2D uCloudMap;
+  uniform vec4 uCloud;
+  ${CLOUD_OVER}
+  float sunThroughClouds( vec3 p ) { return uCloud.w - uCloud.z * texture2D( uCloudMap, cloudOver( p ) * ${(1 / CLOUD_SPAN).toFixed(6)} + uCloud.xy ).r; }`;
+// The same without the picture, for things farther off than it reaches (the horizon, corner by corner).
+export const farClouds = { uCloudDrift: { value: new THREE.Vector2() }, uCloud };
+export const SUN_THROUGH_FAR_CLOUDS = /* glsl */`
+  uniform vec2 uCloudDrift;
+  uniform vec4 uCloud;
+  ${CLOUD_GLSL}
+  ${CLOUD_OVER}
+  float sunThroughClouds( vec3 p ) { return uCloud.w - uCloud.z * cloudShade( cloudOver( p ) + uCloudDrift ); }`;
+{
+  // Into every lit material there is or will be: the sun's light is dulled before its shadows are
+  // put in, so where trees keep the sun off anyway, nothing changes.
+  const C = THREE.ShaderChunk, start = 'IncidentLight directLight;', light = 'getDirectionalLightInfo( directionalLight, directLight );';
+  if (!C.lights_fragment_begin.includes(start) || !C.lights_fragment_begin.includes(light)) console.warn('cloud shade: the shader has changed, there will be none');
+  C.lights_pars_begin += SUN_THROUGH_CLOUDS;
+  C.lights_fragment_begin = C.lights_fragment_begin
+    .replace(start, `${start}\nfloat cloudLight = sunThroughClouds( cameraPosition + geometryPosition * mat3( viewMatrix ) );`)
+    .replace(light, `${light}\ndirectLight.color *= cloudLight;`);
+  // Three.js gives each material a copy of its uniforms. These two have to be the same ones for all.
+  const { clone } = THREE.UniformsUtils;
+  THREE.UniformsUtils.clone = from => Object.assign(clone(from), 'directionalLights' in from ? cloudUniforms : null);
+}
+const cloudQuad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false, toneMapped: false, uniforms: { uMiddle: { value: new THREE.Vector2(Infinity) } },
+  vertexShader: 'varying vec2 vAt; void main() { vAt = position.xy * 0.5; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+  fragmentShader: `uniform vec2 uMiddle; varying vec2 vAt; ${CLOUD_GLSL} void main() { gl_FragColor = vec4( vec3( cloudShade( uMiddle + vAt * ${CLOUD_SPAN.toFixed(6)} ) ), 1.0 ); }`,
+}));
+cloudQuad.frustumCulled = false;
+const cloudScene = new THREE.Scene().add(cloudQuad), flatCamera = new THREE.Camera(), overhead = new THREE.Vector2();
+function warmClouds() {
+  renderer.setRenderTarget(cloudMap);
+  renderer.compile(cloudScene, flatCamera);
+  renderer.setRenderTarget(null);
+}
+function moveClouds(seconds) {
+  const p = camera.position, drift = farClouds.uCloudDrift.value.copy(CLOUD_DRIFT).multiplyScalar(seconds).add(CLOUD_SUN);
+  cloudShift.value.set(p.x, p.z).addScaledVector(CLOUD_LEAN, -p.y).multiplyScalar(CLOUD_SCALE);
+  overhead.copy(cloudShift.value).add(drift);                                    // where in the noise the sun is, for you
+  cloudShift.value.addScaledVector(CLOUD_DRIFT, seconds);
+  const { value: middle } = cloudQuad.material.uniforms.uMiddle;
+  if (!(middle.distanceTo(overhead) < CLOUD_SPAN / 16)) {
+    middle.copy(overhead);
+    renderer.setRenderTarget(cloudMap);
+    renderer.render(cloudScene, flatCamera);
+    renderer.setRenderTarget(null);
+  }
+  uCloud.value.set((drift.x - middle.x) / CLOUD_SPAN + 0.5, (drift.y - middle.y) / CLOUD_SPAN + 0.5, clouds.shade, 1 + clouds.shade * CLOUD_MEAN);
+}
+
 // ── sky: a gradient from haze at the horizon to blue overhead, the sun, and drifting clouds ──
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { zenith: { value: ZENITH }, sunDir: { value: SUN_DIR }, sunColor: { value: SUN_COLOR }, time: clock },
+  uniforms: { zenith: { value: ZENITH }, sunDir: { value: SUN_DIR }, sunColor: { value: SUN_COLOR }, cloudShift },
   vertexShader: /* glsl */`
     varying vec3 vDir;
     void main() {
@@ -144,20 +240,10 @@ const skyMat = new THREE.ShaderMaterial({
     }`,
   fragmentShader: /* glsl */`
     uniform vec3 zenith, sunDir, sunColor;
-    uniform float time;
+    uniform vec2 cloudShift;
     varying vec3 vDir;
     ${HAZE_GLSL}
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    float vnoise(vec2 p) {
-      vec2 i = floor(p), f = fract(p);
-      f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-    }
-    float fbm(vec2 p) {
-      float v = 0.0, a = 0.5;
-      for (int i = 0; i < 5; i++) { v += a * vnoise(p); p = p * 2.03 + 17.0; a *= 0.5; }
-      return v;
-    }
+    ${CLOUD_GLSL}
     void main() {
       vec3 d = normalize(vDir);
       float up = max(d.y, 0.0), s = max(dot(d, sunDir), 0.0);
@@ -168,8 +254,8 @@ const skyMat = new THREE.ShaderMaterial({
       col += sunColor * (pow(s, 1100.0) * 8.0 + pow(s, 70.0) * 0.3 + pow(s, 9.0) * 0.1);
       col += vec3(1.0, 0.7, 0.4) * pow(s, 3.0) * 0.1 * (1.0 - up) * (1.0 - up);
       // clouds: noise on a flat layer overhead, thinning into the haze towards the horizon
-      vec2 uv = d.xz / (d.y + 0.12) * 1.3 + vec2(time * 0.004, time * 0.0015);
-      float c = smoothstep(0.52, 0.8, fbm(uv)) * smoothstep(0.02, 0.22, d.y);
+      vec2 uv = d.xz / (d.y + 0.12) * 1.3 + cloudShift;
+      float c = cloudCover(uv) * smoothstep(0.02, 0.22, d.y);
       float lit = 0.7 + 0.3 * smoothstep(0.45, 0.9, fbm(uv + sunDir.xz * 0.08));
       vec3 cloud = mix(haze, vec3(1.0, 0.97, 0.92), 0.72) * lit + sunColor * pow(s, 5.0) * 0.25;   // brighter and warmer near the sun
       col = mix(col, cloud, c * 0.85);
@@ -199,6 +285,7 @@ export const aroundCamera = [sky];           // things so far away that they mov
 // background, so each is asked for as soon as something that needs it exists, and they are built
 // while the rest of the world is still being made instead of all holding up the first frame.
 // One example of each kind of thing is enough; `more` is for kinds that are only made later.
+warmClouds();
 const asked = new Set();
 export function warmUp(more = []) {
   const examples = [];
@@ -265,5 +352,6 @@ export function drawFrame(seconds) {
   clock.value = seconds;
   for (const far of aroundCamera) far.position.copy(camera.position);
   aimSun(camera.position);
+  moveClouds(seconds);
   renderer.render(scene, camera);
 }

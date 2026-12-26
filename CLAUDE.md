@@ -36,7 +36,7 @@ See README.md for the file map.
   pieces you meant to change are listed, `npm run test:update` rewrites the snapshot; commit it with
   the change. A change to the pools also shows in `ground in marshes` and `stream levels`.
 - New data exported by `src/world.js` has to be added to `pieces` in `test/worldCase.js`; the test says so.
-- `npm run check:shaders` checks that the JS and the GLSL wind (below) still give the same numbers.
+- `npm run check:shaders` checks that the JS and the GLSL wind (below) still give the same numbers, and the clouds too.
 - Do not `import()` a source module from the page yourself: after an edit the dev server hands
   out a second copy, and everything it builds (every tree, for one) is then in the scene twice.
 - Grass is planted a couple of squares per frame, so call `render()` about 40 times after moving
@@ -63,6 +63,15 @@ See README.md for the file map.
   `life.step(seconds)`, then `render()`; `life.counts` says what is alive, `life.meshes` hides a kind.
   Midges and wind run on the wall clock in the shaders: replace `performance.now` in the page to
   hold it still or set it.
+- `life` also has the splashes (`drops`, `rings`) and the motes in the sunbeams. A splash comes when
+  `S.stepDist` starts over: hold W in `ardf.keys`, then `update(1 / 60)` and `life.step(1 / 60)` in
+  turn. How many there are goes by `splash` and `motes` in `src/gfx/quality.js`. Look for motes in a wood, facing the sun.
+- The clouds' shade on the land is in every lit material by way of three.js's own light chunks
+  (`src/gfx/stage.js`, "clouds"), not in `dress()`. The sky and the shade use one GLSL function;
+  `skyCloud` in JS must bend the sky as the sky shader does (`npm run check:shaders`). An unlit
+  material gets no shade by itself. `ardf.stage.clouds.shade = 0` and `render()` turns it off, to compare.
+- A uniform that all materials share goes through `THREE.UniformsUtils.clone`, which `stage.js` wraps:
+  three.js would otherwise give each material a copy of its own.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
   the canvas keeps an alpha channel that `src/gfx/finish.js` reads and then fills in.
 - `window.ardf.finish` holds `glow` and `grade` (0 turns either off): set them and `render()` to
