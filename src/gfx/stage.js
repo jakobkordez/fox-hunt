@@ -21,6 +21,13 @@ export const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1500);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
+// The order in which solid things are drawn (`renderOrder`). What is hidden costs next to nothing if what hides it is there first, so it
+// goes from near to far: the receiver, the trees, the far trees, all the rest (0), and last the sky and the hills on the horizon,
+// which a wood hides nearly all of; those lie at the very end of what the camera sees (FARTHEST), behind all land. The picture is
+// the same in any order. Within one of these, three.js goes by material and then draws the nearest patch first.
+export const ORDER = { receiver: -5, poles: -4, trees: -3, farPoles: -2, farTrees: -1, sky: 10, hills: 11 };
+export const FARTHEST = 'gl_Position.z = gl_Position.w;';           // for the end of a vertex shader
+
 export const clock = { value: 0 };               // seconds, shared by every animated shader
 export const place = (mesh, x, y, z) => { mesh.position.set(x, y, z); return mesh; };
 
@@ -152,6 +159,20 @@ export function shadowShows({ center: { x, y, z }, radius }) {
   }
   return true;
 }
+// The same for one thing among many, and whether it is in the picture itself. 2: its shadow may fall in view (and it may be in view
+// too), 1: only it is in view, 0: neither. With enough to spare that it holds until you have gone STEP metres or turned by TURN.
+export const STEP = 2, TURN = 0.07;              // metres, radians
+export function needOf(x, y, z, radius) {
+  const p = camera.position, dx = x - p.x, dy = y - p.y, dz = z - p.z, r = radius + BLUR + STEP + TURN * Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const long = Math.max(0, (y + r - LOWEST) / SUN_DIR.y), wide = shadowBox.half.value + r;
+  let casts = Math.abs(dx * lightRight.x + dy * lightRight.y + dz * lightRight.z) < wide && Math.abs(dx * lightUp.x + dy * lightUp.y + dz * lightUp.z) < wide, shows = true;
+  for (let i = 0; i < 6; i++) {
+    if (i === 4) continue;
+    const { normal: n, constant } = seen.planes[i], here = n.x * x + n.y * y + n.z * z + constant;
+    if (here < -r) { shows = false; if (here - long * (n.x * SUN_DIR.x + n.y * SUN_DIR.y + n.z * SUN_DIR.z) < -r) return 0; }
+  }
+  return casts ? 2 : shows ? 1 : 0;
+}
 
 // ── clouds, and the shade they throw. The clouds are noise on a flat layer (`cloudCover`): the sky
 // draws them, and the shade on the land is the same noise looked up where the line from a point to
@@ -258,6 +279,7 @@ const skyMat = new THREE.ShaderMaterial({
     void main() {
       vDir = position;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      ${FARTHEST}
     }`,
   fragmentShader: /* glsl */`
     uniform vec3 zenith, sunDir, sunColor;
@@ -288,7 +310,7 @@ const skyMat = new THREE.ShaderMaterial({
 });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), skyMat);
 sky.frustumCulled = false;
-sky.renderOrder = -10;
+sky.renderOrder = ORDER.sky;
 scene.add(sky);
 export const aroundCamera = [sky];           // things so far away that they move with you
 
