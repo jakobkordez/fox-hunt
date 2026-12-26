@@ -425,7 +425,7 @@ const standFor = spec => (t, d, tint) => {
 const FAR = 460, FOREST = { size: 100, fade: [185, 40], reach: 'forest' }, THICKET = { size: 80, fade: [130, 30], reach: 'thicket' };
 for (const lod of [FOREST, THICKET]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
-const growing = { volume: true, sway: true, canopy: 'low', leaves: true };
+const growing = { volume: true, sway: true, canopy: 'low', leaves: true, part: true };
 const foliage = dress(leafy(), growing);         // for the few with no simple version: drawn as they are until they are gone
 for (const lod of [FOREST, THICKET]) lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size, reach: lod.reach });
 const nearLists = new Map(), farLists = new Map();

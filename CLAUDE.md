@@ -54,6 +54,9 @@ See README.md for the file map.
   not move anything else a seed gives. A stream that ends in a marsh runs into one (`stream.pool`).
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
+- Each tile of the tree atlas (`src/gfx/textures.js`) but birch bark draws from a random source of
+  its own. The `skip()` calls stand for what the old tiles drew from the common one: leave them, or
+  every texture painted after the atlas changes. Tile [11] is free.
 - The wind is `gustAt(x, z, t)` in `src/gfx/shading.js`, once in JS and once in GLSL with the same
   numbers: change both (`npm run check:shaders` compares them). In a shader, `windIn(instanceMatrix)` is its direction for a turned copy.
 - The forest floor's litter (`src/gfx/floor.js`) is laid square by square as you come near, one square
