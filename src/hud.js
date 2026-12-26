@@ -116,9 +116,8 @@ export function updateHud(rx) {
   style('meter', 'transform', `scaleX(${Math.round(Math.max(0, Math.min(1, (db + 40) / 40)) * 200) / 200})`);
   style('stamina', 'transform', `scaleX(${Math.round(S.stamina * 200) / 200})`);
   style('stamina', 'background', S.exhausted ? '#e0573d' : '#7fd67f');
-  // what is underfoot and how fast it runs, against open forest
-  const ground = surfaceAt(player.x, player.z), pace = Math.round(ground.speed * 100);
-  text('groundName', GROUND[ground.name]);
-  text('pace', `${pace}% pace`);
-  style('ground', 'color', pace < 75 ? '#ff9a6b' : pace < 100 ? '#ffd34d' : '');
+  // what is underfoot, tinted where it runs slower than open forest
+  const ground = surfaceAt(player.x, player.z);
+  text('ground', GROUND[ground.name]);
+  style('ground', 'color', ground.speed < 0.745 ? '#ff9a6b' : ground.speed < 0.995 ? '#ffd34d' : '');
 }
