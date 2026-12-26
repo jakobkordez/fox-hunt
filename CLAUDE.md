@@ -100,8 +100,10 @@ See README.md for the file map.
 - The forest is planted twice in `src/world.js`: the first trees draw from `rng` (leave them, all else hangs on it), and at the end of the file
   come the stands (`standAt`, `CFG.stands`): tall trees and thin poles (`pole: true`, dense where `standAt` is high; `pole: false` for the tall
   ones), from a source of their own, so changing them moves only `trees` at `npm test`. All block you, and leave 0.4 m to spare between trunks.
-  Poles have three cheap shapes (`pole` in `src/gfx/plants.js`), turn into pictures at 64 m (`POLES`; 32 m at the lower levels), on narrower cards, and are not drawn past
-  about 330 m, or past 118 m at `medium` and 78 m at `low`. `speciesOf` gives a pole its species, `shapeOf` calls it `pole`.
+  Poles have five cheap shapes (`pole` in `src/gfx/plants.js`), turn into pictures at 64 m (`POLES`; 32 m at the lower levels), on narrower cards, and are not drawn past
+  about 330 m, or past 118 m at `medium` and 78 m at `low`. `speciesOf` gives a pole its species, `shapeOf` calls it `pole` and names the shape: `poleShape` lets a 40 m patch
+  have only one of spruce and larch, and one of beech and birch, which keeps the draw calls down. `standPole` stretches and leans each one its own way. A pole's cost is the area
+  of its leaf cards (20 to 45 m²): keep it. At the lower levels its top three cards stay, then numbers 13, 5, 18, 10 … from the top (`thinLeaves`): big ones belong there.
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
   There are two pictures a shape, one for each crossed card. How thin a card is drawn goes in steps of the antialiasing's samples, quarters with four (`volume: 'card'`

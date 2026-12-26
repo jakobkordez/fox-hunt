@@ -338,8 +338,8 @@ const beech = {
 // A young beech: a thin stem with a bend in it, and rising side branches from low down, each a flat spray of
 // leaves with air above and below it. A spray is one card, folded along its twig and hanging a little to
 // either side, so that it does not vanish when seen from its own height.
-function leafTier(from, a, climb, len, roll) {
-  const g = new THREE.PlaneGeometry(len * 0.72, len, 2, 1), p = g.attributes.position, n = g.attributes.normal;
+function leafTier(from, a, climb, len, roll, wide = 0.72, folded = true) {
+  const g = new THREE.PlaneGeometry(len * wide, len, folded ? 2 : 1, 1), p = g.attributes.position, n = g.attributes.normal;
   for (let v = 0; v < p.count; v++) p.setXYZ(v, p.getY(v) + len * 0.42, -Math.abs(p.getX(v)) * 0.38, p.getX(v));
   g.rotateX(roll); g.rotateZ(climb); g.rotateY(-a); g.translate(...from);
   for (let v = 0; v < p.count; v++) { const x = p.getX(v) * 0.22, z = p.getZ(v) * 0.22, l = Math.hypot(x, 0.8, z); n.setXYZ(v, x / l, 0.8 / l, z / l); }
@@ -487,37 +487,90 @@ const snag = {
   ]),
 };
 
-// The thin young trees of a dense stand: a bare pole up to a narrow crown. There are three times as many of them as
-// of all others, and most stand behind each other, so they are made of few triangles: three shapes for all species.
-const POLE = { spruce: 'dark', fir: 'dark', larch: 'dark', pine: 'pine', beech: 'leafy', oak: 'leafy', birch: 'leafy' };
-function poleTree({ bark, crown, twigs }) {
-  const parts = [stem([0, -0.1, 0], [0, 10.2, 0], 0.155, 0.03, bark, { span: 5.1, sides: 5 })];
-  for (let i = 0; i < twigs; i++) {                 // dead twigs, that the light has left
-    const y = 1.7 + 3.4 * (i + rnd()) / twigs, a = i * 2.4 + rnd(), l = 0.4 + rnd() * 0.5;
-    parts.push(leafTwig([0, y, 0], a, (rnd() - 0.6) * 0.4, l, 0.012, bark));
+// The thin young trees of a dense stand. There are three times as many of them as of all others, and most stand behind
+// each other, so they are made of few triangles and, above all, of little leaf: the area of the cards is what a frame
+// in a wood costs. Hence long thin sprays, and dead twigs of one triangle each. One shape for each look of the wood; what
+// makes neighbours differ is that none is the same from two sides, and how each is stretched and leans (standPole).
+// Of the cards, the lower quality levels keep the top three and then, counted from the top, numbers 13, 5, 18, 10, 23, 15, 7
+// (thinLeaves): the biggest have those places. The stem ends inside the topmost card, so that it never stands out bare.
+// Which one a pole takes, a patch of ground (POLES) decides as a whole: no patch shows both spruce and larch, nor both beech
+// and birch, so five shapes take no more draw calls than three did. The odd birch among beeches is drawn as one of them.
+const poleShapes = new Map();
+function poleShape(t, kind) {
+  if (kind === 'pine') return 'pine';
+  const { size } = POLES, cx = Math.floor(t.x / size), cz = Math.floor(t.z / size), key = cx + ',' + cz;
+  if (!poleShapes.has(key)) {
+    const x = (cx + 0.5) * size, z = (cz + 0.5) * size;
+    poleShapes.set(key, [larchOn(x, z, noise(x / 60 + 500, z / 60 + 550)) ? 'larch' : 'dark', soilAt(x, z) > 0.55 ? 'birch' : 'leafy']);
   }
-  return mergeGeometries([...parts, ...crown()]);
+  return poleShapes.get(key)[['beech', 'oak', 'birch'].includes(kind) ? 1 : 0];
+}
+const POLE_FOOT = [0, -0.1, 0];
+// The stem goes from the foot by a knee to its top. `crown(at)` makes the rest; `at(y)` is the middle of the stem at a height.
+function poleTree({ knee, top, thick = 0.125, bark, dead = bark, skin = { span: 5.1 }, twigs, from = 1.1, to = 4.5, long = 0.7, sag = -0.25, crown }) {
+  const mid = thick * 0.6, at = y => { const [p, q] = y < knee[1] ? [POLE_FOOT, knee] : [knee, top], f = (y - p[1]) / (q[1] - p[1]); return p.map((v, k) => v + (q[k] - v) * f); };
+  const parts = [stem(POLE_FOOT, knee, thick, mid, bark, { ...skin, span: 99, sides: 5 }), stem(knee, top, mid * 1.15, 0.015, bark, { ...skin, span: 99, sides: 3 })];
+  for (let i = 0; i < twigs; i++)                    // dead twigs, that the light has left
+    parts.push(leafTwig(at(from + (to - from) * (i + rnd()) / twigs), i * 2.4 + rnd(), sag + (rnd() - 0.5) * 0.4, long * (0.6 + rnd() * 0.8), 0.013, dead));
+  return mergeGeometries([...parts, ...crown(at)]);
+}
+// Moved up or down the stem until its highest point is at `y`, so that its place among the cards is the one meant.
+function topAt(g, y) { g.computeBoundingBox(); return g.translate(0, y - g.boundingBox.max.y, 0); }
+const KEPT = new Set([0, 1, 2, 5, 10, 13, 18]);      // the places that the lower levels draw, in a crown of some twenty cards
+const deadTwig = plain(0x8d857a, PLATES);
+// A spray of tile [8] or [6] on a pole: its foot on the stem, `len` metres the way `a` points, dropping by `droop`, turned by `roll`.
+function poleSpray(tile, from, a, droop, len, wide, roll, tint) {
+  const g = new THREE.PlaneGeometry(wide, len), p = g.attributes.position, n = g.attributes.normal;
+  if (tile === 6) g.rotateZ(Math.PI / 2).translate(len / 2, -wide * 0.42, 0);      // twigs that hang from the branch: here `wide` is how far down
+  else g.rotateZ(Math.PI / 2).rotateX(Math.PI / 2).translate(len / 2, 0, 0);       // the top of the tile is at the stem
+  if (tile === 6) { const uv = g.attributes.uv; for (let v = 0; v < uv.count; v++) uv.setXY(v, p.getX(v) / len * 0.6 + (a % 1) * 0.4, p.getY(v) > -wide * 0.42 ? 1 : 0); }
+  g.rotateX(roll); g.rotateZ(-droop); g.rotateY(-a); g.translate(...from);
+  for (let v = 0; v < p.count; v++) { const x = (p.getX(v) - from[0]) * 0.6, z = (p.getZ(v) - from[2]) * 0.6, l = Math.hypot(x, 0.9, z); n.setXYZ(v, x / l, 0.9 / l, z / l); }
+  return paint(atlasTile(g, tile), (out, x, y, z) => { const k = 0.8 + 0.35 * Math.min(1, Math.hypot(x - from[0], z - from[2])); out.setRGB(k * tint[0], k * tint[1], k * tint[2]); });
 }
 const pole = {
-  dark: apart(9031, 0, 1, () => poleTree({ bark: plain(0x6a5645, PLATES), twigs: 6, crown: () => [0, 1, 2, 3, 4].flatMap(i => {
-    const t = i / 4, r = 1.35 - t * 0.95, y = 5.4 + t * 3.9, light = 0.85 + 0.3 * t, tier = new THREE.ConeGeometry(r, 1.9 - t * 0.4, 6, 1, true);
-    tier.rotateY(i * 1.3); tier.translate(0, y + 0.5, 0);
-    const shade = (out, x, _, z) => { const k = light * (0.75 + 0.35 * Math.min(1, Math.hypot(x, z) / r)); out.setRGB(k * 1.12, k * 1.1, k); };
-    return [paint(atlasTile(tier, 0), shade), ...[0, 1, 2].map(b => {
-      const len = r * 1.35, card = new THREE.PlaneGeometry(len * 0.8, len), n = card.attributes.normal;
-      card.translate(0, -len / 2, 0); card.rotateY((rnd() - 0.5) * 0.9); card.rotateX(-(Math.PI / 2 - 0.45)); card.rotateY((b + rnd() * 0.6) / 3 * 6.283 + i * 1.1); card.translate(0, y + 0.5, 0);
-      for (let v = 0; v < n.count; v++) { const x = card.attributes.position.getX(v) * 0.4, z = card.attributes.position.getZ(v) * 0.4, l = Math.hypot(x, 1, z); n.setXYZ(v, x / l, 1 / l, z / l); }
-      return paint(atlasTile(card, 8), shade);
+  // Spruce and fir: a long narrow crown over a skirt of dead, brown branches. Four ragged cones carry it, and boughs
+  // stick out between them. The lower levels draw the upper two (cones are the most leaf by far) and the longest boughs.
+  dark: apart(9031, 0, 1, () => poleTree({ knee: [0.13, 4.6, -0.08], top: [-0.04, 9.7, 0.06], bark: plain(0x6a5645, PLATES), dead: deadTwig, twigs: 7, long: 0.75, crown: at => [...Array(25)].map((_, i) => {
+    const y = 10.35 - 8 * Math.pow(i / 24, 0.92), cone = [0, 5, 9, 14].indexOf(i), light = 0.8 + 0.035 * y;
+    let g;
+    if (cone >= 0) {
+      const r = [0.36, 0.6, 0.78, 0.86][cone], h = [2.4, 2.5, 2.4, 2.3][cone], p = (g = new THREE.ConeGeometry(r, h, 5, 1, true)).attributes.position, jag = [...Array(5)].map(() => [0.6 + rnd() * 0.75, rnd() * 0.7]);
+      for (let v = 6; v < 12; v++) { const [out, drop] = jag[v % 6 % 5]; p.setXYZ(v, p.getX(v) * out, p.getY(v) - drop, p.getZ(v) * out); }
+      const [x, , z] = at(y - h / 2);
+      paint(atlasTile(g.rotateY(cone * 1.9).translate(x, 0, z), 0), (out, x, _, z) => { const k = light * (0.75 + 0.35 * Math.min(1, Math.hypot(x, z) / r)); out.setRGB(k * 1.12, k * 1.1, k); });
+    } else {
+      const reach = 0.42 + (10.35 - y) * 0.13, brown = i > 21, len = reach * (1.1 + rnd() * 0.45) * (KEPT.has(i) ? 1.2 : 0.95);
+      g = poleSpray(8, at(Math.min(9.6, y)), i * 2.4 + rnd() * 0.9, brown ? 0.35 + rnd() * 0.3 : 0.75 - y * 0.09 + (rnd() - 0.5) * 0.3, len, len * (brown ? 0.38 : 0.62), (rnd() < 0.5 ? -1 : 1) * (0.35 + rnd() * 0.5),
+        brown ? [5.2, 1.5, 1.7] : [light * 1.15, light * 1.1, light]);
+    }
+    return topAt(g, y);
+  }) })),
+  // Larch: light and airy, short twigs hung with needles from low down, and the sky between them.
+  larch: apart(9034, 0, 1, () => poleTree({ knee: [-0.12, 5.2, 0.1], top: [0.05, 9.9, -0.05], bark: plain(0x7a5e4c, PLATES), dead: deadTwig, twigs: 14, from: 1.4, to: 7, long: 0.9, sag: 0, crown: at => [...Array(26)].map((_, i) => {
+    const y = 9.9 - 7 * i / 25, big = KEPT.has(i) ? 1.5 : 1, len = (0.5 + (10 - y) * 0.13) * (0.8 + rnd() * 0.4) * big;
+    return i ? topAt(poleSpray(6, at(Math.min(9.6, y)), i * 2.4 + rnd() * 0.8, -0.1 + rnd() * 0.25 - y * 0.02, len, (0.6 + rnd() * 0.25) * big, (rnd() - 0.5) * 1.1, [1, 1, 1]), y)
+      : paint(atlasTile(new THREE.ConeGeometry(0.3, 1.5, 4, 1, true).translate(0.05, 9.65, -0.05), 6), out => out.setScalar(1.05));
+  }) })),
+  // Pine: it needs the most light, so its crown is the shortest; dead branches below it, in the open whorls of a young pine.
+  pine: apart(9032, 0, 1, () => poleTree({ knee: [0.3, 5.0, 0.12], top: [0.02, 9.7, -0.1], thick: 0.115, bark: pineBark, dead: pineStub, twigs: 8, from: 1.3, to: 4.6, long: 1.0, sag: 0.1, crown: at => [...Array(12)].map((_, i) => {
+    const t = 1 - i / 11, big = (2.0 - t * 0.9) * ([5, 7, 10].includes(i) ? 1.15 : 0.95);
+    return pineSpray(i % 3 === 2 ? 9 : 11, at(3.6 + t * 5.8), i * 2.4 + rnd(), 0.1 + t * 0.95, big, big * 0.64, (rnd() - 0.5) * 1.6, [0, 7.4, 0], 1.6);
+  }) })),
+  // Beech, hornbeam, oak: a thin stem that leans to the light and forks, with flat sprays down most of it.
+  leafy: apart(9033, 0, 1, () => poleTree({ knee: [0.42, 4.4, -0.2], top: [-0.1, 9.1, 0.25], thick: 0.11, bark: beechBark, twigs: 4, from: 1.2, to: 3, long: 0.8, sag: 0.35, crown: at => {
+    const fork = at(3.7), end = [1.15, 7.5, -0.7], on = y => { const f = (y - fork[1]) / (end[1] - fork[1]); return fork.map((v, k) => v + (end[k] - v) * f); };
+    return [limb(fork, end, 0.055, 0.012, beechBark, 3), ...[...Array(13)].map((_, i) => {
+      const t = 1 - i / 12, y = 2.0 + t * 6.8, big = [0, 1, 2, 5, 7, 10, 12].includes(i), aside = i === 2 || i === 5 || i === 8;      // on the fork, one of them at its tip; the first is the leading shoot
+      return leafTier((aside ? on : at)(i === 2 ? 7.1 : y), i === 2 ? 5.6 : i * 2.4 + rnd() * 0.7, i ? 0.15 + t * 0.85 + (rnd() - 0.5) * 0.2 : 1.35, (big ? 2.9 : 2.3) - t * 0.8, (i % 2 ? 1 : -1) * (0.25 + rnd() * 0.5), big ? 0.6 : 0.5, big && i !== 2);
     })];
-  }) })),
-  pine: apart(9032, 0, 1, () => poleTree({ bark: pineBark, twigs: 6, crown: () => [...Array(11)].map((_, i) => {
-    const t = i / 10, middle = [0, 8.4, 0];
-    return pineSpray(i % 3 ? 11 : 9, [0, 6.6 + t * 3.3, 0], i * 2.4 + rnd(), 0.25 + t * 0.7, 1.9 - t * 0.8, 1.5 - t * 0.4, (rnd() - 0.5) * 1.6, middle, 1.5);
-  }) })),
-  leafy: apart(9033, 0, 1, () => poleTree({ bark: beechBark, twigs: 4, crown: () => [...Array(10)].map((_, i) => {
-    const t = i / 9;
-    return leafTier([0, 4.6 + t * 5, 0], i * 2.4 + rnd() * 0.7, 0.4 + t * 0.8, 2.9 - t * 1.1, (rnd() - 0.5) * 0.9);
-  }) })),
+  } })),
+  // Birch: a thin white stem out of true, and short boughs that hang.
+  birch: apart(9035, 0, 1, () => poleTree({ knee: [0.34, 5.0, 0.1], top: [0.75, 9.7, 0.35], thick: 0.1, bark: birchBark, skin: { tile: 4 }, dead: plain(0x5a4a40, SMOOTH), twigs: 4, from: 1.6, to: 3.4, long: 0.7, sag: 0.5,
+    crown: at => [...Array(22)].map((_, i) => {
+      const t = 1 - i / 21, y = 3.6 + 6.7 * t, len = (1.35 - t * 0.5) * (0.85 + rnd() * 0.3) * (KEPT.has(i) ? 1.3 : 0.85);
+      return topAt(bough(at(Math.min(9.6, y - 0.4)), i * 2.4 + rnd() * 0.9, 0.2 + 0.7 * t + rnd() * 0.25, len, (rnd() - 0.5) * 1.2, [[0.5, 7, 0.2], [1.3, 3.8, 1.3], 1.3], len * 1.3), y);
+    }) })),
 };
 
 // A tree too far away to tell apart is a picture of itself. Each shape has its picture taken once,
@@ -591,7 +644,7 @@ const SPECIES = {
   birch:  { shapes: birch, choose: (edge, r) => r < 0.3 ? 'twin' : 'single', lean: 0.15, turning: 0.12, far: true },
   willow: { shapes: willow, choose: (edge, r) => r < 0.35 ? 'upright' : 'weeping', lean: 0.2, far: true },
   hazel:  { shapes: hazel, choose: (edge, r) => r < 0.45 ? 'low' : 'tall', lean: 0.1, far: true },
-  pole:   { shapes: pole, lean: 0.07, far: true },
+  pole:   { shapes: pole, lean: 0.07, far: true, stand: standPole },
   snag:   { shapes: snag, choose: (edge, r) => r < 0.4 ? 'broken' : r < 0.75 ? 'spar' : 'stump', lean: 0.24, far: null },   // too thin to see from far away
 };
 
@@ -600,6 +653,7 @@ const SPECIES = {
 // thickets are young spruce with hazel and birch, and here and there a dead tree is left standing.
 // A tree's own numbers, from 0 to 1: the same every time, and a different one for each `n`.
 const own = (t, n) => { const v = Math.sin(t.x * (12.9898 + n * 7.31) + t.z * (78.233 - n * 3.17)) * 43758.5453; return v - Math.floor(v); };
+const larchOn = (x, z, mix) => mix + (groundAt(x, z) - heightRange.min) / (heightRange.max - heightRange.min) * 0.35 > 0.78;
 export function speciesOf(t) {
   const { x, z } = t, roll = own(t, 0);
   if (t.cls === 2) {
@@ -610,20 +664,20 @@ export function speciesOf(t) {
   if (!t.pole && roll > 0.982) return 'snag';
   const ground = soilAt(x, z) + (t.sat - 0.5) * 0.35;      // rich to poor
   const mix = noise(x / 60 + 500, z / 60 + 550) + (t.hue - 0.5) * 0.3;
-  const high = (groundAt(x, z) - heightRange.min) / (heightRange.max - heightRange.min);
   if (ground < 0.44) return roll < 0.1 ? 'birch' : mix > 0.56 ? 'oak' : 'beech';
   if (ground > 0.66) return roll < 0.16 ? 'birch' : 'pine';
-  return mix + high * 0.35 > 0.78 ? 'larch' : mix < 0.4 ? 'fir' : 'spruce';
+  return larchOn(x, z, mix) ? 'larch' : mix < 0.4 ? 'fir' : 'spruce';
 }
 // A tree stands at the edge when there is open land within a few steps of it.
 const atEdge = t => t.cls === 1 && [[9, 0], [-9, 0], [0, 9], [0, -9]].some(([dx, dz]) => vegClass(t.x + dx, t.z + dz) === 0);
 
 // A tree's species and which of its shapes it takes.
-export const shapeOf = t => { const kind = speciesOf(t); return t.pole ? ['pole', POLE[kind]] : [kind, SPECIES[kind].choose(atEdge(t), own(t, 1))]; };
+export const shapeOf = t => { const kind = speciesOf(t); return t.pole ? ['pole', poleShape(t, kind)] : [kind, SPECIES[kind].choose(atEdge(t), own(t, 1))]; };
 
 // ───────────────────────── Planting ─────────────────────────
 // No two trees of a shape stand alike: each has its own size, girth, lean and cast of green, and
 // neighbours share a little of their colour, so a stand reads as a stand.
+let poleStand = null;
 const standFor = spec => (t, d, tint) => {
   const lean = spec.lean * own(t, 3) ** 2, toward = own(t, 4) * 6.283, girth = 0.84 + 0.34 * own(t, 5);
   d.position.set(t.x, groundAt(t.x, t.z) - 0.15, t.z);
@@ -633,6 +687,18 @@ const standFor = spec => (t, d, tint) => {
   if (spec.turning && own(t, 7) < spec.turning) { tint.r *= 1.14; tint.b *= 0.7; }      // a few are already yellowing
   return true;
 };
+// The poles of a stand have few shapes among them, so each is also stretched its own way: tall and thin or short and
+// broad, wider one way than the other, most nearly upright and a few well out of true; and here and there one has died,
+// its needles or leaves still on it, brown. (A function, for the table of species above already names it.)
+function standPole(t, d, tint) {
+  poleStand ??= standFor(SPECIES.pole);
+  poleStand(t, d, tint);
+  const bent = 0.02 + 0.2 * own(t, 9) ** 4, wide = 0.72 + 0.44 * own(t, 10), flat = 0.84 + 0.32 * own(t, 11);
+  d.rotation.x += Math.cos(t.rot * 7) * bent; d.rotation.z += Math.sin(t.rot * 7) * bent;
+  d.scale.x *= wide * flat; d.scale.z *= wide / flat; d.scale.y *= 0.82 + 0.24 * own(t, 12);
+  if (own(t, 13) < 0.035) tint.setRGB(1.15, 0.84, 0.62);
+  return true;
+}
 // Trees are detailed inside `near` and simple from there out to FAR, in patches of `size` metres.
 // Thicket growth is far too dense to draw in detail at any distance, so it turns simple sooner.
 // Between the two, across `fade` (a distance and a band round it), one dissolves into the other,
