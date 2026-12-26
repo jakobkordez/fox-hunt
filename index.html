@@ -68,7 +68,7 @@
   #compass { display: block; width: 8em; height: 8em; }
   #map { width: 17em; height: 17em; border-radius: .4em; box-shadow: 0 0 0 1px rgba(11,17,12,.7), 0 .2em 1em rgba(0,0,0,.4);
     background: #f4f1e4; pointer-events: auto; }
-  #map.large { --size: min(88vmin, 100vw - 2 * (var(--side) + var(--edge))); position: fixed; left: 50%; top: 50%; width: var(--size); height: var(--size);
+  #map.large { --size: min(90vmin, 100vw - 2 * (var(--side) + var(--edge))); position: fixed; left: 50%; top: 50%; width: var(--size); height: var(--size);
     transform: translate(-50%, -50%); }
   body.placing #map { cursor: crosshair; }
 
@@ -78,7 +78,7 @@
   #toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); padding: .1em .8em; font-size: 1.2em; font-weight: 600;
     white-space: nowrap; opacity: 0; transition: opacity .25s; }
   #toast.show { opacity: 1; }
-  #hud:has(#map.large) #toast { top: calc(3vmin - .82em); }
+  #hud:has(#map.large) #toast { top: calc(2.5vmin - .82em); }
   #hud:has(#map.large) #crosshair { display: none; }
 
   /* The menus: one sheet down the left side (the start, pause and result screens, and what is shown
@@ -182,7 +182,8 @@
   .cols dl { margin: 0; display: grid; grid-template-columns: 7.6em 1fr; gap: .4em .8em; }
   .cols dt { white-space: nowrap; } .cols dd { margin: 0; }
   #legend dl { grid-template-columns: 3em 1fr; align-items: center; }
-  #legend svg { display: block; width: 3em; height: 1.7em; border-radius: .2em; background: #fbf9f0; }
+  #legend canvas { display: block; width: 3em; height: 1.7em; border-radius: .2em; }
+  #legend .last { margin-top: 1.1em; }
 
   .setting { display: grid; grid-template-columns: 9.5em 1fr; gap: .2em 1.2em; align-items: center; padding: .7em 0; border-top: 1px solid var(--line); }
   .setting > .quiet { grid-column: 2; font-size: .92em; }
@@ -358,32 +359,46 @@
     <div class="cols">
       <section><h3>Ground</h3>
         <dl>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true" style=background:#ffd678></svg></dt><dd>open land</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"></svg></dt><dd>forest, good running</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true" style=background:#9dd08a></svg></dt><dd>thicket, slow</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M4 0V27" stroke="#80c470" stroke-width="3"/><path d="M14 0V27" stroke="#80c470" stroke-width="3"/><path d="M24 0V27" stroke="#80c470" stroke-width="3"/><path d="M34 0V27" stroke="#80c470" stroke-width="3"/><path d="M44 0V27" stroke="#80c470" stroke-width="3"/></svg></dt><dd>ferns</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 4H48" stroke="#2c84d6" stroke-width="2.5"/><path d="M0 11H48" stroke="#2c84d6" stroke-width="2.5"/><path d="M0 18H48" stroke="#2c84d6" stroke-width="2.5"/><path d="M0 25H48" stroke="#2c84d6" stroke-width="2.5"/></svg></dt><dd>marsh</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 20C16 4 30 24 48 8" fill="none" stroke="#1f7fd6" stroke-width="4"/></svg></dt><dd>stream; a filled patch is a pool</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 22C14 4 32 4 48 18M10 27C18 14 30 14 38 27" fill="none" stroke="#c47c3e" stroke-width="2"/></svg></dt><dd>contour, every 5 m</dd>
+          <dt><canvas data-symbol="forest"></canvas></dt><dd>forest, good running</dd>
+          <dt><canvas data-symbol="open"></canvas></dt><dd>open land</dd>
+          <dt><canvas data-symbol="thicket"></canvas></dt><dd>thicket, slow</dd>
+          <dt><canvas data-symbol="ferns"></canvas></dt><dd>ferns in the forest, a little slower</dd>
+          <dt><canvas data-symbol="marsh"></canvas></dt><dd>marsh, slow; the filled patch is a pool</dd>
+          <dt><canvas data-symbol="stream"></canvas></dt><dd>stream</dd>
+          <dt><canvas data-symbol="contours"></canvas></dt><dd>contours, every <span id="contourStep"></span> m; every fifth is thicker</dd>
+          <dt><canvas data-symbol="hill"></canvas></dt><dd>a hill: a ring without ticks</dd>
+          <dt><canvas data-symbol="hollow"></canvas></dt><dd>a hollow: ticks point downhill</dd>
+          <dt><canvas data-symbol="boulders"></canvas></dt><dd>boulder, large boulder</dd>
         </dl></section>
       <section><h3>Made by people</h3>
         <dl>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 14H48" stroke="#111" stroke-width="4"/></svg></dt><dd>road</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 14H48" stroke="#111" stroke-width="3" stroke-dasharray="9 5"/></svg></dt><dd>path</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 17H48M10 17l4-7M24 17l4-7M38 17l4-7" stroke="#111" stroke-width="2"/></svg></dt><dd>fence</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><rect x="7" y="7" width="13" height="13" fill="#111"/><rect x="28" y="8" width="14" height="11" fill="#b9b9b9" stroke="#111" stroke-width="2"/></svg></dt><dd>building; grey is an open barn</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M16 7H32M24 7V21" stroke="#111" stroke-width="3.5"/></svg></dt><dd>hunting stand</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M17 7 31 21M31 7 17 21" stroke="#111" stroke-width="3.5"/></svg></dt><dd>log stack</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><circle cx="24" cy="14" r="5" fill="#111"/></svg></dt><dd>boulder</dd>
+          <dt><canvas data-symbol="road"></canvas></dt><dd>road</dd>
+          <dt><canvas data-symbol="path"></canvas></dt><dd>path</dd>
+          <dt><canvas data-symbol="small"></canvas></dt><dd>small path</dd>
+          <dt><canvas data-symbol="pipe"></canvas></dt><dd>stream through a pipe under a road</dd>
+          <dt><canvas data-symbol="ford"></canvas></dt><dd>ford: a small path through the water</dd>
+          <dt><canvas data-symbol="fence"></canvas></dt><dd>fence</dd>
+          <dt><canvas data-symbol="building"></canvas></dt><dd>building</dd>
+          <dt><canvas data-symbol="barn"></canvas></dt><dd>open barn</dd>
+          <dt><canvas data-symbol="stand"></canvas></dt><dd>hunting stand</dd>
+          <dt><canvas data-symbol="stack"></canvas></dt><dd>log stack</dd>
         </dl></section>
       <section><h3>The course</h3>
         <dl>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M24 4 35 22H13Z" fill="none" stroke="#c0168f" stroke-width="3"/></svg></dt><dd>start</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><path d="M0 14H48" stroke="#c0168f" stroke-width="3.5" stroke-dasharray="9 6"/></svg></dt><dd>taped corridor</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><circle cx="17" cy="15" r="7.5" fill="none" stroke="#c0168f" stroke-width="3"/><text x="28" y="14" font-size="14" font-weight="700" fill="#c0168f">B</text></svg></dt><dd>finish beacon</dd>
-          <dt><svg viewBox="0 0 48 27" aria-hidden="true"><g fill="none" stroke="#c0168f" stroke-width="2.6"><circle cx="24" cy="13.5" r="5.5"/><circle cx="24" cy="13.5" r="10.5"/></g></svg></dt><dd>finish</dd>
+          <dt><canvas data-symbol="start"></canvas></dt><dd>start</dd>
+          <dt><canvas data-symbol="corridor"></canvas></dt><dd>taped corridor</dd>
+          <dt><canvas data-symbol="beacon"></canvas></dt><dd>finish beacon</dd>
+          <dt><canvas data-symbol="finish"></canvas></dt><dd>finish</dd>
+        </dl></section>
+      <section><h3>During the race</h3>
+        <dl>
+          <dt><canvas data-symbol="bearing"></canvas></dt><dd>Arcade: a bearing, with the number of the fox on air</dd>
+          <dt><canvas data-symbol="pencil"></canvas></dt><dd>Simulation: a bearing from where you clicked</dd>
+          <dt><canvas data-symbol="you"></canvas></dt><dd>Arcade: you, and the way you look</dd>
+          <dt><canvas data-symbol="found"></canvas></dt><dd>Arcade: a fox you have found</dd>
         </dl></section>
     </div>
+    <p class="quiet last">North is up. The small map shows the same land with every other contour; some of the small things are only on the big map (<kbd>Tab</kbd>).</p>
   </section>
   <section class="pane" id="settings" aria-label="Settings" hidden>
     <header><h2>Settings</h2><button data-close>Close</button></header>

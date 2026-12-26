@@ -15,8 +15,14 @@ See README.md for the file map.
   (scene, camera, renderer, sun), `plants` (`treeCount`, `speciesOf(tree)`, `shapeOf(tree)`),
   `finish` (`glow`, `grade`), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`.
 - `window.ardf.drawMap()` draws the map if anything on it has changed (`render()` does not call it).
-  Anything new drawn on the map must also be listed in `mapShows()` in `src/map.js`, or it will not
+  Anything new drawn over its base must also be listed in `mapShows()` in `src/map.js`, or it will not
   appear until something else changes.
+- The map (`src/map.js`) has two bases, small and big, each painted at the screen's own pixels: both on
+  the first `drawMap()`, and one again when the window has given it another size. `survey()` works out
+  the land's outlines and contours once, in metres; `paintLand(c, v, f)` paints any piece of land.
+  Symbols are sized in units (`q` metres or `u` pixels each). In Classic the small map leaves out `TOO_SMALL`.
+- The "Map symbols" pane is painted by the same code: a `<canvas data-symbol=…>` in `index.html` and an
+  entry in `SAMPLES` (`src/map.js`) for each. A new or changed symbol needs both.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
   Loading ends at `first frame: drawing`; the map's base is painted after that, on first use
   (`map: base painted`). Shader compiling is the slowest single part: anything new that is only

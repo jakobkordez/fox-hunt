@@ -1,193 +1,416 @@
-// The orienteering map: a base drawn once (contours, vegetation, water, trails, buildings, course
-// overprint) and the things drawn over it every refresh (bearings, and in Arcade your position).
+// The orienteering map: a base painted once for each size it is shown at (vegetation, contours,
+// water, trails, buildings, course overprint) and the things drawn over it when they change
+// (bearings, and in Arcade your position). The symbols of the "Map symbols" pane are painted here
+// too, by the same code from tiny made-up pieces of land.
+//
+// All of it is lines and shapes in metres, so it is sharp at any size and on any screen. The sizes
+// of symbols are in units, `u` pixels each: a 1024th of the big map's width, so a line keeps its
+// weight whatever the size of the map, and about twice that on the small map in the corner.
 
-import { CFG, HALF, COURSE_COLOR } from './config.js';
+import { CFG, HALF, COURSE_COLOR, FOX_COLORS, PENCIL, lap } from './config.js';
 import {
-  baseAt, vegClass, marshAt, fernNoise, trails, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors, crossings, pools,
+  GH, GN1, GRID, EXT, vegClass, marshAt, fernNoise, trails, TRAIL_TYPES, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors, crossings, pools,
 } from './world.js';
 import { S, player, bearings } from './state.js';
 
 export const mapEl = document.getElementById('map');
-// About one map pixel per metre. U scales every symbol so it keeps its size on screen whatever
-// the size of the canvas.
-const MS = mapEl.width = mapEl.height = CFG.worldSize > 1000 ? 1600 : 1024, U = MS / 1024;
 const mctx = mapEl.getContext('2d');
-const toMap = (x, z) => [(x / CFG.worldSize + 0.5) * MS, (z / CFG.worldSize + 0.5) * MS];
-export const mapToWorld = e => {
-  const r = mapEl.getBoundingClientRect();
-  return { x: ((e.clientX - r.left) / r.width - 0.5) * CFG.worldSize, z: ((e.clientY - r.top) / r.height - 0.5) * CFG.worldSize };
-};
-export const mapIsLarge = () => mapEl.classList.contains('large');
-export const setMapLarge = on => mapEl.classList.toggle('large', on);
+const BIG_LAND = CFG.worldSize > 1000;
+const CONTOUR = BIG_LAND ? 5 : 2.5;                  // metres between contours: the map of the larger land is half the scale. The small map shows every other one
+const NORTH_LINES = 100;                             // metres between north lines
+const BLACK = '#111', BLUE = '#1f7fd6', BROWN = '#b4632a', PAPER = '#fbf9f0', OPEN = '#ffd678', THICKET = '#9dd08a', FERN = '#80c470';
 
-// The base is painted the first time the map is drawn, which is just after the first frame is on
-// the screen: it takes a few tenths of a second, and the world can be looked at meanwhile.
-const mapBase = document.createElement('canvas');
-mapBase.width = mapBase.height = MS;
-let painted = false;
-function paintBase() {
-  painted = true;
-  const b = mapBase.getContext('2d');
-  const img = b.createImageData(MS, MS), band = new Int16Array(MS * MS), kind = new Uint8Array(MS * MS);
-  // Heights come off the ground grid, and what grows is worked out for every other pixel each
-  // way: doing both afresh for every pixel took a second and a half on the big map.
-  for (let py = 0; py < MS; py++) for (let px = 0; px < MS; px++) {
-    const x = (px / MS - 0.5) * CFG.worldSize, z = (py / MS - 0.5) * CFG.worldSize, i = py * MS + px;
-    band[i] = Math.floor(baseAt(x, z) / 5);                           // 5 m contour interval
-    if ((px | py) & 1) continue;
-    const veg = vegClass(x, z), marsh = marshAt(x, z);
-    kind[i] = kind[i + 1] = kind[i + MS] = kind[i + MS + 1] = veg | (marsh ? 4 : 0) | (veg === 1 && !marsh && fernNoise(x, z) ? 8 : 0);
+export const mapIsLarge = () => mapEl.classList.contains('large');
+export function setMapLarge(on) { mapEl.classList.toggle('large', on); drawMap(); }
+
+// How the map lies on its canvas, in pixels of the screen: `m` the paper margin round the big map,
+// `k` pixels per metre, `u` pixels per symbol unit, `q` metres per symbol unit, (cx, cy) the middle.
+const marginOf = css => mapIsLarge() ? Math.round(18 + Math.max(0, css - 540) * 0.015) : 0;
+function layout() {
+  const css = mapEl.clientWidth || 256, dpr = Math.min(devicePixelRatio || 1, 2800 / css), W = Math.round(css * dpr), m = marginOf(css) * dpr, small = !mapIsLarge();
+  const k = (W - 2 * m) / CFG.worldSize, u = small ? W * (BIG_LAND ? 0.0015 : 0.0019) : Math.max(W - 2 * m, 570 * dpr) / 1024;
+  return { W, m, k, u, q: u / k, cx: W / 2, cy: W / 2, small, dpr };
+}
+const inMetres = (c, v) => c.setTransform(v.k, 0, 0, v.k, v.cx, v.cy);
+const inPixels = c => c.setTransform(1, 0, 0, 1, 0, 0);
+export const mapToWorld = e => {
+  const r = mapEl.getBoundingClientRect(), m = marginOf(r.width), k = CFG.worldSize / (r.width - 2 * m);
+  const at = v => Math.max(-HALF, Math.min(HALF, v * k - HALF));     // a click in the margin counts as one on the map's edge
+  return { x: at(e.clientX - r.left - m), z: at(e.clientY - r.top - m) };
+};
+
+// ───────────────────────── Lines round areas ─────────────────────────
+// Marching squares: given the cells of a grid (nx points wide) that a line passes through, which
+// points are `inside`, and where between two neighbouring points the line crosses, gives the lines
+// as { pts, closed }. The inside is always on the right hand of the direction a line runs in.
+function trace(cells, nx, inside, cross) {
+  const next = new Map(), ends = new Set();          // from one crossed grid edge to the next. An edge is 2 × its first point, + 1 if it runs down
+  for (const a of cells) {
+    const b = a + 1, d = a + nx, c = d + 1, on = [inside(a), inside(b), inside(c), inside(d)], edge = [2 * a, 2 * b + 1, 2 * d, 2 * a + 1];
+    const turn = on[0] === on[2] && on[1] === on[3] && !inside(a, c) ? -1 : 1;      // two corners in and two out: the middle says how they join
+    for (let i = 0; i < 4; i++) if (on[i] && !on[(i + 1) % 4]) {
+      let j = i;
+      do j = (j + turn + 4) % 4; while (on[j] || !on[(j + 1) % 4]);
+      next.set(edge[i], edge[j]); ends.add(edge[j]);
+    }
   }
-  const fill = [[255, 214, 120], [251, 249, 240], [157, 208, 138]];   // open, forest, thicket
-  const FERN = [128, 196, 112], MARSH = [44, 132, 214], CONTOUR = [196, 124, 62], INDEX = [140, 74, 22];
-  const w = Math.round(2 * U), stripe = Math.round(8 * U), hatch = Math.round(7 * U);
-  for (let py = 0; py < MS; py++) for (let px = 0; px < MS; px++) {
-    const i = py * MS + px, o = i * 4, here = band[i], k = kind[i];
-    const right = px + w < MS ? band[i + w] : here, down = py + w < MS ? band[i + w * MS] : here;
-    let c = fill[k & 3];
-    if (k & 8 && px % stripe < w) c = FERN;                            // undergrowth: green vertical stripes
-    if (right !== here || down !== here) c = Math.max(here, right, down) % 5 === 0 ? INDEX : CONTOUR;
-    if (k & 4 && py % hatch < w) c = MARSH;                            // marsh: blue horizontal lines
-    img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+  const lines = [], follow = from => {
+    const pts = [];
+    let e = from;
+    for (let to; (to = next.get(e)) !== undefined; e = to) { next.delete(e); pts.push(cross(e >> 1, (e >> 1) + (e & 1 ? nx : 1))); }
+    const closed = e === from;
+    if (!closed) pts.push(cross(e >> 1, (e >> 1) + (e & 1 ? nx : 1)));
+    lines.push({ pts, closed });
+  };
+  for (const e of [...next.keys()]) if (!ends.has(e)) follow(e);     // first the lines that start at the grid's border
+  for (const e of [...next.keys()]) if (next.has(e)) follow(e);
+  return lines;
+}
+// Adds a line to a path, its corners rounded.
+function curve(path, { pts, closed }) {
+  const n = pts.length, mid = (p, q) => [(p.x + q.x) / 2, (p.z + q.z) / 2];
+  if (closed) path.moveTo(...mid(pts[n - 1], pts[0])); else path.moveTo(pts[0].x, pts[0].z);
+  for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) path.quadraticCurveTo(pts[i].x, pts[i].z, ...mid(pts[i], pts[(i + 1) % n]));
+  if (closed) path.closePath(); else path.lineTo(pts[n - 1].x, pts[n - 1].z);
+}
+
+// The contours of a grid of heights whose first point is at (x0, z0): { level, path, ticks }, the
+// ticks being short strokes [x, z, dx, dz] that point downhill. Every hollow has them, and so has
+// every index contour now and then.
+function contoursOf(heights, nx, nz, x0, z0, step, every, index) {
+  const cells = new Map(), out = [];
+  for (let iz = 0; iz + 1 < nz; iz++) for (let ix = 0; ix + 1 < nx; ix++) {
+    const i = iz * nx + ix, a = heights[i], b = heights[i + 1], c = heights[i + nx], d = heights[i + nx + 1];
+    for (let l = Math.floor(Math.min(a, b, c, d) / every) + 1, top = Math.floor(Math.max(a, b, c, d) / every); l <= top; l++) {
+      if (!cells.has(l)) cells.set(l, []);
+      cells.get(l).push(i);
+    }
   }
-  b.putImageData(img, 0, 0);
-  const line = pts => { b.beginPath(); pts.forEach((p, i) => { const [x, y] = toMap(p.x, p.z); i ? b.lineTo(x, y) : b.moveTo(x, y); }); b.stroke(); };
-  b.lineJoin = b.lineCap = 'round';
-  b.strokeStyle = '#1f7fd6'; b.lineWidth = 3.5 * U;                   // streams
-  streams.forEach(line);
-  b.fillStyle = '#1f7fd6';                                            // marsh pools: small open water
-  for (const p of pools) { const [x, y] = toMap(p.x, p.z), k = MS / CFG.worldSize; b.beginPath(); b.ellipse(x, y, Math.max(2.2 * U, p.rx * k), Math.max(1.8 * U, p.rz * k), Math.atan2(p.sin, p.cos), 0, 7); b.fill(); }
-  b.lineCap = 'butt';
-  b.strokeStyle = 'rgba(40,90,200,.4)'; b.lineWidth = 1.5 * U;        // north lines every 100 m
-  for (let x = -HALF; x <= HALF; x += 100) { const [mx] = toMap(x, 0); b.beginPath(); b.moveTo(mx, 0); b.lineTo(mx, MS); b.stroke(); }
-  b.strokeStyle = '#111';                                             // trails: solid road, dashed paths
-  for (const { pts, type } of trails) { b.lineWidth = type.line * U; b.setLineDash(type.dash.map(d => d * U)); line(pts); }
-  b.setLineDash([]);
+  const at = i => ({ x: x0 + i % nx * step, z: z0 + Math.floor(i / nx) * step });
+  for (const [l, list] of cells) {
+    const level = l * every, path = new Path2D(), ticks = [];
+    const inside = (i, j) => j === undefined ? heights[i] >= level : (heights[i] + heights[j] + heights[i + 1] + heights[j - 1]) / 4 >= level;
+    for (const line of trace(list, nx, inside, (i, j) => {
+      const p = at(i), q = at(j), t = (level - heights[i]) / (heights[j] - heights[i]);
+      return { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t };
+    })) {
+      const { pts, closed } = line, n = pts.length;
+      let length = 0, area = 0;
+      for (let i = closed ? 0 : 1; i < n; i++) { const p = pts[(i + n - 1) % n], q = pts[i]; length += Math.hypot(q.x - p.x, q.z - p.z); area += p.x * q.z - q.x * p.z; }
+      if (closed && length < 5 * step) continue;     // a bump of a few steps
+      curve(path, line);
+      const hollow = closed && area < 0, gap = hollow ? Math.min(60, length / 2) : l % index === 0 ? 220 : Infinity;
+      if (length < gap) continue;
+      for (let i = 1, need = gap / 2; i < n; i++) {
+        const p = pts[i - 1], q = pts[i], s = Math.hypot(q.x - p.x, q.z - p.z);
+        if ((need -= s) > 0 || !s) continue;
+        need += gap;
+        const a = pts[Math.max(0, i - 2)], b = pts[Math.min(n - 1, i + 1)], w = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        ticks.push([(p.x + q.x) / 2, (p.z + q.z) / 2, (b.z - a.z) / w, (a.x - b.x) / w]);      // downhill is on the left hand
+      }
+    }
+    out.push({ level: l, index: l % index === 0, path, ticks });
+  }
+  return out;
+}
+
+// ───────────────────────── What is on the map ─────────────────────────
+// The land's areas and contours as paths, worked out once. Vegetation is asked for on a grid, and
+// where its edge crosses the grid is then felt out to a few centimetres.
+let land = null;
+function survey() {
+  const step = BIG_LAND ? 4 : 2.5, n = CFG.worldSize / step + 3, x0 = -HALF - step;     // one point beyond the map on each side, where nothing grows: every line closes there, out of sight
+  const kind = new Uint8Array(n * n), at = i => [x0 + i % n * step, x0 + Math.floor(i / n) * step];
+  const MARSH = 4, FERNS = 8, what = (x, z) => { const veg = vegClass(x, z), marsh = marshAt(x, z); return veg | (marsh ? MARSH : 0) | (veg === 1 && !marsh && fernNoise(x, z) ? FERNS : 0); };
+  for (let iz = 1; iz < n - 1; iz++) for (let ix = 1; ix < n - 1; ix++) kind[iz * n + ix] = what(x0 + ix * step, x0 + iz * step);
+  for (let i = 0; i < n; i++) kind[i] = kind[(n - 1) * n + i] = kind[i * n] = kind[i * n + n - 1] = 1;
+  const area = has => {
+    const cells = [], path = new Path2D();
+    for (let iz = 0; iz + 1 < n; iz++) for (let ix = 0; ix + 1 < n; ix++) {
+      const i = iz * n + ix, a = has(kind[i]);
+      if (has(kind[i + 1]) !== a || has(kind[i + n]) !== a || has(kind[i + n + 1]) !== a) cells.push(i);
+    }
+    const inside = (i, j) => { if (j === undefined) return has(kind[i]); const [x, z] = at(i); return has(what(x + step / 2, z + step / 2)); };
+    for (const line of trace(cells, n, inside, (i, j) => {
+      let [ax, az] = at(i), [bx, bz] = at(j);
+      const first = has(kind[i]);
+      for (let s = 0; s < 5; s++) { const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (has(what(mx, mz)) === first) { ax = mx; az = mz; } else { bx = mx; bz = mz; } }
+      return { x: (ax + bx) / 2, z: (az + bz) / 2 };
+    })) curve(path, line);
+    return path;
+  };
+  const off = Math.round((EXT - HALF) / GRID) - 1, hn = CFG.worldSize / GRID + 3, heights = new Float32Array(hn * hn);
+  for (let iz = 0; iz < hn; iz++) heights.set(GH.subarray((iz + off) * GN1 + off, (iz + off) * GN1 + off + hn), iz * hn);
+  return {
+    open: area(k => (k & 3) === 0), thicket: area(k => (k & 3) === 2), ferns: area(k => (k & FERNS) > 0), marsh: area(k => (k & MARSH) > 0),
+    contours: contoursOf(heights, hn, hn, -HALF - GRID, -HALF - GRID, GRID, CONTOUR, 5),
+    trails, streams, pools, crossings, fences: fenceLines, boulders, cabins, outbuildings, stands, logStacks, corridors, start, finish, beacon,
+  };
+}
+
+// Paints a piece of land `f` (what survey() gives, or any part of it) with the middle of the
+// canvas at (0, 0).
+function paintLand(c, v, f) {
+  const { q, small } = v, R = Math.max(v.cx, v.cy) / v.k + 5;
+  const line = pts => { c.beginPath(); for (const p of pts) c.lineTo(p.x, p.z); c.stroke(); };
+  const stroke = (color, width) => { c.strokeStyle = color; c.lineWidth = width * q; };
+  const hatched = (path, color, width, gap, down) => {                // an area filled with stripes
+    c.save(); c.clip(path); stroke(color, width); c.beginPath();
+    for (let s = -Math.ceil(R / (gap * q)) * gap * q; s < R; s += gap * q) if (down) { c.moveTo(s, -R); c.lineTo(s, R); } else { c.moveTo(-R, s); c.lineTo(R, s); }
+    c.stroke(); c.restore();
+  };
+  inPixels(c); c.fillStyle = PAPER; c.fillRect(0, 0, 2 * v.cx, 2 * v.cy);
+  inMetres(c, v);
+  c.lineJoin = c.lineCap = 'round';
+  if (f.open) { c.fillStyle = OPEN; c.fill(f.open); }
+  if (f.thicket) { c.fillStyle = THICKET; c.fill(f.thicket); }
+  if (f.ferns) hatched(f.ferns, FERN, 2, 8, true);
+  if (f.marsh) hatched(f.marsh, BLUE, 1.9, 6.5, false);
+  for (const { level, index, path, ticks } of f.contours ?? []) {
+    if (small && level % 2) continue;
+    stroke(BROWN, index && !small ? 3 : 1.6);
+    c.stroke(path);
+    if (small) continue;
+    c.lineWidth = 1.8 * q; c.beginPath();
+    for (const [x, z, dx, dz] of ticks) { c.moveTo(x, z); c.lineTo(x + dx * 8 * q, z + dz * 8 * q); }
+    c.stroke();
+  }
+  stroke(BLUE, 3.4);
+  f.streams?.forEach(line);
+  c.fillStyle = BLUE;                                                 // marsh pools: small open water
+  for (const p of f.pools ?? []) { c.beginPath(); c.ellipse(p.x, p.z, Math.max(2.4 * q, p.rx), Math.max(2 * q, p.rz), Math.atan2(p.sin, p.cos), 0, 7); c.fill(); }
+  c.lineCap = 'butt';
+  if (f.north && !small) {
+    stroke('rgba(40,90,200,.45)', 1.4); c.beginPath();
+    for (let x = -Math.floor(HALF / NORTH_LINES) * NORTH_LINES; x <= HALF; x += NORTH_LINES) { c.moveTo(x, -HALF); c.lineTo(x, HALF); }
+    c.stroke();
+  }
+  // Trails: a road has an edge on both sides, a path is dashed, a small path dotted. The dashes are
+  // stretched a little so that every trail starts and ends with one: that is how junctions show.
+  const drawTrail = ({ pts, type }) => {
+    const [dash, gap] = type.dash;
+    if (dash) {
+      let length = 0;
+      for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      const fit = length / (Math.max(1, Math.round((length / q + gap) / (dash + gap))) * (dash + gap) - gap);
+      c.setLineDash([dash * fit, gap * fit]);
+    }
+    stroke(BLACK, type.line); line(pts); c.setLineDash([]);
+  };
+  const roads = (f.trails ?? []).filter(t => t.type.name === 'road');
+  for (const t of f.trails ?? []) if (t.type.name !== 'road') drawTrail(t);
+  c.lineCap = 'round';
+  for (const t of roads) { stroke(BLACK, 7); line(t.pts); }
+  for (const t of roads) { stroke('#e3b98a', 3); line(t.pts); }
+  c.lineCap = 'butt';
   // Where a stream goes under a trail the trail is drawn over it, as above. At a ford the water
   // is drawn over the trail: there you get wet feet. A drain under a road gets the two small
   // strokes of a culvert, one on each side of the road.
-  for (const c of crossings) {
-    const [x, y] = toMap(c.x, c.z), [dx, dz] = c.dir, [ax, az] = c.along;
-    if (c.kind === 'ford') {
-      b.strokeStyle = '#1f7fd6'; b.lineWidth = 3.5 * U;
-      b.beginPath(); b.moveTo(x - dx * 7 * U, y - dz * 7 * U); b.lineTo(x + dx * 7 * U, y + dz * 7 * U); b.stroke();
-    } else if (c.kind === 'pipe') {
-      b.strokeStyle = '#111'; b.lineWidth = 2 * U;
-      for (const side of [-1, 1]) {
-        const ox = -az * side * 6.5 * U, oy = ax * side * 6.5 * U;
-        b.beginPath(); b.moveTo(x + ox - ax * 5 * U, y + oy - az * 5 * U); b.lineTo(x + ox + ax * 5 * U, y + oy + az * 5 * U); b.stroke();
-      }
+  for (const { x, z, kind, dir: [dx, dz], along: [ax, az] } of f.crossings ?? []) {
+    if (kind === 'ford') { stroke(BLUE, 3.4); line([{ x: x - dx * 7 * q, z: z - dz * 7 * q }, { x: x + dx * 7 * q, z: z + dz * 7 * q }]); }
+    else if (kind === 'pipe' && !small) {
+      stroke(BLACK, 2);
+      for (const side of [-6.5 * q, 6.5 * q]) line([-5 * q, 5 * q].map(s => ({ x: x - az * side + ax * s, z: z + ax * side + az * s })));
     }
   }
-  b.strokeStyle = '#111'; b.lineWidth = 2 * U;                        // fences: a line with ticks on one side
-  for (const run of fenceLines) {
-    line(run);
-    for (let i = 5; i < run.length - 1; i += 10) {
-      const p = run[i], q = run[i + 1], [x, y] = toMap(p.x, p.z), t = 7 * U, s = 3 * U;
-      b.beginPath(); b.moveTo(x, y); b.lineTo(x - (q.z - p.z) * t + (q.x - p.x) * s, y + (q.x - p.x) * t + (q.z - p.z) * s); b.stroke();
+  // A building is drawn larger than it is, as on real maps, and what belongs to it moves out by as
+  // much, so that the group keeps its shape.
+  const grow = Math.max(1, 15 * q / 7.5), home = p => f.cabins?.find(o => Math.hypot(p.x - o.x, p.z - o.z) < 16), out = (p, o) => ({ x: o.x + (p.x - o.x) * grow, z: o.z + (p.z - o.z) * grow });
+  for (const run of f.fences ?? []) {                                 // fences: a line with ticks on one side
+    const o = home(run[run.length >> 1]);
+    if (o && grow > 2) continue;                                      // no room for a yard at this scale
+    const pts = o ? run.map(p => out(p, o)) : run, every = Math.max(10, Math.round(13 * q));
+    stroke(BLACK, 1.8); line(pts);
+    for (let i = Math.min(5, pts.length >> 1); i < pts.length - 1; i += every) {
+      const p = pts[i], w = Math.hypot(pts[i + 1].x - p.x, pts[i + 1].z - p.z), tx = (pts[i + 1].x - p.x) / w * q, tz = (pts[i + 1].z - p.z) / w * q;
+      line([p, { x: p.x - tz * 7 + tx * 3, z: p.z + tx * 7 + tz * 3 }]);
     }
   }
-  b.fillStyle = '#111';
-  for (const s of boulders) { const [x, y] = toMap(s.x, s.z); b.beginPath(); b.arc(x, y, 4.5 * U, 0, 7); b.fill(); }
-  const K = 3 * U;                                                    // buildings are drawn oversize, as on real maps
-  for (const c of cabins) {
-    const [x, y] = toMap(c.x, c.z), { w, d } = BUILDINGS[c.kind], deep = c.kind === 'lodge' ? d + 2 : d;
-    b.save(); b.translate(x, y); b.rotate(-c.rot);
-    if (c.kind === 'barn') {                                          // open-sided: grey with a black outline
-      b.fillStyle = '#b9b9b9'; b.fillRect(-w / 2 * K, -d / 2 * K, w * K, d * K);
-      b.lineWidth = 1.6 * U; b.strokeRect(-w / 2 * K, -d / 2 * K, w * K, d * K); b.fillStyle = '#111';
-    } else b.fillRect(-w / 2 * K, -d / 2 * K, w * K, deep * K);
-    b.restore();
+  const box = (p, w, h, x = -w / 2, y = -h / 2) => { c.save(); c.translate(p.x, p.z); c.rotate(-p.rot); c.fillRect(x, y, w, h); if (p.kind === 'barn') c.strokeRect(x, y, w, h); c.restore(); };
+  for (const b of f.cabins ?? []) {                                   // the open-sided barn is grey with a black outline
+    const { w, d } = BUILDINGS[b.kind], deep = b.kind === 'lodge' ? d + 2 : d;
+    c.fillStyle = b.kind === 'barn' ? '#b9b9b9' : BLACK; stroke(BLACK, 1.8);
+    box(b, w * grow, deep * grow, -w / 2 * grow, -d / 2 * grow);
   }
-  for (const o of outbuildings) if (o.kind !== 'woodpile') {
-    const [x, y] = toMap(o.x, o.z), w = o.kind === 'woodshed' ? 9 * U : 6 * U;
-    b.save(); b.translate(x, y); b.rotate(-o.rot); b.fillRect(-w / 2, -3 * U, w, 6 * U); b.restore();
+  c.fillStyle = BLACK;
+  if (!small) for (const o of f.outbuildings ?? []) if (o.kind !== 'woodpile') box({ ...o, ...out(o, f.cabins[o.home]) }, (o.kind === 'woodshed' ? 8 : 5) * q, 5 * q);
+  for (const s of f.boulders ?? []) { c.beginPath(); c.arc(s.x, s.z, (s.r > 1.7 ? 5.2 : 3.6) * q, 0, 7); c.fill(); }
+  stroke(BLACK, 2.8);
+  for (const { x, z } of f.stands ?? []) { const r = 6.5 * q; c.beginPath(); c.moveTo(x - r, z - r); c.lineTo(x + r, z - r); c.moveTo(x, z - r); c.lineTo(x, z + r); c.stroke(); }        // hunting stand: a T
+  for (const { x, z } of f.logStacks ?? []) { const r = 4.6 * q; c.beginPath(); c.moveTo(x - r, z - r); c.lineTo(x + r, z + r); c.moveTo(x + r, z - r); c.lineTo(x - r, z + r); c.stroke(); }     // log stack: a cross
+  // The course is printed over the map in see-through ink: start triangle, the tapes on both sides
+  // of the two corridors, the beacon and the finish double circle.
+  c.globalCompositeOperation = 'darken';
+  stroke(COURSE_COLOR, 2.4);
+  const marks = [[f.start, 19], [f.beacon, 12], [f.finish, 17]].filter(([p]) => p);      // the tapes end where these begin
+  const inMark = p => marks.some(([m, r]) => Math.hypot(p.x - m.x, p.z - m.z) < r * q);
+  for (const { pts } of f.corridors ?? []) for (const side of [-6 * q, 6 * q]) line(pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], w = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    return inMark(p) ? null : { x: p.x - (b.z - a.z) / w * side, z: p.z + (b.x - a.x) / w * side };
+  }).filter(p => p));
+  stroke(COURSE_COLOR, 3.6);
+  if (f.start) { const { x, z } = f.start; c.beginPath(); c.moveTo(x, z - 21 * q); c.lineTo(x + 18 * q, z + 10.5 * q); c.lineTo(x - 18 * q, z + 10.5 * q); c.closePath(); c.stroke(); }
+  const ring = (p, r) => { c.beginPath(); c.arc(p.x, p.z, r * q, 0, 7); c.stroke(); };
+  if (f.finish) { ring(f.finish, 10); ring(f.finish, 17); }
+  c.globalCompositeOperation = 'source-over';
+  if (f.beacon) {
+    ring(f.beacon, 12);
+    const away = f.finish && f.finish.x > f.beacon.x ? -1 : 1;        // its letter goes on the side away from the finish
+    label(c, v, 'B', f.beacon.x + away * 22 * q, f.beacon.z, 20, COURSE_COLOR);
   }
-  b.lineWidth = 2.8 * U; b.lineCap = 'butt';
-  for (const s of stands) {                                           // hunting stand: a T
-    const [x, y] = toMap(s.x, s.z), r = 6.5 * U;
-    b.beginPath(); b.moveTo(x - r, y - r); b.lineTo(x + r, y - r); b.moveTo(x, y - r); b.lineTo(x, y + r); b.stroke();
-  }
-  for (const s of logStacks) {                                        // log stack: a cross
-    const [x, y] = toMap(s.x, s.z), r = 4.6 * U;
-    b.beginPath(); b.moveTo(x - r, y - r); b.lineTo(x + r, y + r); b.moveTo(x + r, y - r); b.lineTo(x - r, y + r); b.stroke();
-  }
-  // course overprint: start triangle, the two taped corridors, the beacon and the finish double circle
-  b.strokeStyle = COURSE_COLOR; b.lineWidth = 4 * U;
-  b.setLineDash([10 * U, 7 * U]);
-  for (const c of corridors) line(c.pts);
-  b.setLineDash([]);
-  const [sx, sy] = toMap(start.x, start.z);
-  b.beginPath(); b.moveTo(sx, sy - 20 * U); b.lineTo(sx + 18 * U, sy + 12 * U); b.lineTo(sx - 18 * U, sy + 12 * U); b.closePath(); b.stroke();
-  const [fx, fy] = toMap(finish.x, finish.z), [bx, by] = toMap(beacon.x, beacon.z);
-  for (const r of [11, 19]) { b.beginPath(); b.arc(fx, fy, r * U, 0, 7); b.stroke(); }
-  b.beginPath(); b.arc(bx, by, 13 * U, 0, 7); b.stroke();
-  b.fillStyle = COURSE_COLOR; b.font = `bold ${22 * U}px system-ui, sans-serif`;
-  b.fillText('B', bx + 16 * U, by - 12 * U);
-  b.fillStyle = 'rgba(255,255,255,.8)'; b.fillRect(0, MS - 34 * U, 700 * U, 34 * U);
-  b.fillStyle = '#222'; b.font = `${20 * U}px system-ui, sans-serif`;
-  b.fillText('N ↑ · north lines 100 m · contours 5 m · △ start · ○ B beacon · ◎ finish', 10 * U, MS - 10 * U);
-  lap('map: base painted');
 }
 
-function drawBearing(x, z, yaw, color) {
-  const far = CFG.worldSize * 2, [x0, y0] = toMap(x, z), [x1, y1] = toMap(x - Math.sin(yaw) * far, z - Math.cos(yaw) * far);
-  mctx.strokeStyle = mctx.fillStyle = color; mctx.lineWidth = 4 * U;
-  mctx.beginPath(); mctx.moveTo(x0, y0); mctx.lineTo(x1, y1); mctx.stroke();
-  mctx.beginPath(); mctx.arc(x0, y0, 6 * U, 0, 7); mctx.fill();
+// Text on the map, with a light edge that keeps it readable over anything.
+function label(c, v, text, x, z, size, color) {
+  c.save(); inPixels(c);
+  c.font = `bold ${size * v.u}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.lineJoin = 'round'; c.lineWidth = 5 * v.u; c.strokeStyle = 'rgba(251,249,240,.9)'; c.fillStyle = color;
+  const px = v.cx + x * v.k, py = v.cy + z * v.k;
+  c.strokeText(text, px, py); c.fillText(text, px, py);
+  c.restore();
 }
 
-// The canvas is large, so it is drawn again only when something on it has changed. Whatever
-// drawMap() shows has to be in mapShows() as well, or the map will not follow it. A bearing, a
-// placing and a ghost are each a new object every time, and bearings only come and go at the end
-// of the list, so the last one stands for them all.
-const mapShows = () => [bearings.at(-1), S.placing, S.ghost, S.mode, S.test, foxes.filter(f => f.found).length];
+// The big map lies on a sheet of paper; its margin says which way is north and how far is far.
+function paintMargin(c, v) {
+  const { W, m, k, dpr } = v, y = W - m / 2, bar = BIG_LAND ? 200 : 100, text = m * 0.6;
+  inPixels(c);
+  c.fillStyle = PAPER; c.fillRect(0, 0, W, m); c.fillRect(0, W - m, W, m); c.fillRect(0, 0, m, W); c.fillRect(W - m, 0, m, W);
+  c.strokeStyle = c.fillStyle = '#222'; c.lineWidth = dpr; c.strokeRect(m, m, W - 2 * m, W - 2 * m);
+  c.font = `${text}px system-ui, sans-serif`; c.textBaseline = 'middle';
+  c.fillRect(m, y - m * 0.11, bar / 2 * k, m * 0.22); c.strokeRect(m, y - m * 0.11, bar * k, m * 0.22);
+  c.textAlign = 'left'; c.fillText(`${bar} m`, m + bar * k + text * 0.5, y);
+  c.textAlign = 'right'; c.fillText(`contours ${CONTOUR} m · north lines ${NORTH_LINES} m`, W - m, y);
+  const x = m * 1.4;
+  c.beginPath(); c.moveTo(x, m * 0.15); c.lineTo(x + m * 0.27, m * 0.85); c.lineTo(x, m * 0.66); c.lineTo(x - m * 0.27, m * 0.85); c.fill();
+  c.textAlign = 'left'; c.fillText('N', x + m * 0.45, m / 2);
+}
+
+// One base for the small map and one for the big one. Both are painted the first time the map is
+// drawn, just after the first frame is on the screen, and again when the window has given them another size.
+const TOO_SMALL = { boulders: [], stands: [], logStacks: [], fences: [] };       // on the small map of the larger land these are specks that hide the paths
+const bases = { small: document.createElement('canvas'), large: document.createElement('canvas') };
+function baseFor(v) {
+  const base = v.small ? bases.small : bases.large;
+  if (base.width === v.W && base.painted) return base;
+  const first = !land;
+  land ??= { ...survey(), north: true };
+  base.width = base.height = v.W;
+  const c = base.getContext('2d');
+  paintLand(c, v, v.small && BIG_LAND ? { ...land, ...TOO_SMALL } : land);
+  if (v.m) paintMargin(c, v);
+  c.getImageData(0, 0, 1, 1);                        // the browser puts painting off until the picture is wanted: now, please
+  base.painted = true;
+  if (first) {                                       // the other size too, now: or the first Tab of a race would have to wait for it
+    mapEl.classList.toggle('large'); baseFor(layout()); mapEl.classList.toggle('large');
+    lap('map: base painted');
+  }
+  return base;
+}
+
+// ───────────────────────── What is drawn over it ─────────────────────────
+function drawBearing(c, v, x, z, yaw, color, ghost) {
+  const far = CFG.worldSize * 2, { u } = v, x0 = v.cx + x * v.k, y0 = v.cy + z * v.k, dx = -Math.sin(yaw), dy = -Math.cos(yaw), name = color === COURSE_COLOR ? 'B' : FOX_COLORS.indexOf(color) + 1;      // a pencil line has none
+  c.save(); inPixels(c);
+  c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + dx * far * v.k, y0 + dy * far * v.k);
+  c.strokeStyle = 'rgba(251,249,240,.75)'; c.lineWidth = 6.5 * u; c.stroke();
+  c.strokeStyle = c.fillStyle = color; c.lineWidth = 3 * u; c.stroke();
+  c.beginPath(); c.arc(x0, y0, 5.5 * u, 0, 7);
+  if (ghost) c.stroke(); else c.fill();
+  c.restore();
+  if (name) label(c, v, String(name), x + dx * 46 * v.q, z + dy * 46 * v.q, 22, color);        // on the line itself, clear of your own ring
+}
+function drawFox(c, v, f, name, found) {
+  c.save(); inMetres(c, v);
+  c.strokeStyle = COURSE_COLOR; c.lineWidth = 3.6 * v.q; c.setLineDash(found ? [] : [9 * v.q, 7 * v.q]);
+  c.beginPath(); c.arc(f.x, f.z, 16 * v.q, 0, 7); c.stroke();
+  c.restore();
+  label(c, v, name, f.x + (18 + 7 * name.length) * v.q, f.z - 17 * v.q, 26, COURSE_COLOR);
+}
+function drawYou(c, v, { x, z, yaw }) {
+  c.save(); inPixels(c); c.translate(v.cx + x * v.k, v.cy + z * v.k); c.rotate(-yaw); c.scale(v.u, v.u);
+  c.fillStyle = BLACK; c.strokeStyle = '#fff'; c.lineWidth = 4; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(0, -17); c.lineTo(9, 11); c.lineTo(0, 5); c.lineTo(-9, 11); c.closePath();
+  c.stroke(); c.fill();
+  for (const [color, width] of [['rgba(255,255,255,.8)', 5], [BLACK, 2]]) { c.strokeStyle = color; c.lineWidth = width; c.beginPath(); c.arc(0, 0, 26, 0, 7); c.stroke(); }      // to find it by
+  c.restore();
+}
+
+// ───────────────────────── The symbols, explained ─────────────────────────
+// Each canvas in the "Map symbols" pane names what it shows (data-symbol): a piece of land some 48
+// units wide (or `wide`) with just that on it, or something drawn over the map. The map's own code
+// paints them, so a symbol looks here as it does there.
+const SAMPLES = (() => {
+  const all = new Path2D(), row = (x0, x1, z, bend = 0) => Array.from({ length: x1 - x0 + 1 }, (_, i) => ({ x: x0 + i, z: z + bend * Math.sin((x0 + i) / 9) }));
+  all.rect(-99, -99, 198, 198);
+  const ground = (height, index) => contoursOf(Float32Array.from({ length: 41 * 41 }, (_, i) => height(i % 41 * 2 - 40, Math.floor(i / 41) * 2 - 40)), 41, 41, -40, -40, 2, 1, index);
+  const trail = i => [{ type: TRAIL_TYPES[i], pts: row(-24, 24, 0, 3) }], brook = { streams: [Array.from({ length: 29 }, (_, i) => ({ x: 0, z: i - 14 }))] };
+  const crossing = kind => [{ x: 0, z: 0, kind, dir: [0, 1], along: [1, 0] }], mark = { x: 0, z: 0, rot: 0 };
+  return {
+    open: { open: all }, forest: {}, thicket: { thicket: all }, ferns: { ferns: all },
+    marsh: { marsh: all, pools: [{ x: 6, z: -3, rx: 6, rz: 3.4, cos: 1, sin: 0.3 }] }, stream: { streams: [row(-24, 24, 0, 5)] },
+    contours: { contours: ground((x, z) => 5.2 - z / 6 + Math.sin(x / 14) * 0.7, 5) },
+    hill: { contours: ground((x, z) => 2.9 - Math.hypot(x / 1.6, z) / 5, 99) }, hollow: { contours: ground((x, z) => Math.hypot(x / 1.7, z) / 19 + 0.5, 99) },
+    boulders: { boulders: [{ x: -8, z: 0, r: 1 }, { x: 8, z: 0, r: 2 }] },
+    road: { trails: trail(0) }, path: { trails: trail(1) }, small: { trails: trail(2) },
+    pipe: { trails: [{ type: TRAIL_TYPES[0], pts: row(-24, 24, 0) }], ...brook, crossings: crossing('pipe') },
+    ford: { trails: [{ type: TRAIL_TYPES[2], pts: row(-24, 24, 0) }], ...brook, crossings: crossing('ford') },
+    fence: { fences: [row(-24, 24, 3)] }, building: { cabins: [{ ...mark, kind: 'cabin' }] }, barn: { cabins: [{ ...mark, kind: 'barn' }] },
+    stand: { stands: [mark] }, stack: { logStacks: [mark] },
+    start: { start: { x: 0, z: 4 }, wide: 66 }, corridor: { corridors: [{ pts: row(-24, 24, 0) }], trails: [{ type: TRAIL_TYPES[1], pts: row(-24, 24, 0) }] },
+    beacon: { beacon: { x: -11, z: 0 }, wide: 66 }, finish: { finish: { x: 0, z: 0 }, wide: 72 },
+    bearing: { over: (c, v) => drawBearing(c, v, -26, 13, -1.2, FOX_COLORS[0]), wide: 66 }, pencil: { over: (c, v) => drawBearing(c, v, -20, 7, -1.2, PENCIL), wide: 66 },
+    found: { over: (c, v) => drawFox(c, v, { x: -8, z: 4 }, '1', true), wide: 80 }, you: { over: (c, v) => drawYou(c, v, { x: 0, z: 0, yaw: -0.6 }), wide: 104 },
+  };
+})();
+export const contourStep = CONTOUR;
+export function paintSymbols(canvases) {
+  for (const canvas of canvases) {
+    const sample = SAMPLES[canvas.dataset.symbol], c = canvas.getContext('2d');
+    const W = canvas.width = Math.round(canvas.clientWidth * devicePixelRatio), H = canvas.height = Math.round(canvas.clientHeight * devicePixelRatio);
+    const u = W / (sample.wide ?? 48), v = { k: u, u, q: 1, cx: W / 2, cy: H / 2, small: false };
+    paintLand(c, v, sample);
+    sample.over?.(c, v);
+  }
+}
+
+// ───────────────────────── Drawing it ─────────────────────────
+// The map is drawn again only when something on it has changed. Whatever drawMap() shows has to be
+// in mapShows() as well, or the map will not follow it. A bearing, a placing and a ghost are each a
+// new object every time, and bearings only come and go at the end of the list, so the last one
+// stands for them all.
+const mapShows = v => [v.W, v.small, bearings.at(-1), S.placing, S.ghost, S.mode, S.test, foxes.filter(f => f.found).length];
 let shown = null, at = null;           // what is on the canvas now, and where it has you
-// You have moved enough to see when the arrow, or its tip as it turns, has gone a quarter of a
-// screen pixel. The canvas is shown smaller than it is, so that is up to a pixel or two of its own.
-const seenStep = () => 0.25 * Math.max(1, MS / (mapEl.clientWidth * devicePixelRatio || MS));
-function mapChanged() {
-  const now = mapShows(), step = S.mode === 'arcade' ? seenStep() : 0;
-  const moved = S.mode === 'arcade' && !(at && step === at.step && Math.abs(player.yaw - at.yaw) * 20 * U < step
-    && Math.hypot(player.x - at.x, player.z - at.z) * MS / CFG.worldSize < step);
-  if (shown && !moved && now.every((v, i) => v === shown[i])) return false;
-  shown = now; at = { x: player.x, z: player.z, yaw: player.yaw, step };
+const SEEN = 0.25;                     // you have moved enough to see when the arrow, or its tip as it turns, has gone this far, in pixels
+function mapChanged(v) {
+  const now = mapShows(v), moved = S.mode === 'arcade' && !(at && Math.abs(player.yaw - at.yaw) * 20 * v.u < SEEN && Math.hypot(player.x - at.x, player.z - at.z) * v.k < SEEN);
+  if (shown && !moved && now.every((x, i) => x === shown[i])) return false;
+  shown = now; at = { x: player.x, z: player.z, yaw: player.yaw };
   return true;
 }
 // The browser may take a canvas away (a graphics driver restart) and give it back empty.
-for (const c of [mapEl, mapBase]) c.addEventListener('contextrestored', () => { painted = false; shown = null; });
+for (const c of [mapEl, bases.small, bases.large]) c.addEventListener('contextrestored', () => { bases.small.painted = bases.large.painted = false; shown = null; });
 
 export function drawMap() {
-  if (!mapChanged()) return;
-  if (!painted) paintBase();
-  mctx.drawImage(mapBase, 0, 0);
-  for (const b of bearings) drawBearing(b.x, b.z, b.yaw, b.color);
-  if (S.placing) {
-    if (S.ghost) drawBearing(S.ghost.x, S.ghost.z, S.placing.yaw, 'rgba(0,0,0,.45)');
-    mctx.fillStyle = 'rgba(0,0,0,.78)'; mctx.fillRect(0, 0, MS, 44 * U);
-    mctx.fillStyle = '#fff'; mctx.font = `${22 * U}px system-ui, sans-serif`;
-    mctx.fillText('Click where you are to draw the bearing · right-click, Tab or Esc cancels', 14 * U, 30 * U);
+  const v = layout();
+  if (!mapChanged(v)) return;
+  const base = baseFor(v), arcade = S.mode === 'arcade';
+  if (mapEl.width !== v.W) mapEl.width = mapEl.height = v.W;
+  inPixels(mctx);
+  mctx.drawImage(base, 0, 0);
+  if (S.placing) {                                   // in the margin, so that it hides nothing you may want to click
+    mctx.fillStyle = '#111'; mctx.fillRect(0, 0, v.W, v.m);
+    mctx.fillStyle = '#fff'; mctx.font = `600 ${v.m * 0.62}px system-ui, sans-serif`; mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
+    mctx.fillText('Click where you are to draw the bearing · right-click, Tab or Esc cancels', v.W / 2, v.m / 2);
   }
-  const arcade = S.mode === 'arcade';
-  if (!arcade && !S.test) return;
+  mctx.save();
+  mctx.beginPath(); mctx.rect(v.m, v.m, v.W - 2 * v.m, v.W - 2 * v.m); mctx.clip();
+  for (const b of bearings) drawBearing(mctx, v, b.x, b.z, b.yaw, b.color);
+  if (S.placing && S.ghost) drawBearing(mctx, v, S.ghost.x, S.ghost.z, S.placing.yaw, 'rgba(0,0,0,.5)', true);
   // Arcade assists: found foxes and your own position. Test mode shows every fox, in either
   // mode: the ones still to find with a broken circle, and each with its code.
-  mctx.font = `bold ${30 * U}px system-ui, sans-serif`; mctx.lineWidth = 4 * U;
-  foxes.forEach((f, i) => {
-    if (!f.found && !S.test) return;
-    const [x, y] = toMap(f.x, f.z);
-    mctx.setLineDash(f.found ? [] : [9 * U, 7 * U]);
-    mctx.strokeStyle = COURSE_COLOR; mctx.beginPath(); mctx.arc(x, y, 18 * U, 0, 7); mctx.stroke();
-    mctx.setLineDash([]);
-    mctx.fillStyle = COURSE_COLOR; mctx.fillText(S.test ? `${i + 1} ${f.code}` : String(i + 1), x + 22 * U, y - 12 * U);
-  });
-  if (!arcade) return;
-  const [px, py] = toMap(player.x, player.z);
-  mctx.save(); mctx.translate(px, py); mctx.rotate(-player.yaw); mctx.scale(U, U);
-  mctx.fillStyle = '#111'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 3;
-  mctx.beginPath(); mctx.moveTo(0, -20); mctx.lineTo(13, 15); mctx.lineTo(0, 7); mctx.lineTo(-13, 15); mctx.closePath();
-  mctx.stroke(); mctx.fill(); mctx.restore();
+  if (arcade || S.test) foxes.forEach((f, i) => { if (f.found || S.test) drawFox(mctx, v, f, S.test ? `${i + 1} ${f.code}` : String(i + 1), f.found); });
+  if (arcade) drawYou(mctx, v, player);
+  mctx.restore();
 }
 
-import { lap } from './config.js';
 lap('map');
