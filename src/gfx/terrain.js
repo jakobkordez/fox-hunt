@@ -462,7 +462,9 @@ function stillness(pool, at) {
 // pieces are PIECE points long and share their corners, so they meet without a seam, and they are
 // always put together in the same order, so where two lines cross, the same one always lies on top.
 const PIECE = 32, REACH = 460, STRIDE = 20;      // points in a piece; metres to the farthest thing drawn; metres you go before it is looked at again
+const CLOSE = 0.025, FINER = 5;                  // metres a strip may be off the ground before it gets more points, and how often its spacing may be halved for that
 const SOFT = 0.45, LIFT = 0.07, SURFACE = 2.4;   // metres: the rim outside a trail's edge, how high the strip lies over the ground, one repeat of its texture
+export const TRAIL_LIFT = LIFT;                  // for test/trails.js
 
 const trailMaterial = new THREE.MeshLambertMaterial({
   ...flat, side: THREE.FrontSide, map: trailSurface, normalMap: trailBumps, polygonOffsetFactor: -3, polygonOffsetUnits: -3,      // only ever seen from above
@@ -561,7 +563,7 @@ const trailsNear = (() => {
   for (const line of lines) for (const last of [false, true]) {
     const p = last ? line.pts.at(-1) : line.pts[0], key = `${line.half} ${p.x.toFixed(1)} ${p.z.toFixed(1)}`;
     if (!ends.has(key)) ends.set(key, []);
-    ends.get(key).push({ line, last, dir: direction(line.pts, last) });
+    ends.get(key).push({ line, at: p, dir: direction(line.pts, last) });
   }
   for (const meeting of ends.values()) {
     const pairs = [];
@@ -572,7 +574,7 @@ const trailsNear = (() => {
       const whole = l => { while (l.into) l = l.into; return l; }, a = whole(p.line), b = whole(q.line);
       if (bend > -0.5 || used.has(p) || used.has(q) || a === b) continue;
       used.add(p); used.add(q);
-      const at = p.last ? p.line.pts.at(-1) : p.line.pts[0], is = r => Math.hypot(r.x - at.x, r.z - at.z) < 0.2;
+      const is = r => Math.hypot(r.x - p.at.x, r.z - p.at.z) < 0.2;      // where they meet, kept from the start: the points of a line joined before no longer end where its own did
       const first = is(a.pts.at(-1)) ? a.pts : [...a.pts].reverse(), second = is(b.pts[0]) ? b.pts : [...b.pts].reverse();
       a.pts = [...first, ...second.slice(1)]; b.into = a;
     }
@@ -596,6 +598,12 @@ const trailsNear = (() => {
     }
   };
 
+  // A strip lies on the ground as it is drawn, not on groundAt(): a bank or a channel falls away in creases
+  // there, up to a hand's width off. Its points are a metre apart, and closer only where that leaves the ground.
+  const heightIn = (r, s) => drawnAt(r.x + r.nx * s, r.z + r.nz * s);
+  const WITHIN = [[0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7]];      // where a triangle is held against the ground
+  const BLENDS = ['x', 'z', 'nx', 'nz', 'over', 'run', 'strength', 'forest', 'worn', 'wet', 'r', 'g', 'b'];
+  const between = (a, b, f) => { const r = {}; for (const k of BLENDS) r[k] = a[k] + (b[k] - a[k]) * f; return r; };
   const pos = [], colr = [], uv = [], trail = [], land = [], idx = [], pieces = [], c = new THREE.Color();
   drawnLines.forEach(({ pts, half }, id) => {
     const n = pts.length, meets = [pts[0], pts[n - 1]].map(p => { lookBeside(p.x, p.z, id); return beside.gap < 0.6; });
@@ -603,20 +611,57 @@ const trailsNear = (() => {
     // what grows round each point, evened out along the line
     const trees = pts.map(p => vegClass(p.x, p.z) ? 1 : 0), marshy = pts.map(p => marshAt(p.x, p.z) ? 1 : 0);
     const even = (list, i) => { let sum = 0, count = 0; for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) { sum += list[k]; count++; } return sum / count; };
-    let run = 0, rows = 0;
+    let run = 0, rows = 0, before = null;
+    // One row of points from side to side. `s` lists how far out each is, `y` how high; what the shader wants to know is the same all along it.
+    const finish = r => {
+      r.s = []; r.y = [];
+      const fill = (s0, y0, s1, y1, deep) => {      // the points between two of them
+        if (deep && [0.25, 0.5, 0.75].some(f => Math.abs(y0 + (y1 - y0) * f - heightIn(r, s0 + (s1 - s0) * f)) > CLOSE)) {
+          const s = (s0 + s1) / 2, y = heightIn(r, s);
+          fill(s0, y0, s, y, deep - 1); fill(s, y, s1, y1, deep - 1);
+        } else { r.s.push(s1); r.y.push(y1); }
+      };
+      let y0 = heightIn(r, across[0]);
+      r.s.push(across[0]); r.y.push(y0);
+      for (let k = 1; k < W; k++) { const y1 = heightIn(r, across[k]); fill(across[k - 1], y0, across[k], y1, FINER); y0 = y1; }
+      return r;
+    };
+    const put = r => {
+      r.base = pos.length / 3;
+      r.s.forEach((s, k) => {
+        const px = r.x + r.nx * s, pz = r.z + r.nz * s;
+        pos.push(px, r.y[k] + LIFT, pz); colr.push(r.r, r.g, r.b, r.strength); uv.push(px / SURFACE, pz / SURFACE);
+        trail.push(s, r.over, r.run, half); land.push(r.forest, r.worn, r.wet);
+      });
+      return r;
+    };
+    // The strip between two rows, with more rows in between where the ground bends more than that.
+    const join = (a, b, deep) => {
+      const made = [];                             // three corners to a triangle: which row (0: a, 1: b), and which of its points
+      for (let i = 0, j = 0, m = a.s.length - 1, n = b.s.length - 1; i < m || j < n;) {      // the rows need not have the same number of points
+        if (j === n || i < m && a.s[i + 1] >= b.s[j + 1]) { made.push(0, i, 1, j, 0, i + 1); i++; }
+        else { made.push(0, i, 1, j, 1, j + 1); j++; }
+      }
+      for (let t = 0; deep && t < made.length; t += 6) for (const w of WITHIN) {
+        let f = 0, s = 0, y = 0;
+        for (let k = 0; k < 3; k++) { const of = made[t + k * 2], at = made[t + k * 2 + 1], r = of ? b : a; f += w[k] * of; s += w[k] * r.s[at]; y += w[k] * r.y[at]; }
+        const l = 1 - f, x = a.x * l + b.x * f + (a.nx * l + b.nx * f) * s, z = a.z * l + b.z * f + (a.nz * l + b.nz * f) * s;
+        if (Math.abs(y - drawnAt(x, z)) <= CLOSE) continue;
+        const r = put(finish(between(a, b, 0.5)));
+        join(a, r, deep - 1); join(r, b, deep - 1);
+        return;
+      }
+      for (let k = 0; k < made.length; k += 2) idx.push((made[k] ? b : a).base + made[k + 1]);
+    };
     const row = (i, x, z, nx, nz, over, strength) => {
       const p = pts[i], forest = even(trees, i), soil = soilAt(p.x, p.z);
       lookBeside(x, z, id);
       const worn = ramp(beside.gap, 0.6, 3.4) * (meets[0] ? 1 : ramp(i, 0, 6)) * (meets[1] ? 1 : ramp(n - 1 - i, 0, 6));
       c.copy(darkNeedles).lerp(leafFall, ramp(soil, 0.52, 0.36)).lerp(pineNeedles, ramp(soil, 0.58, 0.74)).lerp(MEADOW, 1 - forest);
       strength *= ramp(beside.wider, -0.55, -0.1);
-      const base = pos.length / 3;
-      for (const s of across) {
-        const px = x + nx * s, pz = z + nz * s;
-        pos.push(px, groundAt(px, pz) + LIFT, pz); colr.push(c.r, c.g, c.b, strength); uv.push(px / SURFACE, pz / SURFACE);
-        trail.push(s, over, run, half); land.push(forest, worn, even(marshy, i));
-      }
-      if (rows) for (let j = 0; j < W - 1; j++) { const o = base + j; idx.push(o - W, o, o - W + 1, o - W + 1, o, o + 1); }
+      const here = put(finish({ x, z, nx, nz, over, run, strength, forest, worn, wet: even(marshy, i), r: c.r, g: c.g, b: c.b }));
+      if (before) join(before, here, FINER);
+      before = here;
       if (rows % PIECE === 0) { if (rows) pieces.at(-1).to = idx.length; pieces.push({ from: idx.length, points: [] }); }
       pieces.at(-1).points.push({ x, z }); pieces.at(-1).to = idx.length;
       rows++;
@@ -640,6 +685,7 @@ const trailsNear = (() => {
   g.computeVertexNormals();
   const all = Uint32Array.from(idx), drawn = new THREE.BufferAttribute(all.slice(), 1).setUsage(THREE.DynamicDrawUsage);
   g.setIndex(drawn);
+  g.userData.all = all;                            // for test/trails.js
   const mesh = new THREE.Mesh(g, trailMaterial);
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;                      // there is always a part of it round you

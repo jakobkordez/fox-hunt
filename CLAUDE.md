@@ -44,6 +44,8 @@ See README.md for the file map.
   pieces you meant to change are listed, `npm run test:update` rewrites the snapshot; commit it with
   the change. A change to the pools also shows in `ground in marshes` and `stream levels`, and
   may show in `streams` (one ends where its pool is) and `ferns` (none stands in water).
+- `npm test` also builds the ground and the trails (`test/trails.js` runs `src/gfx/terrain.js` in Node, with stand-ins for the
+  modules that need a browser: a new import there needs one too) and fails where a trail is drawn more than 8 cm off the ground ("no trail floats").
 - New data exported by `src/world.js` has to be added to `pieces` in `test/worldCase.js`; the test says so.
 - `npm run check:shaders` checks that the JS and the GLSL wind (below) still give the same numbers, and the clouds too.
 - Do not `import()` a source module from the page yourself: after an edit the dev server hands
@@ -67,6 +69,7 @@ See README.md for the file map.
 - The trails are one mesh (`src/gfx/terrain.js`, `PIECE`, `REACH`, `STRIDE`): its index holds only the
   pieces within 460 m of the player and is rebuilt every 20 m gone, so jump the player and `render()`
   before judging a far view. Road, path and small path share one material; the kind picks the look.
+  The strip lies on the ground as drawn (`drawnAt`) and gets more points only where it would be over 2.5 cm off it (`CLOSE`, `FINER`).
 - A patch is filled when you first come near it, during the race: `set` in `instances()` may draw no
   random numbers and depend on nothing but its item, and what a patch needs at load (a shader, a
   texture) must show in the first patch of its kind, which is filled at once. `cull()` looks at a patch

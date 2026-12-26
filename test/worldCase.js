@@ -3,6 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import { parentPort, workerData } from 'node:worker_threads';
+import { trailsOffGround } from './trails.js';
 
 // What src/config.js reads from the browser. It has to be there before the module is imported.
 globalThis.location = { search: `?seed=${workerData.seed}&course=${workerData.course}&mode=arcade&mute=1` };
@@ -130,6 +131,9 @@ for (const pts of world.streams) pts.forEach((p, i) => {
     if (world.waterAt(x, z) && world.trailTypeAt(x, z)) rule('trails dry', groundAt(x, z) < Math.max(a.y, p.y) + 0.25, `a trail counts as stream at ${place({ x, z })}`);
   }
 });
+// The trails as drawn lie on the ground as drawn (see trails.js).
+const FLOATS = 0.08, lies = await trailsOffGround(world);
+if (lies) rule('no trail floats', Math.abs(lies.off) <= FLOATS, `a trail is ${Math.abs(lies.off).toFixed(2)} m ${lies.off < 0 ? 'under' : 'above'} the ground at ${place(lies)}`);
 // New world data must not slip past this test unseen.
 const used = new Set([...Object.values(pieces), world.start, world.finish, world.beacon, world.startHeading, world.course, world.heightRange, world.trails, world.streams, world.foxes]);
 for (const [name, v] of Object.entries(world))
