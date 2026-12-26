@@ -293,8 +293,8 @@ lap('terrain: land beyond');
 const flat = { vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true };
 
 // Water, of the streams and of the marsh pools. From above you see into it, the less the deeper it
-// is; at a low angle it mirrors what stands round it: the sky, but the dark of the wood where trees
-// stand over it (the canopy map) and near the horizon, and less light under a cloud. Ripples run
+// is; at a low angle it mirrors what stands round it: the sky, but the dark green-brown of the wood
+// where trees stand over it or beyond it (the canopy map) and near the horizon, and less light under a cloud. Ripples run
 // down a stream in two layers; on a pool two faint ones cross. Where a stream falls faster, and
 // where it comes out of a drain, it breaks white.
 const flow = { value: 0 }, uCanopy = { value: canopyMap }, uFoam = { value: foamMap }, uPebbles = { value: pebbleMap };
@@ -339,11 +339,17 @@ function water(running) {
         #include <lights_fragment_end>
         {
           float over = texture2D(uCanopy, vOver * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).r;
-          float up = dot(reflect(-geometryViewDir, normal), viewMatrix[1].xyz);         // how steeply up the mirrored line of sight goes
-          float woods = 1.0 - smoothstep(0.02, 0.22 + 0.9 * over, up);
+          vec3 back = (vec4(reflect(-geometryViewDir, normal), 0.0) * viewMatrix).xyz;    // the mirrored line of sight, in the world
+          float up = back.y;                                                           // how steeply up it goes
+          // the crowns it meets on its way: looked up where it is as high as their lower and their upper half
+          vec2 away = back.xz / max(up, 0.12);
+          float beyond = max(texture2D(uCanopy, (vOver + away * 4.0) * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).r, texture2D(uCanopy, (vOver + away * 9.0) * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).r);
+          float woods = max(1.0 - smoothstep(0.04, 0.3 + 0.9 * over, up), smoothstep(0.06, 0.5, beyond));
           float shade = 1.0 - 0.4 * over;                                              // as on the ground beside it (see dress())
           reflectedLight.directDiffuse *= shade; reflectedLight.indirectDiffuse *= shade;
-          reflectedLight.indirectSpecular *= mix(vec3(1.0), vec3(0.16, 0.2, 0.13), max(woods, min(1.0, over * 1.6))) * mix(1.0, cloudLight, 0.7);
+          vec3 sky = reflectedLight.indirectSpecular;
+          float light = dot(sky, vec3(0.3, 0.5, 0.2));                                 // what is mirrored of a wood has its own colour, not the sky's, and brown water dulls the blue of that too
+          reflectedLight.indirectSpecular = mix(mix(sky, vec3(light), 0.4), light * vec3(0.17, 0.18, 0.09), max(woods, min(1.0, over * 1.8))) * mix(1.0, cloudLight, 0.7);
         }`);
     if (!shader.fragmentShader.includes('uFlow * 0.52') && running || !shader.fragmentShader.includes('float woods')) console.warn('water: the shader has changed, it will not run or mirror as it should');
   };
