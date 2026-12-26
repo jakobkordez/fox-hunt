@@ -41,7 +41,7 @@ dependencies. Vite is the dev server and bundler.
 | `src/config.js` | tunables, race formats, seeded random sources |
 | `src/world.js` | terrain, course setting, everything on the map (data only) |
 | `src/scene.js` | places the camera and draws a frame |
-| `src/gfx/stage.js` | renderer, sky, sun and shadows, haze and valley mist |
+| `src/gfx/stage.js` | renderer, sky, clouds and their shade on the land, sun and shadows, haze and valley mist |
 | `src/gfx/quality.js` | the graphics levels (high, medium, low), and the automatic mode that picks one by how fast the game runs |
 | `src/gfx/textures.js` | every texture, painted at load time (no image files) |
 | `src/gfx/terrain.js` | ground, the land beyond the map, trails, streams, marsh pools |
@@ -52,7 +52,7 @@ dependencies. Vite is the dev server and bundler.
 | `src/gfx/contact.js` | soft dark patches on the ground under trees and buildings |
 | `src/gfx/plants.js` | trees (detailed up close; far away, pictures of those same shapes on crossed cards), ferns, sedge, grass |
 | `src/gfx/floor.js` | what lies on the forest floor near you: dead branches, leaves and needles, moss, cones, mushrooms |
-| `src/gfx/life.js` | small things that move: falling leaves, midges over the marsh pools, butterflies, a circling bird of prey, passing flocks |
+| `src/gfx/life.js` | small things that move: falling leaves, midges over the marsh pools, butterflies, a circling bird of prey, passing flocks, splashes and rings on the water, motes in the sunbeams |
 | `src/gfx/props.js` | buildings and outbuildings, hunting stands, log stacks, boulders, fences, tapes, gates, control flags |
 | `src/gfx/receiverModel.js` | the two receivers at the side of the view: ferrite rod and loop (they differ in looks only) |
 | `src/gfx/instancing.js` | patches of repeated shapes, hidden when out of range |
@@ -63,7 +63,7 @@ dependencies. Vite is the dev server and bundler.
 | `src/hud.js` | the HUD: clock, compass, receiver readouts, meters, list of keys |
 | `src/state.js` | everything that changes while you play |
 | `src/main.js` | input, race flow, frame loop |
-| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind in JS and in GLSL agree |
+| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree |
 
 For automated checks, `?mute=1` silences the page and `window.ardf` exposes the game state and a
 deterministic `update(dt)` step.
