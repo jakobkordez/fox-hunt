@@ -220,6 +220,9 @@ See README.md for the file map.
   one fox on air all the time (`S.onlyFox`, null in a real run). Drive it like a run (`ardf.keys`, key events, `ardf.update`) and read
   `#lessonStep`, `#lessonSays`. It must leave `foxhunt:run` and the bests alone; `seed`, `mode` and `course` in its address are the course it goes
   back to. Mark what a menu shows only there `.inLesson`, only elsewhere `.notLesson`.
+- `src/analytics.js` adds Umami's script with the first picture, if the build had `VITE_ANALYTICS_URL` and
+  `VITE_ANALYTICS_ID`; `track(name, data)` sends an event, and does nothing without the script. It is off on the dev server, at a
+  local address, and on a page opened with `?mute=1` or `?test=1`: tests must keep `?mute=1`, on the live site above all, or they count as visits.
 - A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`.
 
 ## Conventions

@@ -96,6 +96,12 @@ and bundler. There are no image, model or sound files: every texture is painted,
 every sound synthesised by the code. The terrain, the paths, the trees and the places of the foxes all
 come from the seed, so the same seed and format always give the same course.
 
+The game online counts visits with [Umami](https://umami.is), and a few events: a run started or finished (mode,
+format, foxes found, minutes, whether it was over the time limit), and the first lesson started, done or left (at
+which step). It uses no cookies, and sends no name, course number or position; Umami itself also notes the browser,
+screen size, language and country. To have it in a build of your own, set `VITE_ANALYTICS_URL` (the address of Umami's
+script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm run build`. Leave them out to have none.
+
 ## File map
 
 | File | What it holds |
@@ -130,6 +136,7 @@ come from the seed, so the same seed and format always give the same course.
 | `src/state.js` | everything that changes while you play |
 | `src/run.js` | saves the run in progress, and takes it up again after a refresh |
 | `src/lesson.js` | the first lesson: one fox, found step by step |
+| `src/analytics.js` | counts visits and a few events with Umami, if built with its two settings |
 | `src/main.js` | input, race flow, frame loop |
 | `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree |
 | `.github/workflows/ci.yml` | runs both checks and the build on GitHub |

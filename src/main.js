@@ -1,6 +1,6 @@
 // Entry point: input, the race flow (start, pause, finish) and the frame loop.
 
-import { CFG, FOX_COLORS, COURSE_COLOR, PENCIL, LESSON, HOME, seed, query } from './config.js';
+import { CFG, FOX_COLORS, COURSE_COLOR, PENCIL, LESSON, HOME, seed, formatName, query } from './config.js';
 import * as world from './world.js';
 import * as plants from './gfx/plants.js';
 import { FINISH } from './gfx/finish.js';
@@ -16,7 +16,8 @@ import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, t
 import { pictureLost } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
 import * as run from './run.js';
-import { teach } from './lesson.js';
+import { teach, stepNumber } from './lesson.js';
+import { countVisit, track } from './analytics.js';
 
 const { foxes, finish, course } = world;
 
@@ -181,6 +182,7 @@ function begin(m) {
     S.raceStart = S.audio.t0 - ran;
   }
   S.audio.ctx.resume();
+  if (S.state === 'menu') track(LESSON ? 'lesson-start' : 'run-start', LESSON ? undefined : { mode: m, format: formatName });
   S.state = 'running'; S.left = false;
   // What a run counts as goes by what was on while it was run. Whatever was only tried in a menu costs nothing.
   if (m === 'arcade') S.assisted = true;
@@ -206,7 +208,7 @@ function finishRace() {
   beep(1320, 0.5);
   setTimeout(() => S.audio?.ctx.suspend(), 900);
   document.exitPointerLock?.();
-  if (LESSON) { showScreen('finished'); return; }            // no result, and nothing to keep
+  if (LESSON) { track('lesson-done'); showScreen('finished'); return; }            // no result, and nothing to keep
   const found = S.punches.length, time = S.finalTime, over = time > course.limitMin * 60;
   // A run is a Simulation run only if the assists were off all the way from the start.
   const mode = S.assisted ? 'arcade' : 'sim';
@@ -214,6 +216,7 @@ function finishRace() {
   // not count. With nobody else on the course yet, the result to beat is your own best on it.
   const was = readBest(mode), better = !over && !S.tested && (!was || found > was.found || (found === was.found && time < was.time));
   if (better) keepBest(mode, { found, time });
+  if (!S.tested) track('run-finish', { mode, format: formatName, found, minutes: Math.round(time / 60), over });
   showResult({ found, time, over, mode, was, better });
   showScreen('finished');
 }
@@ -256,7 +259,7 @@ onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) begin(ch
 onClick('[data-new]', newCourse);
 onClick('[data-lesson]', openLesson);
 onClick('[data-first-run]', () => { location.href = location.pathname + query((Math.random() * 1e9) >>> 0, 'arcade', 'sprint'); });
-onClick('[data-home]', () => { location.href = location.pathname + HOME; });
+onClick('[data-home]', () => { if (S.state === 'paused') track('lesson-left', { step: stepNumber() }); location.href = location.pathname + HOME; });
 onClick('[data-again]', () => { endRun(); location.href = location.pathname + query(seed, chosenMode()); });
 onClick('#modes button', () => { if (S.state === 'menu') setMode(chosenMode()); });
 
@@ -317,7 +320,7 @@ function frame(now) {
   if (S.state === 'running') { quality.feed(gap); update(dt); }
   const drawn = frameCount ? 0 : performance.now();
   render();
-  if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); setTimeout(reportShaders, 3000); ready(); }
+  if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); setTimeout(reportShaders, 3000); ready(); countVisit(); }
   if (S.placing || ++frameCount % 3 === 0) drawMap();   // at most 20 Hz, and only when something on it has changed
   drawCompass();
 }

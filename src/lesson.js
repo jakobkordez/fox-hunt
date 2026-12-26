@@ -148,6 +148,7 @@ const FOUND = 6;                                     // the first step after the
 
 const READ = 2.5;                                    // seconds a step stays up at the least, so that it can be read: `read` says more for one that can be passed by chance
 let step = 0, now;
+export const stepNumber = () => step + 1;            // as the plate shows it
 function go(to) {
   if (now) $('lesson').animate({ boxShadow: ['0 0 0 .25em #eef3e6', '0 0 0 .25em transparent'] }, 1200);
   step = to;
