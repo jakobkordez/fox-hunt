@@ -196,11 +196,46 @@ const young = {
   full: () => conifer({ tiers: 5, firstY: 0.35, top: 10.4, skirt: [2.8, 2.5], barkSpan: 99, boughs: 3 }),            // tall tiers, so each hangs over the next and no trunk shows between them
   slim: () => conifer({ tiers: 6, firstY: 0.6, top: 10.4, spread: 1.65, skirt: [2.3, 2.0], barkSpan: 99, boughs: 3 }),
 };
-// Silver fir: flat, close-set tiers in a dark blue-green column with a blunt top, on a pale trunk.
-const firLook = { spread: 1.9, taper: 0.7, power: 1.8, skirt: [1.45, 1.1], ragged: [0.3, 0.2], bark: 0x8f8a80, barkTile: SMOOTH, girth: 0.22, tint: [0.72, 0.95, 1.05], shadeLow: 0.5, boughs: 4, droop: 0.14, under: 4 };
+// Silver fir: whorls of flat boughs, one above the other like shelves with air between them, in a column
+// that narrows late and ends in a blunt, nest-like top; a pale smooth trunk. No tier hangs down, which is
+// what tells it from a spruce. Each bough is a card rolled to one side or the other, so that a shelf
+// has some depth when seen from level with it; a small dark cone round the trunk closes the middle.
+const firBark = plain(0x9a958b, SMOOTH), firTwig = plain(0x55524a, SMOOTH), firTint = [0.8, 1.04, 1.12];
+function firTree({ tiers, firstY, top, spread, boughs, stubs = 0 }) {
+  const parts = [trunk(top - 0.3, 0.22, 0.05, firBark, 3.3)];
+  for (let i = 0; i < stubs; i++) {
+    const y = 1.6 + (firstY - 2) * (i + rnd()) / stubs, a = rnd() * 6.283, l = 0.4 + rnd() * 0.7;
+    parts.push(limb([0, y, 0], [Math.cos(a) * l, y - rnd() * 0.15, Math.sin(a) * l], 0.028, 0.012, firTwig, 4));
+  }
+  for (let i = 0; i < tiers; i++) {
+    const t = i / (tiers - 1), y0 = firstY + (top - 0.35 - firstY) * Math.pow(t, 0.94) + (rnd() - 0.5) * 0.24, r = spread * (0.86 + rnd() * 0.28) * Math.min(1, 0.8 + t * 1.5) * (1 - 0.62 * Math.pow(t, 2.4)), n = Math.round(boughs * (1 - 0.35 * t)), light = 0.84 + 0.28 * t;
+    const g = new THREE.ConeGeometry(r * 0.5, 1.15, 7, 1, true);
+    g.translate(0, y0 + 0.1, 0);
+    parts.push(paint(atlasTile(g, 0), out => out.setRGB(light * 0.9 * firTint[0], light * 0.9 * firTint[1], light * 0.9 * firTint[2])));
+    const start = rnd() * 6.283;
+    for (let b = 0; b < n; b++) {
+      const len = r * (0.72 + rnd() * 0.5), card = new THREE.PlaneGeometry(Math.min(1.5, 0.3 + len * 0.7), len);
+      card.translate(0, -len / 2, 0);                      // the top of the tile is at the trunk
+      card.rotateY((b % 2 ? 1 : -1) * (0.35 + rnd() * 0.35));
+      card.rotateX(-(Math.PI / 2 + 0.55 * t * t - 0.1 + (rnd() - 0.5) * 0.3));       // level or a little down below, rising at the top
+      card.rotateY(start + (b + (rnd() - 0.5) * 0.7) / n * 6.283);
+      card.translate(0, y0 + (rnd() - 0.5) * 0.3, 0);
+      const p = card.attributes.position, m = card.attributes.normal;
+      for (let v = 0; v < p.count; v++) {
+        const l = Math.hypot(p.getX(v), p.getZ(v)) || 1, nx = p.getX(v) / l * 0.7, nz = p.getZ(v) / l * 0.7, nl = Math.hypot(nx, 0.9, nz);
+        m.setXYZ(v, nx / nl, 0.9 / nl, nz / nl);
+      }
+      parts.push(paint(atlasTile(card, 8), (out, x, y, z) => {
+        const k = light * (0.7 + 0.65 * Math.min(1, Math.hypot(x, z) / r));
+        out.setRGB(k * firTint[0], k * firTint[1], k * firTint[2]);
+      }));
+    }
+  }
+  return mergeGeometries(parts);
+}
 const fir = {
-  full:   () => conifer({ ...firLook, tiers: 11, firstY: 2.4, top: 10.3 }),
-  forest: () => conifer({ ...firLook, tiers: 8, firstY: 5.0, top: 10.6, spread: 1.75, stubs: 4 }),
+  full:   apart(9005, 409, 0.97, () => firTree({ tiers: 12, firstY: 2.2, top: 10.4, spread: 2.15, boughs: 10 })),
+  forest: apart(9006, 313, 0.98, () => firTree({ tiers: 10, firstY: 4.6, top: 10.7, spread: 2.05, boughs: 10, stubs: 4 })),
 };
 // Larch: a conifer you can see through, with short tiers of light, soft needles.
 const larchLook = { tile: 6, around: 9, taper: 0.88, skirt: [2.2, 1.2], ragged: [0.7, 0.6], bark: 0x7a5e4c, girth: 0.19, shadeLow: 0.74, boughs: 0, arms: 4 };            // its twigs hang; they do not make sprays
