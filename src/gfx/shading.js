@@ -194,12 +194,19 @@ export function dress(material, o = {}) {
       #include <alphatest_fragment>`);
     if (o.part) fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
       {
+        // Which pieces go is a pattern painted on the leaf, so it stays put on it; but its grain is doubled as
+        // the leaf comes nearer, to stay a few pixels wide: at one size on the leaf it would be flakes across the picture.
         float reachD = length(vViewPosition);
-        ${o.part === 'all' ? /* glsl */`
-        if (reachD < 1.3) diffuseColor.a *= smoothstep(0.3, 1.0, reachD + (dressNoise(vMapUv * 42.0) - 0.5) * 0.5);` : /* glsl */`
+        vec2 grainX = dFdx(vMapUv), grainY = dFdy(vMapUv);
+        ${o.part === 'all' ? 'bool parts = reachD < 0.95;' : /* glsl */`
         vec2 atlasAt = floor(vMapUv * vec2(4.0, 3.0));       // rows count from the bottom: bark is [2] and [3], [4], and [10]
         bool isBark = atlasAt.y > 1.5 ? atlasAt.x > 1.5 : atlasAt.y > 0.5 ? atlasAt.x < 0.5 : atlasAt.x > 1.5;
-        if (reachD < 1.7 && !isBark) diffuseColor.a *= smoothstep(0.45, 1.35, reachD + (dressNoise(vMapUv * vec2(120.0, 90.0)) - 0.5) * 0.6);`}
+        bool parts = reachD < 1.6 && !isBark;`}
+        if (parts) {
+          float grain = exp2(floor(log2(0.35 / sqrt(max(1e-12, abs(grainX.x * grainY.y - grainX.y * grainY.x))))));
+          float gone = ${o.part === 'all' ? '(0.95 - reachD) / 0.5' : '(1.6 - reachD) / 1.1'};
+          diffuseColor.a *= smoothstep(-0.12, 0.12, dressNoise(vMapUv * grain) - mix(-0.12, 1.12, min(1.0, gone)));
+        }
       }
       #include <alphatest_fragment>`);
     if (o.volume) fs = fs

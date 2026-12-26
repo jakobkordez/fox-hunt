@@ -88,9 +88,10 @@ See README.md for the file map.
   moves nothing else a seed gives but what is named at `npm test` above. A stream that ends in a marsh runs into one (`stream.pool`).
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
-- Leaves part at the camera: `part` in `dress()` (`src/gfx/shading.js`) thins a material out within
-  about 1.3 m of the eye (`part: true` for tree leaves, sparing bark; `part: 'all'` for the thicket
-  brush). Grass and other tufts follow the slope at their foot (up to a slope of 1.2); the brush does not.
+- Leaves part at the camera: `part` in `dress()` (`src/gfx/shading.js`) thins a material out from about 1.6 m
+  of the eye and has it gone by 0.5 m, in pieces a few pixels wide at any distance (`part: true` for tree
+  leaves, sparing bark; `part: 'all'`, from 0.95 m to 0.45 m, for the thicket brush).
+  Grass and other tufts follow the slope at their foot (up to a slope of 1.2); the brush does not.
 - Each tile of the tree atlas (`src/gfx/textures.js`) but birch bark draws from a random source of
   its own. The `skip()` calls stand for what the old tiles drew from the common one: leave them, or
   every texture painted after the atlas changes. Tile [11] is free.
