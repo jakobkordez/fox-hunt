@@ -27,7 +27,8 @@ And two formats, both with five foxes:
 
 ## How to play
 
-Wear headphones: the game is played by ear.
+Wear headphones: the game is played by ear. It needs a computer with a keyboard and a mouse; a phone or a tablet
+without them gets a screen that says so, with the address to open on a computer, and the game is not started.
 
 1. **Listen.** Count the short beeps at the end of each call: one for fox 1, five for fox 5.
 2. **Turn until the tone fades.** The receiver turns with you. The tone is loud with the fox to your
@@ -97,8 +98,8 @@ every sound synthesised by the code. The terrain, the paths, the trees and the p
 come from the seed, so the same seed and format always give the same course.
 
 The game online counts visits with [Umami](https://umami.is), and a few events: a run started or finished (mode,
-format, foxes found, minutes, whether it was over the time limit), and the first lesson started, done or left (at
-which step). It uses no cookies, and sends no name, course number or position; Umami itself also notes the browser,
+format, foxes found, minutes, whether it was over the time limit), the first lesson started, done or left (at
+which step), and the screen for phones shown, or passed with "Open it anyway". It uses no cookies, and sends no name, course number or position; Umami itself also notes the browser,
 screen size, language and country. To have it in a build of your own, set `VITE_ANALYTICS_URL` (the address of Umami's
 script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm run build`. Leave them out to have none.
 

@@ -34,3 +34,26 @@ export function explain(error) {
     showFailure('The game did not start', 'Something went wrong while the forest was being built. Reload to try again.', String(error?.message ?? error));
   }
 }
+
+// A phone or a tablet (boot.js decides): says what the game needs, and gives the address to take to a computer.
+// Resolves when they open the game anyway, which holds for this tab until it is closed.
+const ANYWAY = 'foxhunt:anyway';
+export async function askForComputer() {
+  try { if (sessionStorage.getItem(ANYWAY)) return; } catch { /* storage off: ask each time */ }
+  const url = new URL(location.href), says = text => { $('linkSays').textContent = text; };
+  for (const testers of ['mute', 'test']) if (url.searchParams.has(testers)) url.searchParams.delete(testers);
+  const link = $('gameLink').textContent = url.href;
+  const failed = () => says('That did not work. Hold a finger on the address to select it.');
+  $('copyLink').hidden = !navigator.clipboard?.writeText;
+  $('copyLink').onclick = () => navigator.clipboard.writeText(link).then(() => says('Link copied.'), failed);
+  $('sendLink').hidden = !navigator.share;
+  $('sendLink').onclick = () => navigator.share({ title: 'Fox Hunt', url: link }).catch(error => { if (error.name !== 'AbortError') failed(); });
+  $('overlay').dataset.screen = 'touch';
+  // Counted as a visit. Only here is the script fetched before the first picture: there may never be one.
+  const analytics = import('./analytics.js');
+  analytics.then(a => a.countVisit('no-keyboard'), () => {});
+  await new Promise(open => { $('openAnyway').onclick = open; });
+  try { sessionStorage.setItem(ANYWAY, 'yes'); } catch { /* storage off */ }
+  analytics.then(a => a.track('opened-anyway'), () => {});
+  $('overlay').dataset.screen = 'loading';
+}
