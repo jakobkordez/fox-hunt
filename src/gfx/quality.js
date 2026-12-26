@@ -45,20 +45,22 @@ const go = name => { level = name; for (const fn of followers) fn(LEVELS[level])
 // the battery, say), or the processor be the slow part. The frames alone do not tell; what tells is
 // that a lower level is no faster. So once it is at the lowest level and still slow, it goes to the
 // highest one that was as fast as that, and `held` is the time a frame took there: it takes that for
-// this machine's full speed from then on.
+// this machine's full speed from then on. Until it has run clearly faster for a while, at whatever
+// level: then nothing holds it any more, and `held` and the times that went with it are forgotten.
 const WINDOW = 3000, SETTLE = 2000;              // ms: how long it looks back; what it does not look at after the start and after a change
 const SLOW = 25, SLOW_AFTER_TRY = 20;            // ms a frame: slower than this, and it goes down a level. A level gone back up to has to do better
 const EASY = 18, EASY_FOR = 45000;               // as fast as a 60 Hz screen shows them, for this long: try the next level up
 const SAME = 1.05, WORSE = 1.2;                  // two levels are as fast as each other up to this; at `held`, slower by this is slow
 const GAP = 250;                                 // a longer gap than this is a page that was not being drawn
-let recent = [], span = 0, settle = SETTLE, sinceLook = 0, easy = 0;
+let recent = [], span = 0, settle = SETTLE, sinceLook = 0, easy = 0, better = 0;      // `easy`, `better`: how long it has been at full speed, and clearly faster than `held`
 let tried = null;                                // the level it last went back up to
 let held = mode === 'auto' && lastHeld > SLOW && lastHeld < GAP ? +lastHeld : 0;       // ms, or 0: not held
 let took = {};                                   // how long a frame took at each level when it was left
 const failed = new Set();                        // levels that turned out too slow after that: once is enough
-function startOver() { recent = []; span = sinceLook = easy = 0; settle = SETTLE; }
+function startOver() { recent = []; span = sinceLook = easy = better = 0; settle = SETTLE; }
 function restart() { startOver(); tried = null; held = 0; took = {}; failed.clear(); }
-function settleOn(name) { startOver(); keep('auto', held ? `${name} ${held.toFixed(1)}` : name); if (name !== level) go(name); }
+const remember = name => keep('auto', held ? `${name} ${held.toFixed(1)}` : name);
+function settleOn(name) { startOver(); remember(name); if (name !== level) go(name); }
 
 // Give it every frame of the race: how many ms since the one before.
 function feed(ms, hidden = document.hidden) {
@@ -72,7 +74,9 @@ function feed(ms, hidden = document.hidden) {
   const sorted = [...recent].sort((a, b) => a - b).slice(0, Math.ceil(recent.length * 0.9)), typical = sorted.reduce((a, b) => a + b) / sorted.length;
   const at = NAMES.indexOf(level), up = NAMES[at - 1], down = NAMES[at + 1], trying = level === tried;
   if (typical > Math.max(EASY, held * SAME)) easy = 0; else easy += sinceLook;
+  if (typical > Math.min(SLOW, held / WORSE)) better = 0; else better += sinceLook;       // (with `held` at 0 it stays at 0)
   sinceLook = 0;
+  if (better >= EASY_FOR) { held = better = 0; took = {}; remember(level); }
   if (typical > Math.max(trying ? SLOW_AFTER_TRY : SLOW, held * (trying ? SAME : WORSE))) {
     took[level] = typical;
     if (down) {
@@ -84,7 +88,6 @@ function feed(ms, hidden = document.hidden) {
       settleOn(NAMES.find(name => !failed.has(name) && took[name] <= typical * SAME));
     }
   } else if (easy >= EASY_FOR && up && !failed.has(up)) {
-    if (typical < SLOW_AFTER_TRY) held = 0;
     tried = up;
     settleOn(up);
   }
