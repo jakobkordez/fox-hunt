@@ -288,11 +288,13 @@ function pineTree(line, wood, { limbs, stubs, middle, wide }) {
   }
   return mergeGeometries(parts);
 }
-// The numbers that a pine's crown once drew from the common source, for the shapes made after it: `roots` of
-// them, then those of `cards` cards, which took one more for each that lay on top.
+// What `cards` cards of crownCards() draw from the common source, for the shapes made after one that no longer has
+// them; `near` and `deep` are their `depth`. A card that lay on top took one more.
+const takeCards = (cards, near, deep) => { for (let i = 0; i < cards; i++) { rnd(); rnd(); rnd(); const u = rnd() * 2 - 1, d = near + rnd() * deep; rnd(); rnd(); if (u * d > 0.4) rnd(); rnd(); } };
+// The numbers that a pine's crown once drew: `roots` of them, then those of its cards.
 const pineShape = (source, roots, cards, build) => () => {
   for (let i = 0; i < roots; i++) rnd();
-  for (let i = 0; i < cards; i++) { rnd(); rnd(); rnd(); const u = rnd() * 2 - 1, d = 0.15 + rnd() * 0.7; rnd(); rnd(); if (u * d > 0.4) rnd(); rnd(); }
+  takeCards(cards, 0.15, 0.7);
   return apart(source, 0, 1, build)();
 };
 const pineStem = (from, to, r0, r1) => stem(from, to, r0, r1, pineBark, { sides: 6, span: 3 });
@@ -333,6 +335,38 @@ const beech = {
     ...crownCards(1, 20, 2.5, [0.1, 8.9, 0], [2.3, 2.0, 2.3], 1.15, { wood: [beechBark, 6, [[0, 6.4, 0], [0, 7.2, 0], [0, 8.0, 0], [1.2, 7.95, 0.46], [-1.0, 8.55, -0.64]]] }),
   ]),
 };
+// A young beech: a thin stem with a bend in it, and rising side branches from low down, each a flat spray of
+// leaves with air above and below it. A spray is one card, folded along its twig and hanging a little to
+// either side, so that it does not vanish when seen from its own height.
+function leafTier(from, a, climb, len, roll) {
+  const g = new THREE.PlaneGeometry(len * 0.72, len, 2, 1), p = g.attributes.position, n = g.attributes.normal;
+  for (let v = 0; v < p.count; v++) p.setXYZ(v, p.getY(v) + len * 0.42, -Math.abs(p.getX(v)) * 0.38, p.getX(v));
+  g.rotateX(roll); g.rotateZ(climb); g.rotateY(-a); g.translate(...from);
+  for (let v = 0; v < p.count; v++) { const x = p.getX(v) * 0.22, z = p.getZ(v) * 0.22, l = Math.hypot(x, 0.8, z); n.setXYZ(v, x / l, 0.8 / l, z / l); }
+  return paint(atlasTile(g, 1), (out, x, y, z) => out.setScalar(0.72 + 0.09 * Math.min(3, Math.hypot(x, z)) + 0.025 * y));
+}
+// The twig that carries one: a single long triangle, tilted so that it shows from above as from the side.
+function leafTwig(from, a, climb, len) {
+  const g = new THREE.BufferGeometry(), w = 0.045, across = [-Math.sin(a) * w, w, Math.cos(a) * w];
+  const tip = [from[0] + Math.cos(a) * Math.cos(climb) * len, from[1] + Math.sin(climb) * len, from[2] + Math.sin(a) * Math.cos(climb) * len];
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...from.map((v, k) => v - across[k]), ...from.map((v, k) => v + across[k]), ...tip], 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0.4, 0, 0.6, 0, 0.5, 1], 2));
+  g.setIndex([0, 1, 2]);
+  return paint(atlasTile(g, beechBark.tile), beechBark);
+}
+function youngBeech() {
+  const foot = [0, 0, 0], knee = [0.38, 4.3, -0.16], head = [0.05, 9.3, 0.2];
+  const parts = [limb(foot, knee, 0.11, 0.065, beechBark, 3), limb(knee, head, 0.065, 0.015, beechBark, 3)];
+  const at = y => { const [p, q] = y < knee[1] ? [foot, knee] : [knee, head], f = (y - p[1]) / (q[1] - p[1]); return p.map((v, k) => v + (q[k] - v) * f); };
+  for (let i = 0; i < 8; i++) {
+    const f = i / 7, from = at(1.9 + f * 6.3 + (rnd() - 0.5) * 0.5), a = i * 2.4 + (rnd() - 0.5) * 0.7, climb = 0.3 + f * 0.35 + (rnd() - 0.5) * 0.2, len = 3.7 - f * 1.5 + (rnd() - 0.5) * 0.7;
+    parts.push(leafTier(from, a, climb, len, (rnd() - 0.5) * 0.7));
+    if (i < 6) parts.push(leafTwig(from, a, climb, len * 0.6));      // the short ones at the top start close to the stem as it is
+  }
+  parts.push(leafTier(at(7.9), 2.3, 1.47, 2.3, 0.3));      // the leading shoot, along the stem
+  return mergeGeometries(parts);
+}
 // Oak: a short thick trunk that divides into heavy limbs under a wide dark crown; in the forest
 // it is taller and its crown sits to one side.
 const oakBark = plain(0x6b6257);
@@ -641,9 +675,9 @@ lap('plants: trees');
     disc(r, c => c.rotateY(-Math.PI / 2), [-length / 2, r * 0.8, 0]), disc(r * 0.75, c => c.rotateY(Math.PI / 2), [length / 2, r * 0.8, 0]),
   ]);
   const shapes = {
-    // drawn at a fifth of the size or less: a spruce up to your chest, a beech pole twice your height
+    // drawn at a fifth of the size or less: a spruce up to your chest, a young beech twice your height
     seedling: conifer({ tiers: 4, firstY: 0.4, top: 10.4, spread: 2.7, skirt: [3.3, 3.0], barkSpan: 99, boughs: 3 }),            // each tier hangs over the next, so no bare trunk shows between them
-    sapling: mergeGeometries([limb([0, 0, 0], [0.3, 9.6, 0.1], 0.12, 0.03, beechBark), ...crownCards(1, 11, 3.1, [0.2, 6.9, 0], [2.2, 3.1, 2.2], 1.2)]),
+    sapling: (takeCards(22, 0.3, 0.6), apart(9020, 0, 0.97, youngBeech)()),       // the numbers its 22 cards once drew are still taken, for the shapes after it
     bush: mergeGeometries([
       ...[[1.6, 3.6, 0.3], [-1.2, 3.9, 1.1], [-0.3, 3.4, -1.7]].flatMap(to => [       // three stems, each with its own head of leaves
         limb([0, 0, 0], to, 0.09, 0.03, plain(0x6a5d4c)), ...crownCards(7, 4, 3.3, [to[0] * 0.55, to[1] - 0.6, to[2] * 0.55], [2.1, 1.8, 2.1], 1.25, { depth: [0.15, 0.95] })]),
@@ -683,6 +717,11 @@ lap('plants: trees');
     tint.setHSL(0.19 + (it.turn % 1) * 0.11, 0.2, 0.68 + it.size * 0.28);
     return true;
   };
+  const slim = place => (it, d, tint) => {           // some broad and some narrow, and not the same from all sides, so that a group is not one plant repeated
+    place(it, d, tint);
+    d.scale.x *= 0.7 + (it.turn * 3.7) % 1 * 0.3; d.scale.z *= 0.7 + (it.turn * 7.3) % 1 * 0.3;
+    return true;
+  };
   const lying = length => (it, d, tint) => {         // a trunk lies along the slope under it, and old ones are green with moss
     const k = 0.7 + it.size * 0.7, half = length * k / 2, c = Math.cos(it.turn), s = Math.sin(it.turn);
     const up = groundAt(it.x + c * half, it.z - s * half), down = groundAt(it.x - c * half, it.z + s * half);
@@ -693,7 +732,7 @@ lap('plants: trees');
     return true;
   };
   const how = {
-    seedling: upright(0.1, 0.3, 0.05), sapling: upright(0.18, 0.4, 0.05), bush: upright(0.2, 0.42, 0.05),
+    seedling: upright(0.1, 0.3, 0.05), sapling: slim(upright(0.18, 0.4, 0.05)), bush: upright(0.2, 0.42, 0.05),
     stump: upright(0.7, 1.5, 0.08), stone: upright(0.2, 0.65, 0, 0.22), longLog: lying(6.5), shortLog: lying(3.4),
   };
   for (const [kind, list] of Object.entries(lists)) instances(shapes[kind], small, list, how[kind], { far: REACH, size: 60, shadow });
