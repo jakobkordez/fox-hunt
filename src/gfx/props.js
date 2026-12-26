@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors } from '../world.js';
 import { scene, place } from './stage.js';
-import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, masonryMap, plasterMap, firewoodMap, hayMap, tapeMap, treeAtlas, atlasTile, flagMap, roundShade } from './textures.js';
+import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, tapeMap, treeAtlas, atlasTile, flagMap, roundShade } from './textures.js';
 import { instances } from './instancing.js';
 import { dress } from './shading.js';
 import { mulberry32, lap } from '../config.js';
@@ -79,7 +79,7 @@ const shingles = new THREE.MeshStandardMaterial({ map: roofMap, roughness: 0.85 
 const stone = new THREE.MeshStandardMaterial({ map: masonryMap, normalMap: rockNormal, roughness: 0.95 });
 const plaster = new THREE.MeshStandardMaterial({ map: plasterMap, color: 0xe6e0d0, roughness: 0.95 });
 const straw = new THREE.MeshStandardMaterial({ map: hayMap, roughness: 1 });
-const logEnds = matte(0xffffff, { map: logEndMap });
+const logEnds = matte(0xffffff, { map: oldEndMap });
 const dark = new THREE.Color(0x3a2a1e), pale = new THREE.Color(0xd8d2c2), shutter = new THREE.Color(0x2f5a3c), batten = new THREE.Color(0x274c32), iron = new THREE.Color(0x1c1c1c), soot = new THREE.Color(0x0c0b0a);
 const glass = new THREE.MeshStandardMaterial({ color: 0x1b2730, roughness: 0.08, metalness: 0.2 });
 
@@ -124,12 +124,18 @@ function chimney(k, w, h, x, y, z) {
 // The ends of a wall's logs where they cross at the corners, sticking out past the walls: w × d is
 // the building, `rows` logs high, each `pitch` thick, to match the wall's picture.
 function crossedLogs(k, w, d, rows, pitch) {
-  const r = pitch * 0.46, out = 0.24;
+  const r = pitch * 0.46, out = 0.24, own = mulberry32(3307);
   const put = (x, y, z, turn) => {
     const side = new THREE.CylinderGeometry(r, r, out, 7, 1, true).rotateX(Math.PI / 2), uv = side.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * 0.1 + x * 0.3, (0.3 + 0.4 * Math.abs(uv.getX(i) * 2 - 1)) / 8);
+    const row = Math.round(y / pitch - 0.5);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * 0.1 + x * 0.3, (row + 0.3 + 0.4 * Math.abs(uv.getX(i) * 2 - 1)) / 8);      // the same log as in the wall
     k.put(logs, side, x + Math.sin(turn) * out / 2, y, z + Math.cos(turn) * out / 2, turn);
-    k.put(logEnds, new THREE.CircleGeometry(r, 7), x + Math.sin(turn) * out, y, z + Math.cos(turn) * out, turn);
+    const end = new THREE.CircleGeometry(r, 7), at = end.attributes.uv, which = Math.floor(own() * 4), roll = own() * 6.283;      // one of four pictures, turned at random
+    for (let i = 0; i < at.count; i++) {
+      const a = at.getX(i) - 0.5, b = at.getY(i) - 0.5;
+      at.setXY(i, (which % 2 + 0.5 + a * Math.cos(roll) - b * Math.sin(roll)) / 2, ((which >> 1) + 0.5 + a * Math.sin(roll) + b * Math.cos(roll)) / 2);
+    }
+    k.put(logEnds, end, x + Math.sin(turn) * out, y, z + Math.cos(turn) * out, turn);
   };
   for (let n = 0; n < rows; n++) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const y = (n + 0.5) * pitch;
@@ -142,8 +148,11 @@ const BUILD = {
   // log walls on a stone footing, shingle roof with eaves, a door, four windows, a chimney, a bench
   cabin(k) {
     k.put(stone, box(6.3, 0.9, 4.8, 2), 0, -0.15, 0);
-    k.put(logs, box(6, 3, 4.5, 3), 0, 1.5, 0);
-    k.put(logs, gable(5.98, 4.5, 1.9, 3), 0, 3, 0);
+    const walls = box(6, 3, 4.5, 3), top = gable(5.98, 4.5, 1.9, 3), uv = walls.attributes.uv, up = top.attributes.uv;
+    for (let i = 0; i < 8; i++) uv.setX(i, uv.getX(i) - 0.383);        // the picture has its streaks below the windows: bring those of the end walls over them
+    for (let i = 0; i < up.count; i++) up.setY(i, up.getY(i) + 0.25);  // the gables take the logs from the middle of it, not the damp ones at the foot
+    k.put(logs, walls, 0, 1.5, 0);
+    k.put(logs, top, 0, 3, 0);
     roof(k, 6, 4.5, 3, 1.9);
     crossedLogs(k, 6, 4.5, 8, 0.375);
     chimney(k, 0.7, 1.6, 1.8, 4.7, -0.9);
