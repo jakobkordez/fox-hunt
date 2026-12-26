@@ -22,7 +22,7 @@ function lay(d, x, z, rot = 0) {
 
 const near = trees.filter(t => t.cls !== 2 && Math.abs(t.x) < HALF + 120 && Math.abs(t.z) < HALF + 120);
 instances(patch, shade(roundShade, 0.5), near, (t, d) => {
-  const across = 2.2 + 2.4 * t.k;
+  const across = t.pole ? 0.9 + 1.2 * t.k : 2.2 + 2.4 * t.k;
   lay(d, t.x, t.z);
   d.scale.set(across, 1, across);
 }, { far: 70, size: 60, receive: false });

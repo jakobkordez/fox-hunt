@@ -107,6 +107,20 @@ for (const b of world.blocks) for (const s of [-1, 0, 1]) for (const t of [-1, 0
 }
 for (const t of world.trails) for (const p of t.pts) rule('trails outside walls', !world.inBlock(p.x, p.z), `a ${t.type.name} runs through a wall at ${place(p)}`);
 for (const p of world.fencePosts) rule('fences outside walls', !world.inBlock(p.x, p.z), `a fence post in a wall at ${place(p)}`);
+// Trees keep clear of what you run on, look for or walk round; and wherever one was added for a stand, you fit between it and the next.
+let narrowest = Infinity;
+for (const t of world.trees) {
+  const at = `a tree at ${place(t)}`, { x, z } = t;
+  rule('trees clear', world.vegClass(x, z) !== 0, `${at} on open land, or at the start, the finish or in a corridor`);
+  rule('trees clear', trailEdge(x, z) >= 1.6 && world.streamDist(x, z) >= 2 && world.corridorDist(x, z) >= 3.5, `${at} on a trail, a stream or a corridor`);
+  rule('trees clear', foxes.every(f => dist(f, t) >= 3) && dist(beacon, t) >= 3, `${at} at a flag`);
+  if (t.pole === undefined) continue;
+  rule('stands clear', !world.poolAt(x, z) && !world.marshAt(x, z) && !world.inBlock(x, z, 0.9) && world.boulders.every(b => dist(b, t) > b.r + 1), `${at} in a marsh, a wall or a boulder`);
+  let own = 0;
+  world.eachTreeNear(x, z, o => { if (o.x === x && o.z === z) own = o.data; });
+  world.eachTreeNear(x, z, o => { if (o.x !== x || o.z !== z) narrowest = Math.min(narrowest, dist(o, t) - own - o.data); });
+}
+rule('room between trunks', narrowest > 0.39, `only ${narrowest.toFixed(2)} m to spare between two trunks, once you are taken off`);
 // A stream is open water or it runs under a trail; what counts as water to step in is never the dry trail above or beside it.
 for (const pts of world.streams) pts.forEach((p, i) => {
   if (!p.under) rule('streams open', groundAt(p.x, p.z) < p.y + 0.1, `the ground is ${(groundAt(p.x, p.z) - p.y).toFixed(2)} m above the water at ${place(p)}`);
