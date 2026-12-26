@@ -673,9 +673,14 @@ const HAY = col(0xa3a862), FLOWERS = [col(0xf4f4ee), col(0xffd21f), col(0xb690ff
 const drift = v => Math.max(0, Math.min(1, v));
 const BRUSH = 0.06;             // the share of planting points in a thicket that grow a bush: about one every two metres
 const squares = new Map(), dummy = new THREE.Object3D(), tint = new THREE.Color();
-function plantSquare(cx, cz) {
+// Planting one takes as long as drawing several frames, so it stops for breath (`yield`) after every
+// few rows and every few hundred tufts, and gives back the meshes at the end.
+function* plantSquare(cx, cz) {
   const r = mulberry32((seed ^ Math.imul(cx + 4096, 73856093) ^ Math.imul(cz + 4096, 19349663)) >>> 0), grass = [], hay = [], flowers = [], herbs = [], brush = [];
-  for (let z = cz * SQUARE; z < (cz + 1) * SQUARE; z += STEP) for (let x = cx * SQUARE; x < (cx + 1) * SQUARE; x += STEP) {
+  let row = 0;
+  for (let z = cz * SQUARE; z < (cz + 1) * SQUARE; z += STEP) {
+   if (row++ % 6 === 5) yield;
+   for (let x = cx * SQUARE; x < (cx + 1) * SQUARE; x += STEP) {
     const px = x + r() * STEP, pz = z + r() * STEP, roll = r(), size = r(), hue = r(), keep = r();
     if (Math.abs(px) > HALF + 60 || Math.abs(pz) > HALF + 60) continue;
     const cls = vegClass(px, pz);
@@ -700,13 +705,17 @@ function plantSquare(cx, cz) {
       if (roll > 1 - t.long * 0.4) { hay.push(t); continue; }
     }
     grass.push(t);
+   }
   }
   const meshes = [];
   for (const [list, material] of [[grass, grassMaterial], [hay, hayMaterial], [flowers, flowerMaterial], [herbs, herbMaterial], [brush, brushMaterial]]) {
     if (!list.length) continue;
     const thin = thins.has(material);
     const mesh = new THREE.InstancedMesh(list === herbs ? moundGeo : list === brush ? brushGeo : tuftGeo, material, list.length);
-    (thin ? thinned(list) : list).forEach((t, n) => {
+    const order = thin ? thinned(list) : list;
+    for (let n = 0; n < order.length; n++) {
+      if (n % 400 === 0) yield;
+      const t = order[n];
       let w, h;
       if (list === brush) { w = 1.3 + t.size * 1.1; h = 1.3 + t.hue * 1.4; tint.setHSL(0.2 + t.size * 0.09, 0.22, 0.74 + t.hue * 0.24); }
       else if (list === herbs) { w = 0.5 + t.size * 0.4; h = 0.14 + t.size * 0.16; tint.setHSL(0.19 + t.hue * 0.1, 0.2, 0.56 + t.size * 0.3); }
@@ -725,38 +734,65 @@ function plantSquare(cx, cz) {
       }
       mesh.setMatrixAt(n, dummy.matrix);
       mesh.setColorAt(n, tint);
-    });
+    }
+    yield;
     mesh.computeBoundingSphere();
     mesh.receiveShadow = true;
     if (list === brush) { mesh.castShadow = true; mesh.customDepthMaterial = brushShadow; }      // head-high, so it shades the ground and its neighbours
     if (thin) mesh.userData.drawn = Object.fromEntries(SHARES.map(share => [share, list.filter(t => ownShare(t) < share).length]));
-    scene.add(mesh);
     meshes.push(mesh);
   }
   return meshes;
 }
+// A square is wanted from the moment any of it could show. It is started EARLY metres before that, and
+// planted a little in every frame; only one that is wanted and not ready (you have just been put here,
+// or run very fast) is finished at once, two of them a frame at most. Says whether it did anything.
+const EARLY = 5, WANTED = REACH + SQUARE * 0.75, underway = new Map();
+const finished = (key, work) => {
+  underway.delete(key);
+  for (const mesh of work.value) scene.add(mesh);
+  squares.set(key, work.value);
+};
 export function updateGrass(x, z) {
   const { grass } = quality.settings;
   const cx0 = Math.floor(x / SQUARE), cz0 = Math.floor(z / SQUARE), n = Math.ceil(REACH / SQUARE) + 1;
-  let planted = 0;
+  let planted = 0, next = null, nearest = Infinity;
   for (let dz = -n; dz <= n && planted < 2; dz++) for (let dx = -n; dx <= n && planted < 2; dx++) {
-    const cx = cx0 + dx, cz = cz0 + dz, key = cx + ',' + cz;
-    if (squares.has(key) || Math.hypot((cx + 0.5) * SQUARE - x, (cz + 0.5) * SQUARE - z) > REACH + SQUARE * 0.75) continue;
-    squares.set(key, plantSquare(cx, cz));       // at most two squares a frame, so running never stutters
+    const cx = cx0 + dx, cz = cz0 + dz, key = cx + ',' + cz, far = Math.hypot((cx + 0.5) * SQUARE - x, (cz + 0.5) * SQUARE - z);
+    if (far > WANTED + EARLY || squares.has(key)) continue;
+    if (far > WANTED) { if (far < nearest) { nearest = far; next = [key, cx, cz]; } continue; }
+    const work = underway.get(key) ?? plantSquare(cx, cz);
+    let step;
+    do step = work.next(); while (!step.done);
+    finished(key, step);
     planted++;
+  }
+  if (!planted && next) {
+    const [key, cx, cz] = next;
+    if (!underway.has(key)) underway.set(key, plantSquare(cx, cz));
+    const step = underway.get(key).next();
+    if (step.done) finished(key, step);
   }
   for (const [key, meshes] of squares) {
     const [cx, cz] = key.split(',').map(Number), far = Math.hypot((cx + 0.5) * SQUARE - x, (cz + 0.5) * SQUARE - z);
     for (const mesh of meshes) {
       if (mesh.userData.drawn) {
         mesh.count = mesh.userData.drawn[grass.share];
-        mesh.visible = grass.reach === 1 || far < REACH * grass.reach + SQUARE * 0.75;
-      } else mesh.castShadow = shadowShows(mesh.boundingSphere);       // brush
+        mesh.visible = far < REACH * grass.reach + SQUARE * 0.75;
+      } else {                                       // brush
+        mesh.visible = far < BRUSH_FADE[0] + BRUSH_FADE[1] / 2 + SQUARE * 0.75;
+        mesh.castShadow = shadowShows(mesh.boundingSphere);
+      }
     }
     if (far < REACH + SQUARE * 2.5) continue;
     for (const mesh of meshes) { scene.remove(mesh); mesh.dispose(); }
     squares.delete(key);
   }
+  for (const key of underway.keys()) {                // started, and then you turned away
+    const [cx, cz] = key.split(',').map(Number);
+    if (Math.hypot((cx + 0.5) * SQUARE - x, (cz + 0.5) * SQUARE - z) > REACH + SQUARE * 2.5) underway.delete(key);
+  }
+  return planted > 0 || !!next;
 }
 
 // The grass is only planted once the game is running: ask for its shaders now.

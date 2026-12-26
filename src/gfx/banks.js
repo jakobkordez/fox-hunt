@@ -11,7 +11,7 @@ import { groundAt, vegClass, marshAt, trailEdge, inBlock, corridorDist, foxes, s
 import { warmUp } from './stage.js';
 import { bankPlants } from './textures.js';
 import { dress } from './shading.js';
-import { instances } from './instancing.js';
+import { instances, drop } from './instancing.js';
 
 const RUSH = 0, SEDGE = 1, MARIGOLD = 2, BUTTERBUR = 3;
 //             width, height, how far the cards lean out (radians), how much it gives in the wind
@@ -83,16 +83,20 @@ material.onBeforeCompile = (shader, renderer) => {
 const withKinds = list => new THREE.BufferGeometry().copy(shape).setAttribute('kind', new THREE.InstancedBufferAttribute(Float32Array.from(list.flatMap(p => [p.kind, KINDS[p.kind][2], KINDS[p.kind][3]])), 3));
 const lay = bed => {
   const list = growing(bed);
-  if (list.length) instances(shape, material, list, (p, d, tint) => {
+  bed.laid = !list.length ? [] : instances(shape, material, list, (p, d, tint) => {
     const [w, h] = KINDS[p.kind], k = 0.7 + p.size * 0.6;
     d.position.set(p.x, p.y, p.z); d.rotation.y = p.turn; d.scale.set(w * k, h * k, w * k);
     tint.setHSL(0.16 + p.hue * 0.08, 0.16, (p.kind === BUTTERBUR ? 0.58 : 0.72) + p.hue * 0.22);
     return true;
   }, { far: REACH, size: SIZE, at: () => bed, each: mesh => { mesh.geometry = withKinds(list); } });        // one patch a square, also for what reaches over its edge
 };
-// Lay one of the squares that have come within reach, a little before anything in it shows.
+// Lay one of the squares that have come within reach, a little before anything in it shows, and drop those you have left far behind.
 export function updateBanks(x, z) {
-  for (const bed of beside.values()) if (Math.hypot(bed.x - x, bed.z - z) < REACH + SIZE * 0.75 + 4) { beside.delete(bed.key); lay(bed); return; }
+  for (const bed of beside.values()) {
+    const far = Math.hypot(bed.x - x, bed.z - z) - REACH - SIZE * 0.75;
+    if (!bed.laid && far < 4) { lay(bed); return; }
+    if (bed.laid && far > 60) { drop(bed.laid, true); bed.laid = null; }
+  }
 }
 
 // None of it is there until the game runs: ask for its shader now.

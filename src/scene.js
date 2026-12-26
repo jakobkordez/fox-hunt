@@ -33,10 +33,9 @@ export function render() {
   camera.position.set(player.x, groundAt(player.x, player.z) + 1.7, player.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
   look();
-  updateFloor(player.x, player.z);
+  updateFloor(player.x, player.z, updateGrass(player.x, player.z));
   updateBanks(player.x, player.z);
   cull(player.x, player.z);
-  updateGrass(player.x, player.z);
   animateTerrain(seconds);
   updateLife(seconds, player.x, player.z);
   poseReceiver();
