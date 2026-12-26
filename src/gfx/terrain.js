@@ -388,18 +388,23 @@ trailMaterial.onBeforeCompile = shader => {
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.34, 0.29, 0.13), vColor.rgb * vec3(1.6, 1.5, 1.2), forest) * (0.2 + 1.25 * near.b), lies * 0.9);
 
       // roots across a path under trees: in some stretches only, each swelling and thinning and going under here and there
-      float root = 0.0, raised = 0.0, coarse = fwidth(vTrail.z), rooty = smoothstep(0.35, 0.75, forest) * smoothstep(0.46, 0.62, stretch * 0.5 + drift * 0.5) * worn * close * (1.0 - isRoad);
+      float root = 0.0, raised = 0.0; vec2 rise = vec2(0.0);      // rise: how fast "raised" grows, across the trail and along it
+      float coarse = fwidth(vTrail.z), rooty = smoothstep(0.35, 0.75, forest) * smoothstep(0.46, 0.62, stretch * 0.5 + drift * 0.5) * worn * close * (1.0 - isRoad);
       if (rooty > 0.01) for (int i = 0; i < 3; i++) {
         float cell = floor(vTrail.z / 0.75 - 1.0) + float(i);
         vec2 seed = vec2(cell, half_ * 7.0);
         float turn = dressHash(seed + 1.3) * 20.0, lean = (dressHash(seed + 3.1) - 0.5) * 2.4, along = side * 1.6 + turn;
         float thick = (0.018 + 0.045 * dressHash(seed + 7.7)) * (0.72 + 0.4 * sin(along * 2.3)) * (1.0 - 0.5 * clamp(side / half_ * sign(lean), -0.6, 1.0));
-        float off = abs(vTrail.z - (cell + 0.5 + 0.8 * dressHash(seed)) * 0.75 - lean * side - 0.07 * sin(along * 2.1) - 0.02 * sin(along * 7.0)) / sqrt(1.0 + lean * lean);
-        float broad = max(thick, coarse * 0.8), here = step(0.42, dressHash(seed + 5.9)) * smoothstep(0.0, 0.9, 1.0 - off / broad) * smoothstep(-0.7, -0.1, sin(along * 1.4));
+        float from = (vTrail.z - (cell + 0.5 + 0.8 * dressHash(seed)) * 0.75 - lean * side - 0.07 * sin(along * 2.1) - 0.02 * sin(along * 7.0)) / sqrt(1.0 + lean * lean), off = abs(from);
+        float broad = max(thick, coarse * 0.8), shown = step(0.42, dressHash(seed + 5.9)) * smoothstep(-0.7, -0.1, sin(along * 1.4)), here = shown * smoothstep(0.0, 0.9, 1.0 - off / broad);
         root = max(root, here * thick / broad);    // far off a root is thinner than a pixel: there it is wider and fainter, and lies flat
-        raised = max(raised, here * (1.0 - smoothstep(0.25, 0.8, coarse / thick)));
+        float stands = 1.0 - smoothstep(0.25, 0.8, coarse / thick), up = clamp((1.0 - off / broad) / 0.9, 0.0, 1.0);
+        if (here * stands > raised) {
+          raised = here * stands;
+          rise = -sign(from) * shown * stands * 6.0 * up * (1.0 - up) / (0.9 * broad) * vec2(-lean - 0.235 * cos(along * 2.1) - 0.224 * cos(along * 7.0), 1.0) / sqrt(1.0 + lean * lean);
+        }
       }
-      root *= rooty; raised *= rooty;
+      root *= rooty; raised *= rooty; rise *= rooty;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.125, 0.085) * (0.6 + 0.8 * near.g), root * 0.75);
 
       diffuseColor.rgb *= 1.0 - 0.45 * wet;
@@ -411,13 +416,18 @@ trailMaterial.onBeforeCompile = shader => {
         float stony = isRoad * (1.0 - 0.75 * track) * (1.0 - strip);
         vec2 tilt = mix(bumps.zw * 0.8, bumps.xy * 0.9, stony);
         normal = normalize(normal + tilt.x * viewMatrix[0].xyz + tilt.y * viewMatrix[2].xyz);      // the texture lies along the world's own x and z
-        // the shape of the trail itself, in metres: tracks and the tread sink in, roots stand up
-        float shape = -0.055 * track + 0.03 * worn * isRoad * (1.0 - smoothstep(0.1, 0.5, abs(side))) - (0.05 * isPath + 0.03 * isSmall) * middle + 0.022 * raised;
+        // The shape of the trail itself: tracks and the tread sink in, roots stand up. Its slope across the trail and along
+        // it, in metres a metre, is worked out and not read off the neighbouring pixels: those differ in blocks of two by two,
+        // which drew steps along every root.
+        float ridge = clamp((abs(side) - 0.1) / 0.4, 0.0, 1.0);
+        vec2 shape = 0.022 * rise;
+        shape.x += 0.055 * track * 2.0 * inTrack / 0.36 * sign(side) - 0.03 * worn * isRoad * 6.0 * ridge * (1.0 - ridge) / 0.4 * sign(side)
+          + (0.05 * isPath + 0.03 * isSmall) * middle * 2.0 * inMiddle / (half_ * 0.62);
         vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
         float det = dot(sx, r1);
-        normal = normalize(abs(det) * normal - sign(det) * (dFdx(shape) * r1 + dFdy(shape) * r2));
+        normal = normalize(abs(det) * normal - sign(det) * (dot(shape, dFdx(vTrail.xz)) * r1 + dot(shape, dFdy(vTrail.xz)) * r2));
       }`);
-  if (!shader.fragmentShader.includes('float shape') || !shader.fragmentShader.includes('isRoad')) console.warn('trails: the shader has changed, they will look flat');
+  if (!shader.fragmentShader.includes('vec2 shape') || !shader.fragmentShader.includes('isRoad')) console.warn('trails: the shader has changed, they will look flat');
 };
 dress(trailMaterial, { canopy: 'full', key: 'trail' });
 

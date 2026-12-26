@@ -848,7 +848,13 @@ export const tapeMap = finish(makeCanvas(64, (ctx, size) => {
 // `trailBumps` has the slopes of the first two: gravel in red and green, earth in blue and alpha. ──
 export const [trailSurface, trailBumps] = (() => {
   const N = 512, own = mulberry32(5150), gravel = new Float32Array(N * N), earth = new Float32Array(N * N), tone = new Float32Array(N * N).fill(0.3), spot = new Float32Array(N * N).fill(0.5);
-  for (let i = 0; i < N * N; i++) { const f = grain[(i >> 1 & 255) + 256 * (i >> 10)]; gravel[i] = f * 1.6; earth[i] = f * 1.1; }
+  // The grain has half as many points a side: those between are the mean of their neighbours. Taken twice over instead, it
+  // would be flat, step, flat, step, and the slopes below would show as a weave.
+  const fine = new Float32Array(N * N);
+  for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
+    const x0 = x >> 1, y0 = (y >> 1) * 256, x1 = x + 1 >> 1 & 255, y1 = (y + 1 >> 1 & 255) * 256, f = fine[i] = (grain[x0 + y0] + grain[x1 + y0] + grain[x0 + y1] + grain[x1 + y1]) / 4;
+    gravel[i] = f * 1.6; earth[i] = f * 1.1;
+  }
   // A stone is a low dome; where two overlap, the higher shows.
   const stone = (height, shade, r, light) => {
     const cx = own() * N, cy = own() * N, long = 0.7 + own() * 0.3, turn = own() * 3.1416, c = Math.cos(turn), s = Math.sin(turn), R = Math.ceil(r);
@@ -885,7 +891,7 @@ export const [trailSurface, trailBumps] = (() => {
   for (const v of cloud) { if (v < lo) lo = v; if (v > hi) hi = v; }
   const surface = new Uint8ClampedArray(N * N * 4), bumps = new Uint8ClampedArray(N * N * 4), spread = 1.3 * 255 / (hi - lo);
   for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
-    const o = i * 4, half = (x >> 1) + 256 * (y >> 1), f = (grain[half] - 0.5) * 255, e = y * N + (x + 1 & N - 1), s = (y + 1 & N - 1) * N + x;
+    const o = i * 4, half = (x >> 1) + 256 * (y >> 1), f = (fine[i] - 0.5) * 255, e = y * N + (x + 1 & N - 1), s = (y + 1 & N - 1) * N + x;
     surface[o] = tone[i] * 255 + f * 0.25; surface[o + 1] = spot[i] * 255 + f * 0.8; surface[o + 2] = litter[o]; surface[o + 3] = (cloud[half] - lo) * spread - 38;
     bumps[o] = 128 + (gravel[i] - gravel[e]) * 70; bumps[o + 1] = 128 + (gravel[i] - gravel[s]) * 70;
     bumps[o + 2] = 128 + (earth[i] - earth[e]) * 102; bumps[o + 3] = 128 + (earth[i] - earth[s]) * 102;
