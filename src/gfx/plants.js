@@ -728,6 +728,7 @@ function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low =
             tall = kind.b < 1.5 ? 0.86 : kind.b < 2.5 ? 0.5 : 0.08;
             transformed = vec3(uv.x - 0.5, tall * (1.0 + (uv.x - uv.y) * 0.3), uv.y - 0.5);
             vColor.rgb = vec3(0.92);
+            if (kind.b > 2.5) transformed.xz /= uWide;       // water does not spread because the grass is thinner
           }
         #endif
         float last = mix(from, uTo, fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453));
@@ -776,7 +777,7 @@ const MARSH_GRASS = MEADOW.clone().lerp(col(0x3f4a33), 0.45).multiplyScalar(1.1)
 const KIND = {
   thin: kindOf('thin'), sward: kindOf('sward'), coarse: kindOf('coarse'), leafy: kindOf('coarse', 'leavesTop', LEAVES), timothy: kindOf('timothy', 'timothy', LATE), bent: kindOf('bent', 'bent', LATE),
   flowers: ['daisy', 'buttercup', 'knapweed'].map(name => kindOf(name, name + 'Top', FLOWERS_UP + LATE)),
-  tussock: kindOf('tussock', 'tussock', LATE), rush: kindOf('rush', 'rush', LATE), cotton: kindOf('cotton', 'cotton', LATE), puddle: kindOf('rush', 'puddleTop', ON_GROUND + LATE),
+  tussock: kindOf('tussock', 'tussock', LATE), rush: kindOf('rush', 'rush', LATE), cotton: kindOf('cotton', 'cotton', LATE), puddle: kindOf('none', 'puddleTop', ON_GROUND + LATE),
 };
 // What stands at a planting point on open land: its kind, width, height and colour (left in `tint`).
 // `t.roll` decides between kinds, `t.size` and `t.hue` vary each one.
@@ -840,7 +841,7 @@ function* plantSquare(cx, cz) {
     if (cls === 1 && !t.tall) { grass.push(t); continue; }
     if (t.tall) {
       const cushion = cushionAt(px, pz);
-      t.puddle = cushion < 0.42 && row % 6 === 3 && column % 6 === 3;       // so far apart that no two overlap
+      t.puddle = cushion < 0.42 && hue < 0.6 && row % 6 === 3 && column % 6 === 3;       // so far apart that no two overlap, and enough of them left out that they stand in no rows
       if (cushion <= CUSHION && roll < 0.5 && !t.puddle) continue;
     }
     // Flowers come in drifts, mostly of one colour.

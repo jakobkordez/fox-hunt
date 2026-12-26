@@ -54,8 +54,8 @@ function finish(canvas, { srgb = true, repeat = true } = {}) {
 const fromHeights = (size, heights, shade) => makeCanvas(size, ctx => {
   const img = ctx.createImageData(size, size);
   for (let i = 0; i < size * size; i++) {
-    const [r, g, b] = shade(heights[i], i % size, Math.floor(i / size));
-    img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255;
+    const [r, g, b, a = 255] = shade(heights[i], i % size, Math.floor(i / size));
+    img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = a;
   }
   ctx.putImageData(img, 0, 0);
 });
@@ -461,7 +461,7 @@ pass(817);                                       // what the hay and the flowers
 // its own. Grass blades are painted pale and take their colour from the tuft; the rest is painted as it is.
 // Nothing may touch the foot of a tile (`foot`), or it would show over the tops of the tile below. ──
 export const MEADOW_GRID = 4;
-export const MEADOW_TILES = { sward: 0, coarse: 1, timothy: 2, bent: 3, daisy: 4, daisyTop: 5, buttercup: 6, buttercupTop: 7, knapweed: 8, knapweedTop: 9, leavesTop: 10, tussock: 11, cotton: 12, rush: 13, puddleTop: 14, thin: 15 };
+export const MEADOW_TILES = { sward: 0, coarse: 1, timothy: 2, bent: 3, daisy: 4, daisyTop: 5, buttercup: 6, buttercupTop: 7, knapweed: 8, knapweedTop: 9, leavesTop: 10, tussock: 11, cotton: 12, rush: 13, puddleTop: 14, thin: 15, none: 16 };       // 16 is off the picture, where there is nothing
 export const meadowPlants = finish(makeCanvas(512 * MEADOW_GRID, ctx => {
   const T = 512, foot = T - 8, TAU = 6.283;
   let r;
@@ -571,13 +571,19 @@ export const meadowPlants = finish(makeCanvas(512 * MEADOW_GRID, ctx => {
       if (r() < 0.4) head(x + (x1 - x) * 0.72 + 6, y + 62, 4.5, 8, 0.4, strokeColour(30, 36, span(28, 42)));
     }
   });
-  tile('puddleTop', () => {                        // standing water between the tussocks: black, with the sky in it
-    ctx.beginPath();
-    for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU, d = T * (0.36 + 0.05 * Math.sin(a * 3 + 1) + 0.035 * Math.sin(a * 5 + 2)); ctx[i ? 'lineTo' : 'moveTo'](T / 2 + Math.cos(a) * d, T / 2 + Math.sin(a) * d * 0.86); }
-    const g = ctx.createRadialGradient(T * 0.46, T * 0.44, 20, T / 2, T / 2, T * 0.42);
-    g.addColorStop(0, strokeColour(210, 16, 46)); g.addColorStop(0.75, strokeColour(206, 14, 34)); g.addColorStop(1, strokeColour(60, 20, 12));
-    ctx.fillStyle = g; ctx.fill();
-    for (let i = 0; i < 26; i++) { const [x, y] = [T * span(0.2, 0.8), T * span(0.2, 0.8)]; blade(x, y, x + span(-60, 60), y + span(-60, 60), 4, strokeColour(60, 30, 20), strokeColour(50, 34, 40)); }
+  // Shallow water between the tussocks. A cut-out edge cannot fade, so nothing here ends in a line: round
+  // the water lies wet ground, nearly the colour of the marsh's own, and that breaks up into flecks.
+  tile('puddleTop', () => {
+    const shape = fbmTile(T, 41, [3, 6, 12]), fleck = fbmTile(T, 42, [32, 64, 128], 1, 1, 0.9), sky = fbmTile(T, 43, [2, 5, 10], 2, 1);
+    const mud = [104, 96, 58], wet = [56, 53, 37], shore = [68, 74, 76], water = [122, 135, 152], mix = (from, to, k) => from.map((v, i) => v + (to[i] - v) * k);
+    ctx.drawImage(fromHeights(T, shape, (v, x, y) => {
+      const i = y * T + x, off = Math.hypot(x / T - 0.5, y / T - 0.5) / 0.5, high = 1 - off + (v - 0.5) * 1.3;      // how far in from the edge
+      const at = (from, to) => { const k = Math.max(0, Math.min(1, (high + (fleck[i] - 0.5) * 0.16 - from) / (to - from))); return k * k * (3 - 2 * k); };
+      const ground = mix(mud, wet, at(0.18, 0.52)).map(c => c * (0.72 + fleck[i] * 0.56)), pool = mix(shore, water, at(0.5, 0.8) * (0.7 + 0.3 * sky[i]));
+      // Never quite clear: the colour is still wanted where the picture is made smaller. (0.4 is where it is cut.)
+      const solid = Math.min(1, Math.max(0.1, 0.4 + (high - 0.24 + (fleck[i] - 0.5) * 1.1) * 2.5)) * Math.min(1, Math.max(0, (1 - off) * 6));
+      return [...mix(ground, pool, at(0.44, 0.6)), solid * 255];
+    }), 0, 0);
   });
   tile('thin', () => ctx.drawImage(grassTuft.image, 0, 0));      // the grass of the forest floor again, for a square that has open land in it too
 }), { repeat: false });
