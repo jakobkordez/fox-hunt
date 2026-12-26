@@ -151,11 +151,14 @@ export const roofMap = finish(fromHeights(256, shingleGrain, (v, x, y) => {
 // ── tree atlas: twelve tiles in one texture, so a whole tree is one draw call; the last is free ──
 // [0] spruce, as a tier of boughs seen from outside  [1] a branch of beech leaves  [2] furrowed bark
 // [3] smooth bark (beech, fir, hazel)  [4] birch bark
-// [5] hanging strands of small leaves (birch, willow)  [6] larch sprays  [7] a branch of oak leaves
+// [5] a weeping bough from the side (birch, willow): it leaves the trunk at the tile's left edge, BOUGH_FOOT
+//     of the way down, climbs and arches over, and leafy twigs hang from it in bundles
+// [6] larch sprays  [7] a branch of oak leaves
 // [8] one spruce bough seen from above, the trunk at the top of the tile
 // [9] a pine branch, brushes of needles at the ends of its twigs
 // [10] bark in plates (pine, spruce, larch)
 // The branches of [1], [7] and [9] grow from the middle of the tile's bottom edge.
+export const BOUGH_FOOT = 0.6;
 const COLS = 4, ROWS = 3, T = 512, MARGIN = 0.025;               // a geometry uses a tile without its margin (see atlasTile)
 const strokeColour = (h, s, l) => `hsl(${h}, ${s}%, ${l}%)`;
 const treeCanvas = document.createElement('canvas');
@@ -333,21 +336,32 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
       ctx.beginPath(); ctx.moveTo(x - w, y + w * 0.5); ctx.quadraticCurveTo(x, y - w * 0.9, x + w, y + w * 0.5); ctx.quadraticCurveTo(x, y + w * 0.1, x - w, y + w * 0.5); ctx.fill();
     }
   });
-  // [5] hanging strands: thin twigs that droop from the top edge, set with small pointed leaves. The
-  // cards are twice as tall as wide, so a leaf is painted twice as wide as it is to look.
+  // [5] a weeping bough. The twigs hang in bundles with sky between them: from far away a bundle is
+  // still there and so is the gap, where strands spread evenly would melt into one pale sheet.
   tile(5, mulberry32(1105), () => {
-    for (let s = 0; s < 33; s++) {                     // the outer ones start lower, so the top of the card is a round shoulder and not a cut edge
-      const x = 26 + own() * (T - 52), y = -10 + T * (own() * 0.2 + 0.3 * Math.pow(Math.abs(2 * x / T - 1), 2.2)), len = Math.min(T - 16 - y, T * (0.45 + own() * 0.5)), bend = (own() - 0.5) * 70;
-      const px = f => along(f, x, x + bend, x + bend * 0.6), py = f => along(f, y, y + len * 0.5, y + len);
-      ctx.strokeStyle = '#3b3226';
-      for (const [lo, hi, every] of [[16, 25, 7.5], [26, 43, 9.5]]) {
-        ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + bend, y + len * 0.5, x + bend * 0.6, y + len); ctx.stroke();
-        for (let d = own() * 8, side = 1; d < len; d += every * (0.6 + own() * 0.8), side = -side) {
-          const f = d / len, size = (17 + own() * 9) * (1 - f * 0.35), a = 1.571 - side * (0.25 + own() * 0.75), l = lo + own() * (hi - lo), h = 78 + own() * 22;
-          ctx.save(); ctx.translate(px(f), py(f)); ctx.scale(1.8, 1); ctx.rotate(a); ctx.translate(size * 0.5, 0);
-          ctx.fillStyle = strokeColour(h, 34 + own() * 16, l); ctx.beginPath(); pointed(size, size * 0.42); ctx.fill();
-          ctx.restore();
-        }
+    ctx.lineCap = 'round';
+    const X = f => along(f, -6, T * 0.46, T * 0.9), Y = f => along(f, T * BOUGH_FOOT, -T * 0.1, T * 0.4), strands = [], wood = [];
+    for (let b = 0; b < 10; b++) {
+      const f = 0.2 + 0.8 * (b + own() * 0.5) / 10, x = X(f), y = Y(f), out = (own() - 0.35) * 80, up = b % 3 === 1 ? 20 + own() * 50 : own() * 20;      // each hangs from the end of a side twig, some of which stand up first
+      const x1 = Math.max(24, Math.min(T - 34, x + out)), y1 = Math.max(16, y - up);
+      wood.push([x, y, (x + x1) / 2, y1 - 6, x1, y1]);
+      const long = T * (0.2 + 0.36 * own()) * (0.75 + 0.5 * Math.sin(f * 2.6));
+      for (let s = 0; s < 4; s++) {
+        const from = own(), sx = x + (x1 - x) * from, sy = y + (y1 - y) * from, len = Math.min(T - 14 - sy, long * (0.5 + own() * 0.6)), drift = (own() - 0.3) * 44;
+        strands.push([sx, sy, sx + drift, sy + len * 0.3, sx + drift * 0.9, sy + len, len]);
+      }
+    }
+    const curve = ([x, y, x1, y1, x2, y2], wide) => { ctx.lineWidth = wide; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x1, y1, x2, y2); ctx.stroke(); };
+    for (const [lo, hi, every] of [[17, 27, 7], [29, 45, 8]]) {
+      ctx.strokeStyle = '#4a3a30';
+      ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.quadraticCurveTo(T * 0.46, -T * 0.1, X(1), Y(1)); ctx.stroke();
+      for (const w of wood) curve(w, 3.5);
+      for (const w of strands) curve(w, 1.8);
+      for (const [x, y, x1, y1, x2, y2, len] of strands) for (let d = own() * 8, side = 1; d < len; d += every * (0.6 + own() * 0.8), side = -side) {
+        const f = d / len, size = (17 + own() * 8) * (1 - f * 0.3), a = 1.571 - side * (0.3 + own() * 0.8);
+        ctx.save(); ctx.translate(Math.max(12, Math.min(T - 12, along(f, x, x1, x2))), along(f, y, y1, y2)); ctx.rotate(a); ctx.translate(size * 0.5, 0);
+        ctx.fillStyle = strokeColour(76 + own() * 20, 34 + own() * 16, lo + own() * (hi - lo)); ctx.beginPath(); pointed(size, size * 0.5); ctx.fill();
+        ctx.restore();
       }
     }
   });
