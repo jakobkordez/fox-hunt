@@ -4,7 +4,7 @@
 import { groundAt } from './world.js';
 import { player } from './state.js';
 import { canvas, camera, renderer, scene, sun, resize, drawFrame, warmUp, warmShadows, reportShaders } from './gfx/stage.js';
-import { animateTerrain } from './gfx/terrain.js';
+import { animateTerrain, drawSides } from './gfx/terrain.js';
 import { updateGrass } from './gfx/plants.js';
 import './gfx/props.js';
 import './gfx/horizon.js';
@@ -14,12 +14,14 @@ import { updateLife, life } from './gfx/life.js';
 import { poseReceiver } from './gfx/receiverModel.js';
 import { cull } from './gfx/instancing.js';
 import { finishFrame, warmFinish } from './gfx/finish.js';
+import { follow } from './gfx/quality.js';
 import { lap } from './config.js';
 
 // Everything is in the scene now: ask for whatever shaders have not been asked for yet.
 warmUp();
 warmShadows();
 warmFinish();
+follow(drawSides);                               // only now: the shaders for both sides have been asked for, whatever the level
 lap(`scene: ${renderer.info.programs.length} shaders asked for`);
 
 export { canvas, resize, reportShaders };

@@ -3,12 +3,12 @@
 import * as THREE from 'three';
 import { TEST } from '../config.js';
 import { heightRange } from '../world.js';
+import { follow, quality } from './quality.js';
 
 export const canvas = document.getElementById('view');
 // The picture keeps an alpha channel: the sky is drawn with none, which tells the sun shafts what
 // stands in front of it (see finish.js, which also makes the finished picture solid again).
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.enabled = true;
@@ -99,21 +99,25 @@ scene.fog = new THREE.FogExp2(HAZE, MIST.floor);
 }
 
 // Shadows cover a square around you. The square moves in whole shadow-map texels, so the shadows
-// do not shimmer as you run.
-const SHADOW_HALF = 85, SHADOW_MAP = 2048;
+// do not shimmer as you run. How big it is, and how fine, goes by the quality level.
 sun.castShadow = true;
-sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
-Object.assign(sun.shadow.camera, { left: -SHADOW_HALF, right: SHADOW_HALF, top: SHADOW_HALF, bottom: -SHADOW_HALF, near: 1, far: 520 });
-sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.12;
 sun.shadow.radius = 1.6;
 const lightRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIR).normalize();
 const lightUp = new THREE.Vector3().crossVectors(SUN_DIR, lightRight).normalize();
-const texel = 2 * SHADOW_HALF / SHADOW_MAP, snap = v => Math.round(v / texel) * texel;
+let texel = 1;
+const snap = v => Math.round(v / texel) * texel;
 // Where the shadows are: the middle of the square and its two axes, for shaders that need to know
 // where the shadows stop. They fade out towards the square's edge instead of ending at a line.
-export const shadowBox = { centre: sun.target.position, right: lightRight, up: lightUp, half: SHADOW_HALF };
+export const shadowBox = { centre: sun.target.position, right: lightRight, up: lightUp, half: { value: 0 } };
+follow(({ shadow: [half, map] }) => {
+  if (half === shadowBox.half.value && map === sun.shadow.mapSize.x) return;
+  shadowBox.half.value = half; texel = 2 * half / map;
+  sun.shadow.mapSize.set(map, map);                        // the next frame makes the map that size
+  Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 520 });
+  sun.shadow.camera.updateProjectionMatrix();
+});
 {
   const chunk = THREE.ShaderChunk.lights_fragment_begin, call = /getShadow\( directionalShadowMap\[ i \][^;]*?vDirectionalShadowCoord\[ i \] \)/;
   if (!call.test(chunk)) console.warn('shadow fade: the shader has changed, shadows will end at a line');
@@ -243,7 +247,14 @@ export function reportShaders() {
     console.error('shader did not build:', name || cacheKey.slice(0, 80), gl.getProgramInfoLog(program), '(load with ?test=1 for the whole log)');
 }
 
+// How many device pixels to a CSS pixel: what the screen has, within what the quality level allows.
+function fitPixels() {
+  const [most, millions] = quality.settings.pixels, ratio = Math.min(devicePixelRatio, most, Math.sqrt(millions * 1e6 / (innerWidth * innerHeight)));
+  if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+}
+follow(fitPixels);
 export function resize() {
+  fitPixels();
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();

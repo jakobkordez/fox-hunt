@@ -12,10 +12,12 @@
 // warm, and the corners of the picture a touch darker.
 //
 // All of it is put on in one last draw over the whole picture, which also makes it solid again.
-// Costs a copy of the picture, that draw, and seven to ten quarter-size draws a frame.
+// Costs a copy of the picture, that draw, and seven to ten quarter-size draws a frame. At the lowest
+// quality level none of this is done: the picture is only made solid.
 
 import * as THREE from 'three';
 import { renderer, camera, SUN_DIR } from './stage.js';
+import { quality } from './quality.js';
 
 const SCALE = 0.25, TAPS = 14, REACH = 0.62, STRENGTH = 0.26;
 // How much glow and how much grading, from 0 (none). They can be changed while the game runs.
@@ -91,6 +93,10 @@ const develop = pass({ picture, light, strength, glow, glowAmount, grade }, /* g
     gl_FragColor = vec4(c, 1.0);
   }`);
 
+// Nothing but the last part of that: leaves the colours alone and makes the picture solid.
+const seal = pass({}, 'void main() { gl_FragColor = vec4(1.0); }', { transparent: true, blending: THREE.CustomBlending,
+  blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor });
+
 let frame = null, a = null, b = null, c = null, d = null;
 const size = new THREE.Vector2(), at = new THREE.Vector3(), ahead = new THREE.Vector3();
 function fit() {
@@ -118,18 +124,24 @@ export function warmFinish() {
   renderer.setRenderTarget(a);
   for (const material of [openSky, smear, bright, blur]) renderer.compile(one(material), flat, stage);
   renderer.setRenderTarget(null);
-  renderer.compile(one(develop), flat, stage);
+  for (const material of [develop, seal]) renderer.compile(one(material), flat, stage);
   renderer.setRenderTarget(keep);
 }
 
 // Call after the world has been drawn to the screen.
 export function finishFrame() {
+  const { glow: glows, grade: grades } = quality.settings, keep = renderer.autoClear;
+  if (!glows && !grades) {
+    renderer.autoClear = false;
+    draw(seal, null);
+    renderer.autoClear = keep;
+    return;
+  }
   fit();
   // where the sun is on the screen, and how squarely you face it
   at.copy(camera.position).addScaledVector(SUN_DIR, 1000).project(camera);
   const facing = camera.getWorldDirection(ahead).dot(SUN_DIR), off = Math.max(Math.abs(at.x), Math.abs(at.y));
-  strength.value = facing <= 0 ? 0 : STRENGTH * THREE.MathUtils.smoothstep(facing, 0.25, 0.65) * (1 - THREE.MathUtils.smoothstep(off, 1.0, 1.7));
-  const keep = renderer.autoClear;
+  strength.value = facing <= 0 || !glows ? 0 : STRENGTH * THREE.MathUtils.smoothstep(facing, 0.25, 0.65) * (1 - THREE.MathUtils.smoothstep(off, 1.0, 1.7));
   renderer.copyFramebufferToTexture(frame);
   picture.value = frame;
   if (strength.value > 0) {
@@ -139,8 +151,8 @@ export function finishFrame() {
     source.value = b.texture; stride.value = REACH / (TAPS * TAPS); draw(smear, a);
   }
   light.value = a.texture;
-  glowAmount.value = FINISH.glow; grade.value = FINISH.grade;
-  if (FINISH.glow > 0) {
+  glowAmount.value = glows ? FINISH.glow : 0; grade.value = grades ? FINISH.grade : 0;
+  if (glowAmount.value > 0) {
     draw(bright, c);
     for (const width of [1, 2.4, 5]) {               // in 192nds of the picture's height, whatever its size
       source.value = c.texture; spread.value.set(width / 192 / aspect.value, 0); draw(blur, d);

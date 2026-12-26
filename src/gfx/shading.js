@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { EXT, trees } from '../world.js';
 import { clock, shadowBox } from './stage.js';
+import { follow } from './quality.js';
 
 // ── canopy map: how much of the sky the trees close off, over the whole ground ──
 const N = 512, CELL = 2 * EXT / N;
@@ -38,7 +39,7 @@ export const canopyMap = (() => {
 
 const shared = {
   uCanopy: { value: canopyMap }, uCanopyScale: { value: 1 / (2 * EXT) }, uWind: clock,
-  uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up },
+  uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up }, uShadowHalf: shadowBox.half,
 };
 const f = v => v.toFixed(2);
 
@@ -78,16 +79,27 @@ const GUST = /* glsl */`
 //           The distance is to the middle of the `patch`-metre square the thing stands in (the
 //           same squares instances() draws by), so a whole patch changes over together.
 //   patchy  drifts between lush and dry over tens of metres, the same way on everything that has it.
+//   reach   the name of a distance in quality.js (`reach`) that the fade shrinks with at the lower
+//           quality levels. instances() draws the patches of such a material by the same distance.
 // `key` tells apart materials whose own shader changes differ only in their numbers.
+// Where a fade begins and how wide it is, kept up with the quality level.
+function liveFade([distance, band], reach) {
+  const uniform = { value: new THREE.Vector2(distance - band / 2, band) };
+  if (reach) follow(q => uniform.value.set((distance - band / 2) * q.reach[reach], band * q.reach[reach]));
+  return uniform;
+}
 export function dress(material, o = {}) {
   const before = material.onBeforeCompile;
   if (o.leaves || o.smooth) material.alphaToCoverage = true;
+  const fade = o.fadeOut ?? o.fadeIn, uFade = fade && liveFade(fade, o.reach);
+  if (o.reach) material.userData.reach = { name: o.reach, end: o.fadeIn ? 'near' : 'far' };
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
     Object.assign(shader.uniforms, shared);
-    const fade = o.fadeOut ?? o.fadeIn, from = fade ? fade[0] - fade[1] / 2 : 0, to = fade ? fade[0] + fade[1] / 2 : 0;
+    if (fade) shader.uniforms.uFade = uFade;       // where it begins, and how wide it is
     shader.vertexShader = /* glsl */`
       uniform float uWind;
+      ${fade ? 'uniform vec2 uFade;' : ''}
       ${GUST}
       varying vec3 vCanopyPos;
       varying float vCanopyH, vFadeD;
@@ -102,8 +114,8 @@ export function dress(material, o = {}) {
             float swayH = max(0.0, position.y - 1.2), swayT = uWind * 0.8 + dressRoot.x * 0.05 + dressRoot.z * 0.04, swayG = gustAt(dressRoot.xz);
             transformed.xz += (vec2(sin(swayT) + 0.5 * sin(swayT * 2.3 + 1.7), 0.6 * cos(swayT * 0.8)) * (0.6 + 1.3 * swayG) + windIn(instanceMatrix) * swayG * 1.6) * swayH * swayH * 0.0015;
             transformed.xz += (0.0028 + 0.0055 * swayG) * swayH * vec2(sin(uWind * 3.1 + position.x * 2.3 + position.y * 1.7 + dressRoot.x), cos(uWind * 2.7 + position.z * 2.1 + dressRoot.z));` : ''}
-          ${o.fadeOut ? `if (vFadeD > ${f(to)}) transformed *= 0.0;` : ''}
-          ${o.fadeIn ? `if (vFadeD < ${f(from)}) transformed *= 0.0;` : ''}
+          ${o.fadeOut ? `if (vFadeD > uFade.x + uFade.y) transformed *= 0.0;` : ''}
+          ${o.fadeIn ? `if (vFadeD < uFade.x) transformed *= 0.0;` : ''}
         #endif`)
       .replace('#include <project_vertex>', /* glsl */`
         #include <project_vertex>
@@ -116,7 +128,8 @@ export function dress(material, o = {}) {
         vCanopyPos = (modelMatrix * dressAt).xyz;`);
     let fs = /* glsl */`
       uniform sampler2D uCanopy;
-      uniform float uCanopyScale;
+      uniform float uCanopyScale, uShadowHalf;
+      ${fade ? 'uniform vec2 uFade;' : ''}
       uniform vec3 uShadowCentre, uShadowRight, uShadowUp;
       varying vec3 vCanopyPos;
       varying float vCanopyH, vFadeD;
@@ -137,7 +150,7 @@ export function dress(material, o = {}) {
       #include <clipping_planes_fragment>
       {
         float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        float gone = (vFadeD - ${f(from)}) / ${f(to - from)};
+        float gone = (vFadeD - uFade.x) / uFade.y;
         if (${o.fadeOut ? 'gone > dither' : 'gone <= dither'}) discard;
       }`);
     if (o.patchy) fs = fs.replace('#include <color_fragment>', /* glsl */`
@@ -167,7 +180,7 @@ export function dress(material, o = {}) {
         ${o.canopy === 'low' ? 'cover *= 1.0 - smoothstep(1.5, 7.0, vCanopyH);\n        gl_FragColor.rgb *= 0.6 + 0.4 * smoothstep(-0.1, 1.1, vCanopyH);   // and its foot is dark, where it meets the ground' : ''}
         // Past the reach of the real shadows, shade stands in for them, broken by patches of sun.
         vec3 rel = vCanopyPos - uShadowCentre;
-        float beyond = smoothstep(0.8, 0.98, max(abs(dot(rel, uShadowRight)), abs(dot(rel, uShadowUp))) / ${f(shadowBox.half)});
+        float beyond = smoothstep(0.8, 0.98, max(abs(dot(rel, uShadowRight)), abs(dot(rel, uShadowUp))) / uShadowHalf);
         float sunPatch = smoothstep(0.42, 0.72, dressNoise(vCanopyPos.xz * 0.19) * 0.65 + dressNoise(vCanopyPos.xz * 0.47 + 31.0) * 0.35);
         gl_FragColor.rgb *= 1.0 - cover * (0.3 + beyond * 0.36 * (1.0 - 0.75 * sunPatch));
       }`);
@@ -180,10 +193,10 @@ export function dress(material, o = {}) {
 // What casts the shadow of a thing that dissolves away from the camera (`fadeOut`, with no `patch`):
 // the shadow dissolves with it, or it would lie on the ground with nothing standing there. The
 // shadow is drawn from the sun, so where you are is read off the middle of the square it covers.
-export function fadingShadow(map, alphaTest, [distance, band]) {
-  const m = new THREE.MeshDepthMaterial({ map, alphaTest, side: THREE.DoubleSide }), from = distance - band / 2;
+export function fadingShadow(map, alphaTest, fade, reach) {
+  const m = new THREE.MeshDepthMaterial({ map, alphaTest, side: THREE.DoubleSide }), uFade = liveFade(fade, reach);
   m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { uShadowCentre: shared.uShadowCentre, uFade: { value: new THREE.Vector2(from, band) } });
+    Object.assign(shader.uniforms, { uShadowCentre: shared.uShadowCentre, uFade });
     shader.vertexShader = 'uniform vec3 uShadowCentre;\nuniform vec2 uFade;\nvarying float vGone;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
       #include <begin_vertex>
       vGone = (distance(instanceMatrix[3].xz, uShadowCentre.xz) - uFade.x) / uFade.y;

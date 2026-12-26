@@ -28,6 +28,9 @@ it points at the fox (or directly away), and the two sense buttons tell you whic
 
 A course is fully described by its URL: `?seed=…&course=sprint|classic&mode=arcade|sim`.
 
+Graphics are on Auto: full detail, and a step down if the game runs slowly. The start screen has a
+row to hold it at High, Medium or Low, and so does the URL: `?quality=auto|high|medium|low`.
+
 ## Code
 
 Three.js for rendering, WebAudio for all sound (everything is synthesised), no other runtime
@@ -39,6 +42,7 @@ dependencies. Vite is the dev server and bundler.
 | `src/world.js` | terrain, course setting, everything on the map (data only) |
 | `src/scene.js` | places the camera and draws a frame |
 | `src/gfx/stage.js` | renderer, sky, sun and shadows, haze and valley mist |
+| `src/gfx/quality.js` | the graphics levels (high, medium, low), and the automatic mode that picks one by how fast the game runs |
 | `src/gfx/textures.js` | every texture, painted at load time (no image files) |
 | `src/gfx/terrain.js` | ground, the land beyond the map, trails, streams, marsh pools |
 | `src/gfx/shading.js` | canopy shade, crown lighting, smooth leaf edges, wind sway and the near/far tree change, added to materials with `dress()` |

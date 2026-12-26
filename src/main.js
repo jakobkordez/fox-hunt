@@ -4,6 +4,7 @@ import { CFG, FORMAT, FOX_COLORS, COURSE_COLOR, PENCIL, MUTED, seed, formatName,
 import * as world from './world.js';
 import * as plants from './gfx/plants.js';
 import { FINISH } from './gfx/finish.js';
+import { quality } from './gfx/quality.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
@@ -206,8 +207,8 @@ addEventListener('resize', resize); resize();
 let last = performance.now(), frameCount = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (S.state === 'running') update(dt);
+  const gap = now - last, dt = Math.min(0.05, gap / 1000); last = now;
+  if (S.state === 'running') { quality.feed(gap); update(dt); }
   const drawn = frameCount ? 0 : performance.now();
   render();
   if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); setTimeout(reportShaders, 3000); }
@@ -217,7 +218,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, receiverLevel, activeFox, surfaceAt, drawCompass, drawMap };
+window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, quality, receiverLevel, activeFox, surfaceAt, drawCompass, drawMap };
 
 import { lap, laps } from './config.js';
 lap('start');

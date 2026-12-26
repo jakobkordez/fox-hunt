@@ -7,6 +7,7 @@ import { foxes, course } from './world.js';
 import { S, player } from './state.js';
 import { activeFox, antennaPattern, clock } from './receiver.js';
 import { surfaceAt } from './body.js';
+import { quality, follow } from './gfx/quality.js';
 
 export const $ = id => document.getElementById(id);
 export const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -29,6 +30,13 @@ export function setReceiver(rx) {
 }
 for (const b of document.querySelectorAll('#receivers button')) b.addEventListener('click', () => setReceiver(b.dataset.rx));
 setReceiver(S.rx);
+
+// How much the picture may cost: held at a level, or left to find its own.
+for (const b of document.querySelectorAll('#qualities button')) b.addEventListener('click', () => quality.set(b.dataset.quality));
+follow(() => {
+  for (const b of document.querySelectorAll('#qualities button')) b.classList.toggle('on', b.dataset.quality === quality.mode);
+  $('qualityNow').textContent = quality.mode === 'auto' ? `now ${quality.level} · goes down if the game runs slowly` : '';
+});
 
 let toastTimer = 0;
 export function showToast(text) {

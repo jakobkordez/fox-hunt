@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { scene } from './stage.js';
+import { quality } from './quality.js';
 
 const patches = [], dummy = new THREE.Object3D(), tint = new THREE.Color(), middle = new THREE.Vector3();
 
@@ -34,6 +35,8 @@ function ballRound(mesh, balls) {
 // `exact` drops the margin: the patch is drawn exactly while its centre is between `near` and `far`,
 // for a pair of layers that dissolve into each other across a band they both cover.
 // `each(mesh, list)` is called for every patch once it is filled, to give it something of its own.
+// A material with a `reach` (see dress() in shading.js) dissolves nearer to you at the lower quality
+// levels, and the end of the range where it does so moves with it.
 export function instances(geo, mat, items, set, { near = 0, far = 400, size = 160, at = it => it, shadow = false, receive = true, exact = false, each = null } = {}) {
   const buckets = new Map();
   for (const it of items) {
@@ -43,6 +46,7 @@ export function instances(geo, mat, items, set, { near = 0, far = 400, size = 16
   }
   if (!geo.boundingSphere) geo.computeBoundingSphere();
   const { center, radius } = geo.boundingSphere;
+  const { name = null, end = null } = mat.userData.reach ?? {};
   let example = true;                              // the first patch is in the scene from the start, so that warmUp() (stage.js) sees one of each kind
   dummy.position.set(0, 0, 0); dummy.rotation.set(0, 0, 0, 'XYZ'); dummy.scale.set(1, 1, 1);
   for (const [key, list] of buckets) {
@@ -61,16 +65,18 @@ export function instances(geo, mat, items, set, { near = 0, far = 400, size = 16
     mesh.matrixAutoUpdate = false;                 // it never moves: the copies carry their own places
     const [cx, cz] = key.split(',').map(Number);
     const margin = exact ? 0 : size * 0.75;
-    patches.push({ mesh, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near: near ? near + margin : 0, far: far + margin, shown: example });
+    patches.push({ mesh, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near, far, margin, reach: name, end, shown: example });
     if (example) scene.add(mesh);
     example = false;
   }
 }
 
 export function cull(x, z) {
+  const { reach } = quality.settings;
   for (const p of patches) {
     const d = Math.hypot(p.x - x, p.z - z);
-    const show = d >= p.near && d < p.far;
+    const near = p.end === 'near' ? p.near * reach[p.reach] : p.near, far = p.end === 'far' ? p.far * reach[p.reach] : p.far;
+    const show = (!near || d >= near + p.margin) && d < far + p.margin;
     if (show === p.shown) continue;
     p.shown = show;
     if (show) scene.add(p.mesh); else scene.remove(p.mesh);
