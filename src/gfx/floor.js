@@ -1,0 +1,108 @@
+// What lies on the forest floor: dead branches.
+// Looks only: you run over all of it, it makes no sound and is not on the map.
+//
+// It is far too much to lay out for the whole map at load (looking at every few metres of a Classic
+// map takes over a tenth of a second), and it is only seen from close by. So the ground is divided
+// into squares, and a square is laid the first time you come near it, one a frame. What lies there
+// depends only on the square, so it is the same whichever way you come. From then on instances()
+// has it, and takes it out of the scene and puts it back like everything else.
+
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { HALF, seed, mulberry32, noise } from '../config.js';
+import { groundAt, vegClass, marshAt, trailEdge, streamDist, poolAt, inBlock, foxes } from '../world.js';
+import { warmUp } from './stage.js';
+import { treeAtlas } from './textures.js';
+import { instances } from './instancing.js';
+import { dress } from './shading.js';
+import { stem } from './plants.js';
+
+const plain = hex => { const k = new THREE.Color(hex); return out => out.copy(k); };
+
+// Each layer: how big its squares are, and at which distance and across what band it dissolves.
+const WOOD = { size: 70, fade: [42, 14] };
+for (const layer of [WOOD]) layer.reach = layer.fade[0] + layer.fade[1] / 2 + layer.size * 0.71;    // a square whose middle is farther than this has nothing to show
+const woody = (fade, key) => dress(new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true }), { canopy: 'full', fadeOut: fade, key });
+WOOD.material = woody(WOOD.fade, 'branch');
+
+// ── shapes ──
+// A fallen branch, along x, forked, one twig raised a little, with a few loose twigs beside it. It lies
+// in its own plane, so turned over it is another branch.
+const grey = plain(0x857665), dark = plain(0x65574a);
+const twig = (from, to, r0, r1, shade = grey, sides = 3) => stem(from, to, r0, r1, shade, { span: 99, sides });
+const branch = mergeGeometries([
+  twig([-1.25, 0, 0], [0.1, 0.03, 0.09], 0.05, 0.036, grey, 4), twig([0.1, 0.03, 0.09], [1.3, 0, -0.16], 0.036, 0.01),
+  twig([-0.45, 0.02, 0.05], [0.25, 0.05, 0.62], 0.026, 0.008), twig([0.15, 0.03, 0.09], [0.75, 0.02, 0.5], 0.022, 0.007), twig([0.5, 0.02, 0.02], [0.95, 0.16, -0.5], 0.022, 0.006),
+  twig([-0.5, 0, -0.55], [0.2, 0.02, -0.75], 0.014, 0.006, dark), twig([0.75, 0, 0.85], [1.3, 0.02, 0.55], 0.013, 0.006, dark),
+]);
+
+// ── laying them down ──
+// Clear of trails, water, marsh, buildings and the mown corridors, with `room` metres to spare all
+// round. A branch is asked about at both its ends too, and does not lie through a fox; litter may lie
+// under one, as a bare ring in the leaves would give the fox away.
+const forest = (x, z) => vegClass(x, z) === 1 && !marshAt(x, z) && !poolAt(x, z);
+const free = (x, z, room) => forest(x, z) && forest(x + room, z) && forest(x - room, z) && forest(x, z + room) && forest(x, z - room)
+  && trailEdge(x, z, 2) > room + 0.3 && streamDist(x, z) > room + 2.2 && !inBlock(x, z, room + 0.2);
+const freeAlong = (x, z, turn, half, room) => free(x, z, room) && [1, -1].every(s => free(x + s * Math.cos(turn) * half, z - s * Math.sin(turn) * half, room)) && !foxes.some(f => Math.hypot(f.x - x, f.z - z) < half + room);
+
+const up = new THREE.Vector3(0, 1, 0), slope = new THREE.Vector3(), about = new THREE.Quaternion();
+// Lay a copy on the slope at (x, z), turned by `turn`, `lift` metres off the ground.
+function lay(d, it, lift) {
+  const { x, z } = it, e = 0.6;
+  slope.set(groundAt(x - e, z) - groundAt(x + e, z), 2 * e, groundAt(x, z - e) - groundAt(x, z + e)).normalize();
+  d.position.set(x, groundAt(x, z) + lift, z);
+  d.quaternion.setFromUnitVectors(up, slope).multiply(about.setFromAxisAngle(up, it.turn));
+}
+const random = (cx, cz, salt) => mulberry32((seed ^ salt ^ Math.imul(cx + 4096, 73856093) ^ Math.imul(cz + 4096, 19349663)) >>> 0);
+const put = (layer, cx, cz, geometry, items, set) => {
+  const middle = { x: (cx + 0.5) * layer.size, z: (cz + 0.5) * layer.size };                    // one patch a square, also for what reaches over its edge
+  if (items.length) instances(geometry, layer.material, items, set, { far: layer.reach, exact: true, size: layer.size, at: () => middle });
+};
+
+// Dead branches: one every few metres, more of them in one place than in another.
+WOOD.lay = (cx, cz) => {
+  const r = random(cx, cz, 0x3a7c), list = [], CELL = 3.8, n = Math.floor(WOOD.size / CELL);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const it = { x: (cx + (i + r()) / n) * WOOD.size, z: (cz + (j + r()) / n) * WOOD.size, turn: r() * 6.283, size: r(), hue: r(), over: r() < 0.5 }, roll = r();
+    const k = it.k = 0.55 + it.size * it.size * 0.9;
+    if (roll < 0.3 + 0.7 * noise(it.x / 17 + 210, it.z / 17 + 270) && freeAlong(it.x, it.z, it.turn, 1.3 * k, 0.9 * k)) list.push(it);
+  }
+  put(WOOD, cx, cz, branch, list, (it, d, tint) => {
+    lay(d, it, 0.03 * it.k);
+    if (it.over) d.quaternion.multiply(about.setFromAxisAngle(slope.set(1, 0, 0), Math.PI));
+    d.scale.setScalar(it.k);
+    tint.setRGB(1, 1, 1).lerp(MOSSY, it.hue * it.hue).multiplyScalar(0.7 + ((it.hue * 7.3) % 1) * 0.5);      // old ones are green, and some are bleached
+    return true;
+  });
+};
+const MOSSY = new THREE.Color(0x9cc46a);
+
+// Lay the squares that have come within reach, one a layer a frame.
+const layers = [WOOD];
+for (const layer of layers) layer.laid = new Set();
+export function updateFloor(x, z) {
+  for (const { size, reach, laid, lay } of layers) {
+    const cx0 = Math.floor(x / size), cz0 = Math.floor(z / size), n = Math.ceil(reach / size);
+    search: for (let dz = -n; dz <= n; dz++) for (let dx = -n; dx <= n; dx++) {
+      const cx = cx0 + dx, cz = cz0 + dz, key = cx + 1000 * cz;
+      if (laid.has(key) || Math.hypot((cx + 0.5) * size - x, (cz + 0.5) * size - z) > reach + 4) continue;     // a little early, so it is there before it shows
+      laid.add(key);
+      lay(cx, cz);
+      break search;
+    }
+  }
+}
+
+// None of it is there until the game runs: ask for its shaders now.
+{
+  const tint = new THREE.Color();
+  warmUp([[branch, WOOD]].map(([geometry, { material }]) => {
+    const one = new THREE.InstancedMesh(geometry, material, 1);
+    one.setColorAt(0, tint);
+    one.receiveShadow = true;
+    return one;
+  }));
+}
+
+import { lap } from '../config.js';
+lap('forest floor');
