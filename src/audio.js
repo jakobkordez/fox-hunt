@@ -5,7 +5,8 @@ import { CFG, FOX_CODES, MORSE, MUTED, noise } from './config.js';
 import { S } from './state.js';
 import { activeFox } from './receiver.js';
 
-export function initAudio() {
+// `ran`: seconds the run has gone on already, if it was taken up again after a refresh.
+export function initAudio(ran = 0) {
   const ctx = new AudioContext();
   const sr = ctx.sampleRate, unit = 1.2 / CFG.wpm, ramp = 0.005, w = 2 * Math.PI * CFG.toneHz / sr;
   const writeTone = (data, t, len) => {
@@ -53,7 +54,8 @@ export function initAudio() {
   const windLp = filter('lowpass', 350, 0.5, windGain);
   const breathBp = filter('bandpass', 1200, 1.1, breathGain);
   const t0 = ctx.currentTime + 0.05;
-  for (const [buffer, dest, offset] of [...foxBufs.map((b, i) => [b, foxGains[i], 0]), [beaconBuf, beaconGain, 0], [noiseBuf, hissBp, 0], [noiseBuf, windLp, 0.9], [noiseBuf, breathBp, 2.1]]) {
+  const into = b => ran % b.duration;              // the call signs go on from where they would be by now
+  for (const [buffer, dest, offset] of [...foxBufs.map((b, i) => [b, foxGains[i], into(b)]), [beaconBuf, beaconGain, into(beaconBuf)], [noiseBuf, hissBp, 0], [noiseBuf, windLp, 0.9], [noiseBuf, breathBp, 2.1]]) {
     const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true; src.connect(dest); src.start(t0, offset);
   }
   return { ctx, master, rxBus, worldBus, foxGains, beaconGain, noiseGain, windGain, windLp, breathGain, breathBp, noiseBuf, t0 };

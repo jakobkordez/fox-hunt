@@ -11,10 +11,11 @@ import { initAudio, beep, updateSound } from './audio.js';
 import { canvas, resize, render, renderStats, reportShaders, stage, life } from './scene.js';
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
-import { $, showToast, drawCompass, updateHud, toggleKeys } from './hud.js';
+import { $, showToast, dropToast, drawCompass, updateHud, toggleKeys } from './hud.js';
 import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
+import * as run from './run.js';
 
 const { foxes, finish, course } = world;
 
@@ -59,6 +60,7 @@ addEventListener('keydown', e => {
   if (!running && (e.ctrlKey || e.metaKey || e.altKey)) return;      // in a menu, Ctrl+V and the like are the browser's
   if (e.repeat) { if (running && e.code === 'KeyQ') setGain(-CFG.gainStep); if (running && e.code === 'KeyE') setGain(CFG.gainStep); return; }
   keys.add(e.code);
+  if (!/^(Key[RWASDFG]|Shift|Arrow)/.test(e.code)) forgetR();        // moving and listening go on while you make up your mind
   switch (e.code) {
     // the receiver and the map, which are only on the screen during a race
     case 'KeyQ': if (running) setGain(-CFG.gainStep); break;
@@ -79,7 +81,7 @@ addEventListener('keydown', e => {
       if (running) setMode(S.mode === 'arcade' ? 'sim' : 'arcade');
       else if (['menu', 'paused'].includes(screen())) $('modes').querySelector('[aria-pressed=false]').click();
       break;
-    case 'KeyR': if (!e.ctrlKey && !e.metaKey) newCourse(); break;
+    case 'KeyR': if (!e.ctrlKey && !e.metaKey) askNewCourse(); break;
     case 'KeyX':                                   // where the page shows what it did: the mark in a race, the note under Start and Resume, the switch in the settings
       if (running || ['menu', 'paused'].includes(screen()) || !$('settings').hidden) setTest(!S.test);
       break;
@@ -94,6 +96,7 @@ function leave() {
   if (S.state === 'running') { pause(); S.left = true; }
 }
 addEventListener('blur', leave);
+addEventListener('pagehide', run.save);           // a refresh, or the tab closed
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
 addEventListener('wheel', e => { if (S.state === 'running') setGain(-Math.sign(e.deltaY) * CFG.gainStep); }, { passive: true });
 addEventListener('contextmenu', e => e.preventDefault());
@@ -157,6 +160,7 @@ function setMode(m) {
   chooseMode(m);
   try { history.replaceState(null, '', query(seed, m)); } catch { /* file:// */ }
 }
+const restored = run.restore();   // before the first picture, which then shows where you were
 setMode(S.mode);
 
 function begin(m) {
@@ -164,24 +168,33 @@ function begin(m) {
   if (S.state === 'finished') { newCourse(); return; }
   setMode(m);
   lockPointer();
-  if (!S.audio) S.audio = initAudio();
+  if (!S.audio) {                  // the first click on this page: the clock starts here, and a run from before a refresh began earlier
+    const ran = 0 - S.raceStart;
+    S.audio = initAudio(ran);
+    S.raceStart = S.audio.t0 - ran;
+  }
   S.audio.ctx.resume();
-  if (S.state === 'menu') S.raceStart = S.audio.t0;
   S.state = 'running'; S.left = false;
   // What a run counts as goes by what was on while it was run. Whatever was only tried in a menu costs nothing.
   if (m === 'arcade') S.assisted = true;
   if (S.test) S.tested = true;
+  run.follow();
+  forgetR();
   hideMenus();
 }
 function pause() {
   if (S.placing) endPlacing(false);
   S.state = 'paused';
   S.audio?.ctx.suspend();
+  run.save();
+  forgetR();
   showScreen('paused');
 }
 function finishRace() {
   S.finalTime = clock() - S.raceStart;
   S.state = 'finished';
+  run.clear();
+  forgetR();
   if (S.placing) endPlacing(false);
   beep(1320, 0.5);
   setTimeout(() => S.audio?.ctx.suspend(), 900);
@@ -196,24 +209,46 @@ function finishRace() {
   showResult({ found, time, over, mode, was, better });
   showScreen('finished');
 }
+// A run that ends here is not to come back. One saved on another course is left alone.
+function endRun() { if (racing()) run.clear(); }
 function newCourse() {
+  endRun();
   location.href = location.pathname + query((Math.random() * 1e9) >>> 0, chosenMode());
+}
+// R would end a run at one touch, so while there is one it has to be pressed twice.
+const ASK_R = 'Press R again for a new course · this run ends', ASK_MS = 3000;
+let askedR = -Infinity;
+function askNewCourse() {
+  if (!racing() || performance.now() - askedR < ASK_MS) { newCourse(); return; }
+  askedR = performance.now();
+  showToast(ASK_R, false, ASK_MS);
+}
+function forgetR() {
+  if (askedR === -Infinity) return;
+  askedR = -Infinity;
+  dropToast(ASK_R);
 }
 const onClick = (selector, fn) => { for (const b of document.querySelectorAll(selector)) b.addEventListener('click', fn); };
 onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) begin(chosenMode()); });     // the mouse and the sound may only be taken inside the click
 onClick('[data-new]', newCourse);
-onClick('[data-again]', () => { location.href = location.pathname + query(seed, S.mode); });
+onClick('[data-again]', () => { endRun(); location.href = location.pathname + query(seed, S.mode); });
 onClick('#modes button', () => { if (S.state === 'menu') setMode(chosenMode()); });
 
 // The picture lost (fail.js), now or already while loading (boot.js): there is no race without it.
 if (screen() === 'failed') S.state = 'lost';
 canvas.addEventListener('webglcontextlost', () => {
-  const wasRacing = racing();
+  const wasRacing = racing(), kept = run.save();
   S.state = 'lost';
   S.audio?.ctx.suspend();
   document.exitPointerLock?.();
-  pictureLost(wasRacing);
+  pictureLost(wasRacing, kept);
 });
+
+const showFound = i => $('dot' + i).classList.add('found');
+if (restored) {
+  foxes.forEach((f, i) => { if (f.found) showFound(i); });
+  updateHud(receiverLevel());                      // hidden behind the pause screen, but right from the first moment of Resume
+}
 
 // ───────────────────────── Loop ─────────────────────────
 function update(dt) {
@@ -234,12 +269,14 @@ function update(dt) {
     if (f.found || Math.hypot(f.x - player.x, f.z - player.z) > CFG.punchRadius) return;
     f.found = true;
     S.punches.push({ code: f.code, t: clock() - S.raceStart });
-    $('dot' + i).classList.add('found');
+    showFound(i);
+    run.save();
     beep(1760, 0.12);
     showToast(S.mode === 'arcade' ? `Fox ${i + 1} (${f.code}) found` : 'Fox found', true);
   });
   if (Math.hypot(finish.x - player.x, finish.z - player.z) < CFG.finishRadius) { finishRace(); return; }
 
+  run.saveNowAndThen();
   const rx = receiverLevel();
   updateSound(rx, dt);
   updateHud(rx);
@@ -260,12 +297,12 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-// The start screen comes up with the first picture. A page nobody is looking at has no frames, so there it does not wait for one.
-function ready() { if (S.state === 'menu' && $('overlay').dataset.screen === 'loading') showScreen('menu'); }
+// The start screen, or the pause screen of a run taken up again, comes up with the first picture. A page nobody is looking at has no frames, so there it does not wait for one.
+function ready() { if (['menu', 'paused'].includes(S.state) && screen() === 'loading') showScreen(S.state); }
 setTimeout(ready, 500);
 
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, quality, receiverLevel, activeFox, surfaceAt, drawCompass, drawMap };
+window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, quality, run: { save: run.save, saved: run.saved, clear: run.clear }, receiverLevel, activeFox, surfaceAt, drawCompass, drawMap };
 
 import { lap, laps } from './config.js';
 lap('start');
