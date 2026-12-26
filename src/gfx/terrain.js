@@ -102,7 +102,7 @@ let drawnAt = null;                              // the height of the ground as 
   const marked = (ix, iz) => ix >= 0 && iz >= 0 && ix < GN && iz < GN && benchCells[ix + GN * iz] === 1;
   const split = new Uint8Array(GN * GN);
   let splits = 0;
-  for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) {
+  (() => { for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) {       // the long loops each stand in a function of their own, as in world.js
     if (!benchCells[ix + GN * iz]) continue;
     let most = 0;
     for (let j = 0; j <= FINE; j++) for (let i = 0; i <= FINE; i++) {
@@ -112,7 +112,7 @@ let drawnAt = null;                              // the height of the ground as 
       if (v > most) most = v; else if (-v > most) most = -v;
     }
     if (most > 0.035) { split[ix + GN * iz] = 1; splits++; }
-  }
+  } })();
   const isSplit = (ix, iz) => ix >= 0 && iz >= 0 && ix < GN && iz < GN && split[ix + GN * iz] === 1;
   let tiltX = 0, tiltZ = 0;
   const tilt = (fx, fz, here) => {                 // which way the moved ground slopes at one of those points
@@ -165,12 +165,12 @@ let drawnAt = null;                              // the height of the ground as 
     return n;
   }
   const grain = new Float32Array(GN1 * GN1);       // each grid corner's own lightness, so the ground is not one flat colour
-  for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) {
+  (() => { for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) {
     const light = grain[ix + GN1 * iz] = 0.9 + rng() * 0.2;
     const here = marked(ix, iz) || marked(ix - 1, iz) || marked(ix, iz - 1) || marked(ix - 1, iz - 1) ? moved[ix * FINE + FN * iz * FINE] : null;
     if (here === null) vertex(-EXT + ix * GRID, -EXT + iz * GRID, light, null);
     else { tilt(ix * FINE, iz * FINE, here); vertex(-EXT + ix * GRID, -EXT + iz * GRID, light, here, tiltX, tiltZ); }
-  }
+  } })();
   // A vertex inside a finer cell, counted in steps of a FINE-th of a cell. Corners are the grid's own.
   const extra = new Int32Array(FN * FN).fill(-1);
   const fine = (fx, fz) => {
@@ -196,14 +196,19 @@ let drawnAt = null;                              // the height of the ground as 
   };
   // The ground is drawn in tiles of TILE_CELLS × TILE_CELLS cells, so what is behind you is skipped.
   const TILE_CELLS = 32, tiles = new Map();
+  for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) {       // how many triangles each will have, so that its list is made in one piece
+    const tx = Math.floor(ix / TILE_CELLS), tz = Math.floor(iz / TILE_CELLS), key = tx + 1000 * tz, n = split[ix + GN * iz] ? FINE * FINE * 6 : 6, tile = tiles.get(key);
+    if (tile) tile.size += n; else tiles.set(key, { tx, tz, size: n, idx: null, n: 0, lo: Infinity, hi: -Infinity });
+  }
+  for (const tile of tiles.values()) tile.idx = new Uint32Array(tile.size);
   const quad = (tile, a, b, d, cc) => {
-    tile.idx.push(a, b, d, b, cc, d);
-    for (const v of [a, b, d, cc]) { const y = pos[v * 3 + 1]; if (y < tile.lo) tile.lo = y; if (y > tile.hi) tile.hi = y; }
+    const { idx } = tile, n = tile.n;
+    idx[n] = a; idx[n + 1] = b; idx[n + 2] = d; idx[n + 3] = b; idx[n + 4] = cc; idx[n + 5] = d; tile.n = n + 6;
+    const ya = pos[a * 3 + 1], yb = pos[b * 3 + 1], yd = pos[d * 3 + 1], yc = pos[cc * 3 + 1];
+    tile.lo = Math.min(tile.lo, ya, yb, yd, yc); tile.hi = Math.max(tile.hi, ya, yb, yd, yc);
   };
-  for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) {
-    const tx = Math.floor(ix / TILE_CELLS), tz = Math.floor(iz / TILE_CELLS), key = tx + 1000 * tz;
-    if (!tiles.has(key)) tiles.set(key, { tx, tz, idx: [], lo: Infinity, hi: -Infinity });
-    const tile = tiles.get(key);
+  (() => { for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) {
+    const tile = tiles.get(Math.floor(ix / TILE_CELLS) + 1000 * Math.floor(iz / TILE_CELLS));
     if (!split[ix + GN * iz]) {
       const a = ix + GN1 * iz;
       quad(tile, a, a + GN1, a + 1, a + GN1 + 1);
@@ -213,7 +218,7 @@ let drawnAt = null;                              // the height of the ground as 
       const fx = ix * FINE + i, fz = iz * FINE + j;
       quad(tile, fine(fx, fz), fine(fx, fz + 1), fine(fx + 1, fz), fine(fx + 1, fz + 1));
     }
-  }
+  } })();
   // What the ground looks like from far off (see landAfar). Each corner of the grid takes the mean of the nine
   // round it, so that a wood meets a meadow over some metres; the finer cells' corners lie between those.
   const afar = new Float32Array(count * 4), brush = new THREE.Color(0x35471f), whole = new Float32Array(GN1 * GN1 * 4);
@@ -222,11 +227,14 @@ let drawnAt = null;                              // the height of the ground as 
     c.r *= 1 - 0.42 * (1 - wooded[i]); c.g *= 1 - 0.36 * (1 - wooded[i]); c.b *= 1 - 0.38 * (1 - wooded[i]);      // measured against the standing grass where it ends: there you look at its shaded sides
     whole[i * 4] = c.r; whole[i * 4 + 1] = c.g; whole[i * 4 + 2] = c.b; whole[i * 4 + 3] = wooded[i];
   }
-  for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) for (let k = 0; k < 4; k++) {
+  (() => { for (let iz = 0; iz < GN1; iz++) for (let ix = 0; ix < GN1; ix++) for (let k = 0; k < 4; k++) {
     let sum = 0;
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) sum += whole[(Math.max(0, Math.min(GN, ix + dx)) + GN1 * Math.max(0, Math.min(GN, iz + dz))) * 4 + k];
+    if (ix > 0 && iz > 0 && ix < GN && iz < GN) {  // the same sum, in the same order, where all nine are there
+      const row = GN1 * 4, m = (ix + GN1 * iz) * 4 + k, n = m - row, s = m + row;
+      sum = whole[n - 4] + whole[n] + whole[n + 4] + whole[m - 4] + whole[m] + whole[m + 4] + whole[s - 4] + whole[s] + whole[s + 4];
+    } else for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) sum += whole[(Math.max(0, Math.min(GN, ix + dx)) + GN1 * Math.max(0, Math.min(GN, iz + dz))) * 4 + k];
     afar[(ix + GN1 * iz) * 4 + k] = sum / 9;
-  }
+  } })();
   for (let v = GN1 * GN1; v < count; v++) {
     const gx = (pos[v * 3] + EXT) / GRID, gz = (pos[v * 3 + 2] + EXT) / GRID, ix = Math.min(GN - 1, Math.floor(gx)), iz = Math.min(GN - 1, Math.floor(gz)), u = gx - ix, w = gz - iz, i = (ix + GN1 * iz) * 4, j = i + GN1 * 4;
     for (let k = 0; k < 4; k++) afar[v * 4 + k] = (afar[i + k] * (1 - u) + afar[i + 4 + k] * u) * (1 - w) + (afar[j + k] * (1 - u) + afar[j + 4 + k] * u) * w;
@@ -238,8 +246,14 @@ let drawnAt = null;                              // the height of the ground as 
   };
   drawnAt = (x, z) => {
     const gx = (x + EXT) / GRID, gz = (z + EXT) / GRID, ix = Math.floor(gx), iz = Math.floor(gz), n = isSplit(ix, iz) ? FINE : 1;
-    const fx = Math.floor((gx - ix) * n), fz = Math.floor((gz - iz) * n), u = (gx - ix) * n - fx, w = (gz - iz) * n - fz, k = FINE / n;
-    const at = (i, j) => pos[fine(ix * FINE + (fx + i) * k, iz * FINE + (fz + j) * k) * 3 + 1], b = at(0, 1), d = at(1, 0);
+    if (n === 1) {                                 // a plain cell: its corners are the grid's own
+      const u = gx - ix, w = gz - iz, i = ix + GN1 * iz, b = pos[(i + GN1) * 3 + 1], d = pos[(i + 1) * 3 + 1];
+      if (u + w <= 1) { const a = pos[i * 3 + 1]; return a + (d - a) * u + (b - a) * w; }
+      const c = pos[(i + GN1 + 1) * 3 + 1];
+      return c + (b - c) * (1 - u) + (d - c) * (1 - w);
+    }
+    const fx = Math.floor((gx - ix) * n), fz = Math.floor((gz - iz) * n), u = (gx - ix) * n - fx, w = (gz - iz) * n - fz;
+    const at = (i, j) => pos[fine(ix * FINE + fx + i, iz * FINE + fz + j) * 3 + 1], b = at(0, 1), d = at(1, 0);
     if (u + w <= 1) { const a = at(0, 0); return a + (d - a) * u + (b - a) * w; }
     const c = at(1, 1);
     return c + (b - c) * (1 - u) + (d - c) * (1 - w);
@@ -248,7 +262,7 @@ let drawnAt = null;                              // the height of the ground as 
   for (const { tx, tz, idx, lo, hi } of tiles.values()) {
     const g = new THREE.BufferGeometry();
     for (const [name, attribute] of Object.entries(shared)) g.setAttribute(name, attribute);     // every tile reads the same vertices
-    g.setIndex(idx);
+    g.setIndex(new THREE.BufferAttribute(idx.some(v => v >= 65535) ? idx : Uint16Array.from(idx), 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(-EXT + (tx + 0.5) * side, (lo + hi) / 2, -EXT + (tz + 0.5) * side), Math.hypot(side * 0.71, (hi - lo) / 2));
     const ground = new THREE.Mesh(g, groundMaterial);
     ground.receiveShadow = true;
@@ -602,8 +616,11 @@ const trailsNear = (() => {
   // there, up to a hand's width off. Its points are a metre apart, and closer only where that leaves the ground.
   const heightIn = (r, s) => drawnAt(r.x + r.nx * s, r.z + r.nz * s);
   const WITHIN = [[0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7]];      // where a triangle is held against the ground
-  const BLENDS = ['x', 'z', 'nx', 'nz', 'over', 'run', 'strength', 'forest', 'worn', 'wet', 'r', 'g', 'b'];
-  const between = (a, b, f) => { const r = {}; for (const k of BLENDS) r[k] = a[k] + (b[k] - a[k]) * f; return r; };
+  const between = (a, b, f) => {
+    const mix = (from, to) => from + (to - from) * f;
+    return { x: mix(a.x, b.x), z: mix(a.z, b.z), nx: mix(a.nx, b.nx), nz: mix(a.nz, b.nz), over: mix(a.over, b.over), run: mix(a.run, b.run), strength: mix(a.strength, b.strength),
+      forest: mix(a.forest, b.forest), worn: mix(a.worn, b.worn), wet: mix(a.wet, b.wet), r: mix(a.r, b.r), g: mix(a.g, b.g), b: mix(a.b, b.b) };
+  };
   const pos = [], colr = [], uv = [], trail = [], land = [], idx = [], pieces = [], c = new THREE.Color();
   drawnLines.forEach(({ pts, half }, id) => {
     const n = pts.length, meets = [pts[0], pts[n - 1]].map(p => { lookBeside(p.x, p.z, id); return beside.gap < 0.6; });
@@ -616,7 +633,8 @@ const trailsNear = (() => {
     const finish = r => {
       r.s = []; r.y = [];
       const fill = (s0, y0, s1, y1, deep) => {      // the points between two of them
-        if (deep && [0.25, 0.5, 0.75].some(f => Math.abs(y0 + (y1 - y0) * f - heightIn(r, s0 + (s1 - s0) * f)) > CLOSE)) {
+        const off = f => Math.abs(y0 + (y1 - y0) * f - heightIn(r, s0 + (s1 - s0) * f)) > CLOSE;
+        if (deep && (off(0.25) || off(0.5) || off(0.75))) {
           const s = (s0 + s1) / 2, y = heightIn(r, s);
           fill(s0, y0, s, y, deep - 1); fill(s, y, s1, y1, deep - 1);
         } else { r.s.push(s1); r.y.push(y1); }
@@ -642,9 +660,9 @@ const trailsNear = (() => {
         if (j === n || i < m && a.s[i + 1] >= b.s[j + 1]) { made.push(0, i, 1, j, 0, i + 1); i++; }
         else { made.push(0, i, 1, j, 1, j + 1); j++; }
       }
-      for (let t = 0; deep && t < made.length; t += 6) for (const w of WITHIN) {
-        let f = 0, s = 0, y = 0;
-        for (let k = 0; k < 3; k++) { const of = made[t + k * 2], at = made[t + k * 2 + 1], r = of ? b : a; f += w[k] * of; s += w[k] * r.s[at]; y += w[k] * r.y[at]; }
+      for (let t = 0; deep && t < made.length; t += 6) for (let h = 0, of0 = made[t], of1 = made[t + 2], of2 = made[t + 4], r0 = of0 ? b : a, r1 = of1 ? b : a, r2 = of2 ? b : a,
+        s0 = r0.s[made[t + 1]], s1 = r1.s[made[t + 3]], s2 = r2.s[made[t + 5]], y0 = r0.y[made[t + 1]], y1 = r1.y[made[t + 3]], y2 = r2.y[made[t + 5]]; h < WITHIN.length; h++) {
+        const w = WITHIN[h], f = w[0] * of0 + w[1] * of1 + w[2] * of2, s = w[0] * s0 + w[1] * s1 + w[2] * s2, y = w[0] * y0 + w[1] * y1 + w[2] * y2;
         const l = 1 - f, x = a.x * l + b.x * f + (a.nx * l + b.nx * f) * s, z = a.z * l + b.z * f + (a.nz * l + b.nz * f) * s;
         if (Math.abs(y - drawnAt(x, z)) <= CLOSE) continue;
         const r = put(finish(between(a, b, 0.5)));

@@ -140,17 +140,34 @@ export function mulberry32(a) {
 export const rng = mulberry32(seed);
 
 function makeNoise(s) {                       // smooth value noise, 0 … 1
+  const own = Math.imul(s, 1274126177);
   const h = (ix, iz) => {
-    let n = Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263) ^ Math.imul(s, 1274126177);
+    let n = Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263) ^ own;
     n = Math.imul(n ^ (n >>> 13), 1274126177);
     n ^= n >>> 16;
     return (n >>> 0) / 4294967296;
   };
   const sm = t => t * t * (3 - 2 * t);
-  return (x, z) => {
+  const at = (x, z) => {
     const ix = Math.floor(x), iz = Math.floor(z), fx = sm(x - ix), fz = sm(z - iz);
     const a = h(ix, iz), b = h(ix + 1, iz), c = h(ix, iz + 1), d = h(ix + 1, iz + 1);
     return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
   };
+  const remembering = () => {
+    const was = new Float64Array(6).fill(NaN);   // the cell asked for last: ix, iz, and what its four corners come to
+    return (x, z) => {
+      const ix = Math.floor(x), iz = Math.floor(z), fx = sm(x - ix), fz = sm(z - iz);
+      if (was[0] !== ix || was[1] !== iz) {
+        const a = h(ix, iz), b = h(ix + 1, iz), c = h(ix, iz + 1), d = h(ix + 1, iz + 1);
+        was[0] = ix; was[1] = iz; was[2] = a; was[3] = b - a; was[4] = c - a; was[5] = a - b - c + d;
+      }
+      return was[2] + was[3] * fx + was[4] * fz + was[5] * fx * fz;
+    };
+  };
+  return { at, remembering };
 }
-export const noise = makeNoise(seed);
+const { at, remembering } = makeNoise(seed);
+export const noise = at;
+// The same noise to the last bit, for a question asked at one place after another close by: each function
+// made here keeps the cell it was last asked about. Give every scale (`x / 45`, `x / 120` …) one of its own.
+export const steadyNoise = remembering;
