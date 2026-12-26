@@ -10,10 +10,10 @@ See README.md for the file map.
   tab when done. The game is all audio; the owner found unmuted test runs far too loud.
 - The Browser pane throttles animation frames when hidden, so do not time things with the frame
   loop. Step the simulation yourself: `window.ardf.update(1 / 60)` in a loop.
-- `window.ardf` exposes `CFG`, `S` (live state), `world`, `player`, `keys`, `begin(mode)`,
+- `window.ardf` exposes `CFG`, `S` (live state), `world`, `player`, `keys`, `bearings`, `begin(mode)`,
   `update(dt)`, `render()`, `renderStats()` (triangles and draw calls of the last frame), `stage`
-  (scene, camera, renderer, sun), `plants` (`treeCount`, `speciesOf(tree)`, `shapeOf(tree)`),
-  `finish` (`glow`, `grade`), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`.
+  (scene, camera, renderer, sun, clouds), `plants` (`treeCount`, `speciesOf(tree)`, `shapeOf(tree)`),
+  `finish` (`glow`, `grade`: 0 and `render()` shows the view without it), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`.
 - `window.ardf.drawMap()` draws the map if anything on it has changed (`render()` does not call it).
   Anything new drawn over its base must also be listed in `mapShows()` in `src/map.js`, or it will not
   appear until something else changes.
@@ -36,11 +36,12 @@ See README.md for the file map.
   density for this reason; the real density is `HAZE_DENSITY` in `src/gfx/stage.js`.
 - `npm test` (Node, no browser, a few seconds) makes the world for five seeds in both formats and
   compares every piece of it (heights, ground, foxes, trails, trees, pools, the next `rng` value …)
-  with `test/snapshots.json`; it names each piece that moved, and checks a few rules (five foxes, on
-  the map, off the trails, apart; no NaN). Run it after any change to `src/world.js` or `src/config.js`.
+  with `test/snapshots.json`; it names each piece that moved, and checks some rules (five foxes, on
+  the map, off the trails, apart; nothing in a pool, no trail through a wall, no NaN …). Run it after any change to `src/world.js` or `src/config.js`.
   A difference means seeds now give another course: that has to be intended. If it is, and only the
   pieces you meant to change are listed, `npm run test:update` rewrites the snapshot; commit it with
-  the change. A change to the pools also shows in `ground in marshes` and `stream levels`.
+  the change. A change to the pools also shows in `ground in marshes` and `stream levels`, and
+  may show in `streams` (one ends where its pool is) and `ferns` (none stands in water).
 - New data exported by `src/world.js` has to be added to `pieces` in `test/worldCase.js`; the test says so.
 - `npm run check:shaders` checks that the JS and the GLSL wind (below) still give the same numbers, and the clouds too.
 - Do not `import()` a source module from the page yourself: after an edit the dev server hands
@@ -75,8 +76,8 @@ See README.md for the file map.
   are painted by the water's own shader. Water has no `dress()`: it reads the canopy map itself.
 - Plants of the banks (`src/gfx/banks.js`) are laid a 60 m square a frame as you come near, like the forest floor.
 - Marsh pools are hollows in the same pass (`world.pools`: an ellipse and a water `level` each;
-  `poolAt(x, z)`). They draw from a random source of their own, so adding or changing them does
-  not move anything else a seed gives. A stream that ends in a marsh runs into one (`stream.pool`).
+  `poolAt(x, z)`). They draw from a random source of their own, so adding or changing them
+  moves nothing else a seed gives but what is named at `npm test` above. A stream that ends in a marsh runs into one (`stream.pool`).
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
 - Leaves part at the camera: `part` in `dress()` (`src/gfx/shading.js`) thins a material out within
@@ -106,8 +107,6 @@ See README.md for the file map.
   three.js would otherwise give each material a copy of its own.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
   the canvas keeps an alpha channel that `src/gfx/finish.js` reads and then fills in.
-- `window.ardf.finish` holds `glow` and `grade` (0 turns either off): set them and `render()` to
-  compare a view with and without the last touches.
 - The HUD (`src/hud.js`, styles in `index.html`) writes to the page only when a value has changed: use
   its `text()` and `style()` helpers. It is sized in em from the window. `updateHud` runs in `update()`;
   the compass and map are drawn by `frame()`, so after stepping call `ardf.drawCompass()` and
@@ -119,8 +118,8 @@ See README.md for the file map.
   and `.onMenu`, `.onPaused`, `.onEither` (those two), `.onFinished` … mark what belongs to which. Beside
   it, one `.pane` at a time: `guide`, `keyTable`, `legend`, `settings` (`[data-pane=…]` opens it, Esc closes it).
   While a menu is up the HUD is hidden, all but its messages; one that is only about the running race
-  (`showToast(text, true)`) goes too. `ardf.begin(mode)` starts a race from any
-  of them without clicking; by hand it is `[data-start]`, `[data-new]`, `[data-again]`. On the start screen
+  (`showToast(text, true)`) goes too. `ardf.begin(mode)` starts or resumes a race
+  without clicking (on the result screen it loads a new course instead); by hand it is `[data-start]`, `[data-new]`, `[data-again]`. On the start screen
   `[data-start]` first looks at the course field (`takeCourse()`): with another course typed there it opens that
   one's start screen, with nonsense it says so, and neither starts a race. `begin()` does not look at the field.
 - Leaving the page pauses a running race: on `blur` of the window, and when the tab turns hidden. Only the
@@ -175,10 +174,11 @@ See README.md for the file map.
 
 ## Conventions
 
-- World generation is deterministic per seed: draw only from `rng` / `noise` in `src/config.js`.
+- World generation is deterministic per seed: draw only from `rng` / `noise` in `src/config.js`,
+  or from a source of its own made from the seed (`mulberry32(seed ^ …)`, as the pools do).
 - `src/world.js` is data only (no rendering); `src/scene.js` and `src/gfx/` draw it.
 - No image or model files: textures are painted in `src/gfx/textures.js`, shapes are built in code.
 - The installed Three.js is r188. Check `node_modules/three/src` before relying on an API from
-  memory (for example `PCFSoftShadowMap` no longer exists).
+  memory (for example `PCFSoftShadowMap` is still exported, but only gives a warning and `PCFShadowMap`).
 - Two modes must keep working: Arcade (assists) and Simulation (clock, compass and audio only:
   no signal meter, no on-air display, no position or found foxes on the map).
