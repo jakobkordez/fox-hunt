@@ -778,19 +778,22 @@ const tuftGeo = (() => {
   for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
   return g;
 })();
-// A bush of thicket brush is three tall cards round one middle and two low, wide ones across its foot. Each is
+// A bush of thicket brush is three tall cards round one middle and two low ones at its foot. Each is
 // twisted, its top edge turned against its foot, so that from no side is the whole of it seen edge-on, and leans its own
-// way. The low ones are twisted only a little: `dress()` takes out what is seen edge-on, and half a card gone leaves a straight cut.
+// way. The low ones are sprays that rise from the middle and lie far out to either side, so that they show leaves from above
+// as well, and the shader frays their edges. They are twisted only a little: `dress()` takes out what is seen edge-on, and
+// half a card gone leaves a straight cut.
 // The bush is lit as a rounded thing: bright on top and towards the sun.
-const BRUSH_FOOT = 1.85;         // how far the low cards reach across, next to the tall ones
+const BRUSH_FOOT = 1.85;         // how far across the low cards may reach, next to the tall ones
 const brushGeo = (() => {
   //  turn, twist, width, height, how far its top leans out, its tile, and whether that is turned over
-  const cards = [[0.2, 0.5, 1, 1, 0.16, 0, false], [1.3, -0.45, 1, 0.94, -0.2, 1, false], [2.35, 0.4, 1.05, 0.72, 0.24, 0, true], [0.75, 0.1, BRUSH_FOOT, 0.5, 0.2, 2, false], [2.2, -0.1, 1.7, 0.42, -0.22, 2, true]];
+  const cards = [[0.2, 0.5, 1, 1, 0.16, 0, false], [1.3, -0.45, 1, 0.94, -0.2, 1, false], [2.35, 0.4, 1.05, 0.72, 0.24, 0, true], [0.75, 0.22, 1.15, 0.42, 0.5, 2, false], [2.9, -0.22, 1.05, 0.36, 0.52, 2, true]];
   const g = mergeGeometries(cards.map(([turn, twist, wide, high, lean, tile, over]) => {
-    const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), p = card.attributes.position, uv = card.attributes.uv, n = card.attributes.normal, [l, b, r, t] = BRUSH_TILES[tile];
+    const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), p = card.attributes.position, uv = card.attributes.uv, n = card.attributes.normal, [l, b, right, t] = BRUSH_TILES[tile], r = tile === 2 ? (l + right) / 2 : right;      // a low card shows one half of its tile, the other one the other
     for (let k = 0; k < p.count; k++) {
       const up = p.getY(k), x = p.getX(k) * wide, a = turn + twist * (up - 0.5), u = over ? 1 - uv.getX(k) : uv.getX(k);
       uv.setXY(k, l + (r - l) * u, b + (t - b) * uv.getY(k));
+      if (tile === 2 && over) uv.setX(k, 1 - uv.getX(k));
       p.setXYZ(k, Math.cos(a) * x - Math.sin(turn) * lean * (up - 0.3), up * high, Math.sin(a) * x + Math.cos(turn) * lean * (up - 0.3));
       const out = new THREE.Vector3(p.getX(k) * 0.9, 0.75, p.getZ(k) * 0.9).normalize();
       n.setXYZ(k, out.x, out.y, out.z);
@@ -836,7 +839,12 @@ function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low =
   m.userData.tuft = { uFrom: { value: from }, uTo: { value: to }, uWide: { value: 1 }, uGrid: { value: grid } };
   m.onBeforeCompile = shader => {
     shader.uniforms.uClock = clock;
-    if (part) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal *= faceDirection;');      // brush is lit alike on both sides of a card
+    if (part) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal *= faceDirection;')      // brush is lit alike on both sides of a card
+      .replace('#include <alphatest_fragment>', /* glsl */`
+        // Its foot ends in tatters and not in a dark line, and so do the ends of the low growth (the lowest third of the picture, BRUSH_TILES, a half of it to a card).
+        float rim = vMapUv.y < 0.335 ? min(vMapUv.y, 0.5 - abs(fract(vMapUv.x * 2.0) - 0.5)) : vMapUv.y - 0.34;
+        if (rim < 0.25) diffuseColor.a *= smoothstep(-0.02, 0.02, rim - 0.07 - 0.12 * dressNoise(vMapUv * 34.0));
+        #include <alphatest_fragment>`);
     Object.assign(shader.uniforms, m.userData.tuft);      // numbers, not text: tufts that differ only in these share a shader
     shader.vertexShader = 'uniform float uClock, uFrom, uTo, uWide, uGrid;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
       #include <begin_vertex>
