@@ -5,7 +5,8 @@ See README.md for the file map.
 
 ## Running and checking
 
-- Dev server: `npm run dev` (port 5173, also the `fox-hunt` entry in `.claude/launch.json`).
+- Dev server: `npm run dev` (port 5173, also the `fox-hunt` entry in `.claude/launch.json`). An edit does not
+  reload the open page (`hmr: false` in `vite.config.js`): reload by hand to see a change.
 - **Always test with `?mute=1`** when loading the game in the built-in Browser pane, and close the
   tab when done. The game is all audio; the owner found unmuted test runs far too loud.
 - The Browser pane throttles animation frames when hidden, so do not time things with the frame
@@ -13,7 +14,8 @@ See README.md for the file map.
 - `window.ardf` exposes `CFG`, `S` (live state), `world`, `player`, `keys`, `bearings`, `begin(mode)`,
   `update(dt)`, `render()`, `renderStats()` (triangles and draw calls of the last frame), `stage`
   (scene, camera, renderer, sun, clouds), `plants` (`treeCount`, `speciesOf(tree)`, `shapeOf(tree)`),
-  `finish` (`glow`, `grade`: 0 and `render()` shows the view without it), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`.
+  `finish` (`glow`, `grade`: 0 and `render()` shows the view without it), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`,
+  `run` (`save()`, `saved()`, `clear()`).
 - `window.ardf.drawMap()` draws the map if anything on it has changed (`render()` does not call it).
   Anything new drawn over its base must also be listed in `mapShows()` in `src/map.js`, or it will not
   appear until something else changes.
@@ -154,7 +156,7 @@ See README.md for the file map.
   in a race, on those two screens, and wherever the settings are open; not on the result or failure screen.
 - Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `auto`, `volume`,
   `mouse` (times `CFG.mouseSens`), `receiver`, `keys`, `test`, `guide` (`seen` once How to play has been closed
-  or a race started; until then it stands open), and `<format>:<seed>:<mode>` for a best run. The browser
+  or a race started; until then it stands open), `run` (below), and `<format>:<seed>:<mode>` for a best run. The browser
   keeps them between test runs: clear what you changed, `foxhunt:test` above all.
 - The run in progress is saved as `foxhunt:run` (`src/run.js`): on a pause, when a fox is found, on `pagehide`, when the
   picture is lost, and every 5 s of a race. A page that opens the same seed and format comes up `paused` in it, in the saved mode
