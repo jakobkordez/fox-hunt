@@ -1,6 +1,8 @@
-// The on-screen instruments: clock, compass, receiver readouts, and the Arcade-only meters.
+// The on-screen instruments: clock, compass, receiver readouts, the list of keys, and the Arcade-only
+// meters. The page is only touched when a value has changed, and the compass is only redrawn when
+// it would look different.
 
-import { CFG, FOX_CODES, FOX_COLORS, seed, formatName, query, keepReceiver } from './config.js';
+import { CFG, FOX_CODES, FOX_COLORS, COURSE_COLOR, seed, formatName, query, keepReceiver } from './config.js';
 import { foxes, course } from './world.js';
 import { S, player } from './state.js';
 import { activeFox, antennaPattern, clock } from './receiver.js';
@@ -18,7 +20,7 @@ for (const b of document.querySelectorAll('#formats button')) {   // switching f
   b.classList.toggle('on', b.dataset.course === formatName);
   b.addEventListener('click', () => { if (b.dataset.course !== formatName) location.href = location.pathname + query(seed, S.mode, b.dataset.course); });
 }
-$('foxDots').innerHTML = foxes.map((f, i) => `<span class="dot" id="dot${i}" style="color:${f.color}"></span>`).join('');
+$('foxDots').innerHTML = foxes.map((f, i) => `<span class="chip dot" id="dot${i}" style="--fox:${f.color}">${i + 1}</span>`).join('');
 
 // Which receiver you carry changes nothing but what you see, so it can be swapped at any time.
 export function setReceiver(rx) {
@@ -35,16 +37,35 @@ export function showToast(text) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
 }
 
+const shown = {};                                    // what is on the screen now, by name
+const changed = (name, value) => shown[name] !== value && (shown[name] = value, true);
+const text = (id, value) => { if (changed(id, value)) $(id).textContent = value; };
+const style = (id, prop, value) => { if (changed(id + prop, value)) $(id).style.setProperty(prop, value); };
+
+// The list of keys is up for the start of a race.
+const KEYS_SECONDS = 25;
+const showKeys = on => { if (changed('keys', on)) $('keysHint').classList.toggle('show', on); };
+
 // Compass: the card turns so that N points north; the white mark at the top is where you are looking.
 // Arcade also draws the receiver's current antenna pattern over it, relative to your view.
-const cmp = $('compass'), cctx = cmp.getContext('2d');
+// It is drawn in a square of 248 units, whatever the number of pixels.
+const cmp = $('compass'), cctx = cmp.getContext('2d'), R = 124;
+const degrees = rad => ((rad * 180 / Math.PI) % 360 + 360) % 360;
+function sizeCompass() {
+  cmp.width = cmp.height = Math.max(1, Math.round(cmp.clientWidth * devicePixelRatio));
+  shown.compass = null;                              // a resized canvas is empty
+}
+addEventListener('resize', sizeCompass); sizeCompass();
 export function drawCompass() {
-  const W = cmp.width, R = W / 2;
-  cctx.clearRect(0, 0, W, W);
-  cctx.save(); cctx.translate(R, R);
-  cctx.fillStyle = 'rgba(14,20,14,.74)'; cctx.beginPath(); cctx.arc(0, 0, R - 4, 0, 7); cctx.fill();
-  cctx.strokeStyle = 'rgba(255,255,255,.6)'; cctx.lineWidth = 3; cctx.stroke();
-  if (S.mode === 'arcade') {
+  const arcade = S.mode === 'arcade';
+  const look = Math.round(degrees(player.yaw) * 4) + (arcade ? `/${Math.round(S.rxAngle * 200)}/${S.sense}` : '');
+  if (!changed('compass', look)) return;
+  const k = cmp.width / (2 * R);
+  cctx.setTransform(k, 0, 0, k, cmp.width / 2, cmp.width / 2);
+  cctx.clearRect(-R, -R, 2 * R, 2 * R);
+  cctx.fillStyle = 'rgba(11,17,12,.62)'; cctx.beginPath(); cctx.arc(0, 0, R - 3, 0, 7); cctx.fill();
+  cctx.strokeStyle = 'rgba(238,243,230,.45)'; cctx.lineWidth = 2; cctx.stroke();
+  if (arcade) {
     const rel = -S.rxAngle;                              // rod heading relative to the view
     cctx.beginPath();
     for (let a = 0; a <= 360; a += 4) {
@@ -52,44 +73,53 @@ export function drawCompass() {
       cctx.lineTo(Math.sin(phi) * r, -Math.cos(phi) * r);
     }
     cctx.closePath(); cctx.fillStyle = 'rgba(255,211,77,.3)'; cctx.fill();
-    cctx.strokeStyle = 'rgba(255,211,77,.9)'; cctx.lineWidth = 2; cctx.stroke();
+    cctx.strokeStyle = 'rgba(255,211,77,.9)'; cctx.lineWidth = 2.5; cctx.stroke();
   }
   cctx.save(); cctx.rotate(player.yaw);
-  cctx.strokeStyle = 'rgba(255,255,255,.85)';
   for (let i = 0; i < 36; i++) {
-    cctx.lineWidth = i % 9 === 0 ? 4 : 2;
-    cctx.beginPath(); cctx.moveTo(0, -(R - 8)); cctx.lineTo(0, -(R - (i % 9 === 0 ? 24 : i % 3 === 0 ? 18 : 13))); cctx.stroke();
+    const main = i % 9 === 0;
+    cctx.strokeStyle = main ? '#fff' : 'rgba(238,243,230,.6)'; cctx.lineWidth = main ? 4 : 2;
+    cctx.beginPath(); cctx.moveTo(0, -(R - 8)); cctx.lineTo(0, -(R - (main ? 22 : i % 3 === 0 ? 18 : 13))); cctx.stroke();
     cctx.rotate(Math.PI / 18);
   }
-  cctx.font = 'bold 24px system-ui, sans-serif'; cctx.textAlign = 'center'; cctx.textBaseline = 'middle';
+  cctx.font = '600 27px system-ui, "Segoe UI", sans-serif'; cctx.textAlign = 'center'; cctx.textBaseline = 'middle';
   ['N', 'E', 'S', 'W'].forEach((l, i) => {
-    cctx.save(); cctx.rotate(i * Math.PI / 2); cctx.fillStyle = i ? '#fff' : '#ff5a4d'; cctx.fillText(l, 0, -(R - 40)); cctx.restore();
+    cctx.save(); cctx.rotate(i * Math.PI / 2); cctx.fillStyle = i ? '#fff' : '#ff6a5c'; cctx.fillText(l, 0, -(R - 38)); cctx.restore();
   });
-  cctx.fillStyle = '#ff5a4d'; cctx.beginPath(); cctx.moveTo(0, -(R - 58)); cctx.lineTo(7, 0); cctx.lineTo(-7, 0); cctx.closePath(); cctx.fill();
-  cctx.fillStyle = '#e8e8e8'; cctx.beginPath(); cctx.moveTo(0, R - 58); cctx.lineTo(7, 0); cctx.lineTo(-7, 0); cctx.closePath(); cctx.fill();
+  for (const [color, side] of [['#ff6a5c', -1], ['#eef3e6', 1]]) {       // the needle
+    cctx.fillStyle = color; cctx.beginPath(); cctx.moveTo(0, side * (R - 58)); cctx.lineTo(6, 0); cctx.lineTo(-6, 0); cctx.closePath(); cctx.fill();
+  }
   cctx.restore();
   cctx.fillStyle = '#fff'; cctx.beginPath(); cctx.moveTo(0, -(R - 20)); cctx.lineTo(9, -(R - 2)); cctx.lineTo(-9, -(R - 2)); cctx.closePath(); cctx.fill();
-  cctx.restore();
 }
 
 const GROUND = { gravel: 'Road', dirt: 'Path', grass: 'Open ground', forest: 'Forest', fern: 'Ferns', thicket: 'Thicket', marsh: 'Marsh', water: 'Stream' };
 export function updateHud(rx) {
-  const on = activeFox(), deg = Math.round((((-player.yaw * 180 / Math.PI) % 360) + 360) % 360) % 360;
-  $('time').textContent = fmt(Math.max(0, clock() - S.raceStart));      // the race starts a moment after the button is pressed
-  $('heading').textContent = `${String(deg).padStart(3, '0')}° ${CARDINALS[Math.round(deg / 45) % 8]}`;
-  $('gain').textContent = `${S.gainDb > 0 ? '+' : ''}${S.gainDb} dB`;
-  $('freq').textContent = S.channel === 'foxes' ? '3.550 MHz · foxes' : '3.600 MHz · finish beacon';
-  $('senseTag').classList.toggle('on', S.sense);
-  $('senseTag').textContent = S.senseDir === 1 ? 'SENSE · loud ahead' : 'SENSE · loud behind';
-  $('onair').innerHTML = S.channel === 'beacon'
-    ? `<b style="color:#ff7ad1">Finish beacon</b> · MO · continuous`
-    : `<b style="color:${FOX_COLORS[on.index]}">Fox ${on.index + 1}</b> · ${FOX_CODES[on.index]} · ${Math.ceil(on.remaining)} s`;
+  const time = Math.max(0, clock() - S.raceStart), deg = Math.round(degrees(-player.yaw)) % 360;      // the race starts a moment after the button is pressed
+  text('time', fmt(time));
+  showKeys(time < KEYS_SECONDS);
+  text('heading', `${String(deg).padStart(3, '0')}° ${CARDINALS[Math.round(deg / 45) % 8]}`);
+  text('gain', `${S.gainDb > 0 ? '+' : ''}${S.gainDb} dB`);
+  style('gainMark', 'transform', `translateX(${(S.gainDb - CFG.gainMin) / (CFG.gainMax - CFG.gainMin) * 100}%)`);
+  const beacon = S.channel === 'beacon';
+  text('freq', beacon ? '3.600 MHz' : '3.550 MHz');
+  text('tuned', beacon ? 'finish beacon' : 'foxes');
+  if (changed('sense', S.sense)) $('senseTag').classList.toggle('on', S.sense);
+  if (S.sense) text('senseTag', S.senseDir === 1 ? 'SENSE · loud ahead' : 'SENSE · loud behind');
+  if (S.mode !== 'arcade') return;                   // the rest is Arcade's, and hidden in Simulation
+
+  const on = activeFox();
+  text('airChip', beacon ? 'B' : String(on.index + 1));
+  style('airChip', '--fox', beacon ? COURSE_COLOR : FOX_COLORS[on.index]);
+  text('airName', beacon ? 'Beacon · MO' : `Fox ${on.index + 1} · ${FOX_CODES[on.index]}`);
+  text('airTime', beacon ? 'continuous' : `${Math.ceil(on.remaining)} s`);
   const db = 20 * Math.log10(Math.max(rx.level, 1e-4));           // -40 … 0 dB on the bar
-  $('meter').style.width = Math.max(0, Math.min(100, (db + 40) / 40 * 100)) + '%';
-  $('stamina').style.width = S.stamina * 100 + '%';
-  $('stamina').style.background = S.exhausted ? '#e0573d' : '#7fd67f';
+  style('meter', 'transform', `scaleX(${Math.round(Math.max(0, Math.min(1, (db + 40) / 40)) * 200) / 200})`);
+  style('stamina', 'transform', `scaleX(${Math.round(S.stamina * 200) / 200})`);
+  style('stamina', 'background', S.exhausted ? '#e0573d' : '#7fd67f');
   // what is underfoot and how fast it runs, against open forest
   const ground = surfaceAt(player.x, player.z), pace = Math.round(ground.speed * 100);
-  $('ground').textContent = `${GROUND[ground.name]} · ${pace}% pace`;
-  $('ground').style.color = pace < 75 ? '#ff9a6b' : pace < 100 ? '#ffd34d' : '';
+  text('groundName', GROUND[ground.name]);
+  text('pace', `${pace}% pace`);
+  style('ground', 'color', pace < 75 ? '#ff9a6b' : pace < 100 ? '#ffd34d' : '');
 }
