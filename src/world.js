@@ -660,7 +660,8 @@ export const POOL = { depth: 0.24, under: 0.04, shore: 1.3 };     // how deep th
 const poolIndex = new PointIndex(10);
 {
   const roll = mulberry32((seed ^ 0x51ed270b) >>> 0);
-  // Null where the ground around tilts too much to hold water.
+  const dry = [...boulders, ...foxes, beacon];     // a pool gives way to what was there before it: its water reaches out to about 1.2 (as poolReach() counts), at most
+  // Null where the ground around tilts too much to hold water, and where one of those would stand in it.
   const add = (x, z, rx, rz, turn, tilt = 0.3) => {
     const cos = Math.cos(turn), sin = Math.sin(turn);
     let low = Infinity, high = -Infinity;
@@ -669,6 +670,12 @@ const poolIndex = new PointIndex(10);
       low = Math.min(low, h); high = Math.max(high, h);
     }
     if (high - low > tilt) return null;
+    if (dry.some(p => {
+      const dx = p.x - x, dz = p.z - z;
+      if (dx * dx + dz * dz > 40) return false;
+      const u = (dx * cos + dz * sin) / rx, v = (dz * cos - dx * sin) / rz;
+      return u * u + v * v < 1.2;
+    })) return null;
     const pool = { x, z, rx, rz, cos, sin, level: low - POOL.under, depth: POOL.depth };
     pools.push(pool); poolIndex.add(x, z, pool);
     return pool;

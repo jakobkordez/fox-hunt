@@ -82,7 +82,7 @@ const place = p => `${p.x.toFixed(1)},${p.z.toFixed(1)}`;
 for (const name of ['start', 'finish', 'beacon', 'foxes']) hashes[name].at = pieces[name].filter(p => typeof p === 'object').map(place).join('  ');   // for people to read
 
 // ── rules every course keeps ──
-const { foxes, start, finish, trailEdge, groundAt } = world;
+const { foxes, start, finish, beacon, trailEdge, groundAt } = world;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const onMap = p => Math.abs(p.x) <= HALF && Math.abs(p.z) <= HALF;
 const rule = (name, ok, text) => { if (!ok) problems.push({ rule: name, text }); };
@@ -98,6 +98,13 @@ foxes.forEach((f, i) => {
     rule('foxes apart', d > FORMAT.foxApart, `${f.code} and ${g.code} are ${d.toFixed(1)} m apart, less than ${FORMAT.foxApart} m`);
   }
 });
+// Nothing that was set down before the marsh pools stands in one.
+for (const [name, list] of Object.entries({ boulder: world.boulders, fox: foxes, beacon: [beacon], start: [start], finish: [finish] }))
+  for (const p of list) rule('nothing in a pool', !world.poolAt(p.x, p.z), `${name} in a pool at ${place(p)}`);
+for (const b of world.blocks) for (const s of [-1, 0, 1]) for (const t of [-1, 0, 1]) {      // corners, walls and middle
+  const lx = s * b.hw, lz = t * b.hd, x = b.x + lx * b.cos + lz * b.sin, z = b.z - lx * b.sin + lz * b.cos;
+  rule('nothing in a pool', !world.poolAt(x, z), `a building or stand in a pool at ${place({ x, z })}`);
+}
 // A stream is open water or it runs under a trail; what counts as water to step in is never the dry trail above or beside it.
 for (const pts of world.streams) pts.forEach((p, i) => {
   if (!p.under) rule('streams open', groundAt(p.x, p.z) < p.y + 0.1, `the ground is ${(groundAt(p.x, p.z) - p.y).toFixed(2)} m above the water at ${place(p)}`);
