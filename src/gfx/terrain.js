@@ -384,9 +384,10 @@ function water(running) {
           bed *= 0.8 + 3.0 * net * net * vBody.x;
           float calm = min(vBody.w, 1.0);
           diffuseColor.rgb = mix(bed, diffuseColor.rgb, max(calm, 1.0 - exp(-1.0 * vBody.x * vBody.x / max(down, 0.2))));
-          if (vBody.y > 0.0) {                      // broken water: threads drawn out along the stream, that merge as there is more of it
-            threads *= texture2D(uFoam, vWater * vec2(4.3, 1.9) + vec2(0.4, -uFlow * 1.4)).r;
-            white = smoothstep(0.7 - 0.3 * vBody.y, 1.1 - 0.3 * vBody.y, threads) * min(1.0, vBody.y * 3.0) * 0.75;
+          if (vBody.y > 0.0) {                      // broken water: froth of large and small flecks that run with the stream, gathered in places that stay where they are
+            float froth = 0.5 * threads + 0.5 * texture2D(uFoam, vWater * vec2(3.4, 1.7) + vec2(0.4 + 0.12 * threads, -uFlow * 1.4)).r;
+            float here = vBody.y * (0.3 + 0.8 * smoothstep(-0.2, 0.35, ragged));
+            white = smoothstep(1.0 - here, 1.7 - 0.85 * here, froth) * smoothstep(0.0, 0.3, vBody.y) * film * 0.8;
           }` : ''}
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.78, 0.78), white);
           diffuseColor.a = opacity * edge * mix(mix(0.97, ${running ? '0.8' : 'mix(0.3, 0.85, vBody.x)'}, down * down), 1.0, white);
@@ -478,9 +479,11 @@ function stillness(pool, at) {
       const [nx, nz] = across[i];
       const ends = Math.min(1, i / 2.5, pts.pool ? 1 : (n - 1 - i) / 4);      // a stream fades out where it ends
       const still = pts.pool ? stillness(pts.pool, p) : 0;             // and into the sheet of its pool if it has one
-      const fall = (pts[Math.max(0, i - 2)].y - pts[Math.min(n - 1, i + 2)].y) / 6;
-      const below = p.under ? 0 : [1, 2, 3].find(k => pts[i - k]?.under) ?? 0;                 // how many points below a drain
-      const white = Math.max(below ? 0.95 - below * 0.25 : 0, p.ford ? 0.3 : 0, Math.max(0, Math.min(0.6, (fall - 0.17) / 0.3)));
+      const drop = (a, b) => (pts[Math.max(0, i + a)].y - pts[Math.min(n - 1, i + b)].y) / (b - a) / 1.5, fall = drop(-2, 2), here = drop(-1, 1);
+      const below = p.under ? 0 : [1, 2, 3, 4].find(k => pts[i - k]?.under) ?? 0;              // how many points below a drain
+      // White where the bed steepens, most of all just below a step, where the quick water runs into the slower; hardly any on a ford.
+      const steep = Math.max(0, Math.min(0.55, (here - 0.15) / 0.5)), step = Math.max(0, Math.min(0.6, (drop(-2, 0) - drop(0, 2) - 0.04) * 3.5));
+      const white = Math.max(below ? 0.95 - below * 0.2 : 0, Math.min(0.9, steep + step) * (p.ford ? 0.3 : 1));
       const stony = Math.max(0, Math.min(1, 0.38 + fall * 5 + (noise(p.x / 9 + 71, p.z / 9 + 37) - 0.5) * 1.6 + (p.ford ? 0.5 : 0))), row = pos.length / 3;
       for (const k of ACROSS) {
         const s = Math.abs(k) * edges[k < 0 ? 1 : 0][i] * Math.sign(k), x = p.x + nx * s, z = p.z + nz * s, deep = Math.max(0, Math.min(1, (p.y - drawnAt(x, z)) / CHANNEL.water));

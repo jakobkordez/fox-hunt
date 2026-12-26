@@ -91,6 +91,10 @@ See README.md for the file map.
 - Streams run in a channel cut by the same code that benches the trails (end of `src/world.js`).
   Each stream point has `bed`, `y` (water level), `under` and `ford`; `world.crossings` lists where
   a stream meets a trail (`pipe` under a road, `slab` drain under a path, `ford` on a small path).
+- A drain's mouths (`a`, `b` of a crossing, with the way `out` each faces) stand where the ground as drawn is down on the stream's bed,
+  further out than the points marked `under`; one is null where the stream rises right at the trail (2 in some 3500). `npm test` holds
+  every mouth against the ground's mesh ("no drain is buried"). `src/gfx/crossings.js` roofs the drain back to where the bank covers it.
+- The foam's amount is the second number of the `water` attribute (`white` in `src/gfx/terrain.js`): steep places, below a step, below a drain.
 - A stream's line is put right only after everything that keeps away from streams has its place ("The streams' lines and ends"
   in `src/world.js`): steps are smoothed and ends cut back from trails. `streamDist` is then the new line and `laidDist` the
   first one, which later planting must ask, or trees move. One without room for a pool in its marsh is led on to one (`leadOn()`).
@@ -102,7 +106,7 @@ See README.md for the file map.
   are painted by the water's own shader. Water has no `dress()`: it reads the canopy map itself, above the water
   and along the mirrored line of sight (woods are mirrored dark). The fourth number of its `water` attribute
   (`stillness()`) calms a stream over its last metres before a pool, so that the two meet without a line.
-- Plants of the banks (`src/gfx/banks.js`) are laid a 60 m square a frame as you come near, like the forest floor.
+- Plants of the banks (`src/gfx/banks.js`) grow in clumps, thick inside bends and on flat banks, none on steep ones. They are laid a 60 m square a frame as you come near, like the forest floor.
 - Marsh pools are hollows in the same pass (`world.pools`: an ellipse and a water `level` each;
   `poolAt(x, z)`). They draw from a random source of their own, so adding or changing them
   moves nothing else a seed gives but what is named at `npm test` above. A stream that ends in a marsh runs into one (`stream.pool`).

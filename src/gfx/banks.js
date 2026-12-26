@@ -31,20 +31,28 @@ const free = (x, z) => Math.abs(x) < HALF + 60 && Math.abs(z) < HALF + 60 && tra
 function growing({ key, runs, pools }) {
   const r = mulberry32((seed ^ 0x3b9d1f27 ^ Math.imul(key + 4096, 73856093)) >>> 0), plants = [];
   // `y` is the level of the water there. Rushes and sedge may stand in its edge, the others only beside it.
-  const plant = (kind, x, z, y) => {
-    const size = r(), turn = r() * 6.283, hue = r();
+  const plant = (kind, x, z, y, size = r()) => {
+    const turn = r() * 6.283, hue = r();
     if (!free(x, z)) return;
     const ground = groundAt(x, z);
     if (y - ground <= (kind < 2 ? 0.07 : -0.02)) plants.push({ kind, x, y: ground - 0.03, z, size, turn, hue });
   };
   for (const [a, p, b] of runs) {
     const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
-    for (const side of [-1, 1]) for (let n = 0; n < 3; n++) {
-      const along = (r() - 0.5) * 1.5, off = side * (1.15 + r() * r() * 1.1), x = p.x + nx * off + nz * along, z = p.z + nz * off - nx * along, roll = r();
-      // in stands with bare bank between them, and one kind for some metres at a time
-      if (roll > (noise(x / 6 + 310, z / 6 + side * 9 + 170) - 0.34) * 2.4) continue;
+    const bend = ((p.x - a.x) * (b.z - p.z) - (p.z - a.z) * (b.x - p.x)) / (l * l / 4);      // how sharply it turns here, more than 0 towards the side (nx, nz)
+    for (const side of [-1, 1]) {
+      const along = (r() - 0.5) * 1.5, off = side * (1.2 + r() * r() * 1.2), x = p.x + nx * off + nz * along, z = p.z + nz * off - nx * along, roll = r();
+      // In drifts with bare bank between them: thick on the inside of a bend and where the bank is flat, none where it is cut steep.
+      const slope = (groundAt(p.x + nx * side * 2.1, p.z + nz * side * 2.1) - groundAt(p.x + nx * side * 0.9, p.z + nz * side * 0.9)) / 1.2;
+      const thick = Math.max(0.15, (noise(x / 6 + 310, z / 6 + side * 9 + 170) - 0.25) * 2.6 + Math.max(-0.3, Math.min(0.4, bend * side * 1.6))) * Math.max(0, Math.min(1, 1.6 - slope * 1.4));
+      if (roll > thick) continue;
+      // One kind for some metres at a time, in a clump: large in its middle, small and scattered at its rim, longer along the water than across.
       const what = noise(x / 11 + 23, z / 11 + 400), wood = vegClass(x, z) !== 0;
-      plant(wood ? (what > 0.55 ? BUTTERBUR : roll < 0.12 ? MARIGOLD : SEDGE) : what > 0.6 ? SEDGE : what > 0.4 || marshAt(x, z) ? RUSH : MARIGOLD, x, z, p.y);
+      const kind = wood ? (what > 0.52 ? BUTTERBUR : roll < 0.07 ? MARIGOLD : SEDGE) : what > 0.6 ? SEDGE : what > 0.4 || marshAt(x, z) ? RUSH : MARIGOLD;
+      for (let n = 0, many = 4 + Math.floor(r() * 4 + Math.min(1, thick) * 5); n < many; n++) {
+        const t = r() * 6.283, d = n ? 0.25 + r() * 0.75 : 0, u = Math.cos(t) * d * 0.95, v = Math.sin(t) * d * 0.55;
+        plant(kind, x + nz * u + nx * v, z - nx * u + nz * v, p.y, Math.max(0, 1 - d * 0.9 + (r() - 0.5) * 0.4) - 0.25);
+      }
     }
   }
   // Round a pool, in the sedge that grows in all the marsh: a few marigolds and clumps of rush at its shore.

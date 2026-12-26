@@ -158,6 +158,19 @@ for (const pts of world.streams) if (pts.endsInMarsh) rule('streams end in water
 // The trails as drawn lie on the ground as drawn (see trails.js).
 const FLOATS = 0.08, lies = await trailsOffGround(world);
 if (lies) rule('no trail floats', Math.abs(lies.off) <= FLOATS, `a trail is ${Math.abs(lies.off).toFixed(2)} m ${lies.off < 0 ? 'under' : 'above'} the ground at ${place(lies)}`);
+// A drain's mouths are clear of earth: there, and a step out from it, the ground as drawn is down on the stream's bed.
+const bedNear = (x, z) => {
+  let best = { d: Infinity, bed: 0 };
+  for (const pts of world.streams) for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dz = b.z - a.z, f = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(a.x + dx * f - x, a.z + dz * f - z);
+    if (d < best.d) best = { d, bed: a.bed + (b.bed - a.bed) * f };
+  }
+  return best.bed;
+};
+if (lies) for (const c of world.crossings) if (c.kind !== 'ford') for (const m of [c.a, c.b]) if (m) for (const step of [0, 0.2, 0.4]) {
+  const x = m.x + m.out[0] * step, z = m.z + m.out[1] * step, high = lies.groundAsDrawn(x, z) - bedNear(x, z);
+  rule('no drain is buried', high < 0.1, `the ground is ${high.toFixed(2)} m above the bed at the mouth of the ${c.kind} drain at ${place(m)}`);
+}
 // New world data must not slip past this test unseen.
 const used = new Set([...Object.values(pieces), world.start, world.finish, world.beacon, world.startHeading, world.course, world.heightRange, world.trails, world.streams, world.foxes]);
 for (const [name, v] of Object.entries(world))

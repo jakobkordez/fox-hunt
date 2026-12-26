@@ -13,7 +13,8 @@ const STAND_INS = {
 };
 const urlOf = name => 'data:text/javascript,' + encodeURIComponent(STAND_INS[name]);
 
-// How far the trails are off the ground, at the worst: { off (metres; more than 0 is above it), x, z }, or
+// How far the trails are off the ground, at the worst: { off (metres; more than 0 is above it), x, z }, with
+// `groundAsDrawn(x, z)`, the height of the ground's own triangles, for other rules to ask; or
 // null on a version of Node that cannot put in the stand-ins (before 22.15).
 export async function trailsOffGround({ GRID, EXT }) {
   if (!nodeModule.registerHooks) return null;
@@ -48,8 +49,8 @@ export async function trailsOffGround({ GRID, EXT }) {
       const w = [a / N, b / N, (N - a - b) / N], [x, y, z] = [0, 1, 2].map(k => t.reduce((sum, v, n) => sum + p[v * 3 + k] * w[n], 0));
       const off = y - TRAIL_LIFT - groundAsDrawn(x, z);
       if (!(Math.abs(off) <= Math.abs(worst.off))) worst = { off, x, z };       // a NaN counts as the worst too
-      if (off !== off) return worst;
+      if (off !== off) return { ...worst, groundAsDrawn };
     }
   }
-  return worst;
+  return { ...worst, groundAsDrawn };
 }
