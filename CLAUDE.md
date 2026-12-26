@@ -56,6 +56,9 @@ See README.md for the file map.
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
 - The wind is `gustAt(x, z, t)` in `src/gfx/shading.js`, once in JS and once in GLSL with the same
   numbers: change both (`npm run check:shaders` compares them). In a shader, `windIn(instanceMatrix)` is its direction for a turned copy.
+- The forest floor's litter (`src/gfx/floor.js`) is laid square by square as you come near, one square
+  a layer a frame, and stays laid; `render()` some 40 times after a jump, as for the grass. What lies
+  where follows the trees: `speciesOf`, and `soilAt` (`src/world.js`) for the colour of the ground.
 - `window.ardf.life` (`src/gfx/life.js`) moves the leaves, butterflies and birds on without waiting:
   `life.step(seconds)`, then `render()`; `life.counts` says what is alive, `life.meshes` hides a kind.
   Midges and wind run on the wall clock in the shaders: replace `performance.now` in the page to

@@ -436,6 +436,9 @@ export function vegClass(x, z) {
 }
 // Fern patches: knee-high undergrowth in the forest that slows you a little.
 export const fernNoise = (x, z) => noise(x / 60 + 700, z / 60 + 800) > 0.7;
+// What the soil is like, from rich (0) to poor (1). It decides which trees grow where (speciesOf in
+// gfx/plants.js), and so what lies on the ground under them.
+export const soilAt = (x, z) => noise(x / 90 + 900, z / 90 + 950);
 export const fernAt = (x, z) => fernNoise(x, z) && vegClass(x, z) === 1 && !marshAt(x, z);
 
 lap('world: vegetation');

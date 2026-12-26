@@ -523,4 +523,50 @@ const ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t);
 export const roundShade = shadeMap((x, y) => Math.pow(ease(1 - Math.hypot(x, y)), 1.6));
 export const boxShade = shadeMap((x, y) => ease((1 - Math.abs(x)) / 0.26) * ease((1 - Math.abs(y)) / 0.26));
 
+// ── what lies on the forest floor, seen from above: four tiles, two by two. Painted last, so that
+// everything before it draws the same numbers from `rnd` as it always has.
+// [0] a scatter of beech leaves  [1] of oak leaves  [2] needles, twigs and flakes of bark  [3] a cushion of moss ──
+const FLOOR_T = 512;
+export const floorScatter = finish(makeCanvas(FLOOR_T * 2, ctx => {
+  const T = FLOOR_T, tile = (n, paint) => { ctx.save(); ctx.translate((n % 2) * T, Math.floor(n / 2) * T); ctx.beginPath(); ctx.rect(0, 0, T, T); ctx.clip(); paint(); ctx.restore(); };
+  const spot = (reach = 0.44) => { const a = rnd() * 6.283, r = rnd() * T * reach; return [T / 2 + Math.cos(a) * r, T / 2 + Math.sin(a) * r]; };      // thickest in the middle
+  const leaves = (count, len, wide, hue, lobes) => {
+    for (let i = 0; i < count; i++) {
+      const [x, y] = spot(0.47), l = len * (0.75 + rnd() * 0.5), w = wide * (0.6 + rnd() * 0.5), h = hue[0] + rnd() * (hue[1] - hue[0]), light = 25 + rnd() * 27;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rnd() * 6.283);
+      for (const [dx, tone, side] of [[2, light * 0.5, 0], [0, light, 0], [0, light + 8, 1]]) {        // its shadow, the leaf, and the half that catches the light
+        ctx.fillStyle = strokeColour(h, side ? 32 : 36, tone);
+        ctx.beginPath(); ctx.moveTo(-l / 2 + dx, dx);
+        const edge = s => { for (let k = 1; k <= 8; k++) { const f = k / 8, out = Math.sin(f * 3.1416) * w * (lobes && k % 2 ? 0.62 : 1); ctx.lineTo(-l / 2 + f * l + dx, s * out / 2 + dx); } };
+        edge(1);
+        if (side) ctx.closePath(); else { ctx.lineTo(l / 2 + dx, dx); ctx.moveTo(-l / 2 + dx, dx); edge(-1); }
+        ctx.fill();
+      }
+      ctx.strokeStyle = strokeColour(h - 6, 34, light * 0.5); ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-l * 0.62, 0); ctx.lineTo(l * 0.45, 0); ctx.stroke();
+      ctx.restore();
+    }
+  };
+  tile(0, () => leaves(150, 31, 19, [30, 44], false));
+  tile(1, () => leaves(85, 42, 27, [33, 47], true));
+  tile(2, () => {
+    ctx.lineCap = 'round';
+    const line = (len, width, hue, lo, hi, bend) => {
+      const [x, y] = spot(0.4), a = rnd() * 6.283, l = len * (0.6 + rnd() * 0.8), c = Math.cos(a) * l / 2, s = Math.sin(a) * l / 2, b = (rnd() - 0.5) * bend;
+      ctx.strokeStyle = strokeColour(hue + rnd() * 10, 28, lo + rnd() * (hi - lo)); ctx.lineWidth = width * (0.7 + rnd() * 0.6);
+      ctx.beginPath(); ctx.moveTo(x - c, y - s); ctx.quadraticCurveTo(x - s * b, y + c * b, x + c, y + s); ctx.stroke();
+    };
+    for (let i = 0; i < 760; i++) line(36, 2, 25, 14, 36, 0.6);
+    for (let i = 0; i < 11; i++) line(120, 5.5, 24, 14, 34, 0.5);
+    for (let i = 0; i < 22; i++) { const [x, y] = spot(); ctx.fillStyle = strokeColour(26 + rnd() * 10, 24, 16 + rnd() * 16); ctx.beginPath(); ctx.ellipse(x, y, 5 + rnd() * 6, 3 + rnd() * 3, rnd() * 3.14, 0, 6.283); ctx.fill(); }
+  });
+  tile(3, () => {
+    for (let i = 0; i < 2300; i++) {                   // tufts, the later ones on top and lighter
+      const [x, y] = spot(0.46), f = i / 2300;
+      ctx.fillStyle = strokeColour(72 + rnd() * 24, 40 + rnd() * 16, 13 + f * 14 + rnd() * 10);
+      ctx.beginPath(); ctx.ellipse(x, y, 4 + rnd() * 8, 3 + rnd() * 4, rnd() * 3.14, 0, 6.283); ctx.fill();
+    }
+  });
+}), { repeat: false });
+
 lap('textures');

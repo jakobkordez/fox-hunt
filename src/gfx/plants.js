@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
-import { groundAt, heightRange, vegClass, marshAt, fernNoise, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
+import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
 import { scene, clock, renderer, warmUp, warmShadows } from './stage.js';
 import { treeAtlas, atlasTile, grassTuft, hayTuft, flowerTuft, sedgeTuft, herbTop, brushTuft, fernFrond } from './textures.js';
 import { instances } from './instancing.js';
@@ -15,7 +15,7 @@ const rnd = mulberry32(4711);                    // shapes only; nothing here af
 const col = hex => new THREE.Color(hex);
 
 // Give a geometry one colour per vertex, from a function of the vertex position.
-function paint(geo, shade) {
+export function paint(geo, shade) {
   const p = geo.attributes.position, c = new Float32Array(p.count * 3), out = new THREE.Color();
   for (let i = 0; i < p.count; i++) { shade(out, p.getX(i), p.getY(i), p.getZ(i)); c[i * 3] = out.r; c[i * 3 + 1] = out.g; c[i * 3 + 2] = out.b; }
   geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
@@ -29,7 +29,7 @@ const flatTint = (geo, hex) => { const k = col(hex); return paint(geo, out => ou
 // A round stem from one point to another. It carries the bark tile once every `span` metres,
 // turned over each time so the joins match.
 const UP = new THREE.Vector3(0, 1, 0);
-function stem(from, to, r0, r1, shade, { tile = 2, span = 2, sides = 7 } = {}) {
+export function stem(from, to, r0, r1, shade, { tile = 2, span = 2, sides = 7 } = {}) {
   const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), len = a.distanceTo(b);
   const rings = Math.max(1, Math.round(len / span)), g = new THREE.CylinderGeometry(r1, r0, len, sides, rings, true);
   const p = g.attributes.position, uv = g.attributes.uv;
@@ -368,7 +368,7 @@ export function speciesOf(t) {
   }
   if ((streamDist(x, z) < 10 || marshAt(x, z)) && roll < 0.7) return 'willow';
   if (roll > 0.982) return 'snag';
-  const ground = noise(x / 90 + 900, z / 90 + 950) + (t.sat - 0.5) * 0.35;      // rich to poor
+  const ground = soilAt(x, z) + (t.sat - 0.5) * 0.35;      // rich to poor
   const mix = noise(x / 60 + 500, z / 60 + 550) + (t.hue - 0.5) * 0.3;
   const high = (groundAt(x, z) - heightRange.min) / (heightRange.max - heightRange.min);
   if (ground < 0.44) return roll < 0.1 ? 'birch' : mix > 0.56 ? 'oak' : 'beech';
