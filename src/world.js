@@ -508,8 +508,119 @@ function easeClimb(pts, type, open) {                // `open`: a dead end, whic
       pts = evenOut(fine, type ? 4 : 6);
     }
   }
+  pts = layAnew(pts, type);
   for (const p of pts) laid.add(p.x, p.z, null);
   return pts;
+}
+// Where a trail still comes out too steep, it is laid once more over that stretch the way a builder would do it: in
+// long legs aslant the slope, with a hairpin where one is needed, wherever that leads. The line easeClimb() finds can
+// only go on towards its end, and the corners of a quick zigzag are eased away again; this one is looked for among all
+// ways over a net of places, and knows which way it is heading.
+const GRADE = { most: [0.27, 0.4, 0.42], over: 10, wall: 0.45, reach: 130, room: 90, cell: 7 };    // the steepest a road, a path and a small path may be over so many metres; how steep the ground between the arms of a bend (pinch()); metres of trail laid anew to either side of a steep stretch, and of land looked at round it
+const HEADINGS = [[1, 0], [2, 1], [1, 1], [1, 2], [0, 1], [-1, 2], [-1, 1], [-2, 1], [-1, 0], [-2, -1], [-1, -1], [-1, -2], [0, -1], [1, -2], [1, -1], [2, -1]];
+const TURNS = [[0, 0], [1, 1], [-1, 1], [2, 5], [-2, 5], [3, 16], [-3, 16], [6, 34], [-6, 34], [7, 38], [-7, 38]];       // by how many headings a trail may turn at a place, and what that costs in metres: the last four are hairpins
+function steepest(pts) {                           // the steepest `over` metres of a line: { g, i, j }
+  const n = pts.length, along = new Float64Array(n), h = new Float64Array(n), worst = { g: 0, i: 0, j: 0 };
+  for (let i = 0; i < n; i++) { h[i] = baseAt(pts[i].x, pts[i].z); if (i) along[i] = along[i - 1] + dist(pts[i - 1], pts[i]); }
+  for (let i = 0, j = 0; i < n; i++) {
+    while (j < n - 1 && along[j] - along[i] < GRADE.over - 0.01) j++;
+    const s = along[j] - along[i];
+    if (s < GRADE.over - 0.01) break;
+    const g = Math.abs(h[j] - h[i]) / s;
+    if (g > worst.g) { worst.g = g; worst.i = i; worst.j = j; }
+  }
+  return worst;
+}
+// Does a line come back to within `gap` metres of itself?
+const meetsItself = (pts, gap) => pts.some((p, i) => { for (let j = i + 25; j < pts.length; j += 2) if (within(p.x, p.z, pts[j], gap)) return true; return false; });
+// How steep the ground is made between the two arms of a bend, at the worst: the trail is level from side to side, so where it
+// turns back on itself more tightly than it is wide, and climbs, its inner edge is a wall.
+function pinch(pts, half) {
+  let worst = 0;
+  const wide = 2 * half + 2.7, h = pts.map(p => baseAt(p.x, p.z));
+  for (let i = 0; i < pts.length; i++) for (let j = i + 4; j < Math.min(pts.length, i + 26); j++) {
+    const d = dist(pts[i], pts[j]);
+    if (d < wide && d < 0.7 * (j - i)) worst = Math.max(worst, Math.abs(h[i] - h[j]) / Math.max(d, 1));
+  }
+  return worst;
+}
+function layAnew(pts, type) {
+  let worst = steepest(pts);
+  for (let pass = 0; pass < 4 && worst.g > GRADE.most[type]; pass++) {
+    const from = Math.max(0, worst.i - GRADE.reach), to = Math.min(pts.length - 1, worst.j + GRADE.reach), way = hairpins(pts, from, to, type);
+    if (!way) break;
+    let best = null;
+    for (const wide of [6, 4, 2]) {
+      const line = evenOut([...pts.slice(0, from), ...way, ...pts.slice(to + 1)].map(p => ({ x: p.x, z: p.z })), wide), now = steepest(line);
+      if (pinch(line, TRAIL_TYPES[type].half) > Math.max(GRADE.wall, pinch(pts, TRAIL_TYPES[type].half)) || meetsItself(line, 2 * TRAIL_TYPES[type].half + 4)) continue;
+      if (!best || now.g < best.now.g - 0.01) best = { line, now };
+      if (now.g <= GRADE.most[type]) break;
+    }
+    if (!best || best.now.g > worst.g - 0.005) break;
+    pts = best.line; worst = best.now;
+  }
+  return pts;
+}
+function hairpins(pts, from, to, type) {
+  const a = pts[from], b = pts[to], len = dist(a, b);
+  if (len < 3 * GRADE.cell) return null;
+  // The net lies along the line from a to b, so that both are places of it.
+  const du = len / Math.round(len / GRADE.cell), ux = (b.x - a.x) / len * du, uz = (b.z - a.z) / len * du, out = Math.ceil(GRADE.room / du), nu = Math.round(len / du) + 2 * out + 1, nv = 2 * out + 1;
+  const px = (u, v) => a.x + ux * (u - out) - uz * (v - out), pz = (u, v) => a.z + uz * (u - out) + ux * (v - out), high = new Float64Array(nu * nv).fill(NaN), dear = new Float64Array(nu * nv), slope = new Float64Array(nu * nv);
+  const near = cabins.map(c => { const own = Math.min(dist(a, c), dist(b, c)); return { x: c.x, z: c.z, r: own > HOMESTEAD + 1 ? HOMESTEAD : own - 0.6 }; });
+  const look = (u, v) => {                         // the height of a place, and what a metre there costs besides
+    const x = px(u, v), z = pz(u, v), k = u + nu * v;
+    let own = Math.max(Math.abs(x), Math.abs(z)) > HALF - 12 ? 8 : 0;
+    for (const c of near) if (dist(c, { x, z }) < c.r + (c.r === HOMESTEAD ? 2 : 0)) own += 60;
+    const gx = (baseAt(x + 3, z) - baseAt(x - 3, z)) / 6, gz = (baseAt(x, z + 3) - baseAt(x, z - 3)) / 6;
+    own += (1 + 2 * TRAIL_TYPES[type].half) * Math.max(0, (slope[k] = Math.hypot(gx, gz)) - 0.3);
+    if (streamDist(x, z) < 6) own += 1.5;
+    if (Math.abs(u - out) + Math.abs(v - out) > 2 && Math.abs(u - nu + 1 + out) + Math.abs(v - out) > 2 && laid.dist(x, z) < 8) own += 4;
+    dear[k] = own;
+    return high[k] = baseAt(x, z);
+  };
+  const S = nu * nv * 16, cost = new Float64Array(S).fill(Infinity), back = new Int32Array(S).fill(-1), done = new Uint8Array(S);
+  const heading = (p, q) => { const x = q.x - p.x, z = q.z - p.z; return Math.atan2(z * ux - x * uz, x * ux + z * uz); }, ways = HEADINGS.map(([x, z]) => Math.atan2(z, x));
+  const off = (k, angle) => Math.abs(Math.atan2(Math.sin(ways[k] - angle), Math.cos(ways[k] - angle)));
+  const first = from > 0 ? heading(pts[Math.max(0, from - 5)], pts[from]) : null, last = to < pts.length - 1 ? heading(pts[to], pts[to + 5] ?? pts[pts.length - 1]) : null;
+  const heap = [], keys = [];                      // the cheapest first
+  const push = (s, c) => { let i = heap.length; while (i) { const up = (i - 1) >> 1; if (keys[up] <= c) break; heap[i] = heap[up]; keys[i] = keys[up]; i = up; } heap[i] = s; keys[i] = c; };
+  const pop = () => {
+    const top = heap[0], s = heap.pop(), c = keys.pop(), n = heap.length;
+    if (n) { let i = 0; for (;;) { let d = 2 * i + 1; if (d >= n) break; if (d + 1 < n && keys[d + 1] < keys[d]) d++; if (keys[d] >= c) break; heap[i] = heap[d]; keys[i] = keys[d]; i = d; } heap[i] = s; keys[i] = c; }
+    return top;
+  };
+  const eu = nu - 1 - out, ev = out, limit = GRADE.most[type] - 0.03;
+  const step = (u, v, d, before, s) => {
+    const [su, sv] = HEADINGS[d], u2 = u + su, v2 = v + sv;
+    if (u2 < 0 || v2 < 0 || u2 >= nu || v2 >= nv) return;
+    const k = u2 + nu * v2, t = 16 * k + d;
+    if (done[t]) return;
+    const k0 = u + nu * v, h0 = high[k0] === high[k0] ? high[k0] : look(u, v), h2 = high[k] === high[k] ? high[k] : look(u2, v2), l = Math.hypot(su, sv) * du;
+    const hm = baseAt(px(u + su / 2, v + sv / 2), pz(u + su / 2, v + sv / 2)), g = Math.max(Math.abs(hm - h0), Math.abs(h2 - hm)) * 2 / l;
+    const c = before + l * (1 + dear[k] + 8 * g * g + 900 * Math.max(0, g - limit) ** 2);
+    if (c < cost[t]) { cost[t] = c; back[t] = s; push(t, c + Math.hypot(u2 - eu, v2 - ev) * du); }
+  };
+  for (let d = 0; d < 16; d++) { const o = first === null ? 0 : off(d, first); if (o < 1) step(out, out, d, 20 * o * o, -1); }
+  let end = -1;
+  while (heap.length) {
+    const s = pop();
+    if (done[s]) continue;
+    done[s] = 1;
+    const d = s & 15, k = s >> 4, u = k % nu, v = (k - u) / nu;
+    if (u === eu && v === ev) { if (last === null || off(d, last) < 1) { end = s; break; } continue; }
+    for (const [turn, price] of TURNS) step(u, v, (d + turn + 16) & 15, cost[s] + price * (Math.abs(turn) > 2 ? 1 + 40 * slope[k] ** 2 * TRAIL_TYPES[type].half ** 0.5 : 1), s);      // sharp turns belong on gentle ground
+  }
+  if (end < 0) return null;
+  const places = [b];
+  for (let s = back[end]; s >= 0; s = back[s]) { const k = s >> 4, u = k % nu; places.push({ x: px(u, (k - u) / nu), z: pz(u, (k - u) / nu) }); }
+  places.push(a); places.reverse();
+  const fine = [a];
+  for (let i = 1; i < places.length; i++) {
+    const p = places[i - 1], q = places[i], m = Math.max(1, Math.round(dist(p, q)));
+    for (let j = 1; j <= m; j++) fine.push({ x: p.x + (q.x - p.x) * j / m, z: p.z + (q.z - p.z) * j / m });
+  }
+  return fine;
 }
 const layPath = (a, b, id, type, open = false) => easeClimb(skirtHills(wobblyPath(a, b, id)), type, open);
 export const trails = trailEdges.map((e, id) => ({ type: TRAIL_TYPES[e.type], pts: layPath(trailNodes[e.a], trailNodes[e.b], id, e.type) }));
