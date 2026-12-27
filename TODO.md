@@ -6,12 +6,12 @@
   Sprint 101 before and 62 now, Classic 263 and 179. Most of what is left is on the separate hills (30 Sprint, 145
   Classic), which were not changed, and bending them more (`hillFolds` 56) did not help; Sprint's broad heights barely
   improved (30 to 25). The land also came out gentler than meant: Sprint's median slope 0.139 to 0.117, its 90th
-  percentile 0.32 to 0.28; steeper versions gave more steep trails. Course 235 Classic has a trail 8 cm above the ground
-  at 391.5, 607.4, right at the test's limit (it is not one of the ten courses `npm test` makes).
-- **More Sprint courses have a steep trail since the hills were reshaped.** Courses with a trail steeper than 0.45 over
-  10 m went from 5 to 12 of 300 on Sprint (Classic 31, as before); about half the places are on or beside a hill. The
-  worst is a road at 0.78 on course 20 Classic, -287, 140. A higher price for steep ground, a wider search and a wider
-  way round hills in `easeClimb()` were tried and left 10 to 13 courses.
+  percentile 0.32 to 0.28; steeper versions gave more steep trails.
+- **Some dead-end spurs start a few metres off the trail they should join.** Trails that do not all hang together
+  show on 5 of 300 Sprint and 27 of 300 Classic courses (course 119 Classic: a gap of 4.5 m); probably `skirtHills()`,
+  which also pushes a trail's first point off a hill. Since steep stretches are laid again (`layAnew()`, `hairpins()`)
+  no trail is over 0.45, but two Classic courses keep a road over 0.3: course 95 (0.41, near -45, 319: the new line met
+  itself) and course 27 (0.32); seven Classic courses have a tight road bend with a steep inner edge.
 - **Where two streams join, the backed-up water can stand above the lower bank.** Every stream ends in a stream, a
   pool or off the map now (`joinUp()`, `npm run streams`), and no water rises on its way down. Measured 2.1 m out from the
   stream's middle, the water at a join stands 0.25 m over the bank on course 28 Classic, 0.11 m on course 180 Classic

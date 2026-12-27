@@ -104,7 +104,7 @@ See README.md for the file map.
 - The trails are one mesh (`src/gfx/terrain.js`, `PIECE`, `REACH`, `STRIDE`): its index holds only the
   pieces within 460 m of the player and is rebuilt every 20 m gone, so jump the player and `render()`
   before judging a far view. Road, path and small path share one material; the kind picks the look.
-  The strip lies on the ground as drawn (`drawnAt`) and gets more points only where it would be over 2.5 cm off it (`CLOSE`, `FINER`).
+  The strip lies on the ground as drawn (`drawnAt`) and gets more points only where it would be over 1.8 cm off it (`CLOSE`, `FINER`), asked at the places in `WITHIN`: the quarters of a triangle's sides belong there, or a bank that falls away near a corner is missed.
 - A patch is filled when you first come near it, during the race: `set` in `instances()` may draw no
   random numbers and depend on nothing but its item, and what a patch needs at load (a shader, a
   texture) must show in the first patch of its kind, which is filled at once. `cull()` looks at a patch
@@ -307,7 +307,7 @@ See README.md for the file map.
   The graphics card slows its clock when it has little to do, and waits for the processor: times then differ by a factor of two. Before each query draw
   some 18 ms of something fixed and heavy in the same context, time that too, and take only samples in which it took as long as ever: then runs agree within 1 or 2 %.
   If something else uses the card at the same time, whatever disturbs a sample adds to it: take 80 or more in turn, and compare the fastest tenth.
-- The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`: course 198 (`LESSON_SEED`; the reasons for it are beside it: choose anew when the land changes) in Arcade, and
+- The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`: course 100 (`LESSON_SEED`; the reasons for it are beside it: choose anew when the land changes) in Arcade, and
   one fox on air all the time (`S.onlyFox`, null in a real run) until it is found. Then the foxes take turns for one step, which asks for a
   bearing on fox `next` (`pickNext()`); the cycle hangs on the audio clock, so move `S.raceStart` by whole slots to test it without waiting. Drive it like a run (`ardf.keys`, key events, `ardf.update`) and read
   `#lessonStep`, `#lessonSays`, `#lessonCount`. It must leave `foxhunt:run` and the bests alone; `seed`, `mode` and `course` in its address are the course it goes
@@ -329,7 +329,7 @@ See README.md for the file map.
     marshes those two, 283, -321 and 274, 131 · highest point 89 m at -190, 10 (in the wood) · open top -60, 180 · meadow under a high slope 50, 50 · lodge 59, -229.
     No stream meets a trail there now, and no road crosses a steep slope: for drains, pipes and fords take Classic.
   - Classic: meadow under a high slope -480, 730 · beech wood 560, 320 · pine wood -680, -400 · spruce wood 600, 640 · highest point 108 m at -230, 60 (in the wood, on a hill) ·
-    open slope high up -510, 470 · valley floor 570, 40 · a stream's end in a pool 529, -450 · road across a steep slope -370, 392 · small path across a very steep one -513, 132 ·
+    open slope high up -510, 470 · valley floor 570, 40 · a stream's end in a pool 529, -450 · road across a steep slope 398, -613 · small path across a very steep one -513, 132 ·
     drains under a path -297, 617 and -396, -341 · pipe under a road -385, -322 · fords -306, 653 and 558, -478.
 - The land's forms are added up in `heightAt()` (`src/world.js`), and how high each is, is a number in `CFG`: `landRise` (the whole map),
   `valleyDepth` (valleys some 400 m apart, along where a slow noise passes its middle, and the broad heights between them), `spurs` and `knolls` (100 m and 50 m across: spurs, re-entrants,
@@ -347,6 +347,10 @@ See README.md for the file map.
   the time exhausted and the share of the limit. Wanted: `quickest` and `trails` never exhausted on nine courses in ten, and the level-ground table as it was.
 - A trail finds its own way over the land (`easeClimb()` in `src/world.js`, `EASY`): the easiest line within 75 m of where it was laid. Junctions, foxes and
   buildings ask for gentle ground (`slopeAt`, `fallAt`), and which places a path joins counts a metre of height as four along (`wayTo`).
+- Where that line still comes out steeper over 10 m than `GRADE.most` (0.27 on a road, 0.4 on a path, 0.42 on a small path; the baseAt ground), `layAnew()` lays the stretch again, 130 m to either side of it:
+  `hairpins()` looks among all ways over a 7 m net and knows its heading, so it can go aslant, turn back on itself or go round the back of a hill, which `easeClimb()`, always going on towards its end, cannot.
+  A sharp turn costs more the steeper the ground, and a line whose arms make a wall between them (`pinch()`, over `GRADE.wall`) or that meets itself is not taken: the old one then stays, steep as it is.
+  It draws nothing from `rng`, but a trail it moves moves the spurs that start there and what is planted beside it. On 300 courses a format no trail is over 0.45 (39 courses had one before) and the steepest road is 0.41.
 
 ## Conventions
 
