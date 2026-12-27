@@ -537,7 +537,16 @@ export function drawMap() {
       : name ? [`${who}: click where you are · ${name} again takes it off · Esc cancels`, `${who}: click where you are`]
       : ['Click where you are · 1 to 5 or B: whom the line is for · right-click a line to rub it out · Esc cancels', 'Click where you are · 1 to 5 or B: whom it is for · Esc cancels', 'Click where you are · Esc cancels'];
     mctx.fillText(says.find(s => mctx.measureText(s).width < v.W - v.m) ?? says.at(-1), v.W / 2, v.m / 2, v.W);
-  } else if (way && v.m) writeWords(mctx, v, way);
+  } else if (v.m) {                                  // the big map as Tab opens it: it has no cursor, so it says which key brings one
+    let taken = 0;
+    if (bearings.length) {
+      const hint = 'Del or Backspace: rub out a line';
+      mctx.fillStyle = '#555'; mctx.font = `${v.m * 0.62}px system-ui, sans-serif`; mctx.textAlign = 'right'; mctx.textBaseline = 'middle';
+      mctx.fillText(hint, v.W - v.m, v.m / 2);
+      taken = mctx.measureText(hint).width + v.m;
+    }
+    if (way) writeWords(mctx, v, way, taken);
+  }
   mctx.save();
   mctx.beginPath(); mctx.rect(v.m, v.m, v.W - 2 * v.m, v.W - 2 * v.m); mctx.clip();
   if (way) { drawQuickest(mctx, v, restOf(way, i => foxes[i].found, player.x, player.z).line); marksAgain(mctx, v); }
