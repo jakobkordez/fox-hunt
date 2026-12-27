@@ -289,6 +289,7 @@ See README.md for the file map.
   Its numbers are `CFG.vhf`: `hillShadow`, `reflect` and `nearEdge` say most about how often a bearing lies. `thins()` is the loss with distance, `distanceFor()` its inverse.
 - `npm run bearings` (`test/bearings.js`, no pass or fail) tables the errors of bearings and sends a runner round by ear on both bands; `-- 20 table hillShadow=1,reflect=0.5` tries other
   numbers in seconds. Wanted (made up: no source says how often a bearing lies): true within 15° on two thirds to three quarters of the land, over 30° off on a sixth, and the runner in time on 8 of 10 Sprint courses. In Classic he needs about twice as long as on 80 m, and is in time on half.
+  With the drawn-out heights (courses 1 to 20) it is a little easier than that: within 15° on 80 % in Sprint and 76 % in Classic, over 30° on 13 % and 15 %, in time on 19 and 13 of 20, and 1.8 times as long as on 80 m in Classic.
   He does not know a jumping bearing from a steady one, as a person would.
   Run it after a change to the land too.
 - With test mode on, the map on 2 m shows the paths at your place (`drawPaths` in `src/map.js`; white off a slope, orange off something close by), and `ardf.paths()` gives them in either case (none on 80 m).
@@ -299,7 +300,7 @@ See README.md for the file map.
   - `hiss`: how loud with no carrier (`gainDb = -300`; to hear it, the attenuator all the way in). 0.22 is -27 dB RMS, 20 dB under a fox at full signal; keep it 12 dB under.
   - `hissHalf`: the carrier that halves it. The carrier is `Math.atanh(ardf.receiverLevel().level)`; to hear it, take the attenuator out step by step while a fox sends.
   - `hissBand`: its colour, middle (Hz) and Q. A wider band (smaller Q) is also louder: measure `hiss` again.
-  - `harmonics`: second and third of the tone, as parts of the fundamental, built into the buffers when the sound starts (`wave` in `src/audio.js`, the peak kept at 1). Measure at 700, 1400 and 2100 Hz in one key-down.
+  - `harmonics`: second and third of the tone, as parts of the fundamental, built into the buffers when the sound starts (`wave` in `src/audio.js`, the peak kept at 1). Measure in one key-down at the fox's own pitch (`pitches()`, some 10 Hz off 700 at most) and at twice and three times that.
 - 80 m must stay as it is: to check, import `src/receiver.js` and an older copy of `src` in Node (`location` and `localStorage` as in `test/bearings.js`), give both the same
   `player`, `S.gainDb`, `sense`, `rxAngle`, `channel` and `raceStart`, and compare `receiverLevel()` bit by bit.
 - Only the band's own receivers are built: rod and loop on 80 m, `beam` on 2 m, which has no whip, sense buttons or arrow. `?rx=` and V choose nothing there; G and the right mouse button do nothing, F and the left one switch the pitch tone.
