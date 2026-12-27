@@ -17,10 +17,11 @@ const groundMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, map: 
 // metres on). On a slope the picture is laid along the slope and not from above, which would draw it out downhill; and
 // where that is steep the earth shows through, and what fell on it lies in pockets.
 const NEAR = 4;
+const CHANNEL_CLOSED = 0.5, BRUSH_CLOSED = 0.3;    // how closed in (see contact.js) the bottom of a stream's channel is, and the ground under the brush of a thicket
 groundMaterial.onBeforeCompile = shader => {
   shader.uniforms.uSoil = { value: forestSoil };
-  shader.vertexShader = 'attribute vec4 soil;\nvarying vec3 vSoil, vFacing;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSoil = soil.xyz; vFacing = normal;');
-  shader.fragmentShader = 'uniform sampler2D uSoil;\nvarying vec3 vSoil, vFacing;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - 0.8 * vSoil.x);')).replace('#include <map_fragment>', /* glsl */`
+  shader.vertexShader = 'attribute vec4 soil;\nvarying vec4 vSoil;\nvarying vec3 vFacing;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSoil = soil; vFacing = normal;');
+  shader.fragmentShader = 'uniform sampler2D uSoil;\nvarying vec4 vSoil;\nvarying vec3 vFacing;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - 0.8 * vSoil.x);')).replace('#include <map_fragment>', /* glsl */`
     vec3 plainGround = diffuseColor.rgb, wideTurf = texture2D(map, vMapUv * 0.31 + 0.47).rgb;    diffuseColor.rgb *= 0.34 + texture2D(map, vMapUv).rgb * 0.92 + wideTurf * 0.26;
     diffuseColor.rgb *= 0.86 + 0.2 * smoothstep(14.0, 50.0, distance(vCanopyPos.xz, cameraPosition.xz));   // far off it stands in for the grass, whose tips are lighter
     vec2 soilUv = vCanopyPos.xz * 0.5, soilX = dFdx(soilUv), soilY = dFdy(soilUv);
@@ -107,7 +108,7 @@ function landBeyond(shader) {
       gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(toneMapping(hazeTowards(fogDir)), 1.0)).rgb, clamp(vBeyond - 1.0, 0.0, 1.0));
     }`);
 }
-dress(groundMaterial, { canopy: 'full', patchy: true, key: 'ground' });
+dress(groundMaterial, { canopy: 'full', patchy: true, closed: '1.0 - vSoil.w', key: 'ground' });
 
 // What the trees drop on the ground: copper leaves under beech and oak, rust-red needles under pine,
 // dark brown ones under spruce and fir. Trees of two kinds mingle where their soils meet, and so do these.
@@ -152,7 +153,7 @@ let drawnAt = null;                              // the height of the ground as 
     tiltZ = s === s && n === n ? (s - n) / (2 * STEP) : s === s ? (s - here) / STEP : n === n ? (here - n) / STEP : 0;
   };
   // Room for every corner of the grid and, at the most, a full set for each finer cell.
-  const room = GN1 * GN1 + splits * (FINE + 1) * (FINE + 1), pos = new Float32Array(room * 3), nrm = new Float32Array(room * 3), colr = new Float32Array(room * 3), uv = new Float32Array(room * 2), bed = new Uint8Array(room * 4), wooded = new Float32Array(room);      // bed: `soil`, in 255ths (the fourth is spare: the graphics card wants whole fours)
+  const room = GN1 * GN1 + splits * (FINE + 1) * (FINE + 1), pos = new Float32Array(room * 3), nrm = new Float32Array(room * 3), colr = new Float32Array(room * 3), uv = new Float32Array(room * 2), bed = new Uint8Array(room * 4), wooded = new Float32Array(room);      // bed: `soil`, in 255ths (the fourth is how open to the sky it is, by its own shape and that of the brush on it; 1 where a mesh has no `soil`)
   let count = 0;
   // One vertex: its height, which way it faces, and its colour. `light` is its own lightness.
   // `here` is how far the ground has been moved at this point (null where nothing has touched it).
@@ -192,6 +193,7 @@ let drawnAt = null;                              // the height of the ground as 
     const n = count++, o = n * 3;
     if (cls || wetland) { bed[n * 4] = wetland ? 215 : 255; bed[n * 4 + 1] = wetland ? 0 : 255 * ramp(soilAt(x, z), 0.52, 0.36); }
     if (benched) bed[n * 4 + 2] = 255 * Math.max(0, 1 - streamDist(x, z) / NEAR);
+    bed[n * 4 + 3] = 255 * (1 - (benched && here < 0 && streamDist(x, z) < 3.2 ? CHANNEL_CLOSED * Math.min(1, -here / CHANNEL.depth) : cls === 2 ? BRUSH_CLOSED : 0));
     pos[o] = x; pos[o + 1] = y; pos[o + 2] = z; nrm[o] = -sx / l; nrm[o + 1] = 1 / l; nrm[o + 2] = -sz / l;
     colr[o] = c.r; colr[o + 1] = c.g; colr[o + 2] = c.b; uv[n * 2] = x / TILE; uv[n * 2 + 1] = z / TILE;
     wooded[n] = cls === 0 ? 0 : wetland ? 0.4 : 1;

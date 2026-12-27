@@ -6,9 +6,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors } from '../world.js';
 import { scene, place } from './stage.js';
-import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, tapeMap, treeAtlas, atlasTile, flagMap, roundShade } from './textures.js';
+import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, tapeMap, treeAtlas, atlasTile, flagMap } from './textures.js';
 import { instances } from './instancing.js';
 import { dress } from './shading.js';
+import { nookDepth } from './contact.js';
 import { mulberry32, lap } from '../config.js';
 
 const matte = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
@@ -19,16 +20,46 @@ const add = (group, geo, mat, x, y, z) => {
   return m;
 };
 
+// Under the eaves of a building, at the foot of its walls and in its porch, part of the sky is hidden (see contact.js). `house` says
+// where a part stands: how high the wall under its eaves is, how steeply the roof rises from there, how far its front is from the
+// ridge, and how high the roof of a porch before that is (0: none; -1: it is open all round, and dark inside). `at` is the point in
+// the building's own frame. A part whose `house` is all noughts has none of this.
+function shelter(material) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uNookDepth = nookDepth;
+    shader.vertexShader = 'attribute vec4 house;\nattribute vec3 at;\nvarying vec4 vHouse;\nvarying vec3 vAt;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHouse = house; vAt = at;');
+    shader.fragmentShader = 'uniform float uNookDepth;\nvarying vec4 vHouse;\nvarying vec3 vAt;\n' + shader.fragmentShader.replace('#include <aomap_fragment>', /* glsl */`
+      #include <aomap_fragment>
+      if (vHouse.x > 0.0) {
+        float behind = vHouse.z - abs(vAt.z), under = vHouse.x + vHouse.y * behind - vAt.y;      // metres in from the front or back wall, and below the roof
+        float downward = smoothstep(0.3, 0.8, -inverseTransformDirection(normal, viewMatrix).y);
+        float open = 1.0 - 0.75 * (1.0 - smoothstep(-0.1, 0.8, vAt.y));                        // the foot
+        float eaves = step(-0.02, under) * (1.0 - smoothstep(0.0, 1.1, under)) * smoothstep(-0.9, -0.5, behind);       // they reach out so far and no farther
+        open *= 1.0 - max(0.7 * eaves, 0.8 * downward);
+        if (vHouse.w > 0.0 && vAt.z > vHouse.z - 0.1 && vAt.y < vHouse.w) open *= 1.0 - (0.25 + 0.5 * smoothstep(0.8, vHouse.w, vAt.y)) * (1.0 - 0.6 * smoothstep(0.2, 2.2, vAt.z - vHouse.z));       // the porch, darkest at the wall and up under its roof
+        if (vHouse.w < 0.0 && under > 0.0) open *= 1.0 - 0.6 * smoothstep(0.0, 1.3, behind);
+        open = 1.0 - uNookDepth * (1.0 - open);
+        reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open;
+      }`);
+  };
+  return material;
+}
+
 // ── building kit ──
 // A building is put together from boxes, beams and prisms, then fused into one mesh per material.
 // A part's material can also be just a colour, for plain painted things.
-const painted = new THREE.MeshLambertMaterial({ vertexColors: true });
+const painted = shelter(new THREE.MeshLambertMaterial({ vertexColors: true }));
 const m4 = new THREE.Matrix4(), base = new THREE.Matrix4(), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), euler = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
 function kit() {
   const byMat = new Map();
+  let house = [0, 0, 0, 0];
   const lay = (mat, geo) => {
-    const g = geo.index ? geo.toNonIndexed() : geo;
-    g.applyMatrix4(m4.premultiply(base));
+    const g = geo.index ? geo.toNonIndexed() : geo, corners = g.attributes.position.count, own = new Float32Array(corners * 4);
+    g.applyMatrix4(m4);
+    g.setAttribute('at', g.attributes.position.clone());
+    for (let i = 0; i < corners; i++) own.set(house, i * 4);
+    g.setAttribute('house', new THREE.BufferAttribute(own, 4));
+    g.applyMatrix4(base);
     if (mat.isColor) {                             // plain painted parts differ only in colour, so they share one mesh
       const n = g.attributes.position.count, c = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) mat.toArray(c, i * 3);
@@ -40,7 +71,8 @@ function kit() {
   };
   return {
     // everything put after this is placed relative to (x, y, z), turned by `turn`
-    frame(x = 0, y = 0, z = 0, turn = 0) { base.compose(v3.set(x, y, z), q4.setFromEuler(euler.set(0, turn, 0)), ONE); },
+    // and `under` a roof (`house` in shelter())
+    frame(x = 0, y = 0, z = 0, turn = 0, under = [0, 0, 0, 0]) { house = under; base.compose(v3.set(x, y, z), q4.setFromEuler(euler.set(0, turn, 0)), ONE); },
     put(mat, geo, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
       m4.compose(v3.set(x, y, z), q4.setFromEuler(euler.set(rx, ry, rz)), ONE);
       lay(mat, geo);
@@ -71,14 +103,14 @@ function gable(w, d, rise, per) {
   return g;
 }
 
-const logs = new THREE.MeshStandardMaterial({ map: logMap, normalMap: logNormal, roughness: 0.9 });
-const firewood = new THREE.MeshStandardMaterial({ map: firewoodMap, roughness: 0.9 });
-const planks = new THREE.MeshStandardMaterial({ map: plankMap, roughness: 0.9 });
-const timber = new THREE.MeshStandardMaterial({ map: plankMap, roughness: 0.9, color: 0x9a7354 });     // oiled dark
-const shingles = new THREE.MeshStandardMaterial({ map: roofMap, roughness: 0.85 });
-const stone = new THREE.MeshStandardMaterial({ map: masonryMap, normalMap: rockNormal, roughness: 0.95 });
-const plaster = new THREE.MeshStandardMaterial({ map: plasterMap, color: 0xe6e0d0, roughness: 0.95 });
-const straw = new THREE.MeshStandardMaterial({ map: hayMap, roughness: 1 });
+const logs = shelter(new THREE.MeshStandardMaterial({ map: logMap, normalMap: logNormal, roughness: 0.9 }));
+const firewood = shelter(new THREE.MeshStandardMaterial({ map: firewoodMap, roughness: 0.9 }));
+const planks = shelter(new THREE.MeshStandardMaterial({ map: plankMap, roughness: 0.9 }));
+const timber = shelter(new THREE.MeshStandardMaterial({ map: plankMap, roughness: 0.9, color: 0x9a7354 }));     // oiled dark
+const shingles = shelter(new THREE.MeshStandardMaterial({ map: roofMap, roughness: 0.85 }));
+const stone = shelter(new THREE.MeshStandardMaterial({ map: masonryMap, normalMap: rockNormal, roughness: 0.95 }));
+const plaster = shelter(new THREE.MeshStandardMaterial({ map: plasterMap, color: 0xe6e0d0, roughness: 0.95 }));
+const straw = shelter(new THREE.MeshStandardMaterial({ map: hayMap, roughness: 1 }));
 const logEnds = matte(0xffffff, { map: oldEndMap });
 const dark = new THREE.Color(0x3a2a1e), pale = new THREE.Color(0xd8d2c2), shutter = new THREE.Color(0x2f5a3c), batten = new THREE.Color(0x274c32), iron = new THREE.Color(0x1c1c1c), soot = new THREE.Color(0x0c0b0a);
 const glass = new THREE.MeshStandardMaterial({ color: 0x1b2730, roughness: 0.08, metalness: 0.2 });
@@ -235,13 +267,15 @@ const BUILD = {
     k.put(dark, box(2.8, 0.05, 0.8), 0, 1.14, 0, 0, 0.1);
   },
 };
+// Their walls, eaves and porches, as shelter() wants them.
+const ROOFED = { cabin: [3, 1.9 / 2.25, 2.25, 0], lodge: [4, 2.5 / 2.81, 2.76, 2.85], barn: [4.15, 1.9 / 2.2, 2.2, -1], woodshed: [2.05, 0, 0.8, 0], outhouse: [2.1, 0, 0.55, 0], woodpile: [1.14, 0, 0.3, 0] };
 cabins.forEach((c, i) => {
   const k = kit(), y = groundAt(c.x, c.z);
-  k.frame();
+  k.frame(0, 0, 0, 0, ROOFED[c.kind]);
   BUILD[c.kind](k);
   for (const o of outbuildings) if (o.home === i) {            // its outbuildings are part of the same few meshes
     const dx = o.x - c.x, dz = o.z - c.z, cos = Math.cos(c.rot), sin = Math.sin(c.rot);
-    k.frame(dx * cos - dz * sin, groundAt(o.x, o.z) - y, dx * sin + dz * cos, o.rot - c.rot);
+    k.frame(dx * cos - dz * sin, groundAt(o.x, o.z) - y, dx * sin + dz * cos, o.rot - c.rot, ROOFED[o.kind]);
     BUILD[o.kind](k);
   }
   for (const [mat, geo] of k.merged()) {
@@ -446,13 +480,6 @@ export function weather(material, foot = -1e6, fine = 1) {
     rock.scale.set(wide, b.r, wide * 1.05);
     scene.add(rock);
   });
-  // the ground is dark where it closes round the rock (the same patches as in contact.js)
-  const patch = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  instances(patch, new THREE.MeshBasicMaterial({ color: 0x05080b, alphaMap: roundShade, opacity: 0.75, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), boulders, (b, d) => {
-    d.position.set(b.x, groundAt(b.x, b.z) + 0.05, b.z);
-    lean(d, b.x, b.z, 0, b.r);
-    d.scale.set(b.r * 3.9, 1, b.r * 3.9);
-  }, { far: 100, size: 120, receive: false });
 }
 
 // ── fences: weathered posts with two rails ──
