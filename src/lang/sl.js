@@ -149,6 +149,8 @@ const words = {
   'Band': 'Frekvenčno območje',
   'Turn for the quiet spot': 'Išči najtišjo smer',
   'Swing for the loudest': 'Išči najglasnejšo smer',
+  'Easier: the bearing is true': 'Lažje: smer je prava',
+  'Harder: reflections mislead': 'Težje: odboji zavajajo',
   'Mode': 'Način',
   'Shows signal and position': 'Kaže signal in položaj',
   'Map, compass and ears': 'Karta, kompas in ušesa',
