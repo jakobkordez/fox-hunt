@@ -10,7 +10,7 @@ import { activeFox, receiverLevel, clock } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
 import { canvas, resize, render, renderStats, reportShaders, stage, life } from './scene.js';
 import { moveReceiver } from './gfx/receiverModel.js';
-import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
+import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
 import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
@@ -32,7 +32,7 @@ function plotBearing() {
       color: S.channel === 'beacon' ? COURSE_COLOR : FOX_COLORS[activeFox().index] });
   } else {
     // Simulation: the compass gives the direction, the runner has to say where they are.
-    S.placing = { yaw: player.yaw }; S.ghost = null;
+    S.placing = { yaw: player.yaw, color: PENCIL }; S.ghost = null;
     document.body.classList.add('placing');
     setMapLarge(true);
     if (document.pointerLockElement === canvas) giveMouseBack();
@@ -44,11 +44,22 @@ function endPlacing(relock) {
   setMapLarge(false);
   if (relock) lockPointer();
 }
+// Simulation: the player says whom a line is for, the one being placed or else the last one. The same key again takes it back.
+function nameLine(color) {
+  const other = line => line.color === color ? PENCIL : color;
+  if (S.placing) { S.placing = { ...S.placing, color: other(S.placing) }; return; }        // the map shows it
+  const last = bearings.at(-1);
+  if (!last) return;
+  last.color = other(last);
+  showToast(last.color === PENCIL ? 'Last line: no number' : `Last line: fox ${FOX_COLORS.indexOf(color) + 1}`, true);
+}
 mapEl.addEventListener('mousemove', e => { if (S.placing) S.ghost = mapToWorld(e); });
 mapEl.addEventListener('mousedown', e => {
   if (!S.placing) return;
   e.preventDefault();
-  if (e.button === 0) { const p = mapToWorld(e); bearings.push({ x: p.x, z: p.z, yaw: S.placing.yaw, color: PENCIL }); }
+  const p = mapToWorld(e), line = e.button === 2 && lineAt(p);
+  if (line) { bearings.splice(bearings.indexOf(line), 1); return; }           // rubbed out, and the map stays for the next
+  if (e.button === 0) bearings.push({ x: p.x, z: p.z, ...S.placing });
   endPlacing(true);
 });
 
@@ -65,11 +76,15 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.code !== asked && !/^(Key[WASDFG]|Shift|Arrow)/.test(e.code)) forgetAsked();        // moving and listening go on while you make up your mind
   if (LESSON && S.state !== 'lost' && NOT_IN_LESSON[e.code]) { if (running && !e.ctrlKey && !e.metaKey) showToast(NOT_IN_LESSON[e.code], true); return; }
+  const number = /^(?:Digit|Numpad)([1-5])$/.exec(e.code)?.[1];
+  if (number && running && S.mode === 'sim' && !e.ctrlKey && !e.metaKey && !e.altKey) nameLine(FOX_COLORS[number - 1]);
   switch (e.code) {
     // the receiver and the map, which are only on the screen during a race
     case 'KeyQ': if (running) setGain(-CFG.gainStep); break;
     case 'KeyE': if (running) setGain(CFG.gainStep); break;
-    case 'KeyB': if (running) S.channel = S.channel === 'foxes' ? 'beacon' : 'foxes'; break;
+    case 'KeyB':                                   // while a line is being placed it is that line's B
+      if (S.placing) nameLine(COURSE_COLOR); else if (running) S.channel = S.channel === 'foxes' ? 'beacon' : 'foxes';
+      break;
     case 'Space': plotBearing(); break;
     case 'KeyZ': if (running) bearings.pop(); break;
     case 'Tab':                                    // open and close the big map
