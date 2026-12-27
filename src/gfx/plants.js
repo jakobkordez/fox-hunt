@@ -8,7 +8,7 @@ import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge,
 import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
-import { dress, fadingShadow, MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
+import { dress, leafLight, TILE_THROUGH, fadingShadow, MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
 import { follow, quality, SHARES } from './quality.js';
 
 let rnd = mulberry32(4711);                      // shapes only; nothing here affects the course
@@ -723,9 +723,12 @@ function standPole(t, d, tint) {
 const FAR = 460, FOREST = { size: 100, fade: [145, 30], reach: 'forest', thin: ['trees', it => it.t.pole === false ? 0.7 + 0.3 * own(it.t, 8) : 0.7 * own(it.t, 8)] }, THICKET = { size: 80, fade: [130, 30], reach: 'thicket' };
 const POLES = { size: 40, fade: [64, 20], reach: 'pole', far: 300, thin: ['poles', it => own(it.t, 8)] };        // thin, and many: pictures from much nearer by, and none in the far haze, where the tall trees make the wood
 // `thin` is the order in which the far ones are left out at the lower levels (see instances()): of the tall trees, those of the stands first.
+// How much sun the pictures let through next to the shapes, so that a crown seen against the sun is as bright before the change as after it: a picture
+// has no dark inside, so it needs less. Measured, species by species, with both in view.
+FOREST.through = 0.58; THICKET.through = 0.4; POLES.through = 0.36;
 for (const lod of [FOREST, THICKET, POLES]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
-const growing = { volume: true, sway: true, canopy: 'low', leaves: true, part: true };
+const growing = { volume: true, sway: true, canopy: 'low', leaves: true, part: true, through: 1 };
 const foliage = dress(leafy(), growing);         // for the few with no simple version: drawn as they are until they are gone
 for (const lod of [FOREST, THICKET, POLES]) {
   lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size, reach: lod.reach });
@@ -762,6 +765,7 @@ const ballAbove = geo => {
 };
 const nearLists = new Map(), farLists = new Map();
 export const treeCount = {};
+export { leafLight };                            // to be turned while the game runs: ardf.plants.leafLight.value
 const kinds = new Map([FOREST, THICKET, POLES].map(lod => [lod, new Map()]));      // where the lists of a kind and shape are, without putting its name together for every tree
 for (const t of trees) {
   const [kind, shape] = shapeOf(t), lod = t.pole ? POLES : t.cls === 2 ? THICKET : FOREST, shapes = kinds.get(lod);
@@ -789,12 +793,18 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
 {
   const shapes = [...new Set([...farLists.values()].map(f => f.spec.built[f.shape]))], pictures = takePictures(shapes);
   const where = new Map(shapes.map((geo, i) => [geo, pictures.where[i]]));
+  // How much light the leaves of a shape let through: the mean over its leaf tiles. Bark is told from leaves by its colour, in the shader.
+  const letsThrough = new Map(shapes.map(geo => {
+    const uv = geo.attributes.uv, leaves = [...geo.index.array].map(i => TILE_THROUGH[Math.floor(uv.getX(i) * 4) + 4 * (2 - Math.floor(uv.getY(i) * 3))]).filter(v => v > 0);
+    return [geo, leaves.reduce((sum, v) => sum + v, 0) / Math.max(1, leaves.length)];
+  }));
   const ownPicture = cards => (mesh, list, { order, x0, x1, z0, z1 }) => {
     const g = new THREE.BufferGeometry(), part = new Float32Array(list.length * 4);
     for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, cards.attributes[name]);
     g.setIndex(cards.index);
     list.forEach((it, n) => part.set(where.get(it.spec.built[it.shape]), n * 4));
     g.setAttribute('picture', new THREE.InstancedBufferAttribute(part, 4));
+    g.setAttribute('lets', new THREE.InstancedBufferAttribute(Float32Array.from(list, it => letsThrough.get(it.spec.built[it.shape])), 1));
     g.setAttribute('turn', new THREE.InstancedBufferAttribute(new Float32Array(order ?? list.length), 1));
     g.setAttribute('box', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(() => [x0, z0, x1, z1])), 4));
     g.boundingSphere = cards.boundingSphere; g.boundingBox = cards.boundingBox;
@@ -813,7 +823,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     follow(({ thin }) => { const [full, end, least] = thin[lod.thin?.[0]] ?? [Infinity]; if (full < Infinity) uThin.value.set(full, end, least); else uThin.value.set(1e6, 1e6, 0); });
     cards.onBeforeCompile = shader => {
       shader.uniforms.uThin = uThin;
-      shader.vertexShader = 'attribute vec4 picture, box;\nattribute float turn;\nuniform vec3 uThin;\n' + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
+      shader.vertexShader = 'attribute vec4 picture, box;\nattribute float turn, lets;\nuniform vec3 uThin;\n' + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
         .replace('#include <uv_vertex>', '#include <uv_vertex>\n  float second = step(1.5, uv.x);\n  vMapUv = picture.xy + vec2(second * 0.5, 0.0) + (uv - vec2(second * 2.0, 0.0)) * picture.zw;')
         .replace('#include <begin_vertex>', /* glsl */`
           #include <begin_vertex>
@@ -823,10 +833,11 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
       // meet: that is solid, or it would show as a dotted line.
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
         #include <map_fragment>
+        float leafy = saturate(diffuseColor.g / max(diffuseColor.r, 0.001) * 5.0 - 5.0);      // for 'through' in dress(): leaves are green, bark is brown or grey
         float aside = abs(fract(vMapUv.x * ${(2 * PICTURE.cols).toFixed(1)}) - 0.5) * ${(2 * PICTURE.half).toFixed(1)};       // metres
         diffuseColor.a = mix(min(1.0, diffuseColor.a * 1.8 - 0.1), mix(diffuseColor.a, 1.0 - sqrt(max(0.0, 1.0 - diffuseColor.a)), 0.75), smoothstep(0.1, 0.4, aside));`);
     };
-    lod.simple = dress(cards, { volume: 'card', canopy: 'low', leaves: true, fadeIn: lod.fade, patch: lod.size, reach: lod.reach, key: 'far' });
+    lod.simple = dress(cards, { volume: 'card', canopy: 'low', leaves: true, fadeIn: lod.fade, patch: lod.size, reach: lod.reach, through: lod.through, key: 'far' });
     const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape })));
     const shape = lod === POLES ? narrowCards : crossedCards;
     instances(shape, lod.simple, list, (it, d, tint) => it.spec.stand(it.t, d, tint),
@@ -842,7 +853,7 @@ lap('plants: trees');
 // does not rise out of the ground as you come closer either.
 {
   const REACH = 80, fade = [REACH * 0.82, REACH * 0.3];
-  const small = dress(leafy(), { volume: true, canopy: 'full', leaves: true, part: true, fadeOut: fade, reach: 'under', key: 'small' }), shadow = fadingShadow(treeAtlas, 0.5, fade, 'under');
+  const small = dress(leafy(), { volume: true, canopy: 'full', leaves: true, part: true, through: 1, fadeOut: fade, reach: 'under', key: 'small' }), shadow = fadingShadow(treeAtlas, 0.5, fade, 'under');
   const wood = plain(0x7a6a58), cut = plain(0xc9ad82);
   const disc = (radius, turn, at) => { const c = new THREE.CircleGeometry(radius, 7); turn(c); c.translate(...at); return paint(atlasTile(c, 2), cut); };
   const fallen = (length, r) => mergeGeometries([               // lying along x, sawn or snapped at both ends
@@ -932,7 +943,7 @@ lap('plants: under the trees');
   g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, k) => k % 3 === 1 ? 1 : 0), 3));   // lit like the ground
   g.setIndex(idx);
-  instances(g, dress(new THREE.MeshLambertMaterial({ map: fernFrond, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }), { canopy: 'full', reach: 'fern', key: 'fern' }), ferns, (f, d, tint) => {
+  instances(g, dress(new THREE.MeshLambertMaterial({ map: fernFrond, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }), { canopy: 'full', reach: 'fern', through: 0.6, key: 'fern' }), ferns, (f, d, tint) => {
     d.position.set(f.x, groundAt(f.x, f.z), f.z); d.rotation.y = f.rot; d.scale.setScalar(f.k * 0.95);
     tint.setHSL(0.24 + (f.k % 0.1) * 0.4, 0.3, 0.62 + (f.rot % 1) * 0.25);
     return true;
@@ -1055,7 +1066,7 @@ function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low =
         #endif
       #endif`);
   };
-  return dress(m, { canopy: 'full', patchy, fadeOut: dissolve, leaves: low || !!part, smooth: true, part, key: 'tuft' + low });
+  return dress(m, { canopy: 'full', patchy, fadeOut: dissolve, leaves: low || !!part, smooth: true, part, through: part ? 0.55 : 0.45, key: 'tuft' + low });
 }
 
 // Sedge stands in the marshes all the time; there is not much of it.

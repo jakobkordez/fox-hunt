@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { noise } from '../config.js';
 import { EXT, trees } from '../world.js';
-import { clock, shadowBox, shadeLight, SAMPLES } from './stage.js';
+import { clock, shadowBox, shadeLight, SAMPLES, SUN_DIR } from './stage.js';
 import { follow } from './quality.js';
 
 // ── canopy map: how much of the sky the trees close off, over the whole ground ──
@@ -43,9 +43,20 @@ export const canopyMap = (() => {
   return tex;
 })();
 
+// Sunlight that comes through leaves: seen against the sun, a leaf glows with what passes through it, which has lost
+// its blue. `leafLight` is how much of it there is, for a beech leaf seen straight against the sun: 1 is as much
+// light as falls on a leaf that faces the sun. 0 turns it off. What each kind of plant lets through is a share of that.
+export const leafLight = { value: 2 };
+const LEAF_TINT = 'vec3(0.88, 1.12, 0.4)';        // what a leaf does to the colour of light that goes through it, over its own colour
+const DEEP_SHARE = 0.3;                          // what is left on the side of a crown away from the sun, and at the foot of a tuft: the light has been through other leaves before
+// The same for the tiles of the tree atlas, in its order: needles, broad leaves, larch between them, and bark, which lets nothing through.
+const NEEDLES = 0.5, BROAD = 1, LARCH = 0.8, BARK = 0;
+export const TILE_THROUGH = [NEEDLES, BROAD, BARK, BARK, BARK, BROAD, LARCH, BROAD, NEEDLES, NEEDLES, BARK, NEEDLES];
+const tileRow = row => `vec4(${TILE_THROUGH.slice(row * 4, row * 4 + 4).map(v => v.toFixed(2)).join(', ')})`;
+
 const shared = {
   uCanopy: { value: canopyMap }, uCanopyScale: { value: 1 / (2 * EXT) }, uWind: clock,
-  uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up }, uShadowHalf: shadowBox.half, uShadeLight: shadeLight,
+  uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up }, uShadowHalf: shadowBox.half, uShadeLight: shadeLight, uLeafLight: leafLight,
 };
 
 export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass on it
@@ -108,6 +119,10 @@ const GUST = /* glsl */`
 //   patchy  drifts between lush and dry over tens of metres, the same way on everything that has it.
 //   reach   the name of a distance in quality.js (`reach`) that the fade shrinks with at the lower
 //           quality levels. instances() draws the patches of such a material by the same distance.
+//   through  sunlight comes through it when it is seen against the sun (`leafLight`): how much, as a share of a beech leaf's.
+//           With `volume` or `part` it goes by the side of the crown, else by the height above the root. What uses the
+//           tree atlas (`part: true`) goes by the tile as well; for a 'card' the material's own shader has it as `lets`,
+//           copy by copy, and tells leaves from bark (`leafy`).
 // `key` tells apart materials whose own shader changes differ only in their numbers.
 // Where a fade begins and how wide it is, kept up with the quality level.
 function liveFade([distance, band], reach) {
@@ -120,7 +135,7 @@ const turned = (gone, root) => `clamp((${gone} - fract(sin(dot(${root}, vec2(12.
 export function dress(material, o = {}) {
   const before = material.onBeforeCompile;
   if (o.leaves || o.smooth) material.alphaToCoverage = true;
-  const fade = o.fadeOut ?? o.fadeIn, uFade = fade && liveFade(fade, o.reach), uPatch = { value: o.patch };
+  const fade = o.fadeOut ?? o.fadeIn, uFade = fade && liveFade(fade, o.reach), uPatch = { value: o.patch }, uThrough = { value: o.through };
   if (o.fadeOut && !o.patch) material.userData.gone = fade[0] + fade[1] / 2;        // each copy is gone at this distance from you, at full reach
   if (o.reach) material.userData.reach = { name: o.reach, end: o.fadeIn ? 'near' : 'far' };
   material.onBeforeCompile = (shader, renderer) => {
@@ -128,11 +143,16 @@ export function dress(material, o = {}) {
     Object.assign(shader.uniforms, shared);
     if (fade) shader.uniforms.uFade = uFade;       // where it begins, and how wide it is
     if (o.patch) shader.uniforms.uPatch = uPatch;
+    if (o.through) shader.uniforms.uThrough = uThrough;
     shader.vertexShader = /* glsl */`
       uniform float uWind;
       ${fade ? 'uniform vec2 uFade;' : ''}
       ${o.patch ? 'uniform float uPatch;' : ''}
       ${GUST}
+      ${o.through ? /* glsl */`
+      uniform float uLeafLight, uThrough${o.volume === 'card' ? ', uShadowHalf;\n      uniform vec3 uShadowCentre, uShadowRight, uShadowUp' : ''};
+      const vec3 SUN_AT = vec3(${SUN_DIR.toArray().map(v => v.toFixed(5)).join(', ')});
+      varying float vThrough;` : ''}
       varying vec3 vCanopyPos;
       varying float vCanopyH, vFadeD;
       ${shader.vertexShader}`
@@ -161,7 +181,18 @@ export function dress(material, o = {}) {
           dressAt = instanceMatrix * dressAt;
           vCanopyH = dressAt.y - instanceMatrix[3].y;
         #endif
-        vCanopyPos = (modelMatrix * dressAt).xyz;`);
+        vCanopyPos = (modelMatrix * dressAt).xyz;
+        ${o.through ? /* glsl */`
+        // How much sun comes through here: worked out at the corners of a leaf card, for there are few of those and many points between.
+        float against = max(0.0, dot(normalize(vCanopyPos - cameraPosition), SUN_AT));
+        vThrough = uLeafLight * uThrough * RECIPROCAL_PI * against * against;
+        ${o.volume === 'card' ? /* glsl */`
+        // A picture takes no shadows. Where the shapes have them, and a crown keeps the sun off most of its own leaves, it lets less through.
+        vec3 fromMiddle = vCanopyPos - uShadowCentre;
+        vThrough *= lets * mix(0.45, 1.0, smoothstep(0.8, 0.98, max(abs(dot(fromMiddle, uShadowRight)), abs(dot(fromMiddle, uShadowUp))) / uShadowHalf));` : o.part === true ? /* glsl */`
+        vec2 leafTile = floor(vMapUv * vec2(4.0, 3.0));      // rows count from the bottom
+        vThrough *= (leafTile.y > 1.5 ? ${tileRow(0)} : leafTile.y > 0.5 ? ${tileRow(1)} : ${tileRow(2)})[int(leafTile.x)];` : ''}
+        vThrough *= mix(${DEEP_SHARE.toFixed(2)}, 1.0, ${o.volume || o.part ? 'smoothstep(-0.7, 0.5, dot(normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz), SUN_AT))' : 'smoothstep(0.0, 0.3, vCanopyH)'});` : ''}`);
     let fs = /* glsl */`
       uniform sampler2D uCanopy;
       uniform float uCanopyScale, uShadowHalf, uShadeLight;
@@ -235,6 +266,10 @@ export function dress(material, o = {}) {
         #endif`)
       .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment
         .replace('saturate( dot( geometryNormal, directLight.direction ) )', 'saturate( dot( geometryNormal, directLight.direction ) * 0.62 + 0.38 )'));
+    // It is the sun's light as three.js has just left it, with the clouds' shade and the shadows in it, so nothing glows in the shade.
+    if (o.through) fs = 'varying float vThrough;\n' + fs.replace('#include <lights_fragment_begin>', /* glsl */`
+      #include <lights_fragment_begin>
+      reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * (${o.volume === 'card' ? 'leafy * ' : ''}vThrough * ${LEAF_TINT});`);
     if (o.canopy) fs = fs.replace('#include <opaque_fragment>', /* glsl */`
       #include <opaque_fragment>
       {
@@ -257,7 +292,7 @@ export function dress(material, o = {}) {
     shader.fragmentShader = fs;
   };
   // Materials that differ only in what is a uniform share one shader. `key` stays, for what `before` puts in the text.
-  const text = JSON.stringify({ ...o, reach: undefined, patch: !!o.patch, fadeOut: !!o.fadeOut, fadeIn: !!o.fadeIn }) + (before ? before.toString() : '');
+  const text = JSON.stringify({ ...o, reach: undefined, patch: !!o.patch, fadeOut: !!o.fadeOut, fadeIn: !!o.fadeIn, through: !!o.through }) + (before ? before.toString() : '');
   material.customProgramCacheKey = () => text;
   return material;
 }
