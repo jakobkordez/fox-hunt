@@ -154,8 +154,6 @@ const words = {
   'Mode': 'Način',
   'Shows signal and position': 'Kaže signal in položaj',
   'Map, compass and ears': 'Karta, kompas in ušesa',
-  'No result yet': 'Še brez rezultata',
-  'Best {found} of {all} in {time}': 'Rekord: {found} od {all} v {time}',
   'Start': 'Začni',
   'Start the lesson': 'Začni lekcijo',
   'Find one fox, step by step': 'Korak za korakom do prve lisice',

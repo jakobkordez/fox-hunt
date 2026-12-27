@@ -234,7 +234,6 @@
   #overlay .choice { position: relative; display: flex; flex-direction: column; padding: .55em .8em .65em; text-align: left; font-weight: 400; font-size: 1em; line-height: 1.35; }
   .choice b { font-size: 1.12em; }
   .choice span { font-size: .92em; color: var(--quiet); }
-  .choice .bestTime { margin-top: auto; padding-top: .35em; font-variant-numeric: tabular-nums; color: var(--paper); }
   #overlay [aria-pressed=true] { background: rgba(238,243,230,.2); box-shadow: inset 0 0 0 .13em var(--paper); }
   .choice[aria-pressed=true]::after { content: ''; position: absolute; right: .85em; top: .8em; width: .7em; height: .32em; border: solid var(--paper); border-width: 0 0 .17em .17em; transform: rotate(-45deg); }
 
@@ -482,8 +481,8 @@
     <section class="onEither notLesson">
       <h2 data-t>Mode</h2>
       <div class="side" id="modes">
-        <button class="choice" data-value="arcade"><b data-t>Arcade</b><span data-t>Shows signal and position</span><span class="bestTime"></span></button>
-        <button class="choice" data-value="sim"><b data-t>Simulation</b><span data-t>Map, compass and ears</span><span class="bestTime"></span></button>
+        <button class="choice" data-value="arcade"><b data-t>Arcade</b><span data-t>Shows signal and position</span></button>
+        <button class="choice" data-value="sim"><b data-t>Simulation</b><span data-t>Map, compass and ears</span></button>
       </div>
     </section>
     <p class="onPaused quiet notLesson" id="modeNote"></p>

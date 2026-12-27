@@ -93,10 +93,6 @@ const HEADING = {
 export function showScreen(name) {
   overlay.dataset.screen = name;
   if (HEADING[name]) [$('title').textContent, $('sub').textContent] = HEADING[name]();
-  for (const b of $('modes').children) {
-    const best = readBest(b.dataset.value);
-    b.lastElementChild.textContent = name === 'paused' ? '' : best ? tr('Best {found} of {all} in {time}', { found: best.found, all: CFG.foxCount, time: fmt(best.time) }) : tr('No result yet');
-  }
   if (name === 'menu') sayWaiting();
   chooseMode(S.mode);
   document.body.classList.add('menus');

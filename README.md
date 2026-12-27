@@ -112,7 +112,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | Command | What it does |
 |---|---|
 | `npm run build` | writes the game to `dist/`: static files that run from any folder of a static host |
-| `npm run preview` | serves that build at http://127.0.0.1:4173, with the page about the sport at `/ardf/` (on the dev server it is `/ardf/index.html`) |
+| `npm run preview` | serves that build at http://127.0.0.1:4173, with the page about the sport at `/ardf/` |
 | `npm test` | checks that a seed still gives the same course, that the course is sound, and that every text has its translation (no browser needed) |
 | `npm run test:update` | takes the courses as they are now for the right ones, after a change that was meant |
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |

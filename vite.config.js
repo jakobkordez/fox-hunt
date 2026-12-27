@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
 // The dev server hands out every module by itself, and boot.js only comes to the later ones once the
@@ -23,8 +23,22 @@ const earlyWords = {
   } },
 };
 
+// The dev server answers a folder with the game's page. A folder of public/ that has a page of its own (ardf/, sl/ardf/) gets
+// that page, as on the site: or the start screen's link "What is ARDF?" only loads the game again.
+const publicPages = {
+  name: 'public-pages', apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      const [path, search = ''] = req.url.split('?');
+      if (path !== '/' && path.endsWith('/') && !path.includes('..') && existsSync(new URL(`./public${path}index.html`, import.meta.url)))
+        req.url = `${path}index.html${search && '?' + search}`;
+      next();
+    });
+  },
+};
+
 export default defineConfig({
-  plugins: [fetchAhead, earlyWords],
+  plugins: [fetchAhead, earlyWords, publicPages],
   base: './',                    // relative paths, so the build runs from any folder of a static host
   server: { host: '127.0.0.1', port: 5173, strictPort: true,
     hmr: false },                // an edit does not reload the open page: a game in progress is not thrown away. Reload by hand to see a change
