@@ -2,10 +2,10 @@
 // meters. The page is only touched when a value has changed, and the compass is only redrawn when
 // it would look different.
 
-import { CFG, LESSON, FOX_CODES, FOX_COLORS, COURSE_COLOR, stored, keep } from './config.js';
+import { CFG, LESSON, VHF, FOX_CODES, FOX_COLORS, COURSE_COLOR, stored, keep } from './config.js';
 import { foxes, course } from './world.js';
 import { S, player } from './state.js';
-import { activeFox, antennaPattern, clock } from './receiver.js';
+import { activeFox, patternAt, clock } from './receiver.js';
 
 export const $ = id => document.getElementById(id);
 export const fmt = seconds => {                       // the race clock starts a moment after the race: before that it is 0
@@ -78,10 +78,9 @@ export function drawCompass() {
   cctx.fillStyle = 'rgba(11,17,12,.62)'; cctx.beginPath(); cctx.arc(0, 0, R - 3, 0, 7); cctx.fill();
   cctx.strokeStyle = 'rgba(238,243,230,.45)'; cctx.lineWidth = 2; cctx.stroke();
   if (arcade) {
-    const rel = -S.rxAngle;                              // rod heading relative to the view
     cctx.beginPath();
     for (let a = 0; a <= 360; a += 4) {
-      const phi = a * Math.PI / 180, r = antennaPattern(Math.sin(phi - rel)) * (R - 52);
+      const phi = a * Math.PI / 180, r = patternAt(phi) * (R - 52);
       cctx.lineTo(Math.sin(phi) * r, -Math.cos(phi) * r);
     }
     cctx.closePath(); cctx.fillStyle = 'rgba(255,211,77,.3)'; cctx.fill();
@@ -116,6 +115,13 @@ function tellLimit(time) {
   limitTold = Math.max(limitTold ?? 0, now);
 }
 
+// Of the frequencies: 144.500 to 144.900 MHz is what the rules of IARU Region 1 give for 2 m, more than 200 kHz between
+// any two that send at once. Which ones a race takes is up to its organiser: these two are made up.
+const FREQ = VHF ? { foxes: '144.550 MHz', beacon: '144.850 MHz' } : { foxes: '3.550 MHz', beacon: '3.600 MHz' };
+if (VHF) $('gainName').textContent = 'Att.';
+// On 2 m the knob is an attenuator: it only takes away, and reads 0 dB where the receiver hears all it can.
+const gainText = () => VHF ? `${S.gainDb < CFG.gainMax ? '−' : ''}${CFG.gainMax - S.gainDb} dB` : `${S.gainDb > 0 ? '+' : ''}${S.gainDb} dB`;
+
 export function updateHud(rx) {
   const time = Math.max(0, clock() - S.raceStart), deg = Math.round(degrees(-player.yaw)) % 360;      // the race starts a moment after the button is pressed
   text('time', fmt(time));
@@ -124,10 +130,10 @@ export function updateHud(rx) {
   text('testTag', S.test ? 'Test mode · X turns it off' : 'Test run · does not count');
   showKeys(keysWanted ?? (time < KEYS_SECONDS && !LESSON));
   text('heading', `${String(deg).padStart(3, '0')}° ${CARDINALS[Math.round(deg / 45) % 8]}`);
-  text('gain', `${S.gainDb > 0 ? '+' : ''}${S.gainDb} dB`);
+  text('gain', gainText());
   style('gainMark', 'transform', `translateX(${(S.gainDb - CFG.gainMin) / (CFG.gainMax - CFG.gainMin) * 100}%)`);
   const beacon = S.channel === 'beacon';
-  text('freq', beacon ? '3.600 MHz' : '3.550 MHz');
+  text('freq', beacon ? FREQ.beacon : FREQ.foxes);
   text('tuned', beacon ? 'finish beacon' : 'foxes');
   if (changed('sense', S.sense)) $('senseTag').classList.toggle('on', S.sense);
   if (S.sense) text('senseTag', S.senseDir === 1 ? 'Sense · loud if ahead' : 'Sense · loud if behind');

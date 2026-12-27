@@ -1128,7 +1128,7 @@ export const SKIN = {
 export const skinAt = ([x, y, w, h], u, v) => [(x + u * w) / SKIN_SIZE, 1 - (y + (1 - v) * h) / SKIN_SIZE];
 // `knob`, `toggle`, `socket` and `lamp` are fractions of the rear panel from its top left (the knob's
 // with its radius), so that the print lines up with the parts. `sweep` is how far the knob turns each way.
-export const receiverSkin = ({ salt, body, cap, bare, panel, ink, label, print, tracer, name, kind, hammered, knob, toggle, socket, lamp, sweep }) => finish(makeCanvas(SKIN_SIZE, (ctx, size) => {
+export const receiverSkin = ({ salt, body, cap, bare, panel, ink, label, print, tracer, name, kind, hammered, knob, toggle, socket, lamp, sweep, band = '80 m  3.5 MHz', range = '3.500 – 3.600 MHz', dial = ['GAIN', '–', '+', 10], sense = true }) => finish(makeCanvas(SKIN_SIZE, (ctx, size) => {
   const r = mulberry32(salt), TAU = 6.283;
   const within = ([x, y, w, h], paint) => { ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.translate(x, y); paint(w, h); ctx.restore(); };
   const grain = (w, h, n, strength, long = 1) => { for (let i = 0; i < n; i++) { if (i % 20 === 0) ctx.fillStyle = i % 40 ? '#fff' : '#000'; ctx.globalAlpha = r() * strength; ctx.fillRect(r() * w - long / 2, r() * h, long, 1 + r() * 1.6); } ctx.globalAlpha = 1; };
@@ -1172,16 +1172,18 @@ export const receiverSkin = ({ salt, body, cap, bare, panel, ink, label, print, 
     painted(w, h);
     foil(64, 20, 470, 84, () => {
       const x = 18 + text(name, 18, 45, 60) + 14;
-      ctx.fillRect(x, 14, 3, 56); text(kind, x + 14, 29, 20); text('80 m  3.5 MHz', x + 14, 58, 20);
+      ctx.fillRect(x, 14, 3, 56); text(kind, x + 14, 29, 20); text(band, x + 14, 58, 20);
     });
-    ctx.fillStyle = '#b3201f'; ctx.fillRect(64, 116, w - 128, 34);
-    ctx.fillStyle = '#efe9dc'; text('SENSE', 78, 134, 26); text('LOUD SIDE', 200, 134, 20);
+    if (sense) {
+      ctx.fillStyle = '#b3201f'; ctx.fillRect(64, 116, w - 128, 34);
+      ctx.fillStyle = '#efe9dc'; text('SENSE', 78, 134, 26); text('LOUD SIDE', 200, 134, 20);
+    }
     wear(w, h, 110, 20);
   });
   within(SKIN.left, (w, h) => {
     painted(w, h);
     foil(112, 34, 480, 112, () => {
-      text(name, 20, 46, 62); text(kind, 460, 31, 20, 'right'); text('80 m  3.5 MHz', 460, 60, 20, 'right');
+      text(name, 20, 46, 62); text(kind, 460, 31, 20, 'right'); text(band, 460, 60, 20, 'right');
       ctx.fillRect(20, 82, 440, 2); text('No. 0' + (salt % 90 + 10), 20, 97, 18); text('9 V', 460, 97, 18, 'right');
     });
     wear(w, h, 110, 24);
@@ -1192,13 +1194,13 @@ export const receiverSkin = ({ salt, body, cap, bare, panel, ink, label, print, 
     ctx.fillStyle = panel; ctx.fillRect(0, 0, w, h); grain(w, h, 420, 0.07, 170);
     const [kx, ky, kr] = [knob[0] * w, knob[1] * h, knob[2] * w];
     ctx.strokeStyle = ink; ctx.lineWidth = 2.5; ctx.strokeRect(8, 8, w - 16, h - 16);
-    for (let i = 0; i <= 16; i++) {                  // the gain scale: a line for every 4 dB, the longest at the ends and at 0 dB
-      const a = sweep * (1 - i / 8), long = i % 16 === 0 || i === 10, sx = -Math.sin(a), sy = -Math.cos(a), out = long ? 1.4 : i % 2 ? 1.21 : 1.29;
+    for (let i = 0; i <= 16; i++) {                  // the gain scale: a line for every 4 dB (5 on 2 m), the longest at the ends and at 0 dB, line `dial[3]`
+      const a = sweep * (1 - i / 8), long = i % 16 === 0 || i === dial[3], sx = -Math.sin(a), sy = -Math.cos(a), out = long ? 1.4 : i % 2 ? 1.21 : 1.29;
       ctx.lineWidth = long ? 6.5 : 3.5;
       ctx.beginPath(); ctx.moveTo(kx + sx * kr * 1.1, ky + sy * kr * 1.1); ctx.lineTo(kx + sx * kr * out, ky + sy * kr * out); ctx.stroke();
     }
     ctx.fillStyle = ink;
-    text('GAIN', kx, h - 25, 21, 'center'); text('–', kx - kr * 1.12, h - 38, 30, 'center'); text('+', kx + kr * 1.12, h - 38, 28, 'center');
+    text(dial[0], kx, h - 25, 21, 'center'); text(dial[1], kx - kr * 1.12, h - 38, dial[1].length > 1 ? 21 : 30, 'center'); text(dial[2], kx + kr * 1.12, h - 38, dial[2] === '0' ? 21 : 28, 'center');
     const [tx, ty, px, py, lx, ly] = [toggle[0] * w, toggle[1] * h, socket[0] * w, socket[1] * h, lamp[0] * w, lamp[1] * h];
     text('FOX', tx - 36, ty - 38, 22, 'center'); text('FIN', tx + 34, ty - 38, 22, 'center');
     text('PHONES', px + 8, h - 20, 17, 'center');
@@ -1211,7 +1213,7 @@ export const receiverSkin = ({ salt, body, cap, bare, panel, ink, label, print, 
     ctx.fillStyle = panel; ctx.fillRect(0, 0, w, h); grain(w, h, 260, 0.07, 120);
     ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 2; ctx.strokeRect(6, 6, w - 12, h - 12);
     text(name, w / 2, 50, 38, 'center'); text('ARDF RECEIVER', w / 2, 86, 21, 'center'); ctx.fillRect(32, 106, w - 64, 2);
-    text('3.500 – 3.600 MHz', w / 2, 126, 19, 'center'); text('9 V  12 mA', w / 2, 153, 19, 'center');
+    text(range, w / 2, 126, 19, 'center'); text('9 V  12 mA', w / 2, 153, 19, 'center');
     for (const [x, y] of [[18, 18], [w - 18, 18], [18, h - 18], [w - 18, h - 18]]) { ctx.fillStyle = '#a9adb0'; ctx.beginPath(); ctx.arc(x, y, 7, 0, TAU); ctx.fill(); ctx.fillStyle = '#26282a'; ctx.fillRect(x - 5, y - 1, 10, 2); }
     wear(w, h, 22, 6);
   });
