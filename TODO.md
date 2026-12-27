@@ -1,11 +1,17 @@
 # To do
 
-- **Fix the hills that look like upturned bowls.** From below, a hill is a perfect arc against the sky; on the
-  map it is a neat bullseye that stands apart from the winding land around it. See course 336359053 Classic at
-  20, 360 and its big map (about five plain bullseyes), and course 11 Classic at 316, -171, yaw 5.9.
-  The cause, as read from the code: the hill term in `heightAt()` (`src/world.js`), where the spurs and knolls are
-  also damped by 75 %. More irregular outlines and less damping would help. It changes every course: the snapshot
-  has to be rewritten, the lesson's course (`LESSON_SEED`) checked again, and the places listed in `CLAUDE.md` too.
+- **Large round ring systems remain on some maps.** The separate hills are bent ridges now, but the broad heights
+  between valleys still draw as big round sets of rings: course 2024 Classic in the east, course 5 Classic in the
+  north-east. They come from `valleyDepth` in `heightAt()` (`src/world.js`), not from the hills. It changes every course.
+- **More Sprint courses have a steep trail since the hills were reshaped.** Courses with a trail steeper than 0.45 over
+  10 m went from 5 to 12 of 300 on Sprint (Classic 31, as before); about half the places are on or beside a hill. The
+  worst is a road at 0.78 on course 20 Classic, -287, 140. A higher price for steep ground, a wider search and a wider
+  way round hills in `easeClimb()` were tried and left 10 to 13 courses.
+- **A few Classic streams stop short of the stream they join.** 5 of 300 courses, where it was 1: courses 18, 42 and
+  206 Classic end some 6 to 10 m short, cut back beside a trail; on course 7 one runs into the limit of 800 steps.
+- **The README's pictures show the land before the hills were reshaped.** `docs/forest-trail.jpg`, `docs/map.jpg`,
+  `docs/valleys.jpg` and `public/share.jpg` were taken on course 336359053 a day earlier; the places still exist but
+  look different, and the map in the picture is no longer the course's map.
 - **A branch passes straight through a boulder.** Seen once: course 5 Sprint, the boulder at -297, -1, seen from
   -292, -1, yaw 1.5. Probably the stands in `src/world.js` leave room for trunks but not for low branches: about
   1.5 m more round large boulders would do. It moves `trees` in the snapshot.
