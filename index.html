@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fox Hunt: ARDF radio direction finding browser game</title>
+<title data-t="early">Fox Hunt: ARDF radio direction finding browser game</title>
 <meta name="description" content="Radio fox hunt in your browser: a free 3D game about ARDF (amateur radio direction finding). Find five hidden transmitters by ear, on 80 m or 2 m.">
 <!-- The game writes the course into its address: for a search engine all of them are this one page -->
 <link rel="canonical" href="https://ardf.jkob.cc/">
@@ -46,13 +46,26 @@
   "applicationCategory": "GameApplication",
   "operatingSystem": "Any with a desktop browser",
   "browserRequirements": "JavaScript, WebGL 2, a keyboard and a mouse",
-  "inLanguage": "en",
+  "inLanguage": ["en", "sl"],
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": 0, "priceCurrency": "EUR" },
   "license": "https://opensource.org/license/mit"
 }
 </script>
+<script>
+  // Which language the page is in: ?lang= in the address, else the one chosen before, else the first of the browser's own that there is.
+  // It is known by <html lang> from here on (src/i18n.js). The words that show before the game's file has come (data-t="early", and those
+  // asked for with early()) are put in here from the dictionaries by vite.config.js.
+  {
+    const words = {/* early words */}, asked = new URLSearchParams(location.search).get('lang');
+    let chosen = null; try { chosen = localStorage.getItem('foxhunt:lang'); } catch { /* storage off */ }
+    const lang = [asked, chosen, ...(navigator.languages ?? [navigator.language]).map(l => l.split('-')[0].toLowerCase())].find(l => l === 'en' || Object.hasOwn(words, l)) ?? 'en';
+    window.early = text => words[lang]?.[text] ?? text;
+    if (lang !== 'en') { document.documentElement.lang = lang; document.documentElement.classList.add('untold'); }
+  }
+</script>
 <style>
+  html.untold #sheet { visibility: hidden; }      /* for the moment until its first words are in the page's language */
   html, body { margin: 0; height: 100%; overflow: hidden; background: #101510; color: #eef3e6;
     font-family: system-ui, "Segoe UI", sans-serif; }
   canvas#view { display: block; width: 100vw; height: 100vh; }
@@ -89,6 +102,7 @@
   #keysHint div { display: flex; gap: .6em; margin-top: .22em; line-height: 1.4; }
   #keysHint span:first-child { flex: 0 0 8.9em; }
   #keysHint kbd { font-size: 1em; }
+  html:not(:lang(en)) #keysHint span:first-child { flex-basis: 10.3em; }   /* longer names of keys */
   kbd { display: inline-block; font: inherit; font-size: .92em; font-weight: 600; padding: 0 .4em; border-radius: .25em; background: rgba(255,255,255,.17); }
 
   /* bottom left, beside the receiver in the picture: what its dials say */
@@ -203,6 +217,11 @@
   #overlay a:hover { color: #fff; }
   #sheet > header { position: relative; }
   #about { position: absolute; right: 0; top: 1.75em; font-size: .92em; color: var(--quiet) !important; }        /* beside the title: takes no row of its own */
+  #langs { position: absolute; right: 0; top: 0; display: flex; gap: .1em; font-size: .85em; }        /* above it, on the start screen and on a phone's */
+  #overlay:not([data-screen=menu], [data-screen=touch]) #langs { display: none; }
+  #overlay #langs button { padding: .15em .45em; background: none; font-weight: 400; color: var(--quiet); }
+  #overlay #langs button:hover { color: #fff; }
+  #overlay #langs [aria-pressed=true] { background: none; box-shadow: none; font-weight: 700; color: var(--paper); }
   noscript p + p { margin-top: .6em !important; }
   #sheet h2 { margin: 0 0 .45em; font-size: .92em; font-weight: 600; color: var(--quiet); }
   #sheet .end { margin-top: auto; }
@@ -249,6 +268,7 @@
 
   /* a phone or a tablet: what the game needs, and its address to take along */
   #overlay[data-screen=touch] #sheet { width: 100%; max-width: 30em; }
+  #overlay[data-screen=touch] #langs { top: -1.6em; }          /* a phone is narrow: over the title, not beside it */
   .onTouch { gap: .8em !important; }
   .onTouch button { min-height: 44px; }
   #overlay #openAnyway { background: none; box-shadow: inset 0 0 0 1px var(--line); font-weight: 400; }
@@ -338,7 +358,7 @@
 <script>
   // Only for the game's own file not arriving; whatever goes wrong after that is boot.js's to tell.
   addEventListener('error', e => {
-    if (e.target.tagName === 'SCRIPT') document.getElementById('loadStage').textContent = 'The game could not be loaded. Check the connection and reload the page.';
+    if (e.target.tagName === 'SCRIPT') document.getElementById('loadStage').textContent = early('The game could not be loaded. Check the connection and reload the page.');
   }, true);
 </script>
 <canvas id="view"></canvas>
@@ -349,29 +369,29 @@
     <div id="clock" class="plate notLesson"><span id="time">00:00</span><span id="foxDots"></span></div>
     <div id="testTag">Test mode · X turns it off</div>
     <div id="keysHint" class="plate">
-      <div><span><kbd>W A S D</kbd></span><span>run</span></div>
-      <div><span><kbd>Shift</kbd></span><span>sprint</span></div>
-      <div><span><kbd>Mouse</kbd> <kbd>← →</kbd></span><span>turn</span></div>
-      <div class="only80"><span><kbd>Left mouse</kbd> <kbd>F</kbd></span><span>loud if fox ahead</span></div>
-      <div class="only80"><span><kbd>Right mouse</kbd> <kbd>G</kbd></span><span>loud if behind</span></div>
-      <div><span><kbd>Wheel</kbd> <kbd>Q E</kbd></span><span class="only80">gain</span><span class="only2">attenuator</span></div>
-      <div class="only2"><span><kbd>Left mouse</kbd> <kbd>F</kbd></span><span>pitch tone on / off</span></div>
-      <div><span><kbd>B</kbd></span><span>foxes / beacon</span></div>
-      <div><span><kbd>Space</kbd> <kbd>Z</kbd> <kbd class="arcadeOnly">Del</kbd><kbd class="simOnly">1–5</kbd></span><span class="arcadeOnly">draw, undo, rub out</span><span class="simOnly">draw, undo, number</span></div>
-      <div><span><kbd>Tab</kbd></span><span>big map</span></div>
-      <div><span><kbd>Esc</kbd></span><span>pause, all keys</span></div>
-      <div><span><kbd>H</kbd></span><span>show / hide this</span></div>
+      <div><span><kbd>W A S D</kbd></span><span data-t>run</span></div>
+      <div><span><kbd>Shift</kbd></span><span data-t>sprint</span></div>
+      <div><span><kbd data-t>Mouse</kbd> <kbd>← →</kbd></span><span data-t>turn</span></div>
+      <div class="only80"><span><kbd data-t>Left mouse</kbd> <kbd>F</kbd></span><span data-t>loud if fox ahead</span></div>
+      <div class="only80"><span><kbd data-t>Right mouse</kbd> <kbd>G</kbd></span><span data-t>loud if behind</span></div>
+      <div><span><kbd data-t>Wheel</kbd> <kbd>Q E</kbd></span><span class="only80" data-t>gain</span><span class="only2" data-t>attenuator</span></div>
+      <div class="only2"><span><kbd data-t>Left mouse</kbd> <kbd>F</kbd></span><span data-t>pitch tone on / off</span></div>
+      <div><span><kbd>B</kbd></span><span data-t>foxes / beacon</span></div>
+      <div><span><kbd data-t>Space</kbd> <kbd>Z</kbd> <kbd class="arcadeOnly">Del</kbd><kbd class="simOnly">1–5</kbd></span><span class="arcadeOnly" data-t>draw, undo, rub out</span><span class="simOnly" data-t>draw, undo, number</span></div>
+      <div><span><kbd>Tab</kbd></span><span data-t>big map</span></div>
+      <div><span><kbd>Esc</kbd></span><span data-t>pause, all keys</span></div>
+      <div><span><kbd>H</kbd></span><span data-t>show / hide this</span></div>
     </div>
   </div>
   <div id="lesson" class="plate inLesson" role="status"><span id="lessonStep" class="label"></span><p id="lessonSays"></p><p id="lessonCount" aria-live="off"></p><p id="lessonHint"></p></div>
   <div id="radio" class="plate">
     <span id="senseTag">SENSE</span>
     <div class="row"><span id="freq">3.550 MHz</span><span id="tuned" class="end">foxes</span></div>
-    <div class="row arcadeOnly"><span class="label">On air</span><b id="airChip" class="chip">1</b><span id="airName">–</span><span id="airTime" class="end"></span></div>
-    <div class="row arcadeOnly"><span class="label">Signal</span><span id="signal" class="bar"><i id="meter"></i></span></div>
-    <div class="row"><span id="gainName" class="label">Gain</span><span id="dial"><i id="gainMark"></i></span><span id="gain">0 dB</span></div>
+    <div class="row arcadeOnly"><span class="label" data-t>On air</span><b id="airChip" class="chip">1</b><span id="airName">–</span><span id="airTime" class="end"></span></div>
+    <div class="row arcadeOnly"><span class="label" data-t>Signal</span><span id="signal" class="bar"><i id="meter"></i></span></div>
+    <div class="row"><span id="gainName" class="label" data-t>Gain</span><span id="dial"><i id="gainMark"></i></span><span id="gain">0 dB</span></div>
   </div>
-  <div id="body" class="plate arcadeOnly"><span class="label">Stamina</span><span class="bar"><i id="stamina"></i></span></div>
+  <div id="body" class="plate arcadeOnly"><span class="label" data-t>Stamina</span><span class="bar"><i id="stamina"></i></span></div>
   <div id="nav">
     <div id="bearing"><span id="heading" class="plate">000° N</span><canvas id="compass" width="248" height="248"></canvas></div>
     <canvas id="map" width="1024" height="1024"></canvas>
@@ -381,96 +401,104 @@
 
 <div id="overlay" data-screen="loading">
   <section class="pane onFinished notLesson" id="route" aria-label="Your route">
-    <header><h2>Your route <span id="routeLength" class="quiet"></span></h2><span class="quiet">Click the map or press Tab for the big one</span></header>
+    <header><h2 data-t>Your route <span id="routeLength" class="quiet"></span></h2><span class="quiet" data-t>Click the map or press Tab for the big one</span></header>
     <button id="routeButton" aria-label="Map with your route: show it big, or small again" aria-expanded="false"><canvas id="routeMap" width="16" height="16"></canvas></button>
-    <button id="quickestButton" aria-pressed="true" disabled title="At a steady run, for someone who knows where the foxes are"><i></i><span id="quickestSays">Quickest way: working it out…</span><span id="quickestSwitch" class="quiet"></span></button>
-    <button id="bearingsButton" aria-pressed="true" hidden title="The lines you drew. How far off is the angle between a line and the fox whose number it has"><i></i><span id="bearingsSays"></span><span id="bearingsSwitch" class="quiet">Hide</span></button>
+    <button id="quickestButton" aria-pressed="true" disabled title="At a steady run, for someone who knows where the foxes are"><i></i><span id="quickestSays" data-t>Quickest way: working it out…</span><span id="quickestSwitch" class="quiet"></span></button>
+    <button id="bearingsButton" aria-pressed="true" hidden title="The lines you drew. How far off is the angle between a line and the fox whose number it has"><i></i><span id="bearingsSays"></span><span id="bearingsSwitch" class="quiet" data-t>Hide</span></button>
   </section>
   <main id="sheet">
     <header>
-      <h1 id="title" tabindex="-1">Fox Hunt</h1>
-      <p id="sub" class="quiet">Find five hidden transmitters by ear and map</p>
-      <a id="about" class="onMenu notLesson" href="ardf/">What is ARDF?</a>
+      <h1 id="title" tabindex="-1" data-t="early">Fox Hunt</h1>
+      <p id="sub" class="quiet" data-t="early">Find five hidden transmitters by ear and map</p>
+      <a id="about" class="onMenu notLesson" href="ardf/" data-t>What is ARDF?</a>
+      <div id="langs" class="notLesson" role="group" aria-label="Language" data-languages="short"></div>
     </header>
 
     <div class="onLoading" role="status">
       <div id="loadDots"><span class="chip now" style="--fox:#d62828">1</span><span class="chip" style="--fox:#1d6fd6">2</span><span class="chip" style="--fox:#168a40">3</span><span class="chip" style="--fox:#a3169a">4</span><span class="chip" style="--fox:#c77700">5</span></div>
-      <p id="loadStage" class="quiet">Fetching the game</p>
+      <p id="loadStage" class="quiet" data-t="early">Fetching the game</p>
       <noscript>
         <p>Fox Hunt is a free 3D game about amateur radio direction finding (ARDF): you run through a forest and find five hidden transmitters by ear, with a receiver, a map and a compass. It needs JavaScript. Allow it for this page, then reload.</p>
         <p>This page works without it: <a href="ardf/">What is ARDF?</a></p>
+        <p lang="sl">Igra potrebuje JavaScript. O športu lahko prebereš tudi brez njega: <a href="sl/ardf/">Kaj je ARG?</a></p>
       </noscript>
     </div>
+    <script>
+      if (document.documentElement.classList.contains('untold')) {
+        for (const e of document.querySelectorAll('[data-t=early]')) e.textContent = early(e.textContent);
+        document.documentElement.classList.remove('untold');
+      }
+    </script>
 
     <div class="onFailed stack">
       <p id="failText"></p>
-      <button class="go big" onclick="location.reload()">Reload</button>
+      <button class="go big" onclick="location.reload()" data-t>Reload</button>
       <p id="failDetail" class="quiet"></p>
     </div>
 
     <div class="onTouch stack">
-      <p>You find five radio transmitters hidden in a forest, by ear. The game is played on a computer, with a keyboard, a mouse and headphones. It has no touch controls.</p>
-      <p>Open this address on a computer:</p>
+      <p data-t>You find five radio transmitters hidden in a forest, by ear. The game is played on a computer, with a keyboard, a mouse and headphones. It has no touch controls.</p>
+      <p data-t>Open this address on a computer:</p>
       <p id="gameLink"></p>
-      <button class="go" id="copyLink">Copy the link</button>
-      <button id="sendLink">Send it to myself</button>
+      <button class="go" id="copyLink" data-t>Copy the link</button>
+      <button id="sendLink" data-t>Send it to myself</button>
       <p id="linkSays" class="quiet" role="status"></p>
-      <p>To read here and now: <a href="ardf/">What is ARDF?</a></p>
-      <p class="quiet">If you do have a keyboard here, the game may still work.</p>
-      <button id="openAnyway">Open it anyway</button>
+      <p data-t>To read here and now: <a href="ardf/">What is ARDF?</a></p>
+      <p class="quiet" data-t>If you do have a keyboard here, the game may still work.</p>
+      <button id="openAnyway" data-t>Open it anyway</button>
     </div>
 
-    <div class="testNote onEither" hidden><span>Test mode is on: this run will not count.</span><button data-test-off>Turn off</button></div>
-    <div id="waiting" class="onMenu notLesson" hidden><span id="waitingSays"></span><button>Back to that run</button></div>
+    <div class="testNote onEither" hidden><span data-t>Test mode is on: this run will not count.</span><button data-test-off data-t>Turn off</button></div>
+    <div id="waiting" class="onMenu notLesson" hidden><span id="waitingSays"></span><button data-t>Back to that run</button></div>
 
     <section class="onMenu inLesson stack">
-      <p>About ten minutes on a small course of its own, with three foxes. The plate at the top of the screen says what to do, and goes on when you have done it. There is no time limit, and nothing you do can spoil it.</p>
-      <p>Wear headphones: you find a fox by listening.</p>
+      <p data-t>About ten minutes on a small course of its own, with three foxes. The plate at the top of the screen says what to do, and goes on when you have done it. There is no time limit, and nothing you do can spoil it.</p>
+      <p data-t>Wear headphones: you find a fox by listening.</p>
     </section>
     <section class="onMenu notLesson">
-      <h2><label for="courseSeed">Course</label></h2>
+      <h2><label for="courseSeed" data-t>Course</label></h2>
       <form id="courseForm">
         <input type="text" id="courseSeed" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="courseSays">
-        <button id="courseGo" hidden>Go</button>
-        <button type="button" data-new>New course</button>
+        <button id="courseGo" hidden data-t>Go</button>
+        <button type="button" data-new data-t>New course</button>
       </form>
       <p id="courseSays" class="quiet"></p>
     </section>
     <section class="onMenu notLesson">
-      <h2>Format</h2>
+      <h2 data-t>Format</h2>
       <div class="side" id="formats">
-        <button class="choice" data-value="sprint"><b>Sprint</b><span>12 s a fox, 800 m map</span></button>
-        <button class="choice" data-value="classic"><b>Classic</b><span>60 s a fox, 1600 m map</span></button>
+        <button class="choice" data-value="sprint"><b data-t>Sprint</b><span data-t>12 s a fox, 800 m map</span></button>
+        <button class="choice" data-value="classic"><b data-t>Classic</b><span data-t>60 s a fox, 1600 m map</span></button>
       </div>
     </section>
     <section class="onMenu notLesson">
-      <h2>Band</h2>
+      <h2 data-t>Band</h2>
       <div class="side" id="bands">
-        <button class="choice" data-value="80m"><b>80 m</b><span>Turn for the quiet spot</span></button>
-        <button class="choice" data-value="2m"><b>2 m</b><span>Swing for the loudest</span></button>
+        <button class="choice" data-value="80m"><b>80 m</b><span data-t>Turn for the quiet spot</span></button>
+        <button class="choice" data-value="2m"><b>2 m</b><span data-t>Swing for the loudest</span></button>
       </div>
     </section>
 
-    <button class="go big onPaused" data-start>Resume</button>
+    <button class="go big onPaused" data-start data-t>Resume</button>
     <section class="onEither notLesson">
-      <h2>Mode</h2>
+      <h2 data-t>Mode</h2>
       <div class="side" id="modes">
-        <button class="choice" data-value="arcade"><b>Arcade</b><span>Shows signal and position</span><span class="bestTime"></span></button>
-        <button class="choice" data-value="sim"><b>Simulation</b><span>Map, compass and ears</span><span class="bestTime"></span></button>
+        <button class="choice" data-value="arcade"><b data-t>Arcade</b><span data-t>Shows signal and position</span><span class="bestTime"></span></button>
+        <button class="choice" data-value="sim"><b data-t>Simulation</b><span data-t>Map, compass and ears</span><span class="bestTime"></span></button>
       </div>
     </section>
     <p class="onPaused quiet notLesson" id="modeNote"></p>
-    <button class="go big onMenu" data-start>Start</button>
-    <button class="big onMenu notLesson" data-lesson>First lesson</button>
-    <div class="onPaused notLesson side"><button data-again>Start this course again</button><button data-new>New course</button></div>
-    <div class="onPaused inLesson"><button data-home>Leave the lesson</button></div>
-    <div class="onMenu inLesson"><button data-home>Back to the start screen</button></div>
+    <button class="go big onMenu" data-start data-t>Start</button>
+    <button class="big onMenu notLesson" data-lesson data-t>First lesson</button>
+    <div class="onPaused notLesson side"><button data-again data-t>Start this course again</button><button data-new data-t>New course</button></div>
+    <div class="onPaused inLesson"><button data-home data-t>Leave the lesson</button></div>
+    <div class="onMenu inLesson"><button data-home data-t>Back to the start screen</button></div>
 
     <section class="onFinished inLesson stack">
-      <p>In a run you do the same for all five foxes. Find as many as you can, in any order, and reach the finish before the time limit.</p>
-      <p>Sprint in Arcade is the one to begin with: there each fox sends for only 12 seconds at a time, so it is soon back. Classic has the turns of a minute that you had here, on a much larger map. What the signs on the map mean is under Map symbols, below.</p>
+      <p data-t>In a run you do the same for all five foxes. Find as many as you can, in any order, and reach the finish before the time limit.</p>
+      <p data-t>Sprint in Arcade is the one to begin with: there each fox sends for only 12 seconds at a time, so it is soon back. Classic has the turns of a minute that you had here, on a much larger map. What the signs on the map mean is under Map symbols, below.</p>
     </section>
-    <div class="onFinished inLesson side"><button class="go" data-first-run>New course</button><button data-home>Back to the start screen</button></div>
+    <div class="onFinished inLesson side"><button class="go" data-first-run data-t>New course</button><button data-home data-t>Back to the start screen</button></div>
 
     <section class="onFinished notLesson stack">
       <div id="result"></div>
@@ -479,130 +507,131 @@
       <p id="best"></p>
     </section>
     <table class="onFinished notLesson" id="splits"></table>
-    <div class="onFinished notLesson side"><button class="go" data-again>Start this course again</button><button data-new>New course</button></div>
+    <div class="onFinished notLesson side"><button class="go" data-again data-t>Start this course again</button><button data-new data-t>New course</button></div>
 
     <nav id="menuNav" class="onReady end">
-      <button data-pane="guide">How to play</button>
-      <button data-pane="keyTable">Keys</button>
-      <button data-pane="legend">Map symbols</button>
-      <button data-pane="settings">Settings</button>
+      <button data-pane="guide" data-t>How to play</button>
+      <button data-pane="keyTable" data-t>Keys</button>
+      <button data-pane="legend" data-t>Map symbols</button>
+      <button data-pane="settings" data-t>Settings</button>
     </nav>
   </main>
 
   <section class="pane" id="guide" aria-label="How to play" hidden>
-    <header><h2>How to play</h2><button data-close>Close</button></header>
-    <p class="lead notLesson"><button data-lesson>First lesson</button><span>Learn it by doing it: find one fox on a small map, step by step, in <span class="only80">about </span>ten minutes<span class="only2">, on 80&nbsp;m</span>.</span></p>
+    <header><h2 data-t>How to play</h2><button data-close data-t>Close</button></header>
+    <p class="lead notLesson"><button data-lesson data-t>First lesson</button><span data-t>Learn it by doing it: find one fox on a small map, step by step, in <span class="only80">about </span>ten minutes<span class="only2">, on 80&nbsp;m</span>.</span></p>
     <ol>
-      <li><svg viewBox="0 0 120 62" aria-hidden="true"><g opacity="0.45"><rect x="9" y="16" width="18" height="18" rx="4" fill="#d62828"/><text x="18" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">1</text></g><g opacity="0.45"><rect x="30" y="16" width="18" height="18" rx="4" fill="#1d6fd6"/><text x="39" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">2</text></g><g opacity="1"><rect x="51" y="16" width="18" height="18" rx="4" fill="#168a40"/><text x="60" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">3</text></g><g opacity="0.45"><rect x="72" y="16" width="18" height="18" rx="4" fill="#a3169a"/><text x="81" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">4</text></g><g opacity="0.45"><rect x="93" y="16" width="18" height="18" rx="4" fill="#c77700"/><text x="102" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">5</text></g><path d="M32 46h9m4 0h9" stroke="#ffd34d" stroke-width="3.5"/><path d="M61 46h9m4 0h9m4 0h9" stroke="#ffd34d" stroke-width="3.5" opacity=".6"/><path d="M103 46h3m3 0h3m3 0h3" stroke="#ffd34d" stroke-width="3.5"/></svg><div><h3>Listen</h3><p><span class="notLesson">Five hidden radio transmitters, the foxes, take turns sending Morse code, <span id="slotLabel">12</span> seconds each.</span><span class="inLesson">In a run five hidden radio transmitters, the foxes, take turns sending Morse code: 12 seconds each in Sprint, 60 in Classic.</span> Count the short beeps at the end of each call: one for fox&nbsp;1, five for fox&nbsp;5. In Classic a fox begins and ends its minute with a long tone.</p></div></li>
-      <li class="only80"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60 16V56" stroke="#fff" stroke-opacity=".35" stroke-dasharray="2 3"/><circle cx="45" cy="38" r="15" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><circle cx="75" cy="38" r="15" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(60 38) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3>Turn until the tone fades</h3><p>The receiver turns with you. The tone is loud with the fox to your side and nearly gone when the fox is straight ahead or straight behind. That quiet spot is the null.</p></div></li>
-      <li class="only80"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60.0 25.0L65.6 25.9L70.5 28.4L74.4 32.2L76.7 36.9L77.5 41.9L76.8 46.5L74.8 50.4L72.0 53.3L68.9 54.9L65.8 55.4L63.3 55.0L61.5 54.1L60.5 53.1L60.1 52.3L60.0 52.0L59.9 52.3L59.5 53.1L58.5 54.1L56.7 55.0L54.2 55.4L51.1 54.9L48.0 53.3L45.2 50.4L43.2 46.5L42.5 41.9L43.3 36.9L45.6 32.2L49.5 28.4L54.4 25.9Z" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(60 52) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3>Ahead or behind?</h3><p>In the null, hold the left mouse button, then the right one. These are the sense buttons. Louder with the left: the fox is ahead. Louder with the right: it is behind.</p></div></li>
-      <li class="only2"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60.0 18.0L65.4 19.5L69.6 23.5L72.0 29.3L72.2 35.4L70.8 41.0L68.4 45.2L65.8 47.9L63.7 49.3L62.4 50.0L61.8 50.3L61.6 50.6L61.5 50.9L61.5 51.2L61.4 51.7L61.2 52.2L60.9 52.6L60.5 52.9L60.0 53.0L59.5 52.9L59.1 52.6L58.8 52.2L58.6 51.7L58.5 51.2L58.5 50.9L58.4 50.6L58.2 50.3L57.6 50.0L56.3 49.3L54.2 47.9L51.6 45.2L49.2 41.0L47.8 35.4L48.0 29.3L50.4 23.5L54.6 19.5Z" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(60 50) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3>Swing for the loudest</h3><p>The antenna is a beam that points where you look. Turn slowly past the loudest spot and back, and face the middle of it: the fox is that way. Its back is nearly deaf, so there is no sense button.</p></div></li>
-      <li class="only2"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M46 40Q50 14 60 14T74 40Z" fill="#8a7a4c" fill-opacity=".55" stroke="#c9a65a" stroke-width="1.5"/><path d="M28 0H96L80 9H46Z" fill="#8a7a4c" stroke="#c9a65a" stroke-width="1.5"/><path d="M106 30 62 9 24 42" fill="none" stroke="#ffd34d" stroke-width="2" stroke-dasharray="4 3"/><path d="M37.8 28.7L39.7 32.1L39.7 36.1L38.0 40.0L35.1 43.1L31.7 45.0L28.5 45.9L25.9 45.9L24.3 45.6L23.4 45.4L22.9 45.4L22.6 45.5L22.4 45.7L22.1 46.0L21.8 46.4L21.2 46.7L20.6 46.8L20.0 46.7L19.5 46.4L19.2 45.9L19.2 45.3L19.3 44.7L19.6 44.2L20.0 43.8L20.3 43.5L20.6 43.3L20.7 43.0L20.6 42.6L20.4 41.7L20.2 40.0L20.4 37.5L21.3 34.3L23.4 31.0L26.5 28.2L30.5 26.6L34.5 26.8Z" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(22 44) rotate(46)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="99.5" y="23.5" width="13" height="13" rx="3" fill="#d62828"/><text x="106" y="33.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3>Is it true?</h3><p>Hills hide a fox, and things reflect it. The edge of a wood, a house or a fence close by makes the loudest direction jump within a few steps: take several bearings as you run, and go by the middle. A steep slope far off is harder to tell: its direction stays, and only shifts slowly. In a valley do not trust it: climb to high ground and look again.</p></div></li>
-      <li><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M20 50 112 4M98 54 62 2" stroke="#d62828" stroke-width="2"/><path transform="translate(20 50) rotate(63)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><path transform="translate(98 54) rotate(-35)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="71.0" y="15.0" width="13" height="13" rx="3" fill="#d62828"/><text x="77.5" y="25.1" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3>Draw a bearing, then another</h3><p>Face the fox while it sends and press <kbd>Space</kbd>: a line on the map (<kbd>Tab</kbd>) shows the way you look, your bearing. Do it again from another place: the fox is where the lines cross. In Simulation, click where you think you are, and press <kbd>1</kbd> to <kbd>5</kbd> to number the line for its fox.</p></div></li>
-      <li><svg viewBox="0 0 120 62" aria-hidden="true"><g fill="none" stroke="#e65bbd" stroke-width="2.5"><circle cx="24" cy="34" r="9"/><path d="M36 33 76 26" stroke-dasharray="6 4"/><circle cx="94" cy="24" r="8"/><circle cx="94" cy="24" r="14"/></g><text x="24" y="38.5" fill="#e65bbd" font-size="12" font-weight="700" text-anchor="middle">B</text></svg><div><h3>Find the foxes, then the finish</h3><p>Run up to a fox’s orange and white flag and it is found. Any order will do. Then press <kbd>B</kbd> to hear the finish beacon, marked B on the map, and follow the tapes from it to the finish. More foxes beat a faster time, but a run over the time limit does not count.</p></div></li>
+      <li><svg viewBox="0 0 120 62" aria-hidden="true"><g opacity="0.45"><rect x="9" y="16" width="18" height="18" rx="4" fill="#d62828"/><text x="18" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">1</text></g><g opacity="0.45"><rect x="30" y="16" width="18" height="18" rx="4" fill="#1d6fd6"/><text x="39" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">2</text></g><g opacity="1"><rect x="51" y="16" width="18" height="18" rx="4" fill="#168a40"/><text x="60" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">3</text></g><g opacity="0.45"><rect x="72" y="16" width="18" height="18" rx="4" fill="#a3169a"/><text x="81" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">4</text></g><g opacity="0.45"><rect x="93" y="16" width="18" height="18" rx="4" fill="#c77700"/><text x="102" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">5</text></g><path d="M32 46h9m4 0h9" stroke="#ffd34d" stroke-width="3.5"/><path d="M61 46h9m4 0h9m4 0h9" stroke="#ffd34d" stroke-width="3.5" opacity=".6"/><path d="M103 46h3m3 0h3m3 0h3" stroke="#ffd34d" stroke-width="3.5"/></svg><div><h3 data-t>Listen</h3><p data-t><span class="notLesson">Five hidden radio transmitters, the foxes, take turns sending Morse code, <span id="slotLabel">12</span> seconds each.</span><span class="inLesson">In a run five hidden radio transmitters, the foxes, take turns sending Morse code: 12 seconds each in Sprint, 60 in Classic.</span> Count the short beeps at the end of each call: one for fox&nbsp;1, five for fox&nbsp;5. In Classic a fox begins and ends its minute with a long tone.</p></div></li>
+      <li class="only80"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60 16V56" stroke="#fff" stroke-opacity=".35" stroke-dasharray="2 3"/><circle cx="45" cy="38" r="15" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><circle cx="75" cy="38" r="15" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(60 38) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Turn until the tone fades</h3><p data-t>The receiver turns with you. The tone is loud with the fox to your side and nearly gone when the fox is straight ahead or straight behind. That quiet spot is the null.</p></div></li>
+      <li class="only80"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60.0 25.0L65.6 25.9L70.5 28.4L74.4 32.2L76.7 36.9L77.5 41.9L76.8 46.5L74.8 50.4L72.0 53.3L68.9 54.9L65.8 55.4L63.3 55.0L61.5 54.1L60.5 53.1L60.1 52.3L60.0 52.0L59.9 52.3L59.5 53.1L58.5 54.1L56.7 55.0L54.2 55.4L51.1 54.9L48.0 53.3L45.2 50.4L43.2 46.5L42.5 41.9L43.3 36.9L45.6 32.2L49.5 28.4L54.4 25.9Z" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(60 52) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Ahead or behind?</h3><p data-t>In the null, hold the left mouse button, then the right one. These are the sense buttons. Louder with the left: the fox is ahead. Louder with the right: it is behind.</p></div></li>
+      <li class="only2"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60.0 18.0L65.4 19.5L69.6 23.5L72.0 29.3L72.2 35.4L70.8 41.0L68.4 45.2L65.8 47.9L63.7 49.3L62.4 50.0L61.8 50.3L61.6 50.6L61.5 50.9L61.5 51.2L61.4 51.7L61.2 52.2L60.9 52.6L60.5 52.9L60.0 53.0L59.5 52.9L59.1 52.6L58.8 52.2L58.6 51.7L58.5 51.2L58.5 50.9L58.4 50.6L58.2 50.3L57.6 50.0L56.3 49.3L54.2 47.9L51.6 45.2L49.2 41.0L47.8 35.4L48.0 29.3L50.4 23.5L54.6 19.5Z" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(60 50) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Swing for the loudest</h3><p data-t>The antenna is a beam that points where you look. Turn slowly past the loudest spot and back, and face the middle of it: the fox is that way. Its back is nearly deaf, so there is no sense button.</p></div></li>
+      <li class="only2"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M46 40Q50 14 60 14T74 40Z" fill="#8a7a4c" fill-opacity=".55" stroke="#c9a65a" stroke-width="1.5"/><path d="M28 0H96L80 9H46Z" fill="#8a7a4c" stroke="#c9a65a" stroke-width="1.5"/><path d="M106 30 62 9 24 42" fill="none" stroke="#ffd34d" stroke-width="2" stroke-dasharray="4 3"/><path d="M37.8 28.7L39.7 32.1L39.7 36.1L38.0 40.0L35.1 43.1L31.7 45.0L28.5 45.9L25.9 45.9L24.3 45.6L23.4 45.4L22.9 45.4L22.6 45.5L22.4 45.7L22.1 46.0L21.8 46.4L21.2 46.7L20.6 46.8L20.0 46.7L19.5 46.4L19.2 45.9L19.2 45.3L19.3 44.7L19.6 44.2L20.0 43.8L20.3 43.5L20.6 43.3L20.7 43.0L20.6 42.6L20.4 41.7L20.2 40.0L20.4 37.5L21.3 34.3L23.4 31.0L26.5 28.2L30.5 26.6L34.5 26.8Z" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(22 44) rotate(46)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="99.5" y="23.5" width="13" height="13" rx="3" fill="#d62828"/><text x="106" y="33.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Is it true?</h3><p data-t>Hills hide a fox, and things reflect it. The edge of a wood, a house or a fence close by makes the loudest direction jump within a few steps: take several bearings as you run, and go by the middle. A steep slope far off is harder to tell: its direction stays, and only shifts slowly. In a valley do not trust it: climb to high ground and look again.</p></div></li>
+      <li><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M20 50 112 4M98 54 62 2" stroke="#d62828" stroke-width="2"/><path transform="translate(20 50) rotate(63)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><path transform="translate(98 54) rotate(-35)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="71.0" y="15.0" width="13" height="13" rx="3" fill="#d62828"/><text x="77.5" y="25.1" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Draw a bearing, then another</h3><p data-t>Face the fox while it sends and press <kbd>Space</kbd>: a line on the map (<kbd>Tab</kbd>) shows the way you look, your bearing. Do it again from another place: the fox is where the lines cross. In Simulation, click where you think you are, and press <kbd>1</kbd> to <kbd>5</kbd> to number the line for its fox.</p></div></li>
+      <li><svg viewBox="0 0 120 62" aria-hidden="true"><g fill="none" stroke="#e65bbd" stroke-width="2.5"><circle cx="24" cy="34" r="9"/><path d="M36 33 76 26" stroke-dasharray="6 4"/><circle cx="94" cy="24" r="8"/><circle cx="94" cy="24" r="14"/></g><text x="24" y="38.5" fill="#e65bbd" font-size="12" font-weight="700" text-anchor="middle">B</text></svg><div><h3 data-t>Find the foxes, then the finish</h3><p data-t>Run up to a fox’s orange and white flag and it is found. Any order will do. Then press <kbd>B</kbd> to hear the finish beacon, marked B on the map, and follow the tapes from it to the finish. More foxes beat a faster time, but a run over the time limit does not count.</p></div></li>
     </ol>
-    <p class="last quiet only2">Wear headphones. The attenuator makes the receiver less sensitive: with the mouse wheel, put more in as you get close, or every direction is as loud, and take it out when the tone is faint. The hiss falls as the signal rises. If loudness is hard to judge, the left mouse button or <kbd>F</kbd> adds a second tone, whose pitch rises with the signal.</p>
-    <p class="last quiet only80">Wear headphones. Gain is how strongly the receiver amplifies: with the mouse wheel, turn it up when the tone is faint, and down as you get close, or the null disappears.</p>
+    <p class="last quiet only2" data-t>Wear headphones. The attenuator makes the receiver less sensitive: with the mouse wheel, put more in as you get close, or every direction is as loud, and take it out when the tone is faint. The hiss falls as the signal rises. If loudness is hard to judge, the left mouse button or <kbd>F</kbd> adds a second tone, whose pitch rises with the signal.</p>
+    <p class="last quiet only80" data-t>Wear headphones. Gain is how strongly the receiver amplifies: with the mouse wheel, turn it up when the tone is faint, and down as you get close, or the null disappears.</p>
   </section>
   <section class="pane" id="keyTable" aria-label="Keys" hidden>
-    <header><h2>Keys</h2><button data-close>Close</button></header>
+    <header><h2 data-t>Keys</h2><button data-close data-t>Close</button></header>
     <div class="cols">
-      <section><h3>Running</h3>
+      <section><h3 data-t>Running</h3>
         <dl>
-          <dt><kbd>W A S D</kbd></dt><dd>run</dd>
-          <dt><kbd>Shift</kbd></dt><dd>sprint; stop to recover</dd>
-          <dt><kbd>Mouse</kbd></dt><dd>look and turn</dd>
-          <dt><kbd>← →</kbd></dt><dd>turn slowly, for a fine <span class="only80">null</span><span class="only2">bearing</span></dd>
+          <dt><kbd>W A S D</kbd></dt><dd data-t>run</dd>
+          <dt><kbd>Shift</kbd></dt><dd data-t>sprint; stop to recover</dd>
+          <dt><kbd data-t>Mouse</kbd></dt><dd data-t>look and turn</dd>
+          <dt><kbd>← →</kbd></dt><dd data-t>turn slowly, for a fine <span class="only80">null</span><span class="only2">bearing</span></dd>
         </dl></section>
-      <section><h3>Receiver</h3>
+      <section><h3 data-t>Receiver</h3>
         <dl>
-          <dt class="only80"><kbd>Left mouse</kbd> <kbd>F</kbd></dt><dd class="only80">sense: loud if fox ahead</dd>
-          <dt class="only80"><kbd>Right mouse</kbd> <kbd>G</kbd></dt><dd class="only80">sense: loud if behind</dd>
-          <dt><kbd>Wheel</kbd> <kbd>Q E</kbd></dt><dd><span class="only80">gain</span><span class="only2">attenuator: up or E for a louder tone</span></dd>
-          <dt class="only2"><kbd>Left mouse</kbd> <kbd>F</kbd></dt><dd class="only2">pitch tone on or off: the higher, the stronger</dd>
-          <dt><kbd>B</kbd></dt><dd>foxes / finish beacon</dd>
-          <dt class="only80"><kbd>V</kbd></dt><dd class="only80">swap the receiver’s look</dd>
+          <dt class="only80"><kbd data-t>Left mouse</kbd> <kbd>F</kbd></dt><dd class="only80" data-t>sense: loud if fox ahead</dd>
+          <dt class="only80"><kbd data-t>Right mouse</kbd> <kbd>G</kbd></dt><dd class="only80" data-t>sense: loud if behind</dd>
+          <dt><kbd data-t>Wheel</kbd> <kbd>Q E</kbd></dt><dd><span class="only80" data-t>gain</span><span class="only2" data-t>attenuator: up or E for a louder tone</span></dd>
+          <dt class="only2"><kbd data-t>Left mouse</kbd> <kbd>F</kbd></dt><dd class="only2" data-t>pitch tone on or off: the higher, the stronger</dd>
+          <dt><kbd>B</kbd></dt><dd data-t>foxes / finish beacon</dd>
+          <dt class="only80"><kbd>V</kbd></dt><dd class="only80" data-t>swap the receiver’s look</dd>
         </dl></section>
-      <section><h3>Map</h3>
+      <section><h3 data-t>Map</h3>
         <dl>
-          <dt><kbd>Tab</kbd></dt><dd>big map</dd>
-          <dt><kbd>Space</kbd></dt><dd>draw a bearing; also the middle mouse button</dd>
-          <dt><kbd>Z</kbd></dt><dd>undo the last bearing</dd>
-          <dt><kbd>Del</kbd> <kbd>Backspace</kbd></dt><dd>rub out any bearing: click it on the map</dd>
-          <dt><kbd>1</kbd> to <kbd>5</kbd></dt><dd>Simulation: number your last bearing, or the one you are placing; again to take it off</dd>
-          <dt><kbd>B</kbd></dt><dd>Simulation, while placing: for the beacon</dd>
-          <dt><kbd>Right mouse</kbd></dt><dd>Simulation, while placing: rub out the line under the cursor</dd>
+          <dt><kbd>Tab</kbd></dt><dd data-t>big map</dd>
+          <dt><kbd data-t>Space</kbd></dt><dd data-t>draw a bearing; also the middle mouse button</dd>
+          <dt><kbd>Z</kbd></dt><dd data-t>undo the last bearing</dd>
+          <dt><kbd>Del</kbd> <kbd>Backspace</kbd></dt><dd data-t>rub out any bearing: click it on the map</dd>
+          <dt data-t><kbd>1</kbd> to <kbd>5</kbd></dt><dd data-t>Simulation: number your last bearing, or the one you are placing; again to take it off</dd>
+          <dt><kbd>B</kbd></dt><dd data-t>Simulation, while placing: for the beacon</dd>
+          <dt><kbd data-t>Right mouse</kbd></dt><dd data-t>Simulation, while placing: rub out the line under the cursor</dd>
         </dl></section>
-      <section><h3>Game</h3>
+      <section><h3 data-t>Game</h3>
         <dl>
-          <dt><kbd>Esc</kbd></dt><dd>close the map; pause, or resume</dd>
-          <dt><kbd>H</kbd></dt><dd>show / hide the key list</dd>
-          <dt><kbd>T</kbd></dt><dd>Arcade / Simulation</dd>
-          <dt><kbd>− +</kbd></dt><dd>volume</dd>
-          <dt><kbd>R</kbd></dt><dd>new course (in a run, press twice)</dd>
-          <dt><kbd>X</kbd></dt><dd>test mode on / off</dd>
+          <dt><kbd>Esc</kbd></dt><dd data-t>close the map; pause, or resume</dd>
+          <dt><kbd>H</kbd></dt><dd data-t>show / hide the key list</dd>
+          <dt><kbd>T</kbd></dt><dd data-t>Arcade / Simulation</dd>
+          <dt><kbd>− +</kbd></dt><dd data-t>volume</dd>
+          <dt><kbd>R</kbd></dt><dd data-t>new course (in a run, press twice)</dd>
+          <dt><kbd>X</kbd></dt><dd data-t>test mode on / off</dd>
         </dl></section>
     </div>
   </section>
   <section class="pane" id="legend" aria-label="Map symbols" hidden>
-    <header><h2>Map symbols</h2><button data-close>Close</button></header>
+    <header><h2 data-t>Map symbols</h2><button data-close data-t>Close</button></header>
     <div class="cols">
-      <section><h3>Ground</h3>
+      <section><h3 data-t>Ground</h3>
         <dl>
-          <dt><canvas data-symbol="forest"></canvas></dt><dd>forest, good running</dd>
-          <dt><canvas data-symbol="open"></canvas></dt><dd>open land</dd>
-          <dt><canvas data-symbol="thicket"></canvas></dt><dd>thicket, slow</dd>
-          <dt><canvas data-symbol="ferns"></canvas></dt><dd>ferns in the forest, a little slower</dd>
-          <dt><canvas data-symbol="marsh"></canvas></dt><dd>marsh, slow; the filled patch is a pool</dd>
-          <dt><canvas data-symbol="stream"></canvas></dt><dd>stream</dd>
-          <dt><canvas data-symbol="contours"></canvas></dt><dd>contours, every <span id="contourStep"></span> m; every fifth is thicker</dd>
-          <dt><canvas data-symbol="hill"></canvas></dt><dd>hilltop: its tick points downhill</dd>
-          <dt><canvas data-symbol="hollow"></canvas></dt><dd>hollow: its ticks point downhill, inward</dd>
-          <dt><canvas data-symbol="boulders"></canvas></dt><dd>boulder, large boulder</dd>
+          <dt><canvas data-symbol="forest"></canvas></dt><dd data-t>forest, good running</dd>
+          <dt><canvas data-symbol="open"></canvas></dt><dd data-t>open land</dd>
+          <dt><canvas data-symbol="thicket"></canvas></dt><dd data-t>thicket, slow</dd>
+          <dt><canvas data-symbol="ferns"></canvas></dt><dd data-t>ferns in the forest, a little slower</dd>
+          <dt><canvas data-symbol="marsh"></canvas></dt><dd data-t>marsh, slow; the filled patch is a pool</dd>
+          <dt><canvas data-symbol="stream"></canvas></dt><dd data-t>stream</dd>
+          <dt><canvas data-symbol="contours"></canvas></dt><dd data-t>contours, every <span id="contourStep"></span> m; every fifth is thicker</dd>
+          <dt><canvas data-symbol="hill"></canvas></dt><dd data-t>hilltop: its tick points downhill</dd>
+          <dt><canvas data-symbol="hollow"></canvas></dt><dd data-t>hollow: its ticks point downhill, inward</dd>
+          <dt><canvas data-symbol="boulders"></canvas></dt><dd data-t>boulder, large boulder</dd>
         </dl></section>
-      <section><h3>Made by people</h3>
+      <section><h3 data-t>Made by people</h3>
         <dl>
-          <dt><canvas data-symbol="road"></canvas></dt><dd>road</dd>
-          <dt><canvas data-symbol="path"></canvas></dt><dd>path</dd>
-          <dt><canvas data-symbol="small"></canvas></dt><dd>small path</dd>
-          <dt><canvas data-symbol="pipe"></canvas></dt><dd>stream through a pipe under a road</dd>
-          <dt><canvas data-symbol="ford"></canvas></dt><dd>ford: a small path through the water</dd>
-          <dt><canvas data-symbol="fence"></canvas></dt><dd>fence</dd>
-          <dt><canvas data-symbol="building"></canvas></dt><dd>building</dd>
-          <dt><canvas data-symbol="barn"></canvas></dt><dd>open barn</dd>
-          <dt><canvas data-symbol="stand"></canvas></dt><dd>hunting stand</dd>
-          <dt><canvas data-symbol="stack"></canvas></dt><dd>log stack</dd>
+          <dt><canvas data-symbol="road"></canvas></dt><dd data-t>road</dd>
+          <dt><canvas data-symbol="path"></canvas></dt><dd data-t>path</dd>
+          <dt><canvas data-symbol="small"></canvas></dt><dd data-t>small path</dd>
+          <dt><canvas data-symbol="pipe"></canvas></dt><dd data-t>stream through a pipe under a road</dd>
+          <dt><canvas data-symbol="ford"></canvas></dt><dd data-t>ford: a small path through the water</dd>
+          <dt><canvas data-symbol="fence"></canvas></dt><dd data-t>fence</dd>
+          <dt><canvas data-symbol="building"></canvas></dt><dd data-t>building</dd>
+          <dt><canvas data-symbol="barn"></canvas></dt><dd data-t>open barn</dd>
+          <dt><canvas data-symbol="stand"></canvas></dt><dd data-t>hunting stand</dd>
+          <dt><canvas data-symbol="stack"></canvas></dt><dd data-t>log stack</dd>
         </dl></section>
-      <section><h3>The course</h3>
+      <section><h3 data-t>The course</h3>
         <dl>
-          <dt><canvas data-symbol="start"></canvas></dt><dd>start</dd>
-          <dt><canvas data-symbol="corridor"></canvas></dt><dd>tapes to run between</dd>
-          <dt><canvas data-symbol="beacon"></canvas></dt><dd>finish beacon</dd>
-          <dt><canvas data-symbol="finish"></canvas></dt><dd>finish</dd>
-          <dt><canvas data-symbol="missed"></canvas></dt><dd>after the finish: a fox you did not find</dd>
-          <dt><canvas data-symbol="route"></canvas></dt><dd>after the finish: the way you ran</dd>
-          <dt><canvas data-symbol="quickest"></canvas></dt><dd>after the finish, and in test mode: the quickest way</dd>
+          <dt><canvas data-symbol="start"></canvas></dt><dd data-t>start</dd>
+          <dt><canvas data-symbol="corridor"></canvas></dt><dd data-t>tapes to run between</dd>
+          <dt><canvas data-symbol="beacon"></canvas></dt><dd data-t>finish beacon</dd>
+          <dt><canvas data-symbol="finish"></canvas></dt><dd data-t>finish</dd>
+          <dt><canvas data-symbol="missed"></canvas></dt><dd data-t>after the finish: a fox you did not find</dd>
+          <dt><canvas data-symbol="route"></canvas></dt><dd data-t>after the finish: the way you ran</dd>
+          <dt><canvas data-symbol="quickest"></canvas></dt><dd data-t>after the finish, and in test mode: the quickest way</dd>
         </dl></section>
-      <section><h3>During a run</h3>
+      <section><h3 data-t>During a run</h3>
         <dl>
-          <dt><canvas data-symbol="bearing"></canvas></dt><dd>a bearing, with the fox’s number, or B for the beacon; in Simulation the number is what you gave it</dd>
-          <dt><canvas data-symbol="done"></canvas></dt><dd>a bearing for a fox you have found; after the finish, every bearing</dd>
-          <dt><canvas data-symbol="pencil"></canvas></dt><dd>Simulation: a bearing without a number</dd>
-          <dt><canvas data-symbol="you"></canvas></dt><dd>Arcade: you, and where you look</dd>
-          <dt><canvas data-symbol="found"></canvas></dt><dd>a fox you have found</dd>
+          <dt><canvas data-symbol="bearing"></canvas></dt><dd data-t>a bearing, with the fox’s number, or B for the beacon; in Simulation the number is what you gave it</dd>
+          <dt><canvas data-symbol="done"></canvas></dt><dd data-t>a bearing for a fox you have found; after the finish, every bearing</dd>
+          <dt><canvas data-symbol="pencil"></canvas></dt><dd data-t>Simulation: a bearing without a number</dd>
+          <dt><canvas data-symbol="you"></canvas></dt><dd data-t>Arcade: you, and where you look</dd>
+          <dt><canvas data-symbol="found"></canvas></dt><dd data-t>a fox you have found</dd>
         </dl></section>
     </div>
-    <p class="quiet last">North is up. The small map shows the same land with every other contour; some small things are only on the big map (<kbd>Tab</kbd>).</p>
+    <p class="quiet last" data-t>North is up. The small map shows the same land with every other contour; some small things are only on the big map (<kbd>Tab</kbd>).</p>
   </section>
   <section class="pane" id="settings" aria-label="Settings" hidden>
-    <header><h2>Settings</h2><button data-close>Close</button></header>
-    <div class="setting"><span>Graphics</span><div class="side" id="setQuality"><button data-value="auto">Auto</button><button data-value="high">High</button><button data-value="medium">Medium</button><button data-value="low">Low</button></div><span class="quiet" id="qualityNow"></span></div>
-    <div class="setting"><label for="setVolume">Volume</label><div class="slide"><input type="range" id="setVolume" min="0" max="100" step="1"><output id="volumeNow" for="setVolume"></output></div><span class="quiet" id="volumeNote"></span></div>
-    <div class="setting"><label for="setMouse">Mouse sensitivity</label><div class="slide"><input type="range" id="setMouse" min="-2" max="2" step="0.125"><output id="mouseNow" for="setMouse"></output></div></div>
-    <div class="setting only80"><span>Receiver</span><div class="side" id="setReceiver"><button data-value="rod">Ferrite rod</button><button data-value="loop">Loop</button></div><span class="quiet">They look different but work the same.</span></div>
-    <div class="setting only2"><span>Pitch tone</span><div class="side" id="setPitch"><button data-value="off">Off</button><button data-value="on">On</button></div><span class="quiet">A second tone beside the Morse: the stronger the signal, the higher it is. The left mouse button or F switches it in a run.</span></div>
-    <div class="setting"><span>Key list at the start</span><div class="side" id="setKeys"><button data-value="on">Show</button><button data-value="off">Hide</button></div><span class="quiet">Up for the first 25 seconds of a run. H shows or hides it at any time.</span></div>
-    <div class="setting developer notLesson"><span>Test mode</span><div class="side" id="setTest"><button data-value="off">Off</button><button data-value="on">On</button></div><span class="quiet">For developing the game: endless stamina, a very fast sprint, every fox and the quickest way on the map<span class="only2">, and the ways by which the fox on air reaches you</span>. A run with it does not count.</span></div>
+    <header><h2 data-t>Settings</h2><button data-close data-t>Close</button></header>
+    <div class="setting"><span data-t>Graphics</span><div class="side" id="setQuality"><button data-value="auto" data-t>Auto</button><button data-value="high" data-t>High</button><button data-value="medium" data-t>Medium</button><button data-value="low" data-t>Low</button></div><span class="quiet" id="qualityNow"></span></div>
+    <div class="setting"><span data-t>Language</span><div class="side" id="setLanguage" data-languages></div><span class="quiet inLesson" data-t>Another language starts the lesson again.</span><span class="quiet onFinished notLesson" data-t>Another language closes this result.</span></div>
+    <div class="setting"><label for="setVolume" data-t>Volume</label><div class="slide"><input type="range" id="setVolume" min="0" max="100" step="1"><output id="volumeNow" for="setVolume"></output></div><span class="quiet" id="volumeNote"></span></div>
+    <div class="setting"><label for="setMouse" data-t>Mouse sensitivity</label><div class="slide"><input type="range" id="setMouse" min="-2" max="2" step="0.125"><output id="mouseNow" for="setMouse"></output></div></div>
+    <div class="setting only80"><span data-t>Receiver</span><div class="side" id="setReceiver"><button data-value="rod" data-t>Ferrite rod</button><button data-value="loop" data-t>Loop</button></div><span class="quiet" data-t>They look different but work the same.</span></div>
+    <div class="setting only2"><span data-t>Pitch tone</span><div class="side" id="setPitch"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>A second tone beside the Morse: the stronger the signal, the higher it is. The left mouse button or F switches it in a run.</span></div>
+    <div class="setting"><span data-t>Key list at the start</span><div class="side" id="setKeys"><button data-value="on" data-t>Show</button><button data-value="off" data-t>Hide</button></div><span class="quiet" data-t>Up for the first 25 seconds of a run. H shows or hides it at any time.</span></div>
+    <div class="setting developer notLesson"><span data-t>Test mode</span><div class="side" id="setTest"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>For developing the game: endless stamina, a very fast sprint, every fox and the quickest way on the map<span class="only2">, and the ways by which the fox on air reaches you</span>. A run with it does not count.</span></div>
   </section>
 </div>
 

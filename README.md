@@ -113,7 +113,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 |---|---|
 | `npm run build` | writes the game to `dist/`: static files that run from any folder of a static host |
 | `npm run preview` | serves that build at http://127.0.0.1:4173, with the page about the sport at `/ardf/` (on the dev server it is `/ardf/index.html`) |
-| `npm test` | checks that a seed still gives the same course, and that the course is sound (no browser needed) |
+| `npm test` | checks that a seed still gives the same course, that the course is sound, and that every text has its translation (no browser needed) |
 | `npm run test:update` | takes the courses as they are now for the right ones, after a change that was meant |
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
 | `npm run bearings` | says how far bearings on 2 m lie over 20 courses a format, and sends a runner round them by ear on both bands (about a minute) |
@@ -130,6 +130,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `course` | `sprint` (default), `classic` | the format |
 | `mode` | `arcade` (default), `sim` | the mode |
 | `band` | `80m` (default), `2m` | the band |
+| `lang` | `en`, `sl` | the language, English or Slovenian; without it the one chosen in the settings, else the browser's |
 | `quality` | `auto` (default), `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly |
 | `rx` | `rod` (default), `loop` | which receiver you carry on 80 m; they differ in looks only |
 | `mute` | `mute=1` | no sound, for automated checks |
@@ -156,6 +157,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 |---|---|
 | `index.html` | the page: what it tells search engines, all styles, the HUD and the menus |
 | `public/ardf/index.html` | the page "What is ARDF?", plain HTML that a phone can read too; its pictures are smaller copies of three from `docs/` |
+| `public/sl/ardf/index.html` | the same page in Slovenian |
 | `public/` | also what the site serves beside the game: `robots.txt`, `sitemap.xml`, the icons, `site.webmanifest`, and `share.jpg`, the picture for shared links |
 | `src/config.js` | tunables, race formats, seeded random sources |
 | `src/world.js` | terrain, course setting, everything on the map (data only) |
@@ -188,6 +190,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/hud.js` | the HUD: clock, compass, receiver readouts, meters, list of keys |
 | `src/state.js` | everything that changes while you play |
 | `src/run.js` | saves the run in progress, with its route, and takes it up again after a refresh |
+| `src/i18n.js`, `src/fill.js`, `src/lang/` | the languages: `sl.js` has every text in Slovenian, by its English one; a further language is one more file there |
 | `src/lesson.js` | the first lesson: one fox, found step by step |
 | `src/analytics.js` | counts visits and a few events with Umami, if built with its two settings |
 | `src/main.js` | input, race flow, frame loop |

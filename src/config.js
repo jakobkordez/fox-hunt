@@ -1,6 +1,6 @@
 // Tunables, constants and the seeded random sources shared by every module.
 
-// ── URL: ?seed=…&mode=arcade|sim&course=sprint|classic&band=80m|2m, plus ?mute=1 to keep the page silent for automated checks ──
+// ── URL: ?seed=…&mode=arcade|sim&course=sprint|classic&band=80m|2m&lang=en|sl (see i18n.js), plus ?mute=1 to keep the page silent for automated checks ──
 const params = new URLSearchParams(location.search);
 // What the player has chosen is remembered in localStorage, under foxhunt:<name>. Where there is a
 // URL parameter for the same thing, the URL wins.
@@ -70,11 +70,11 @@ export function keepTest(on) {
 // finish beacon. Classic is real ARDF scaled to about two thirds (real: 750 / 400 / 400 m).
 export const FORMATS = {
   sprint: {
-    label: 'Sprint', foxes: 5, worldSize: 800, slotSeconds: 12, foxFromStart: 150, foxApart: 130, foxFromBeacon: 130,
+    foxes: 5, worldSize: 800, slotSeconds: 12, foxFromStart: 150, foxApart: 130, foxFromBeacon: 130,
     cabins: 3, boulders: 16, junctions: 8, links: 8, spurs: 6, streams: 3, marshes: 2, fences: 3, hills: 2, gullies: 1, stands: 3, logStacks: 4,
   },
   classic: {
-    label: 'Classic', foxes: 5, worldSize: 1600, slotSeconds: 60, foxFromStart: 500, foxApart: 280, foxFromBeacon: 280,
+    foxes: 5, worldSize: 1600, slotSeconds: 60, foxFromStart: 500, foxApart: 280, foxFromBeacon: 280,
     // Seconds of steady tone that a fox begins and ends its minute with. The lengths are from the owner's memory of real
     // transmitters, not from any rule: tune them by ear. Without this line (as in Sprint) there are only call signs.
     // The third number is the silence after the closing tone, before the next fox comes on.
@@ -85,7 +85,7 @@ export const FORMATS = {
   // Three foxes, for with two there is hardly anything to tell apart, and with five one is silent for four minutes. For two, set `foxes` to 2
   // (and look for another LESSON_SEED: the third fox gone, all that is placed after it moves).
   lesson: {
-    label: 'First lesson', foxes: 3, worldSize: 500, slotSeconds: 60, foxFromStart: 150, foxApart: 140, foxFromBeacon: 100,
+    foxes: 3, worldSize: 500, slotSeconds: 60, foxFromStart: 150, foxApart: 140, foxFromBeacon: 100,
     longTone: [1, 1.5, 0.2],
     cabins: 2, boulders: 6, junctions: 4, links: 3, spurs: 3, streams: 1, marshes: 1, fences: 1, hills: 1, gullies: 0, stands: 1, logStacks: 2,
   },
@@ -97,7 +97,9 @@ const askedBand = bandOf(runOnIt ? runOnIt.band : params.get('band'));
 export const bandName = LESSON ? '80m' : askedBand;                // the first lesson is about the null, so it stays on 80 m
 export const VHF = bandName === '2m';
 export const FORMAT = FORMATS[formatName];
-export const query = (s, m, c = formatName, b = bandName) => `?seed=${s}&mode=${m}&course=${c}${b === '2m' ? '&band=2m' : ''}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}`;
+// The language stays in the address only if it came in it: a link to a course does not choose one for whoever gets it.
+const langInUrl = /^\w+$/.test(params.get('lang') ?? '') ? `&lang=${params.get('lang')}` : '';
+export const query = (s, m, c = formatName, b = bandName) => `?seed=${s}&mode=${m}&course=${c}${b === '2m' ? '&band=2m' : ''}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}${langInUrl}`;
 export const HOME = query(askedSeed, askedMode, askedFormat, askedBand);
 export const isHome = run => run?.seed === askedSeed && run.format === askedFormat;      // whether a saved run (run.js) is on that course
 

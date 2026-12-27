@@ -9,12 +9,26 @@ const fetchAhead = {
     .map(f => ({ tag: 'link', attrs: { rel: 'modulepreload', href: '/src/' + f.replaceAll('\\', '/') } })),
 };
 
+// The words that show while the game's file is still on its way, in every language, into the script in the head of index.html:
+// what has data-t="early" there, and what is asked for with early('…').
+const earlyWords = {
+  name: 'early-words',
+  transformIndexHtml: { order: 'pre', async handler(html) {
+    const early = [...html.matchAll(/ data-t="early"[^>]*>([^<]*)</g), ...html.matchAll(/\bearly\('([^']*)'\)/g)].map(m => m[1]), words = {};
+    for (const file of readdirSync(new URL('./src/lang', import.meta.url))) {
+      const { default: language } = await import(new URL(`./src/lang/${file}`, import.meta.url).href);
+      words[file.replace('.js', '')] = Object.fromEntries(early.map(text => [text, language.words[text]]));
+    }
+    return html.replace('{/* early words */}', () => JSON.stringify(words).replaceAll('<', '\\u003c'));
+  } },
+};
+
 export default defineConfig({
-  plugins: [fetchAhead],
+  plugins: [fetchAhead, earlyWords],
   base: './',                    // relative paths, so the build runs from any folder of a static host
   server: { host: '127.0.0.1', port: 5173, strictPort: true,
     hmr: false },                // an edit does not reload the open page: a game in progress is not thrown away. Reload by hand to see a change
   preview: { host: '127.0.0.1', port: 4173, strictPort: true },
-  build: { target: 'es2022', chunkSizeWarningLimit: 1100,   // the game is one file on purpose, 961 kB now: warn only if it grows a lot
+  build: { target: 'es2022', chunkSizeWarningLimit: 1100,   // the game is one file on purpose, some 1050 kB now: warn only if it grows a lot
     rolldownOptions: { output: { codeSplitting: false } } },            // one file: boot.js imports the game in parts to run them one by one, not to fetch them so
 });

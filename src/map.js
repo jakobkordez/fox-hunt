@@ -16,6 +16,8 @@ import { S, player, bearings } from './state.js';
 import { GAP } from './run.js';
 import { activeFox, pathsHere } from './receiver.js';
 import { restOf } from './quickest.js';
+import { NORTH } from './hud.js';
+import { tr } from './i18n.js';
 
 export const mapEl = document.getElementById('map');
 const mctx = mapEl.getContext('2d');
@@ -322,12 +324,12 @@ function paintMargin(c, v) {
   c.strokeStyle = c.fillStyle = '#222'; c.lineWidth = dpr; c.strokeRect(m, m, W - 2 * m, W - 2 * m);
   c.font = `${text}px system-ui, sans-serif`; c.textBaseline = 'middle';
   c.fillRect(m, y - m * 0.11, bar / 2 * k, m * 0.22); c.strokeRect(m, y - m * 0.11, bar * k, m * 0.22);
-  const scale = `${bar} m`, from = m + bar * k + text * 0.5, lines = `contours ${CONTOUR} m · north lines ${NORTH_LINES} m`;
+  const scale = `${bar} m`, from = m + bar * k + text * 0.5, lines = tr('contours {step} m · north lines {north} m', { step: CONTOUR, north: NORTH_LINES });
   c.textAlign = 'left'; c.fillText(scale, from, y);
   if (from + c.measureText(scale).width + text < W - m - c.measureText(lines).width) { c.textAlign = 'right'; c.fillText(lines, W - m, y); }     // a small sheet has no room for both
   const x = m * 1.4;
   c.beginPath(); c.moveTo(x, m * 0.15); c.lineTo(x + m * 0.27, m * 0.85); c.lineTo(x, m * 0.66); c.lineTo(x - m * 0.27, m * 0.85); c.fill();
-  c.textAlign = 'left'; c.fillText('N', x + m * 0.45, m / 2);
+  c.textAlign = 'left'; c.fillText(NORTH, x + m * 0.45, m / 2);
 }
 
 // One base for the small map and one for the big one. Both are painted the first time the map is
@@ -531,16 +533,16 @@ export function drawMap() {
   if (S.placing) {                                   // in the margin, so that it hides nothing you may want to click
     mctx.fillStyle = '#111'; mctx.fillRect(0, 0, v.W, v.m);
     mctx.fillStyle = '#fff'; mctx.font = `600 ${v.m * 0.62}px system-ui, sans-serif`; mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
-    const { rubs } = S.placing, name = !rubs && numberOf(S.placing.color), who = name === 'B' ? 'Beacon' : `Fox ${name}`;
-    const says = rubs ? [!bearings.length ? 'No lines left · Esc closes' : going ? 'Click to rub out the broken line · Esc closes' : 'Click a line to rub it out · Esc closes']
-      : going ? ['Right-click rubs out the broken line · click places yours · Esc cancels', 'Right-click rubs out the broken line']
-      : name ? [`${who}: click where you are · ${name} again takes it off · Esc cancels`, `${who}: click where you are`]
-      : ['Click where you are · 1 to 5 or B: whom the line is for · right-click a line to rub it out · Esc cancels', 'Click where you are · 1 to 5 or B: whom it is for · Esc cancels', 'Click where you are · Esc cancels'];
+    const { rubs } = S.placing, name = !rubs && numberOf(S.placing.color), who = name === 'B' ? tr('Beacon') : tr('Fox {n}', { n: name });
+    const says = rubs ? [!bearings.length ? tr('No lines left · Esc closes') : going ? tr('Click to rub out the broken line · Esc closes') : tr('Click a line to rub it out · Esc closes')]
+      : going ? [tr('Right-click rubs out the broken line · click places yours · Esc cancels'), tr('Right-click rubs out the broken line')]
+      : name ? [tr('{who}: click where you are · {name} again takes it off · Esc cancels', { who, name }), tr('{who}: click where you are', { who })]
+      : [tr('Click where you are · 1 to 5 or B: whom the line is for · right-click a line to rub it out · Esc cancels'), tr('Click where you are · 1 to 5 or B: whom it is for · Esc cancels'), tr('Click where you are · Esc cancels')];
     mctx.fillText(says.find(s => mctx.measureText(s).width < v.W - v.m) ?? says.at(-1), v.W / 2, v.m / 2, v.W);
   } else if (v.m) {                                  // the big map as Tab opens it: it has no cursor, so it says which key brings one
     let taken = 0;
     if (bearings.length) {
-      const hint = 'Del or Backspace: rub out a line';
+      const hint = tr('Del or Backspace: rub out a line');
       mctx.fillStyle = '#555'; mctx.font = `${v.m * 0.62}px system-ui, sans-serif`; mctx.textAlign = 'right'; mctx.textBaseline = 'middle';
       mctx.fillText(hint, v.W - v.m, v.m / 2);
       taken = mctx.measureText(hint).width + v.m;
@@ -572,7 +574,7 @@ export function drawRoute(el, large, says, quickest, lines) {
   c.drawImage(base, 0, 0);
   if (large) {
     c.fillStyle = '#222'; c.font = `600 ${m * 0.62}px system-ui, sans-serif`; c.textAlign = 'right'; c.textBaseline = 'middle';
-    const hint = 'Click, Tab or Esc closes the big map';
+    const hint = tr('Click, Tab or Esc closes the big map');
     c.fillText(hint, W - m, m / 2);
     if (quickest) writeWords(c, v, quickest, c.measureText(hint).width + m);
   }
@@ -590,7 +592,7 @@ export function drawRoute(el, large, says, quickest, lines) {
   const taken = [[start, 24], [finish, 20], [beacon, 32], ...foxes.map(f => [f, 18])].map(([p, r]) => { const { x, y } = px(p); r *= u; return [x - r, y - r, x + r, y + r]; });
   c.font = `bold ${line}px system-ui, sans-serif`;
   foxes.forEach((f, i) => {
-    const { x, y } = px(f), note = says[i] || 'not found', wide = c.measureText(note).width;
+    const { x, y } = px(f), note = says[i] || tr('not found'), wide = c.measureText(note).width;
     const cost = ([x0, y0, x1, y1]) => {
       const over = ([a0, b0, a1, b1]) => Math.max(0, Math.min(x1, a1) - Math.max(x0, a0)) * Math.max(0, Math.min(y1, b1) - Math.max(y0, b0));
       let sum = (x1 - x0) * (y1 - y0) - over([m, m, W - m, W - m]);

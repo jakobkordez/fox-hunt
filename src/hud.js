@@ -6,13 +6,15 @@ import { CFG, LESSON, VHF, FOX_CODES, FOX_COLORS, COURSE_COLOR, stored, keep } f
 import { foxes, course } from './world.js';
 import { S, player } from './state.js';
 import { activeFox, patternAt, clock } from './receiver.js';
+import { tr, num } from './i18n.js';
 
 export const $ = id => document.getElementById(id);
 export const fmt = seconds => {                       // the race clock starts a moment after the race: before that it is 0
   const s = Math.max(0, seconds);
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 };
-const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const CARDINALS = tr('N NE E SE S SW W NW').split(' ');            // on the compass, beside its degrees and at the map's north arrow
+export const NORTH = CARDINALS[0];
 
 $('foxDots').innerHTML = foxes.map((f, i) => `<span class="chip dot" id="dot${i}" style="--fox:${f.color}">${i + 1}</span>`).join('');
 
@@ -94,7 +96,7 @@ export function drawCompass() {
     cctx.rotate(Math.PI / 18);
   }
   cctx.font = '600 27px system-ui, "Segoe UI", sans-serif'; cctx.textAlign = 'center'; cctx.textBaseline = 'middle';
-  ['N', 'E', 'S', 'W'].forEach((l, i) => {
+  CARDINALS.filter((_, i) => i % 2 === 0).forEach((l, i) => {
     cctx.save(); cctx.rotate(i * Math.PI / 2); cctx.fillStyle = i ? '#fff' : '#ff6a5c'; cctx.fillText(l, 0, -(R - 38)); cctx.restore();
   });
   for (const [color, side] of [['#ff6a5c', -1], ['#eef3e6', 1]]) {       // the needle
@@ -106,7 +108,7 @@ export function drawCompass() {
 
 // The time limit: a message as each of these is reached, and a colour on the clock. What has been said goes by the
 // run's time, so a run taken up again after a refresh is not told twice: the first look at the clock says nothing.
-const LIMIT = course.limitMin * 60, LIMIT_SAYS = ['', '5 minutes left', '1 minute left', 'Over the time limit · this run no longer counts'];
+const LIMIT = course.limitMin * 60, LIMIT_SAYS = ['', tr('5 minutes left'), tr('1 minute left'), tr('Over the time limit · this run no longer counts')];
 let limitTold = null;
 function tellLimit(time) {
   const now = time > LIMIT ? 3 : time >= LIMIT - 60 ? 2 : time >= LIMIT - 300 ? 1 : 0;
@@ -117,8 +119,8 @@ function tellLimit(time) {
 
 // Of the frequencies: 144.500 to 144.900 MHz is what the rules of IARU Region 1 give for 2 m, more than 200 kHz between
 // any two that send at once. Which ones a race takes is up to its organiser: these two are made up.
-const FREQ = VHF ? { foxes: '144.550 MHz', beacon: '144.850 MHz' } : { foxes: '3.550 MHz', beacon: '3.600 MHz' };
-if (VHF) $('gainName').textContent = 'Att.';
+const FREQ = VHF ? { foxes: num('144.550 MHz'), beacon: num('144.850 MHz') } : { foxes: num('3.550 MHz'), beacon: num('3.600 MHz') };
+if (VHF) $('gainName').textContent = tr('Att.');
 // On 2 m the knob is an attenuator: it only takes away, and reads 0 dB where the receiver hears all it can.
 const gainText = () => VHF ? `${S.gainDb < CFG.gainMax ? '−' : ''}${CFG.gainMax - S.gainDb} dB` : `${S.gainDb > 0 ? '+' : ''}${S.gainDb} dB`;
 
@@ -127,25 +129,25 @@ export function updateHud(rx) {
   text('time', fmt(time));
   if (!LESSON) tellLimit(time);
   style('testTag', 'display', S.test || S.tested ? 'block' : 'none');
-  text('testTag', S.test ? 'Test mode · X turns it off' : 'Test run · does not count');
+  text('testTag', S.test ? tr('Test mode · X turns it off') : tr('Test run · does not count'));
   showKeys(keysWanted ?? (time < KEYS_SECONDS && !LESSON));
   text('heading', `${String(deg).padStart(3, '0')}° ${CARDINALS[Math.round(deg / 45) % 8]}`);
   text('gain', gainText());
   style('gainMark', 'transform', `translateX(${(S.gainDb - CFG.gainMin) / (CFG.gainMax - CFG.gainMin) * 100}%)`);
   const beacon = S.channel === 'beacon';
   text('freq', beacon ? FREQ.beacon : FREQ.foxes);
-  text('tuned', beacon ? 'finish beacon' : 'foxes');
+  text('tuned', beacon ? tr('finish beacon') : tr('foxes'));
   const tag = S.sense || (VHF && S.pitch);           // the tag over the panel: on 2 m it says that the pitch tone is on
   if (changed('sense', tag)) $('senseTag').classList.toggle('on', tag);
-  if (VHF) text('senseTag', 'Pitch tone');
-  if (S.sense) text('senseTag', S.senseDir === 1 ? 'Sense · loud if ahead' : 'Sense · loud if behind');
+  if (VHF) text('senseTag', tr('Pitch tone'));
+  if (S.sense) text('senseTag', S.senseDir === 1 ? tr('Sense · loud if ahead') : tr('Sense · loud if behind'));
   if (S.mode !== 'arcade') return;                   // the rest is Arcade's, and hidden in Simulation
 
   const on = activeFox();
   text('airChip', beacon ? 'B' : String(on.index + 1));
   style('airChip', '--fox', beacon ? COURSE_COLOR : FOX_COLORS[on.index]);
-  text('airName', beacon ? 'Beacon · MO' : `Fox ${on.index + 1} · ${FOX_CODES[on.index]}`);
-  text('airTime', beacon || S.onlyFox !== null ? 'continuous' : `${Math.ceil(on.remaining)} s`);
+  text('airName', beacon ? tr('Beacon · MO') : tr('Fox {n} · {code}', { n: on.index + 1, code: FOX_CODES[on.index] }));
+  text('airTime', beacon || S.onlyFox !== null ? tr('continuous') : `${Math.ceil(on.remaining)} s`);
   const db = 20 * Math.log10(Math.max(rx.level, 1e-4));           // -40 … 0 dB on the bar
   style('meter', 'transform', `scaleX(${Math.round(Math.max(0, Math.min(1, (db + 40) / 40)) * 200) / 200})`);
   style('stamina', 'transform', `scaleX(${Math.round(S.stamina * 200) / 200})`);

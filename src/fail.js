@@ -1,4 +1,6 @@
-// The screen that says the game cannot run, in place of a blank page. It needs nothing but the page itself.
+// The screen that says the game cannot run, in place of a blank page. It needs nothing but the page itself and its words.
+
+import { tr } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 export function showFailure(title, text, detail = '') {
@@ -17,8 +19,8 @@ export function showFailure(title, text, detail = '') {
 // Everything on the graphics card went with it, so the page has to be loaded again.
 // `kept`: the run is saved, and comes back with the page (run.js).
 export function pictureLost(racing, kept = false) {
-  showFailure('The picture was lost', 'The browser stopped the game’s 3D graphics. The graphics driver may have restarted, or too many pages were using 3D graphics. '
-    + (kept ? 'Your run is saved: reload, and it comes back paused.' : racing ? 'This run is over, but reloading gives you the same course.' : 'Reload to get the picture back, on the same course.'));
+  showFailure(tr('The picture was lost'), tr('The browser stopped the game’s 3D graphics. The graphics driver may have restarted, or too many pages were using 3D graphics.') + ' '
+    + (kept ? tr('Your run is saved: reload, and it comes back paused.') : racing ? tr('This run is over, but reloading gives you the same course.') : tr('Reload to get the picture back, on the same course.')));
 }
 
 // Why the game did not start. A page that cannot have a WebGL 2 context is by far the likeliest
@@ -28,11 +30,10 @@ export function explain(error) {
   if ($('overlay').dataset.screen === 'failed') return;       // the picture was lost first, and the page says so
   let webgl = null;
   try { webgl = document.createElement('canvas').getContext('webgl2'); } catch { /* none, then */ }
-  if (!webgl) showFailure('No 3D graphics', 'Fox Hunt draws its forest with WebGL 2, and this browser could not start it. '
-    + 'Use a current Chrome, Edge, Firefox or Safari, turn on hardware acceleration in its settings, close other pages with 3D graphics, then reload.');
+  if (!webgl) showFailure(tr('No 3D graphics'), tr('Fox Hunt draws its forest with WebGL 2, and this browser could not start it. Use a current Chrome, Edge, Firefox or Safari, turn on hardware acceleration in its settings, close other pages with 3D graphics, then reload.'));
   else {
     webgl.getExtension('WEBGL_lose_context')?.loseContext();
-    showFailure('The game did not start', 'Something went wrong while the forest was being built. Reload to try again.', String(error?.message ?? error));
+    showFailure(tr('The game did not start'), tr('Something went wrong while the forest was being built. Reload to try again.'), String(error?.message ?? error));
   }
 }
 
@@ -44,11 +45,11 @@ export async function askForComputer() {
   const url = new URL(location.href), says = text => { $('linkSays').textContent = text; };
   for (const testers of ['mute', 'test']) if (url.searchParams.has(testers)) url.searchParams.delete(testers);
   const link = $('gameLink').textContent = url.href;
-  const failed = () => says('That did not work. Hold a finger on the address to select it.');
+  const failed = () => says(tr('That did not work. Hold a finger on the address to select it.'));
   $('copyLink').hidden = !navigator.clipboard?.writeText;
-  $('copyLink').onclick = () => navigator.clipboard.writeText(link).then(() => says('Link copied.'), failed);
+  $('copyLink').onclick = () => navigator.clipboard.writeText(link).then(() => says(tr('Link copied.')), failed);
   $('sendLink').hidden = !navigator.share;
-  $('sendLink').onclick = () => navigator.share({ title: 'Fox Hunt', url: link }).catch(error => { if (error.name !== 'AbortError') failed(); });
+  $('sendLink').onclick = () => navigator.share({ title: tr('Fox Hunt'), url: link }).catch(error => { if (error.name !== 'AbortError') failed(); });
   $('overlay').dataset.screen = 'touch';
   // Counted as a visit. Only here is the script fetched before the first picture: there may never be one.
   const analytics = import('./analytics.js');

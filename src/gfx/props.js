@@ -11,6 +11,7 @@ import { instances } from './instancing.js';
 import { dress, UNDERSIDE } from './shading.js';
 import { nooks, DIM } from './contact.js';
 import { mulberry32, lap } from '../config.js';
+import { tr } from '../i18n.js';
 
 const matte = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 const add = (group, geo, mat, x, y, z) => {
@@ -612,7 +613,7 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
       }
     }
     add(g, frame.merged()[0][1], painted, 0, 0, 0);
-    add(g, cloth, i ? banner('FINISH', '#c22424') : banner('START', '#1d5fb0'), 0, 2.7, 0);
+    add(g, cloth, i ? banner(tr('FINISH'), '#c22424') : banner(tr('START'), '#1d5fb0'), 0, 2.7, 0);
     g.position.set(p.x, y0, p.z);
     g.rotation.y = turn;
     scene.add(g);
