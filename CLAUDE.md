@@ -28,7 +28,7 @@ See README.md for the file map.
   finds under it (drawn broken) and the map stays; on empty map it cancels. To test: `mousemove` and `mousedown` events on `#map`. The chips beside the clock show in both modes, and only what has been found.
 - The metres between contours (`CONTOUR` in `src/map.js`) are one number for a course: 2.5 in Sprint, 5 in Classic, and twice that where the course is
   steep, that is where the lines would lie closer than `CLOSEST` symbol units over the steeper quarter of its land. When the land's forms change, count again how many
-  courses get which (one in three Sprint, one in twenty Classic). Ticks stand only on the innermost line round a top (one) or a hollow (two to four).
+  courses get which (one in nine Sprint, one in seventy-five Classic). Ticks stand only on the innermost line round a top (one) or a hollow (two to four).
 - The route is `S.route`: x, z, t of one point after the other in whole tenths (metres, seconds), a point every 4 m (`record()` in `src/run.js`, called in `update()`),
   some 10 characters a point in `foxhunt:run` (30 kB for an hour). Only the result screen draws it (`drawRoute()` in `src/map.js`, bases `result` and `resultLarge`; `showRoute()` in `src/menu.js`, which also
   has Tab and the click for the big one). Points more than 12 m apart are not joined, so jumping the player leaves a gap; move it in small steps, with an `update()` each, for a line.
@@ -291,19 +291,22 @@ See README.md for the file map.
   (`foxhunt:anyway` in sessionStorage: remove it to be asked again). Only on that screen is Umami's script added without a picture.
 - A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`. Places on it (x, z, worked out from the
   world's data; they move when the terrain or the trails do):
-  - Sprint: meadow 0, 160 · forest (rich soil) -260, 100 · thicket -330, 240 · drain under a path 275, -27 · pools at a stream's end 334, 101,
-    340, 1 and -97, 125 · marshes those three, -296, -255 and -309, -34 · road across the steepest slope it has -326, -133 · highest point 86 m at -100, 45 (in the wood) ·
-    open top with a view 30, 130 · lodge -315, -158. It has no ford now: for one take Classic.
-  - Classic: meadow under a high slope -700, 610 · beech wood 170, 700 · pine wood 520, -240 · spruce wood -700, 470 · highest point 98 m, at the edge
-    of the wood 30, 350, on a hill with two tops · open slope below its lower top, with a view, -10, 280 · valley floor -690, 630 · a stream's end in a pool -393, -309 ·
-    road across a steep slope 211, -394 · small path across one -130, 677 · drain under a path -291, -67 · pipes under a road -393, 277 and -124, 610 · fords -386, 141 and -238, 198.
+  - Sprint: meadow 130, 80 · forest (rich soil) -270, 90 · beech wood 280, 0 · pine wood 80, -280 · thicket -360, 60 · pools at a stream's end -62, 120 and -367, 265 ·
+    marshes those two, 283, -321 and 274, 131 · highest point 89 m at -190, 10 (in the wood) · open top -60, 180 · meadow under a high slope 50, 50 · lodge 59, -229.
+    No stream meets a trail there now, and no road crosses a steep slope: for drains, pipes and fords take Classic.
+  - Classic: meadow under a high slope -480, 730 · beech wood 560, 320 · pine wood -680, -400 · spruce wood 600, 640 · highest point 108 m at -230, 60 (in the wood, on a hill) ·
+    open slope high up -510, 470 · valley floor 570, 40 · a stream's end in a pool 529, -450 · road across a steep slope -370, 392 · small path across a very steep one -513, 132 ·
+    drains under a path -297, 617 and -396, -341 · pipe under a road -385, -322 · fords -306, 653 and 558, -478.
 - The land's forms are added up in `heightAt()` (`src/world.js`), and how high each is, is a number in `CFG`: `landRise` (the whole map),
-  `valleyDepth` (valleys some 400 m apart, along where a slow noise passes its middle), `spurs` and `knolls` (100 m and 50 m across: spurs, re-entrants,
+  `valleyDepth` (valleys some 400 m apart, along where a slow noise passes its middle, and the broad heights between them), `spurs` and `knolls` (100 m and 50 m across: spurs, re-entrants,
   knolls, saddles), `terraces` (steps on some hillsides, 0 to 1). The two smaller sizes fade out on valley floors, in quiet patches and
-  round the start (`forms`, `home`), and lose a quarter on the hills. Slopes are 0.13 in the middle, 0.33 at the 90th percentile and at most about 1; turn a number up and look at trails, buildings and the race's time again.
+  round the start (`forms`, `home`), and lose a quarter on the hills. Slopes are 0.12 in the middle, 0.29 at the 90th percentile and at most about 1; turn a number up and look at trails, buildings and the race's time again.
 - The separate hills (`hills`, 2 on Sprint and 6 on Classic, and 7 beyond the map) are each a ridge with a long flank and a short one and a second, lower top; the numbers of each come from a
   source of their own (`gentle`, `off`, `aside`, `low`, `small`). `CFG.hillFolds` bends their lines by a slow noise: over some 55 m they fold and get cliffs. `onHill` and the trails go by a circle
-  round each top (`tops`), not by the real outline. The large round heights some maps still have are no hills but the broad land between valleys (`valleyDepth`).
+  round each top (`tops`), not by the real outline. Broad high land that is no hill is the land between valleys (next).
+- The broad heights are shaped in `broadAt()`: `grain` draws them (and `landRise`) out along a direction each course has of its own, `sway` bends their outlines and the valleys, and `crests` lets them fall off from a winding crest.
+  The slow noises also begin somewhere else on each course: a noise is highest and lowest on the corners of its square net, and is round there. Drawing the heights out by making them narrower steepens the trails:
+  that took the Classic courses with a trail over 0.45 from 31 to 79 of 300. So `grain` only makes them longer (`VALLEYS` is the distance across it).
 - Climbing costs stamina by grade times the pace the hill leaves you (`climb` in `src/body.js`, `CFG.climbEffort`), so 40 m of height takes a half to two thirds of the bar at a
   run whether it is steep or not; at a walk (exhausted) it costs nothing, so no spell of exhaustion lasts over 16 s on any slope. After a change to the land or to these numbers run
   `npm run stamina` (`test/stamina.js`, no pass or fail): the game's own `moveBody` runs 100 courses a format in Node, by the quickest line, by the trails and straight, and tables
