@@ -97,6 +97,7 @@ export const CFG = {
   limitPace: 1.3,        // m/s along the shortest route that still makes the time limit
   wpm: 12,
   toneHz: 700,
+  toneSpread: 0.015,     // how far off that each fox and the beacon may be, either way, as a share of it (0.015 is some 10 Hz): 0 puts all exactly on it
   volume: storedNumber('volume', 0.01, 1, 0.12),   // master output level (the - and + keys and the settings change it)
   worldVolume: 0.8,      // footsteps, wind, birds and breathing, relative to the receiver
   runSpeed: 3.8,         // m/s, steady run in open forest on the flat
