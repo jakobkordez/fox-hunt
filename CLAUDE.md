@@ -149,6 +149,8 @@ See README.md for the file map.
   about 330 m, or past 118 m at `medium` and 78 m at `low`. `speciesOf` gives a pole its species, `shapeOf` calls it `pole` and names the shape: `poleShape` lets a 40 m patch
   have only one of spruce and larch, and one of beech and birch, which keeps the draw calls down. `standPole` stretches and leans each one its own way. A pole's cost is the area
   of its leaf cards (20 to 45 m²): keep it. At the lower levels its top three cards stay, then numbers 13, 5, 18, 10 … from the top (`thinLeaves`): big ones belong there.
+  The pine has 16: twelve in its crown, and below them, down to eye level, four pairs of thin sprays (`lowSprays`: a pair is one bent card, so it stays or goes as one). Its lower levels draw 0, 1, 2, 13, 5, 10 and 15:
+  with another number of cards, or another order by height, look again which stay, or the stand is bare at eye level there.
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
   There are two pictures a shape, one for each crossed card. How thin a card is drawn goes in steps of the antialiasing's samples, quarters with four (`volume: 'card'`

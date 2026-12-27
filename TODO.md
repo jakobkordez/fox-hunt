@@ -30,7 +30,3 @@
 - **The stones behind a drain's mouth look like a stone stair.** Seen from the trail above, they make a stepped apron
   up to about 3 m long: plainest on course 336359053 Classic near -48, 513 and at the road near 162, 524. The ground's
   1.25 m cells do not allow a steeper bank; the roof of the drain is built in `src/gfx/crossings.js`.
-- **Pine stands still show bare stems at eye level.** The young pine has 48 triangles and a crown that starts high:
-  see course 336359053 Sprint at 315, -105, worst at `low` and `medium`. About 20 more triangles a pine would give it
-  whorls of dead branches at eye level (`pole` shapes in `src/gfx/plants.js`); the limit so far was no more triangles
-  and no more leaf-card area than before.

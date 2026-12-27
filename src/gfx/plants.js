@@ -546,6 +546,19 @@ function poleSpray(tile, from, a, droop, len, wide, roll, tint) {
   for (let v = 0; v < p.count; v++) { const x = (p.getX(v) - from[0]) * 0.6, z = (p.getZ(v) - from[2]) * 0.6, l = Math.hypot(x, 0.9, z); n.setXYZ(v, x / l, 0.9 / l, z / l); }
   return paint(atlasTile(g, tile), (out, x, y, z) => { const k = 0.8 + 0.35 * Math.min(1, Math.hypot(x - from[0], z - from[2])); out.setRGB(k * tint[0], k * tint[1], k * tint[2]); });
 }
+// What is left of a whorl low on a young pine: two thin sprays of tile [11] on one bent card with its fold at the stem, going out the way
+// `a` points and not quite opposite, at different angles. Half dead in the shade of the stand: duller than the crown, with less blue.
+function lowSprays(from, a, len) {
+  const g = new THREE.PlaneGeometry(2, 1, 2, 1), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, other = a + 2.3 + rnd() * 1.2;
+  const ways = [[a, len, -0.05 - rnd() * 0.2, 0.5 + rnd() * 0.5], [other, len * (0.65 + rnd() * 0.3), 0.05 + rnd() * 0.2, -0.5 - rnd() * 0.5]];
+  for (let v = 0; v < p.count; v++) {
+    const [way, long, climb, roll] = ways[p.getX(v) < 0 ? 0 : 1], out = Math.abs(p.getX(v)), up = (p.getY(v) + 0.28) * len * (out ? 0.55 : 0.3), aside = out * up * Math.sin(roll);
+    p.setXYZ(v, from[0] + Math.cos(way) * out * long - Math.sin(way) * aside, from[1] + out * long * climb + up * (out ? Math.cos(roll) : 1), from[2] + Math.sin(way) * out * long + Math.cos(way) * aside);
+    uv.setX(v, out); n.setXYZ(v, Math.cos(way) * out * 0.6, 0.8, Math.sin(way) * out * 0.6);
+  }
+  g.normalizeNormals();
+  return paint(atlasTile(g, 11), (out, x, y, z) => { const live = Math.min(1, Math.hypot(x - from[0], z - from[2]) / len); out.setRGB(1.2 - 0.05 * live, 1.25, 0.85); });
+}
 const pole = {
   // Spruce and fir: a long narrow crown over a skirt of dead, brown branches. Four ragged cones carry it, and boughs
   // stick out between them. The lower levels draw the upper two (cones are the most leaf by far) and the longest boughs.
@@ -570,11 +583,13 @@ const pole = {
     return i ? topAt(poleSpray(6, at(Math.min(9.6, y)), i * 2.4 + rnd() * 0.8, -0.1 + rnd() * 0.25 - y * 0.02, len, (0.6 + rnd() * 0.25) * big, (rnd() - 0.5) * 1.1, [1, 1, 1]), y)
       : paint(atlasTile(new THREE.ConeGeometry(0.3, 1.5, 4, 1, true).translate(0.05, 9.65, -0.05), 6), out => out.setScalar(1.05));
   }) })),
-  // Pine: it needs the most light, so its crown is the shortest; dead branches below it, in the open whorls of a young pine.
-  pine: apart(9032, 0, 1, () => poleTree({ knee: [0.3, 5.0, 0.12], top: [0.02, 9.7, -0.1], thick: 0.115, bark: pineBark, dead: pineStub, twigs: 8, from: 1.3, to: 4.6, long: 1.0, sag: 0.1, crown: at => [...Array(12)].map((_, i) => {
-    const t = 1 - i / 11, big = (2.0 - t * 0.9) * ([5, 7, 10].includes(i) ? 1.15 : 0.95);
+  // Pine: it needs the most light, so its crown is the shortest. Below it, down to where your eyes are, the last thin sprays of old
+  // whorls, half dead, and between them the twigs of dead ones. Each pair of sprays is one card to thinLeaves(), numbers 12 to 15 from the
+  // top: the lower levels draw 13 and 15, and of the crown the top three, 5 and 10.
+  pine: apart(9032, 0, 1, () => poleTree({ knee: [0.3, 5.0, 0.12], top: [0.02, 9.7, -0.1], thick: 0.115, bark: pineBark, dead: pineStub, twigs: 12, from: 0.9, to: 4.6, long: 0.95, sag: 0.1, crown: at => [...[...Array(12)].map((_, i) => {
+    const t = 1 - i / 11, big = (2.0 - t * 0.9) * ([5, 10].includes(i) ? 1.2 : 0.9);
     return pineSpray(i % 3 === 2 ? 9 : 11, at(3.6 + t * 5.8), i * 2.4 + rnd(), 0.1 + t * 0.95, big, big * 0.64, (rnd() - 0.5) * 1.6, [0, 7.4, 0], 1.6);
-  }) })),
+  }), ...[[3.5, 0.4, 1.1], [2.85, 2.0, 1.45], [2.3, 3.3, 0.95], [1.8, 5.0, 1.2]].map(([y, a, len]) => lowSprays(at(y), a, len))] })),
   // Beech, hornbeam, oak: a thin stem that leans to the light and forks, with flat sprays down most of it.
   leafy: apart(9033, 0, 1, () => poleTree({ knee: [0.42, 4.4, -0.2], top: [-0.1, 9.1, 0.25], thick: 0.11, bark: beechBark, twigs: 4, from: 1.2, to: 3, long: 0.8, sag: 0.35, crown: at => {
     const fork = at(3.7), end = [1.15, 7.5, -0.7], on = y => { const f = (y - fork[1]) / (end[1] - fork[1]); return fork.map((v, k) => v + (end[k] - v) * f); };
