@@ -62,6 +62,7 @@ const pieces = {
   'fence rails': world.fenceRails,
   'next rng': [Math.round(next * 1e9)],
 };
+if (world.circles.length) pieces.circles = world.circles;      // Foxoring's; the other formats have none
 // The other data world.js exports: constants, and what is worked out from the pieces above.
 const NOT_HASHED = ['BENCH', 'BUILDINGS', 'CHANNEL', 'POOL', 'TRAIL_TYPES', 'GRID', 'EXT', 'GN', 'GN1', 'GH', 'benchCells', 'obstacles'];
 
@@ -88,7 +89,7 @@ const { foxes, start, finish, beacon, trailEdge, groundAt } = world;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const onMap = p => Math.abs(p.x) <= HALF && Math.abs(p.z) <= HALF;
 const rule = (name, ok, text) => { if (!ok) problems.push({ rule: name, text }); };
-rule('as many foxes as the format has', foxes.length === CFG.foxCount && (workerData.lesson ? foxes.length === 3 : foxes.length === 5), `${foxes.length} foxes`);
+rule('as many foxes as the format has', foxes.length === CFG.foxCount && foxes.length === (workerData.lesson ? 3 : workerData.course === 'foxoring' ? 8 : 5), `${foxes.length} foxes`);
 rule('start on map', onMap(start), `start at ${place(start)}`);
 rule('finish on map', onMap(finish), `finish at ${place(finish)}`);
 foxes.forEach((f, i) => {
@@ -99,6 +100,15 @@ foxes.forEach((f, i) => {
     const d = dist(f, g);
     rule('foxes apart', d > FORMAT.foxApart, `${f.code} and ${g.code} are ${d.toFixed(1)} m apart, less than ${FORMAT.foxApart} m`);
   }
+});
+// Foxoring: a circle on the map for each fox, which is in it but never in its middle, and is heard there (CFG.weak); 250 m apart and from the start, as in the rules.
+rule('a circle for each fox', world.circles.length === (workerData.course === 'foxoring' ? foxes.length : 0), `${world.circles.length} circles`);
+world.circles.forEach((c, i) => {
+  const f = foxes[i], d = dist(c, f);
+  rule('circles hold their fox', c.code === f.code && d < c.r && d <= 30, `${f.code} is ${d.toFixed(1)} m from the middle of its circle`);
+  rule('no fox in the middle of its circle', d > 5, `${f.code} is ${d.toFixed(1)} m from the middle of its circle`);
+  rule('circles on map', Math.abs(c.x) + c.r <= HALF && Math.abs(c.z) + c.r <= HALF, `the circle of ${f.code} at ${place(c)} runs off the map`);
+  rule('foxes far from the start', dist(f, start) > FORMAT.foxFromStart && dist(f, beacon) > FORMAT.foxFromBeacon, `${f.code} is ${dist(f, start).toFixed(1)} m from the start and ${dist(f, beacon).toFixed(1)} m from the beacon`);
 });
 // Nothing that was set down before the marsh pools stands in one.
 for (const [name, list] of Object.entries({ boulder: world.boulders, fern: world.ferns, fox: foxes, beacon: [beacon], start: [start], finish: [finish] }))
@@ -179,7 +189,7 @@ if (lies) for (const c of world.crossings) if (c.kind !== 'ford') for (const m o
   rule('no drain is buried', high < 0.1, `the ground is ${high.toFixed(2)} m above the bed at the mouth of the ${c.kind} drain at ${place(m)}`);
 }
 // New world data must not slip past this test unseen.
-const used = new Set([...Object.values(pieces), world.start, world.finish, world.beacon, world.startHeading, world.course, world.heightRange, world.trails, world.streams, world.foxes]);
+const used = new Set([...Object.values(pieces), world.start, world.finish, world.beacon, world.startHeading, world.course, world.heightRange, world.trails, world.streams, world.foxes, world.circles]);
 for (const [name, v] of Object.entries(world))
   rule('all data covered', typeof v === 'function' || used.has(v) || NOT_HASHED.includes(name), `world.js exports \`${name}\`, which no piece hashes: add it to pieces (or NOT_HASHED) in test/worldCase.js`);
 

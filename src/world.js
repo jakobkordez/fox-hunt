@@ -833,16 +833,29 @@ for (let tries = 0; logStacks.length < FORMAT.logStacks && tries < 900; tries++)
 
 lap('world: hunting stands and log stacks');
 // ───────────────────────── Foxes and boulders ─────────────────────────
-const offTrail = (q, k) => { const d = trailEdge(q.x, q.z, 2); return d > CFG.foxOffTrail[0] && d < CFG.foxOffTrail[1] / k; };
+const REACH = FORMAT.foxOffTrail ? 6 : 2;        // how many cells of 10 m round a place are asked for a trail
+const offTrail = (q, k) => { const d = trailEdge(q.x, q.z, REACH); return d > CFG.foxOffTrail[0] && d < CFG.foxOffTrail[1] / k; };
 export const foxes = [];
-while (foxes.length < CFG.foxCount) {
+const tooClose = p => dist(p, start) <= FORMAT.foxFromStart || dist(p, beacon) <= FORMAT.foxFromBeacon || foxes.some(f => dist(p, f) <= FORMAT.foxApart);
+for (let anew = 0; foxes.length < CFG.foxCount;) {
   // course-setting rules: far enough from the start, the beacon, the finish and each other; a few
   // metres off a trail, as they are usually set; not beside a cabin and not standing in water
   const p = pick((q, k) => !onHill(q) && slopeAt(q.x, q.z) < Math.min(0.38, 0.28 / k) && dist(q, start) > FORMAT.foxFromStart * k && dist(q, beacon) > FORMAT.foxFromBeacon * k
     && dist(q, finish) > FORMAT.foxFromBeacon * k && foxes.every(f => dist(q, f) > FORMAT.foxApart * k)
     && offTrail(q, k) && cabins.every(c => dist(q, c) > 40 * k) && blocks.every(b => dist(q, b) > b.r + 8)
     && streamDist(q.x, q.z) > 5 && fenceDist(q.x, q.z) > 5 && !marshAt(q.x, q.z));
+  if (CFG.circle && tooClose(p) && anew++ < 30) { foxes.length = 0; continue; }      // foxoring's eight fill the land: where they leave no room for the last, all of them are placed anew
   foxes.push({ ...p, found: false, code: FOX_CODES[foxes.length], color: FOX_COLORS[foxes.length] });
+}
+// Foxoring: the circle printed on the map for each fox. Its middle is some way off the fox, from a source of its own, and all of it is on the map.
+export const circles = [];
+if (CFG.circle) {
+  const own = mulberry32(seed ^ 0xf0c5), { radius: r, off: [least, most] } = CFG.circle;
+  for (const f of foxes) for (let p; circles.at(-1)?.code !== f.code;) {
+    const a = own() * 2 * Math.PI, d = Math.sqrt(least * least + own() * (most * most - least * least));      // each square metre as likely as the next
+    p = { x: f.x + Math.cos(a) * d, z: f.z + Math.sin(a) * d, r, code: f.code };
+    if (Math.max(Math.abs(p.x), Math.abs(p.z)) < HALF - r) circles.push(p);
+  }
 }
 export const boulders = [];
 const boulderFits = q => trailEdge(q.x, q.z) > 4 && cabins.every(c => dist(q, c) > 12) && clearOf(q, 10) && corridorDist(q.x, q.z) > 5
@@ -937,6 +950,7 @@ lap('world: plants');
 export const course = (() => {
   let best = Infinity;
   const visit = (at, left, len) => {
+    if (len >= best) return;
     if (!left.length) { best = Math.min(best, len + dist(at, beacon)); return; }
     left.forEach((f, i) => visit(f, left.filter((_, j) => j !== i), len + dist(at, f)));
   };

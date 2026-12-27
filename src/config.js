@@ -1,7 +1,8 @@
 // Tunables, constants and the seeded random sources shared by every module.
 
-// ── URL: ?seed=…&mode=arcade|sim&course=classic|sprint&band=80m|2m&lang=en|sl (see i18n.js), plus ?mute=1 to keep the page silent for automated checks ──
+// ── URL: ?seed=…&mode=arcade|sim&course=classic|sprint|foxoring&band=80m|2m&lang=en|sl (see i18n.js), plus ?mute=1 to keep the page silent for automated checks ──
 const params = new URLSearchParams(location.search);
+export const RACES = ['classic', 'sprint', 'foxoring'];          // the formats of a race, as in FORMATS below (which has the lesson's too)
 // What the player has chosen is remembered in localStorage, under foxhunt:<name>. Where there is a
 // URL parameter for the same thing, the URL wins.
 export const stored = name => { try { return localStorage.getItem('foxhunt:' + name); } catch { return null; } };
@@ -13,7 +14,7 @@ function waitingCourse() {
   if (params.has('seed') || params.has('lesson')) return null;
   try {
     const run = JSON.parse(stored('run'));
-    return Number.isInteger(run.seed) && run.seed >= 0 && run.seed <= 0xffffffff && ['sprint', 'classic'].includes(run.format) ? run : null;
+    return Number.isInteger(run.seed) && run.seed >= 0 && run.seed <= 0xffffffff && RACES.includes(run.format) ? run : null;
   } catch { return null; }
 }
 const waiting = waitingCourse();
@@ -65,7 +66,7 @@ export function keepTest(on) {
   try { history.replaceState(null, '', url); } catch { /* file:// */ }
 }
 
-// The two race formats, and the course of the first lesson. The foxes of a course (`foxes` of them) take turns on one frequency. The distances are the
+// The three race formats, and the course of the first lesson. The foxes of a course (`foxes` of them) take turns on one frequency, but in Foxoring all send all the time. The distances are the
 // course-setting rules: how far a fox must be from the start, from the other foxes and from the
 // finish beacon. Classic is real ARDF scaled to about two thirds (real: 750 / 400 / 400 m).
 export const FORMATS = {
@@ -81,6 +82,27 @@ export const FORMATS = {
     longTone: [1, 1.5, 0.2],
     cabins: 6, boulders: 60, junctions: 30, links: 28, spurs: 22, streams: 9, marshes: 6, fences: 10, hills: 6, gullies: 3, stands: 8, logStacks: 12,
   },
+  // Foxoring: many weak transmitters that send without a pause, each somewhere in a circle printed on the map. It is always on 80 m.
+  // IARU = the rules of IARU Region 1, part B, appendix 6, as of 1 November 2026. USA = the ARRL's rules of 2024, appendix 6. ZRS = the results of the Slovenian foxoring competition of 2026.
+  //  - foxes: IARU gives 8 to 10 for men of 21 (M21), 6 to 8 or 10 for most others; ZRS had 10, 8 and 6. 8 is the least M21 has, and what the colours, the keys and the clock's boxes can carry.
+  //  - foxFromStart, foxApart, foxFromBeacon: IARU F20.3, not less than 250 m each, and here not scaled down as Classic's are.
+  //  - worldSize: a guess. The smallest land on which 8 foxes that far apart have room: the shortest way round comes to some 3 km, as in ZRS (over 3.3 km for 10 foxes, straight from one to the next).
+  //    IARU's 7 to 9 km for M21 are a longer way, measured otherwise, and too long to play.
+  //  - foxOffTrail: a guess. Further from the trails than in the other formats, or running along them would do.
+  foxoring: {
+    foxes: 8, worldSize: 1200, slotSeconds: 0, foxFromStart: 250, foxApart: 250, foxFromBeacon: 250, foxOffTrail: [6, 45],
+    // The circle on the map, in metres on the ground. IARU F23.3 asks for the orienteering maps' own circle and gives no size.
+    // 75 m across (5 mm at 1:15000) is from memory, not from a source: one edition of the maps' standard is said to have 90 m. The number beside it is a guess too: the rules only ask for the circle.
+    // How far the fox is from its middle: IARU only says "close to" it and that the fox is clearly heard there, as it is at 30 m. So at most 30 m; the least is a guess.
+    circle: { radius: 37.5, off: [10, 30] },
+    // How strong a fox is, over the distance d in metres: near / d / (1 + (d / range)³), where a fox of the other formats has `refDistance` / d.
+    // IARU F27.3: clearly heard at 30 m, not at all at 250 m (10 mW into 30 cm of wire, where a Classic fox has 1 to 5 W); USA F1.2: just barely at 100 m. 1 / d alone falls too slowly for the first two.
+    // These are fitted to that by the numbers: with all the gain the tone sinks into the hiss at some 130 m. `heard`: the level at which Arcade says that a fox is heard (a guess, -34 dB).
+    weak: { near: 1.9, range: 60, heard: 0.02 },
+    startGain: 12,                     // dB: a guess. At 0 dB Arcade loses a fox some 55 m off, at this 85
+    toneSpread: 0.08,                  // IARU FT2.9 wants neighbours on different frequencies: here one dial hears them all, and they differ in pitch, by 11 Hz at the least
+    cabins: 4, boulders: 32, junctions: 17, links: 16, spurs: 12, streams: 5, marshes: 4, fences: 6, hills: 4, gullies: 2, stands: 5, logStacks: 7,
+  },
   // Only the first lesson has this one: Classic's turns of a minute with their long tones, on a piece of the same forest a tenth as large.
   // Three foxes, for with two there is hardly anything to tell apart, and with five one is silent for four minutes. For two, set `foxes` to 2
   // (and look for another LESSON_SEED: the third fox gone, all that is placed after it moves).
@@ -90,16 +112,17 @@ export const FORMATS = {
     cabins: 2, boulders: 6, junctions: 4, links: 3, spurs: 3, streams: 1, marshes: 1, fences: 1, hills: 1, gullies: 0, stands: 1, logStacks: 2,
   },
 };
-const askedFormat = waiting?.format ?? (params.get('course') === 'sprint' ? 'sprint' : 'classic');      // Classic unless the address asks for Sprint
+const askedFormat = waiting?.format ?? (RACES.includes(params.get('course')) ? params.get('course') : 'classic');      // Classic unless the address asks for another
 export const formatName = LESSON ? 'lesson' : askedFormat;
 const bandOf = name => name === '2m' ? '2m' : '80m', runOnIt = LESSON ? null : runHere(askedSeed, askedFormat);
-const askedBand = bandOf(runOnIt ? runOnIt.band : params.get('band'));
+export const bandFor = (format, band) => format === 'foxoring' ? '80m' : band;       // Foxoring is on 80 m only (IARU part B, 14.1 and F29)
+const askedBand = bandFor(askedFormat, bandOf(runOnIt ? runOnIt.band : params.get('band')));
 export const bandName = LESSON ? '80m' : askedBand;                // the first lesson is about the null, so it stays on 80 m
 export const VHF = bandName === '2m';
 export const FORMAT = FORMATS[formatName];
 // The language stays in the address only if it came in it: a link to a course does not choose one for whoever gets it.
 const langInUrl = /^\w+$/.test(params.get('lang') ?? '') ? `&lang=${params.get('lang')}` : '';
-export const query = (s, m, c = formatName, b = bandName) => `?seed=${s}&mode=${m}&course=${c}${b === '2m' ? '&band=2m' : ''}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}${langInUrl}`;
+export const query = (s, m, c = formatName, b = bandName) => `?seed=${s}&mode=${m}&course=${c}${bandFor(c, b) === '2m' ? '&band=2m' : ''}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}${langInUrl}`;
 export const HOME = query(askedSeed, askedMode, askedFormat, askedBand);
 export const isHome = run => run?.seed === askedSeed && run.format === askedFormat;      // whether a saved run (run.js) is on that course
 
@@ -119,13 +142,15 @@ export const CFG = {
   foxCount: FORMAT.foxes,
   slotSeconds: FORMAT.slotSeconds,   // each fox's time on air per cycle
   longTone: FORMAT.longTone,         // the steady tones at its start and end, if the format has them
-  foxOffTrail: [4, 12],  // metres: a fox stands this far from the edge of the nearest trail
+  weak: FORMAT.weak, circle: FORMAT.circle,       // foxoring only
+  startGain: FORMAT.startGain ?? 0,  // dB
+  foxOffTrail: FORMAT.foxOffTrail ?? [4, 12],  // metres: a fox stands this far from the edge of the nearest trail
   startCorridor: 50,     // metres of taped corridor out of the start
   finishCorridor: 60,    // metres of taped corridor from the beacon to the finish line
   limitPace: 1.3,        // m/s along the shortest route that still makes the time limit
   wpm: 12,
   toneHz: 700,
-  toneSpread: 0.015,     // how far off that each fox and the beacon may be, either way, as a share of it (0.015 is some 10 Hz): 0 puts all exactly on it
+  toneSpread: FORMAT.toneSpread ?? 0.015,     // how far off that each fox and the beacon may be, either way, as a share of it (0.015 is some 10 Hz): 0 puts all exactly on it
   volume: storedNumber('volume', 0.01, 1, 0.12),   // master output level (the - and + keys and the settings change it)
   worldVolume: 0.8,      // footsteps, wind, birds and breathing, relative to the receiver
   runSpeed: 3.8,         // m/s, steady run in open forest on the flat
@@ -180,10 +205,13 @@ export const GAIT_SPEED  = [0, CFG.walkSpeed, CFG.runSpeed, CFG.sprintSpeed];   
 export const GAIT_EFFORT = [0, 0.25, 0.42, 1.0];
 export const GAIT_STRIDE = [1, 0.75, 1.15, 1.5];                                // metres per footstep
 
-export const FOX_CODES  = ['MOE', 'MOI', 'MOS', 'MOH', 'MO5'];
-export const FOX_COLORS = ['#d62828', '#1d6fd6', '#168a40', '#a3169a', '#c77700'];
+// The rules have call signs for five. The other three are a guess that goes on in the same way: MO and the Morse digit.
+export const FOX_CODES  = ['MOE', 'MOI', 'MOS', 'MOH', 'MO5', 'MO6', 'MO7', 'MO8'];
+// The last three were looked for by the numbers: to eyes that miss a kind of colour, no two of the eight are harder to tell apart than the closest two of the first five.
+export const FOX_COLORS = ['#d62828', '#1d6fd6', '#168a40', '#a3169a', '#c77700', '#3214d2', '#645064', '#7d2800'];
+export const LAST_KEY = Math.max(5, CFG.foxCount);        // the number keys that give a bearing its fox: 1 to this
 export const COURSE_COLOR = '#c0168f', PENCIL = '#2b2b2b';
-export const MORSE = { M: '--', O: '---', E: '.', I: '..', S: '...', H: '....', 5: '.....' };
+export const MORSE = { M: '--', O: '---', E: '.', I: '..', S: '...', H: '....', 5: '.....', 6: '-....', 7: '--...', 8: '---..' };
 export const CYCLE = CFG.foxCount * CFG.slotSeconds;
 export const HALF = CFG.worldSize / 2;
 

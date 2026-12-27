@@ -1,6 +1,6 @@
 // Entry point: input, the race flow (start, pause, finish) and the frame loop.
 
-import { CFG, FOX_COLORS, COURSE_COLOR, PENCIL, LESSON, HOME, seed, formatName, bandName, VHF, query } from './config.js';
+import { CFG, LAST_KEY, FOX_COLORS, COURSE_COLOR, PENCIL, LESSON, HOME, seed, formatName, bandName, VHF, query } from './config.js';
 import * as world from './world.js';
 import * as plants from './gfx/plants.js';
 import { FINISH } from './gfx/finish.js';
@@ -33,6 +33,7 @@ function turnVolume(by) { setVolume(CFG.volume * by); showToast(tr('Volume {n}%'
 function plotBearing() {
   if (S.state !== 'running' || S.placing) return;
   if (S.mode === 'arcade') {
+    if (S.channel === 'foxes' && activeFox().heard === false) { showToast(tr('No fox heard here · turn the gain up, or go to a circle'), true, 3000); return; }      // foxoring
     bearings.push({ x: player.x, z: player.z, yaw: player.yaw,
       color: S.channel === 'beacon' ? COURSE_COLOR : FOX_COLORS[activeFox().index] });
   } else {
@@ -93,8 +94,8 @@ addEventListener('keydown', e => {
   if (e.repeat) { if (running && e.code === 'KeyQ') setGain(-CFG.gainStep); if (running && e.code === 'KeyE') setGain(CFG.gainStep); return; }
   keys.add(e.code);
   if (LESSON && S.state !== 'lost' && NOT_IN_LESSON[e.code]) { if (running && !e.ctrlKey && !e.metaKey) showToast(NOT_IN_LESSON[e.code], true); return; }
-  const number = /^(?:Digit|Numpad)([1-5])$/.exec(e.code)?.[1];
-  if (number && running && S.mode === 'sim' && !e.ctrlKey && !e.metaKey && !e.altKey) nameLine(FOX_COLORS[number - 1]);
+  const number = /^(?:Digit|Numpad)([1-8])$/.exec(e.code)?.[1];
+  if (number && number <= LAST_KEY && running && S.mode === 'sim' && !e.ctrlKey && !e.metaKey && !e.altKey) nameLine(FOX_COLORS[number - 1]);
   switch (codeOf(e)) {
     // the receiver and the map, which are only on the screen during a race
     case 'KeyQ': if (running) setGain(-CFG.gainStep); break;

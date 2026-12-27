@@ -2,6 +2,7 @@
 // Makes many courses in Node and sends a runner round each with the game's own src/body.js: W held, the
 // run gait, walking only when exhausted. Look at it after a change to the land or to the stamina numbers.
 //   npm run stamina [-- <courses a format, 100>]          npm run stamina -- <seed> <sprint|classic>: every straight leg of one course
+//   npm run stamina -- foxoring [<courses, 40>]: a runner who goes from circle to circle and looks for the fox in each, one course at a time
 //   (and with x z x z after that: the one leg between those two places, there and back)
 // Three rounds, all with the foxes in the order that is quickest: `quickest` takes the quickest line over trails and
 // open ground, `trails` leaves the trails only where it saves two thirds of the time, `straight` runs from point to point.
@@ -12,7 +13,7 @@ import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const BODY = process.env.STAMINA_BODY ?? '../src/body.js';
-const DT = 1 / 60;
+const DT = 1 / 60, CFG_RUN = 3.8;          // m/s, as CFG.runSpeed
 
 // ── in a worker: the runner, and the way round, both from src/quickest.js, which the map after the finish uses too ──
 async function runner() {
@@ -36,6 +37,27 @@ async function oneCourse({ seed, course: format, legs }) {
     for (let i = 1; i < line.length; i++) climb += Math.max(0, groundAt(...line[i]) - groundAt(...line[i - 1]));
     return [name, { ...run(line), climb, limit: course.limitMin * 60 }];
   }));
+}
+
+// Foxoring: the foxes in the best order of their circles, by the quickest way to the middle of each. There he stands and takes a bearing, runs LEG metres across it and takes
+// another, and then runs a third further than straight to the fox. He stands LISTEN seconds for each bearing, and loses READ of his running time to the map.
+const LISTEN = 15, LEG = 20, READ = 0.15;
+async function searcher({ seed }) {
+  globalThis.location = { search: `?seed=${seed}&course=foxoring&mode=arcade&mute=1` };
+  globalThis.localStorage = { getItem: () => null, setItem() {} };
+  const world = await import('../src/world.js'), { surfaceAt } = await import(BODY), { atOnce, findWay } = await import('../src/quickest.js'), run = await runner();
+  const { foxes, circles, course } = world, [{ order, line, ends }] = atOnce(findWay({ ...world, foxes: circles }, surfaceAt));
+  const known = atOnce(findWay(world, surfaceAt))[0], way = [];
+  let from = 0, search = 0;
+  order.forEach((k, i) => {
+    const c = circles[k], f = foxes[k], d = Math.hypot(f.x - c.x, f.z - c.z), ux = (f.x - c.x) / d, uz = (f.z - c.z) / d;
+    const aside = [c.x - uz * LEG, c.z + ux * LEG], left = Math.hypot(f.x - aside[0], f.z - aside[1]);
+    way.push(...line.slice(from, ends[i] + 1), aside, [f.x, f.z]); from = ends[i] + 1;
+    search += 2 * LISTEN + left / 3 / CFG_RUN;
+  });
+  way.push(...line.slice(from));
+  const r = run(way), limit = course.limitMin * 60, time = r.time * (1 + READ) + search;
+  return { seed, 'course (m)': course.length, 'limit (min)': course.limitMin, 'runs (min)': r.time / 60, 'exhausted (s)': r.tired, 'in all (min)': time / 60, '% of limit': time / limit * 100, 'knowing all (min)': run(known.line).time / 60 };
 }
 
 // A made-up land, for what the flat and one even hillside cost: src/world.js is not made at all.
@@ -70,12 +92,18 @@ async function bench() {
   return { flat, hills };
 }
 
-if (!isMainThread) parentPort.postMessage(await (workerData.bench ? bench() : oneCourse(workerData)));
+if (!isMainThread) parentPort.postMessage(await (workerData.bench ? bench() : workerData.search ? searcher(workerData) : oneCourse(workerData)));
 else {
   const [a = '100', b, ...leg] = process.argv.slice(2);
   const make = data => new Promise((done, fail) => { const w = new Worker(new URL(import.meta.url), { workerData: data }); w.on('message', done); w.on('error', fail); });
   const tidy = rows => console.table(rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'number' ? +v.toFixed(Math.abs(v) < 0.1 ? 4 : 2) : v]))));
-  if (b) {
+  if (a === 'foxoring') {
+    const rows = [], n = +(b ?? 40);
+    for (let seed = 1; seed <= n; seed++) rows.push(await make({ seed, search: true }));
+    const at = (name, p) => rows.map(r => r[name]).sort((x, y) => x - y)[Math.min(n - 1, Math.floor(p * n))];
+    tidy(Object.keys(rows[0]).slice(1).map(name => ({ of: name, least: at(name, 0), median: at(name, 0.5), 'one in ten': at(name, 0.9), most: at(name, 1) })));
+    console.log(`in time on ${rows.filter(r => r['% of limit'] <= 100).length} of ${n} courses`);
+  } else if (b) {
     const legs = await make({ seed: +a, course: b, legs: leg.length === 4 ? leg.map(Number) : true });
     tidy(legs.sort((p, q) => q.tired - p.tired).slice(0, 8).map(l => ({ from: l.a.map(Math.round).join(', '), to: l.b.map(Math.round).join(', '), time: l.time, exhausted: l.tired, longest: l.longest, lowest: l.low })));
   } else {

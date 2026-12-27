@@ -2,7 +2,7 @@
 // to play, keys, map symbols, settings). The markup and its style are in index.html;
 // #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
 
-import { CFG, FOX_CODES, FOX_COLORS, MUTED, LESSON, isHome, seed, formatName, BANDS, bandName, query, stored, keep, keepReceiver, keepPitch, keepTest } from './config.js';
+import { CFG, FOX_CODES, FOX_COLORS, LAST_KEY, MUTED, LESSON, RACES, isHome, seed, formatName, BANDS, bandName, bandFor, query, stored, keep, keepReceiver, keepPitch, keepTest } from './config.js';
 import * as world from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
@@ -15,7 +15,7 @@ import { paintSymbols, contourStep, drawRoute, setQuickest } from './map.js';
 import { tr, num } from './i18n.js';
 
 const { course } = world;
-const FORMAT_NAMES = { sprint: tr('Sprint'), classic: tr('Classic') };
+const FORMAT_NAMES = { sprint: tr('Sprint'), classic: tr('Classic'), foxoring: tr('Foxoring') };
 const overlay = $('overlay'), all = selector => overlay.querySelectorAll(selector);
 const other = s => location.href = location.pathname + s;          // another course is another page
 
@@ -82,10 +82,14 @@ function sayRun() {
 choice('formats', () => formatName, name => takeCourse(name));
 choice('bands', () => bandName, name => takeCourse(undefined, name));
 document.body.classList.add(bandName === '2m' ? 'on2' : 'on80');         // what belongs to the other band is hidden (.only2, .only80)
+document.body.classList.toggle('foxoring', formatName === 'foxoring');     // and what belongs to another format (.onlyFoxoring, .notFoxoring)
+$('bands').querySelector('[data-value="2m"]').disabled = bandFor(formatName, '2m') !== '2m';
 $('slotLabel').textContent = CFG.slotSeconds;
+if (LAST_KEY > 5) for (const e of all('.lastKey')) e.textContent = LAST_KEY;
+if (LAST_KEY > 5) $('keysHint').querySelector('.lastKey').textContent = LAST_KEY;
 
 const HEADING = {
-  menu: () => LESSON ? [tr('First lesson'), tr('Find one fox, step by step')] : [tr('Fox Hunt'), tr('Find five hidden transmitters by ear and map')],
+  menu: () => LESSON ? [tr('First lesson'), tr('Find one fox, step by step')] : [tr('Fox Hunt'), CFG.weak ? tr('Find {n} weak transmitters by map and ear', { n: CFG.foxCount }) : tr('Find five hidden transmitters by ear and map')],
   paused: () => [tr('Paused'), LESSON ? $('lessonStep').textContent || tr('First lesson')
     : `${tr('{found} of {all} foxes found · {time} of {limit}:00', { found: S.punches.length, all: CFG.foxCount, time: fmt(Math.max(0, clock() - S.raceStart)), limit: course.limitMin })}\n${FORMAT_NAMES[formatName]} · ${BANDS[bandName]} · ${tr('course {seed}', { seed })}`],
   finished: LESSON ? () => [tr('Lesson done'), tr('You found a fox and the finish')] : null,      // of a race, showResult() writes it
@@ -134,7 +138,7 @@ export function showResult({ found, time, over, mode, was, better }) {
 
 // ── the map with the way you ran, beside the result; a click on it or Tab shows it as large as the window ──
 const routeBox = $('route'), routeButton = $('routeButton');
-const ORDER = [tr('1st'), tr('2nd'), tr('3rd'), tr('4th'), tr('5th')];
+const ORDER = [tr('1st'), tr('2nd'), tr('3rd'), tr('4th'), tr('5th'), tr('6th'), tr('7th'), tr('8th')];
 const routeShows = () => overlay.dataset.screen === 'finished' && !LESSON && !open;       // a pane takes its place while it is open
 const routeIsBig = () => routeBox.classList.contains('big');
 function showRoute() {
@@ -248,13 +252,14 @@ function typedCourse() {
   const typed = seedField.value.trim(), inLink = typed.match(/[?&]seed=(\d+)/), number = inLink?.[1] ?? typed.match(/^#?\s*(\d+)$/)?.[1];
   if (!number || Number(number) > 0xffffffff) return null;
   const part = (name, values) => { const v = typed.match(new RegExp(`[?&]${name}=(\\w+)`))?.[1]; return inLink && values.includes(v) ? v : undefined; };
-  return { number: Number(number), format: part('course', ['sprint', 'classic']) ?? formatName, band: inLink ? part('band', ['80m', '2m']) ?? '80m' : bandName, mode: part('mode', ['arcade', 'sim']) };
+  const format = part('course', RACES) ?? formatName;
+  return { number: Number(number), format, band: bandFor(format, inLink ? part('band', ['80m', '2m']) ?? '80m' : bandName), mode: part('mode', ['arcade', 'sim']) };
 }
 // Says whether the course asked for is the one that is loaded. If it is another, that one's page is opened.
 export function takeCourse(format, band) {
   const want = typedCourse();
   if (!want) { sayCourse(tr('Type a course number up to 4294967295, or paste a link to a course.')); seedField.focus(); return false; }
-  format ??= want.format; band ??= want.band;
+  format ??= want.format; band = bandFor(format, band ?? want.band);
   if (want.number === seed && format === formatName && band === bandName) { resetCourse(); return true; }
   other(query(want.number, chosen, format, band));
   return false;

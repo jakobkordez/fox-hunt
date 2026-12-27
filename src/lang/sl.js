@@ -17,6 +17,7 @@
 //   start, finish         start, cilj (ZRS; OZS writes "štart")
 //   time limit            časovna omejitev (ZRS)
 //   Sprint                Sprint (ZRS: "Sprint ARG tekmovanje"; OZS has both "šprint" and "sprint")
+//   Foxoring              Foxoring (ZRS: "Odprto Foxoring tekmovanje" in the calendars of 2026 and 2027)
 //   Classic               Klasika (own: ZRS only says "KV" and "UKV prvenstvo")
 //   80 m, 2 m             80 m, 2 m; the ZRS calls them KV and UKV, 3,5 MHz and 144 MHz; band: frekvenčno območje (ZRS)
 //   bearing               smer; to take and draw one: določiti, vrisati smer (own)
@@ -33,6 +34,7 @@ const words = {
   'Fox Hunt: ARDF radio direction finding browser game': 'Lov na lisico: igra o radiogoniometriranju (ARG) v brskalniku',
   'Fox Hunt': 'Lov na lisico',
   'Find five hidden transmitters by ear and map': 'Po sluhu in s karto poišči pet skritih oddajnikov',
+  'Find {n} weak transmitters by map and ear': 'S karto in po sluhu poišči {n} {n:šibek oddajnik|šibka oddajnika|šibke oddajnike|šibkih oddajnikov}',
   'Fetching the game': 'Nalaganje igre',
   'The game could not be loaded. Check the connection and reload the page.': 'Igre ni bilo mogoče naložiti. Preveri povezavo in znova naloži stran.',
   'ardf/': 'sl/ardf/',
@@ -44,6 +46,7 @@ const words = {
   // ── names ──
   'Sprint': 'Sprint',
   'Classic': 'Klasika',
+  'Foxoring': 'Foxoring',
   'Arcade': 'Arkada',
   'Simulation': 'Simulacija',
   'First lesson': 'Prva lekcija',
@@ -83,6 +86,7 @@ const words = {
   'foxes': 'lisice',
   'finish beacon': 'ciljni svetilnik',
   'continuous': 'ves čas',
+  'No fox in range': 'Nobene v dosegu',
   'Fox {n} · {code}': 'Lisica {n} · {code}',
   'Beacon · MO': 'Svetilnik · MO',
   'Sense · loud if ahead': 'Stran · glasno, če je spredaj',
@@ -95,6 +99,7 @@ const words = {
   '5 minutes left': 'Še 5 minut',
   '1 minute left': 'Še 1 minuta',
   'Over the time limit · this run no longer counts': 'Čas je potekel · ta tek ne šteje več',
+  'No fox heard here · turn the gain up, or go to a circle': 'Tu ni slišati lisice · povečaj ojačenje ali teci do kroga',
   'Fox found': 'Lisica je najdena',
   'Fox {n} ({code}) found': 'Lisica {n} ({code}) je najdena',
   'The finish ends your run · {n} {n:fox|foxes} left': 'Cilj konča tek · {n:manjka|manjkata|manjkajo|manjka} še {n} {n:lisica|lisici|lisice|lisic}',
@@ -142,8 +147,8 @@ const words = {
   'Right-click rubs out the broken line': 'Desni klik izbriše črtkano črto',
   '{who}: click where you are · {name} again takes it off · Esc cancels': '{who}: klikni, kje si · še enkrat {name} odvzame oznako · Esc prekliče',
   '{who}: click where you are': '{who}: klikni, kje si',
-  'Click where you are · 1 to 5 or B: whom the line is for · right-click a line to rub it out · Esc cancels': 'Klikni, kje si · 1 do 5 ali B: čigava je črta · desni klik na črto jo izbriše · Esc prekliče',
-  'Click where you are · 1 to 5 or B: whom it is for · Esc cancels': 'Klikni, kje si · 1 do 5 ali B: čigava je črta · Esc prekliče',
+  'Click where you are · 1 to {n} or B: whom the line is for · right-click a line to rub it out · Esc cancels': 'Klikni, kje si · 1 do {n} ali B: čigava je črta · desni klik na črto jo izbriše · Esc prekliče',
+  'Click where you are · 1 to {n} or B: whom it is for · Esc cancels': 'Klikni, kje si · 1 do {n} ali B: čigava je črta · Esc prekliče',
   'Click where you are · Esc cancels': 'Klikni, kje si · Esc prekliče',
 
   // ── the start screen ──
@@ -159,6 +164,8 @@ const words = {
   ', on {band}': ', {band}',
   'Format': 'Disciplina',
   '12 s a fox, 800 m map': '12 s oddaje, karta 800 m',
+  '8 weak foxes, 1200 m map': '8 šibkih lisic, karta 1200 m',
+  'Foxoring is always on 80 m': 'Foxoring je vedno na 80 m',
   '60 s a fox, 1600 m map': '60 s oddaje, karta 1600 m',
   'Band': 'Frekvenčno območje',
   'Turn for the quiet spot': 'Išči najtišjo smer',
@@ -222,6 +229,9 @@ const words = {
   '3rd': '3.',
   '4th': '4.',
   '5th': '5.',
+  '6th': '6.',
+  '7th': '7.',
+  '8th': '8.',
   'Your route': 'Tvoja pot',
   'Your route <span id="routeLength" class="quiet"></span>': 'Tvoja pot <span id="routeLength" class="quiet"></span>',
   'Click the map or press Tab for the big one': 'Klikni karto ali pritisni Tab za veliko',
@@ -255,6 +265,12 @@ const words = {
   'Listen': 'Poslušaj',
   '<span class="notLesson">Five hidden radio transmitters, the foxes, take turns sending Morse code, <span id="slotLabel">12</span> seconds each.</span><span class="inLesson">In a run five hidden radio transmitters, the foxes, take turns sending Morse code: 12 seconds each in Sprint, 60 in Classic.</span> Count the short beeps at the end of each call: one for fox&nbsp;1, five for fox&nbsp;5. In Classic a fox begins and ends its minute with a long tone.':
     '<span class="notLesson">Pet skritih oddajnikov, lisic, izmenično oddaja Morsejeve znake, vsak po <span id="slotLabel">12</span> sekund.</span><span class="inLesson">V pravem teku pet skritih oddajnikov, lisic, izmenično oddaja Morsejeve znake: v Sprintu vsak po 12 sekund, v Klasiki po 60.</span> Preštej kratke piske na koncu vsakega klica: eden je lisica&nbsp;1, pet jih je lisica&nbsp;5. V Klasiki lisica svojo minuto začne in konča z dolgim tonom.',
+  'Go to a circle, then listen': 'Teci do kroga, nato poslušaj',
+  'Eight weak transmitters, the foxes, send Morse code all the time. You hear one only from close by, some 100 m at most. Each stands somewhere in a numbered circle on the map, never quite in the middle: run to a circle by map and compass, turn the gain up and listen.':
+    'Osem šibkih oddajnikov, lisic, ves čas oddaja Morsejeve znake. Slišiš jih šele od blizu, z največ kakih 100 m. Vsaka lisica je nekje v oštevilčenem krogu na karti, nikoli čisto na sredini: s karto in kompasom teci do kroga, povečaj ojačenje in poslušaj.',
+  'Which fox is it?': 'Katera lisica je to?',
+  'The end of the call says which fox it is: one to five short beeps for 1 to 5. After that long ones come first: one long and four short for 6, two long and three short for 7, three long and two short for 8.':
+    'Konec klica pove, katera lisica je to: od enega do pet kratkih piskov za 1 do 5. Od tam naprej so prvi dolgi: en dolg in štirje kratki za 6, dva dolga in trije kratki za 7, trije dolgi in dva kratka za 8.',
   'Turn until the tone fades': 'Obračaj se, dokler ton ne potihne',
   'The receiver turns with you. The tone is loud with the fox to your side and nearly gone when the fox is straight ahead or straight behind. That quiet spot is the null.':
     'Sprejemnik se obrača s tabo. Ton je glasen, ko je lisica ob strani, in skoraj izgine, ko je naravnost spredaj ali naravnost zadaj. Ta tiha točka je minimum.',
@@ -267,8 +283,8 @@ const words = {
   'Hills hide a fox, and things reflect it. The edge of a wood, a house or a fence close by makes the loudest direction jump within a few steps: take several bearings as you run, and go by the middle. A steep slope far off is harder to tell: its direction stays, and only shifts slowly. In a valley do not trust it: climb to high ground and look again.':
     'Hribi lisico zakrijejo, marsikaj pa jo odbije. Ob gozdnem robu, hiši ali ograji najglasnejša smer v nekaj korakih preskoči: med tekom določi več smeri in upoštevaj srednjo. Odboj od oddaljenega strmega pobočja je težje prepoznati, saj se smer premika le počasi. V dolini ji ne zaupaj: povzpni se višje in preveri znova.',
   'Draw a bearing, then another': 'Vriši smer, nato še eno',
-  'Face the fox while it sends and press <kbd>Space</kbd>: a line on the map (<kbd>Tab</kbd>) shows the way you look, your bearing. Do it again from another place: the fox is where the lines cross. In Simulation, click where you think you are, and press <kbd>1</kbd> to <kbd>5</kbd> to number the line for its fox.':
-    'Obrni se proti lisici, ko oddaja, in pritisni <kbd>preslednico</kbd>: črta na karti (<kbd>Tab</kbd>) pokaže smer tvojega pogleda. Ponovi z drugega mesta: lisica je tam, kjer se črti sekata. V Simulaciji klikni, kjer misliš, da si, in s tipkami <kbd>1</kbd> do <kbd>5</kbd> črti daj številko lisice.',
+  'Face the fox while it sends and press <kbd>Space</kbd>: a line on the map (<kbd>Tab</kbd>) shows the way you look, your bearing. Do it again from another place: the fox is where the lines cross. In Simulation, click where you think you are, and press <kbd>1</kbd> to <kbd class="lastKey">5</kbd> to number the line for its fox.':
+    'Obrni se proti lisici, ko oddaja, in pritisni <kbd>preslednico</kbd>: črta na karti (<kbd>Tab</kbd>) pokaže smer tvojega pogleda. Ponovi z drugega mesta: lisica je tam, kjer se črti sekata. V Simulaciji klikni, kjer misliš, da si, in s tipkami <kbd>1</kbd> do <kbd class="lastKey">5</kbd> črti daj številko lisice.',
   'Find the foxes, then the finish': 'Poišči lisice, nato cilj',
   'Run up to a fox’s orange and white flag and it is found. Any order will do. Then press <kbd>B</kbd> to hear the finish beacon, marked B on the map, and follow the tapes from it to the finish. More foxes beat a faster time, but a run over the time limit does not count.':
     'Steci do oranžno-bele zastavice in lisica je najdena. Vrstni red je poljuben. Nato pritisni <kbd>B</kbd>, da slišiš ciljni svetilnik, na karti označen z B, in od njega sledi trakovom do cilja. Več lisic šteje več kot boljši čas, tek čez časovno omejitev pa ne šteje.',
@@ -293,7 +309,7 @@ const words = {
   'draw a bearing; also the middle mouse button': 'vriši smer; tudi srednji gumb miške',
   'undo the last bearing': 'umakni zadnjo smer',
   'rub out any bearing: click it on the map': 'izbriši katerokoli smer: klikni jo na karti',
-  '<kbd>1</kbd> to <kbd>5</kbd>': '<kbd>1</kbd> do <kbd>5</kbd>',
+  '<kbd>1</kbd> to <kbd class="lastKey">5</kbd>': '<kbd>1</kbd> do <kbd class="lastKey">5</kbd>',
   'Simulation: number your last bearing, or the one you are placing; again to take it off': 'Simulacija: številka za zadnjo smer ali za tisto, ki jo vrisuješ; še enkrat jo odvzame',
   'Simulation, while placing: for the beacon': 'Simulacija, med vrisovanjem: smer do svetilnika',
   'Simulation, while placing: rub out the line under the cursor': 'Simulacija, med vrisovanjem: izbriši črto pod kazalcem',
@@ -339,6 +355,7 @@ const words = {
   'after the finish, and in test mode: the quickest way': 'po prihodu na cilj in v preizkusnem načinu: najhitrejša pot',
   'During a run': 'Med tekom',
   'a bearing, with the fox’s number, or B for the beacon; in Simulation the number is what you gave it': 'smer s številko lisice ali B (svetilnik); v Simulaciji številko daš ti',
+  'a fox is somewhere in this circle, with its number': 'nekje v tem krogu je lisica s to številko',
   'a bearing for a fox you have found; after the finish, every bearing': 'smer do že najdene lisice; po prihodu na cilj vsaka smer',
   'Simulation: a bearing without a number': 'Simulacija: smer brez številke',
   'Arcade: you, and where you look': 'Arkada: ti in smer tvojega pogleda',

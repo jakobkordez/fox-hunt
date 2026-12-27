@@ -146,10 +146,11 @@ export function updateHud(rx) {
   if (S.mode !== 'arcade') return;                   // the rest is Arcade's, and hidden in Simulation
 
   const on = activeFox();
-  text('airChip', beacon ? 'B' : String(on.index + 1));
-  style('airChip', '--fox', beacon ? COURSE_COLOR : FOX_COLORS[on.index]);
-  text('airName', beacon ? tr('Beacon · MO') : tr('Fox {n} · {code}', { n: on.index + 1, code: FOX_CODES[on.index] }));
-  text('airTime', beacon || S.onlyFox !== null ? tr('continuous') : `${Math.ceil(on.remaining)} s`);
+  const none = !beacon && on.heard === false;        // foxoring: which one is heard, if any. It says nothing of where
+  text('airChip', none ? '–' : beacon ? 'B' : String(on.index + 1));
+  style('airChip', '--fox', none ? 'rgba(238,243,230,.25)' : beacon ? COURSE_COLOR : FOX_COLORS[on.index]);
+  text('airName', none ? tr('No fox in range') : beacon ? tr('Beacon · MO') : tr('Fox {n} · {code}', { n: on.index + 1, code: FOX_CODES[on.index] }));
+  text('airTime', none ? '' : beacon || S.onlyFox !== null || CFG.weak ? tr('continuous') : `${Math.ceil(on.remaining)} s`);
   const db = 20 * Math.log10(Math.max(rx.level, 1e-4));           // -40 … 0 dB on the bar
   style('meter', 'transform', `scaleX(${Math.round(Math.max(0, Math.min(1, (db + 40) / 40)) * 200) / 200})`);
 }

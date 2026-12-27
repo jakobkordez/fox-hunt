@@ -8,7 +8,7 @@ import { activeFox } from './receiver.js';
 // The pitch of each fox, and last the beacon's, in Hz: no transmitter is exactly on its frequency. They are the course's own, from
 // a random source of their own, and no two are closer than GAP times the spread, so that one can just be told from the next.
 function pitches() {
-  const own = mulberry32(seed ^ 0x70e5), n = CFG.foxCount + 1, GAP = 0.28;
+  const own = mulberry32(seed ^ 0x70e5), n = CFG.foxCount + 1, GAP = Math.min(0.28, 1.6 / (n - 1));
   const off = Array.from({ length: n }, () => own() * (2 - (n - 1) * GAP)).sort((a, b) => a - b).map((v, i) => v + i * GAP - 1);
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(own() * (i + 1)); [off[i], off[j]] = [off[j], off[i]]; }
   return off.map(v => CFG.toneHz * (1 + v * CFG.toneSpread));
@@ -53,6 +53,7 @@ export function initAudio(ran = 0) {
       const sent = sending(code), room = CFG.slotSeconds - CFG.longTone[0] - CFG.longTone[1] - (CFG.longTone[2] ?? 0);
       return keyed(code, (room + sent) / Math.floor((room + sent) / natural), hz[i]);
     }
+    if (!CFG.slotSeconds) return keyed(code, natural, hz[i]);      // foxoring: call after call
     return keyed(code, CFG.slotSeconds / Math.max(1, Math.floor(CFG.slotSeconds / natural)), hz[i]);
   });
   const longBufs = foxBufs.map((_, i) => (CFG.longTone ?? []).slice(0, 2).map(len => {
@@ -210,7 +211,7 @@ export function updateSound(rx, dt) {
     a.pitch.gain.gain.setTargetAtTime(S.pitch && up > 0 ? pitchLoud * Math.min(1, up * 10) : 0, now, 0.03);
   }
   a.keyAhead?.();
-  a.foxGains.forEach((g, i) => g.gain.setTargetAtTime(i === onAir ? loud : 0, now, 0.02));
+  a.foxGains.forEach((g, i) => g.gain.setTargetAtTime(rx.levels ? rx.levels[i] : i === onAir ? loud : 0, now, 0.02));
   a.beaconGain.gain.setTargetAtTime(S.channel === 'beacon' ? loud : 0, now, 0.02);
   a.noiseGain.gain.setTargetAtTime(rx.noise, now, 0.05);
   // gusting wind, the odd bird
