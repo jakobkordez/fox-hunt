@@ -12,8 +12,11 @@
   10 m went from 5 to 12 of 300 on Sprint (Classic 31, as before); about half the places are on or beside a hill. The
   worst is a road at 0.78 on course 20 Classic, -287, 140. A higher price for steep ground, a wider search and a wider
   way round hills in `easeClimb()` were tried and left 10 to 13 courses.
-- **A few Classic streams stop short of the stream they join.** 5 of 300 courses, where it was 1: courses 18, 42 and
-  206 Classic end some 6 to 10 m short, cut back beside a trail; on course 7 one runs into the limit of 800 steps.
+- **Where two streams join, the backed-up water can stand above the lower bank.** Every stream ends in a stream, a
+  pool or off the map now (`joinUp()`, `npm run streams`), and no water rises on its way down. Measured 2.1 m out from the
+  stream's middle, the water at a join stands 0.25 m over the bank on course 28 Classic, 0.11 m on course 180 Classic
+  and 0.10 m on course 107 Sprint (the first looked right from the bank; the other two were not looked at). 69 of the
+  226 joining streams share only one point with the other, so the joint has little overlap there.
 - **The README's pictures show the land before the hills were reshaped.** `docs/forest-trail.jpg`, `docs/map.jpg`,
   `docs/valleys.jpg` and `public/share.jpg` were taken on course 336359053 a day earlier; the places still exist but
   look different, and the map in the picture is no longer the course's map.

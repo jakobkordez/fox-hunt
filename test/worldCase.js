@@ -3,6 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import { parentPort, workerData } from 'node:worker_threads';
+import { streamEnds } from './streams.js';
 import { trailsOffGround } from './trails.js';
 
 // What src/config.js reads from the browser. It has to be there before the module is imported.
@@ -153,8 +154,12 @@ for (const pts of world.streams) for (let i = 0; i < pts.length; i++) if (pts[i]
   while (pts[i + 1]?.under) i++;
   rule('streams drained', from > 0 && i < pts.length - 1 && pts.slice(from, i + 1).some(p => world.crossings.some(c => c.kind !== 'ford' && c.x === p.x && c.z === p.z)), `a stream vanishes under a trail at ${place(pts[from])}`);
 }
-// A stream that ends in a marsh runs into a pool there, or into another stream.
-for (const pts of world.streams) if (pts.endsInMarsh) rule('streams end in water', pts.pool || world.streams.some(s => s !== pts && s.some(p => dist(p, pts.at(-1)) < 4)), `a stream ends in a marsh without a pool at ${place(pts.at(-1))}`);
+// A stream ends in a pool, off the map, or in the channel of another stream with its water level with that one's; and on its way there the water never rises.
+for (const { kind, off, step, at, rises } of streamEnds(world, HALF)) {
+  rule('streams end in water', kind !== 'nowhere', `a stream ends nowhere at ${at}, ${off.toFixed(1)} m from the next one`);
+  if (kind === 'join') rule('streams end in water', off < 0.3 && Math.abs(step) < 0.01, `a stream ends ${off.toFixed(2)} m from the line of the one it joins and ${step.toFixed(2)} m above its water at ${at}`);
+  for (const r of rises) rule('water runs down', false, `the water of a stream rises by ${r.by.toFixed(3)} m at ${r.at}`);
+}
 // The trails as drawn lie on the ground as drawn (see trails.js).
 const FLOATS = 0.08, lies = await trailsOffGround(world);
 if (lies) rule('no trail floats', Math.abs(lies.off) <= FLOATS, `a trail is ${Math.abs(lies.off).toFixed(2)} m ${lies.off < 0 ? 'under' : 'above'} the ground at ${place(lies)}`);

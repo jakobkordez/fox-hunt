@@ -127,6 +127,9 @@ See README.md for the file map.
 - A stream's line is put right only after everything that keeps away from streams has its place ("The streams' lines and ends"
   in `src/world.js`): steps are smoothed and ends cut back from trails. `streamDist` is then the new line and `laidDist` the
   first one, which later planting must ask, or trees move. One without room for a pool in its marsh is led on to one (`leadOn()`).
+- A stream that comes to another is led into it by `joinUp()` (beside `leadOn()`): in a bend to a point clear of trails, then up to four points along the other's own line, where the drawn water fades out. From `stream.joint` on its points are copies of
+  those of `stream.into` (`on`), with the same `bed` and `y`; `stream.keep` is the point of the other no pool may cut off. A stream is dug (`dig()`) after the one it joins, and neither its bed nor its water rises on the way. `npm test` holds every end and every level against this
+  ("streams end in water", "water runs down"); `npm run streams [-- <courses a format, 300>]` counts the ends over many courses and names the odd ones (some 2 minutes).
 - Boulders that overlap are moved apart after everything is planted ("Boulders apart" in `src/world.js`); `obstacles` holds the same boulders in the same order.
 - A building is moved off trails last (after the trees), counting a trail's whole width; a dead-end path that still runs into one is cut short.
 - The strip of stream water (`src/gfx/terrain.js`) is drawn narrower than the channel: its edge is measured

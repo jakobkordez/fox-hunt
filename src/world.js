@@ -249,28 +249,28 @@ export const marshes = [];       // blobs { x, z, r }
 const streamIndex = new PointIndex(10);
 function traceStream(src, id) {
   const pts = [{ x: src.x, z: src.z }];
-  let x = src.x, z = src.z, dx = 0, dz = 0, low = heightAt(x, z), stall = 0, pooled = false;
-  for (let i = 0; i < 800; i++) {
+  let x = src.x, z = src.z, dx = 0, dz = 0, low = heightAt(x, z), stall = 0, pooled = false, lost = true;
+  for (let i = 0; i < 1600; i++) {
     const gx = heightAt(x + 2, z) - heightAt(x - 2, z), gz = heightAt(x, z + 2) - heightAt(x, z - 2), g = Math.hypot(gx, gz) || 1e-6;
     const wob = (noise(i / 9 + id * 31.7, id * 7.7) - 0.5) * 0.9, c = Math.cos(wob), s = Math.sin(wob);
     dx = dx * 0.55 + (-gx * c + gz * s) / g * 0.45;
     dz = dz * 0.55 + (-gx * s - gz * c) / g * 0.45;
     const l = Math.hypot(dx, dz) || 1;
     x += dx / l * 1.5; z += dz / l * 1.5;
-    if (Math.abs(x) > HALF + 30 || Math.abs(z) > HALF + 30) break;
+    if (Math.abs(x) > HALF + 30 || Math.abs(z) > HALF + 30) { lost = false; break; }
     const h = heightAt(x, z);
-    if (h < low - 0.02) { low = h; stall = 0; } else if (++stall > 14) { pooled = true; break; }
+    if (h < low - 0.02) { low = h; stall = 0; } else if (++stall > 14) { pooled = true; lost = false; break; }
     pts.push({ x, z });
-    if (streamIndex.dist(x, z) < 3) break;                           // joined another stream
+    if (streamIndex.dist(x, z) < 3) { lost = false; break; }         // comes to another stream: joinUp() below leads it in
   }
   if (pooled) pts.length = Math.max(1, pts.length - 14);             // drop the wandering tail
-  return { pts, pooled };
+  return { pts, pooled, lost };
 }
 for (let tries = 0; streams.length < CFG.streamCount && tries < 80; tries++) {
   const src = pick((p, k) => heightAt(p.x, p.z) > hMin + (hMax - hMin) * 0.55 * k
     && streams.every(s => dist(p, s[0]) > 160 * k) && dist(p, start) > 40, HALF - 30);
-  const { pts, pooled } = traceStream(src, tries);
-  if (pts.length < 50) continue;                                     // under 75 m: not worth a line on the map
+  const { pts, pooled, lost } = traceStream(src, tries);
+  if (lost || pts.length < 50) continue;                             // out of steps with no end in sight; or under 75 m: not worth a line on the map
   if (pooled && (!clearOf(pts.at(-1), 45) || cabins.some(c => dist(pts.at(-1), c) <= 45))) continue;       // no room for the marsh it would end in
   if (pts.some(p => !clearOf(p, 25) || cabins.some(c => dist(p, c) < 10))) continue;
   streams.push(pts);
@@ -967,7 +967,7 @@ const poolIndex = new PointIndex(10);
     };
     const room = (e, r) => marshAt(e.x, e.z) && trailEdge(e.x, e.z) > r + 1.5 && !inBlock(e.x, e.z, r) && pools.every(p => dist(p, e) > p.rx * POOL.shore + r);
     const starts = [];                             // from its last point clear of a trail back to the trail before that
-    for (let j = pts.length - 1; j > 10 && j > pts.length - 30; j--) if (trailEdge(pts[j].x, pts[j].z) > 1.5) starts.push(j); else if (starts.length) break;
+    for (let j = pts.length - 1; j > 10 && j > pts.length - 30 && j >= (pts.keep ?? 0); j--) if (trailEdge(pts[j].x, pts[j].z) > 1.5) starts.push(j); else if (starts.length) break;
     for (const k of [0.7, 0.45]) for (const j of starts) for (let far = 4.5; far < 26; far += 1.5) for (let a = 0; a < 13; a++) {
       const e = pts[j], b = pts[j - 4], way = Math.atan2(e.z - b.z, e.x - b.x), to = way + (a % 2 ? 1 : -1) * Math.ceil(a / 2) * 0.26, r = rx * k * POOL.shore;
       const q = { x: e.x + Math.cos(to) * far, z: e.z + Math.sin(to) * far };
@@ -981,12 +981,52 @@ const poolIndex = new PointIndex(10);
     }
     for (const k of [0.45, 0.3]) for (const j of starts) if (room(pts[j], rx * k * POOL.shore) && end(j, [], k, 0.8)) return;
   };
+  // Leads a stream into the one it comes to: from its last point, or a little sooner, in a bend to a point of
+  // the other that is clear of trails, and on down the other's own line for up to JOINT points, as thin as it is
+  // by then (src/gfx/terrain.js fades a stream out at its end). If only a trail lies between them it goes under it.
+  const JOINT = 4, CLEAR = BENCH.margin + BENCH.bank;
+  const joinUp = pts => {
+    const last = pts.length - 1, e = pts[last], ways = [], runsInto = s => { while (s && s !== pts) s = s.into; return s === pts; };
+    for (const main of streams) if (!runsInto(main)) main.forEach((q, k) => {
+      const ahead = main[k + 1];
+      if (!ahead || !within(q.x, q.z, e, 16) || trailEdge(q.x, q.z) < CLEAR) return;
+      for (let j = last; j > 10 && j > last - 9; j--) {
+        const a = pts[j], b = pts[j - 3], far = dist(a, q), l = dist(a, b), m = dist(q, ahead), u = [(a.x - b.x) / l, (a.z - b.z) / l], v = [(ahead.x - q.x) / m, (ahead.z - q.z) / m], w = [(q.x - a.x) / far, (q.z - a.z) / far];
+        if (far < 1.5 || trailEdge(a.x, a.z) < CLEAR) continue;
+        ways.push({ main, k, j, far, u, v, cost: far + (last - j) + 4 * (1 - u[0] * w[0] - u[1] * w[1]) + 10 * (1 - v[0] * w[0] - v[1] * w[1]) });       // short, and with the other's flow
+      }
+    });
+    ways.sort((a, b) => a.cost - b.cost);
+    for (const under of [false, true]) for (const { main, k, j, far, u, v } of ways) {
+      const a = pts[j], q = main[k], n = Math.max(1, Math.round(far / 1.5)), more = [], h = far * 0.35;
+      for (let i = 1; i < n; i++) {
+        const t = i / n, o = 1 - t, c0 = o * o * o, c1 = 3 * o * o * t, c2 = 3 * o * t * t, c3 = t * t * t;
+        more.push({ x: a.x * c0 + (a.x + u[0] * h) * c1 + (q.x - v[0] * h) * c2 + q.x * c3, z: a.z * c0 + (a.z + u[1] * h) * c1 + (q.z - v[1] * h) * c2 + q.z * c3 });
+      }
+      if (more.some(p => !under && trailEdge(p.x, p.z) < CLEAR || fenceDist(p.x, p.z) < 1.5 || inBlock(p.x, p.z, 2) || corridorDist(p.x, p.z) < 4 || heightAt(p.x, p.z) > heightAt(a.x, a.z) + 0.3
+        || dry.some(o => within(p.x, p.z, o, 3)) || trees.some(o => within(p.x, p.z, o, 1.9)) || pools.some(o => within(p.x, p.z, o, o.rx * POOL.shore + 2))
+        || streams.some(s => s !== pts && s !== main && s.some(o => within(p.x, p.z, o, 3))))) continue;
+      for (const p of pts.splice(j + 1)) { streamIndex.remove(p.x, p.z, p); laidIndex.remove(p.x, p.z, p); }
+      carve(more);
+      pts.joint = pts.length + more.length;        // from here on its points are the other's
+      for (let i = k; i < main.length && i < k + JOINT && trailEdge(main[i].x, main[i].z) >= CLEAR; i++) {
+        const o = main[i], p = more.at(-1) ?? a, b = more.at(-2) ?? pts[j - 1];
+        if (i > k && (p.x - b.x) * (o.x - p.x) + (p.z - b.z) * (o.z - p.z) < 0.6 * dist(p, b) * dist(o, p)) break;       // a strip of water does not go round a sharp corner
+        more.push({ x: o.x, z: o.z, on: o });
+      }
+      for (const p of more) { pts.push(p); streamIndex.add(p.x, p.z, p); laidIndex.add(p.x, p.z, p); }
+      pts.into = main;
+      main.keep = Math.max(main.keep ?? 0, k + pts.length - pts.joint - 1);      // no pool may cut it off above that point
+      return;
+    }
+  };
+  for (const pts of streams) { const e = pts.at(-1); if (!pts.endsInMarsh && Math.max(Math.abs(e.x), Math.abs(e.z)) <= HALF) joinUp(pts); }
   for (const pts of streams) if (pts.endsInMarsh) {
     const rx = 3.6 + roll() * 1.2, rz = 2.8 + roll() * 0.8, turn = roll() * 3.14, last = pts.length - 1;
     pts.pool = null;
     // Where there is no room at its very end, for a trail or a slope, the stream ends in a pool a
     // little sooner; but not on the other side of a trail, and still in its marsh.
-    for (let j = last, dryShod = false; j > last - 14 && !pts.pool; j--) {
+    for (let j = last, dryShod = false; j > last - 14 && j >= (pts.keep ?? 0) && !pts.pool; j--) {
       const e = pts[j], edge = trailEdge(e.x, e.z);
       if (!marshAt(e.x, e.z) || edge < 1.5 && dryShod) break;                                      // a ford or a drain
       if (edge < 1.5) continue;                                                                    // it ends in a ford: it can as well end before it
@@ -997,7 +1037,8 @@ const poolIndex = new PointIndex(10);
       if (pts.pool) for (const p of pts.splice(j + 1)) { streamIndex.remove(p.x, p.z, p); laidIndex.remove(p.x, p.z, p); }
     }
     const mouth = pts.at(-1);
-    if (!pts.pool && streams.every(s => s === pts || s.every(p => dist(p, mouth) > 4))) leadOn(pts, rx, rz, turn);      // unless it runs into another stream there
+    if (!pts.pool && streams.some(s => s !== pts && s.some(p => dist(p, mouth) <= 4))) joinUp(pts);      // it runs into another stream there
+    if (!pts.pool && !pts.into) leadOn(pts, rx, rz, turn);
   }
   for (const m of marshes) for (let n = Math.round(m.r * 0.8), i = 0; i < n; i++) {
     const a = roll() * 6.283, d = Math.sqrt(roll()) * m.r * 1.1, x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
@@ -1081,7 +1122,9 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
   const trailOver = (x, z) => {
     let best = null, large = null;
     index.each(x, z, 2, q => {
-      const line = lines[q.data.t], n = nearest(line, q.data.i, x, z), out = n.d - line.flat;
+      const line = lines[q.data.t];
+      if (line.kind === STREAM) return;             // the one it joins
+      const n = nearest(line, q.data.i, x, z), out = n.d - line.flat;
       if (!best || out < best.out) best = { out, line, level: n.level, at: n.at };
       if (line.kind === TRAIL && (!large || out < large.out)) large = { out, line, level: n.level, at: n.at };
     });
@@ -1090,12 +1133,13 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     return best;
   };
   const drains = [];
-  for (const pts of streams) {
-    const n = pts.length;
-    let bed = Infinity;
+  const dig = pts => {
+    const n = pts.length, joint = pts.into ? pts.joint : n, mouth = pts[joint]?.on, left = [];      // `left`: how far it is from each point to the joint
+    for (let i = joint, far = 0; i >= 0 && pts.into; i--) { if (i < joint) far += dist(pts[i], pts[i + 1]); left[i] = far; }
+    let bed = Infinity, y = Infinity;
     const banks = [];                              // the lower of the two banks at each point, as the land lies
     pts.forEach((p, i) => {
-      const ramp = Math.min(1, i / 6, pts.pool ? 1 : (n - 1 - i) / 6), over = trailOver(p.x, p.z);        // a stream starts without a channel, and ends without one unless it runs into a pool
+      const ramp = Math.min(1, i / 6, pts.pool || pts.into ? 1 : (n - 1 - i) / 6), over = trailOver(p.x, p.z);        // a stream starts without a channel, and ends without one unless it runs into a pool or another stream
       // The bed is cut below the lower of its two banks, so that on a hillside the water still lies between them.
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l * (CHANNEL.flat + CHANNEL.bank), sz = (b.x - a.x) / l * (CHANNEL.flat + CHANNEL.bank);
       banks.push(Math.min(baseAt(p.x + sx, p.z + sz), baseAt(p.x - sx, p.z - sz)));
@@ -1106,8 +1150,12 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
         if (over.line.kind === TRAIL) { natural = Math.min(natural, over.level - COVER[over.line.type.name]); p.under = over.out < over.line.bank / 2; }
         else p.ford = over.out < 0.6;
       }
-      bed = Math.max(Math.min(bed, natural), natural - 1.2);          // always downhill; but never a gorge, so if the ground climbs the bed does too
-      p.bed = bed; p.y = bed + CHANNEL.water * ramp;
+      if (left[i] < 5) natural = Math.min(natural, mouth.bed + 0.3 * left[i]);        // down to the other's bed over its last metres
+      // Always downhill, the bed and the water: where the bed is level and the water gets deeper, as it does below the source, the bed goes down and not the water up.
+      y = Math.min(y, Math.min(bed, natural) + CHANNEL.water * ramp);
+      bed = Math.min(bed, natural, y - CHANNEL.water * ramp);
+      p.bed = bed; p.y = y;
+      if (mouth) { if (i >= joint) { p.bed = p.on.bed; p.y = p.on.y; } else if (p.y < mouth.y || pts.into.pool && poolReach(p.x, p.z) < POOL.shore * POOL.shore && poolHere === pts.into.pool) { p.y = mouth.y; p.bed = Math.min(p.bed, p.y - CHANNEL.water * ramp); } }      // the other's water backs up into it, as a pool's does
     });
     if (pts.pool) {
       // The pool backs up into the end of the channel, so its water can be no higher than the
@@ -1146,7 +1194,9 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     const wide = pts.map((p, i) => 1 + Math.max(0, ...pts.slice(Math.max(0, i - 4), i + 5).map((q, k) => q.ford ? 1 - Math.abs(Math.max(0, i - 4) + k - i) / 5 : 0)));
     lines.push({ kind: STREAM, pts, flat: CHANNEL.flat, bank: CHANNEL.bank, wide, h: pts.map(p => p.bed) });
     enter(lines[lines.length - 1], lines.length - 1);
-  }
+  };
+  const dug = new Set(), inTurn = pts => { if (dug.has(pts)) return; dug.add(pts); if (pts.into) inTurn(pts.into); dig(pts); };       // a stream after the one it joins, whose level it meets
+  streams.forEach(inTurn);
 
   const seenT = [], seenI = [], seenD = [], seenW = [], seenH = [];         // the nearest point of each line close by
   const OUT = POOL.shore * POOL.shore;             // poolReach() counts in squares
