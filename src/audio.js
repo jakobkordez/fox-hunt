@@ -18,9 +18,11 @@ export function initAudio(ran = 0) {
   };
   // One call sign, keyed once. Returns the buffer's length in Morse units, word gap included.
   const wordUnits = text => [...text].reduce((n, ch) => n + [...MORSE[ch]].reduce((m, sym) => m + (sym === '-' ? 4 : 2), 2), 4);
+  const sending = text => (wordUnits(text) - 7) * unit;    // seconds from its first key-down to its last key-up
+  const LEAD = 0.25;                                       // seconds of silence a buffer begins with
   const keyed = (text, seconds) => {
     const buf = ctx.createBuffer(1, Math.round(seconds * sr), sr), data = buf.getChannelData(0);
-    let t = 0.25;
+    let t = LEAD;
     for (const ch of text) {
       for (const sym of MORSE[ch]) { const len = (sym === '-' ? 3 : 1) * unit; writeTone(data, t, len); t += len + unit; }
       t += 2 * unit;
@@ -31,11 +33,20 @@ export function initAudio(ran = 0) {
   // that a whole number of repeats fills the slot: every slot then starts on a clean call sign,
   // and the receiver only has to open the right fox's gate at the right time.
   const foxBufs = FOX_CODES.slice(0, CFG.foxCount).map(code => {
-    const natural = wordUnits(code) * unit + 0.25;
+    const natural = wordUnits(code) * unit + LEAD;
+    if (CFG.longTone) {            // whole calls between the two long tones, with the same pause before, between and after them
+      const sent = sending(code), room = CFG.slotSeconds - CFG.longTone[0] - CFG.longTone[1];
+      return keyed(code, (room + sent) / Math.floor((room + sent) / natural));
+    }
     return keyed(code, CFG.slotSeconds / Math.max(1, Math.floor(CFG.slotSeconds / natural)));
   });
+  const longBufs = (CFG.longTone ?? []).map(len => {
+    const buf = ctx.createBuffer(1, Math.round(len * sr), sr);
+    writeTone(buf.getChannelData(0), 0, len);
+    return buf;
+  });
   // Finish beacon: "MO" continuously on its own frequency.
-  const beaconBuf = keyed('MO', wordUnits('MO') * unit + 0.25);
+  const beaconBuf = keyed('MO', wordUnits('MO') * unit + LEAD);
   const noiseBuf = ctx.createBuffer(1, sr * 4, sr);
   const nd = noiseBuf.getChannelData(0);
   for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
@@ -55,10 +66,44 @@ export function initAudio(ran = 0) {
   const breathBp = filter('bandpass', 1200, 1.1, breathGain);
   const t0 = ctx.currentTime + 0.05;
   const into = b => ran % b.duration;              // the call signs go on from where they would be by now
-  for (const [buffer, dest, offset] of [...foxBufs.map((b, i) => [b, foxGains[i], into(b)]), [beaconBuf, beaconGain, into(beaconBuf)], [noiseBuf, hissBp, 0], [noiseBuf, windLp, 0.9], [noiseBuf, breathBp, 2.1]]) {
+  const calls = CFG.longTone ? [] : foxBufs.map((b, i) => [b, foxGains[i], into(b)]);
+  for (const [buffer, dest, offset] of [...calls, [beaconBuf, beaconGain, into(beaconBuf)], [noiseBuf, hissBp, 0], [noiseBuf, windLp, 0.9], [noiseBuf, breathBp, 2.1]]) {
     const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true; src.connect(dest); src.start(t0, offset);
   }
-  return { ctx, master, rxBus, worldBus, foxGains, beaconGain, noiseGain, windGain, windLp, breathGain, breathBp, noiseBuf, t0 };
+  const keyAhead = CFG.longTone ? slotKeyer(ctx, t0, ran, longBufs, foxGains, foxBufs.map((calls, i) => ({ calls, first: calls.duration - sending(FOX_CODES[i]) - LEAD, tail: LEAD }))) : null;
+  keyAhead?.();
+  return { ctx, master, rxBus, worldBus, foxGains, beaconGain, noiseGain, windGain, windLp, breathGain, breathBp, noiseBuf, t0, keyAhead };
+}
+
+// The keying of a format with long tones. A slot is a long tone, the fox's loop of calls and a long tone, each started and
+// stopped by the audio clock at times worked out from the start of the run, so nothing adds up and a pause holds it all.
+// Of each loop: `first`, the seconds from the opening tone to its start, and `tail`, the seconds before the closing one at which it stops.
+// The function returned sees to it that the coming slot is laid out a whole slot ahead: called often, it acts once a slot.
+function slotKeyer(ctx, t0, ran, [opening, closing], foxGains, loops) {
+  const slot = CFG.slotSeconds, start = t0 - ran;
+  let next = Math.floor(ran / slot);
+  const play = (buffer, dest, from, to, loop, earliest) => {
+    const at = Math.max(from, earliest);           // later than `from` if the run is taken up in the middle of it
+    if (at >= to) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer; src.loop = loop; src.connect(dest);
+    src.start(at, (at - from) % buffer.duration); src.stop(to);
+  };
+  // A gate that nothing plays into is put to sleep by the browser and works off none of the levels it is sent: they would pile up
+  // for four minutes until its fox is on again. So a silent loop runs into all of them.
+  const silence = ctx.createBufferSource();
+  silence.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); silence.loop = true;
+  foxGains.forEach(g => silence.connect(g)); silence.start(t0);
+  return () => {
+    while (start + next * slot < ctx.currentTime + slot) {
+      const fox = next % loops.length, from = start + next * slot, to = from + slot, earliest = Math.max(t0, ctx.currentTime);
+      const callsTo = to - closing.duration, callsFrom = from + opening.duration, { calls, first, tail } = loops[fox];
+      play(opening, foxGains[fox], from, callsFrom, false, earliest);
+      play(calls, foxGains[fox], callsFrom + first, callsTo - tail, true, earliest);
+      play(closing, foxGains[fox], callsTo, to, false, earliest);
+      next++;
+    }
+  };
 }
 
 // ── footsteps: a short burst of filtered noise, shaped per surface ──
@@ -119,6 +164,7 @@ export function beep(freq, dur) {
 export function updateSound(rx, dt) {
   const a = S.audio, now = a.ctx.currentTime;
   const onAir = S.channel === 'foxes' ? activeFox().index : -1;
+  a.keyAhead?.();
   a.foxGains.forEach((g, i) => g.gain.setTargetAtTime(i === onAir ? rx.level : 0, now, 0.02));
   a.beaconGain.gain.setTargetAtTime(S.channel === 'beacon' ? rx.level : 0, now, 0.02);
   a.noiseGain.gain.setTargetAtTime(rx.noise, now, 0.05);

@@ -64,6 +64,9 @@ export const FORMATS = {
   },
   classic: {
     label: 'Classic', worldSize: 1600, slotSeconds: 60, foxFromStart: 500, foxApart: 280, foxFromBeacon: 280,
+    // Seconds of steady tone that a fox begins and ends its minute with. The lengths are from the owner's memory of real
+    // transmitters, not from any rule: tune them by ear. Without this line (as in Sprint) there are only call signs.
+    longTone: [2, 3],
     cabins: 6, boulders: 60, junctions: 30, links: 28, spurs: 22, streams: 9, marshes: 6, fences: 10, hills: 6, gullies: 3, stands: 8, logStacks: 12,
   },
 };
@@ -86,6 +89,7 @@ export const CFG = {
   hillCount: FORMAT.hills, gullyCount: FORMAT.gullies,   // the few steep things set down on it
   foxCount: 5,
   slotSeconds: FORMAT.slotSeconds,   // each fox's time on air per cycle
+  longTone: FORMAT.longTone,         // the steady tones at its start and end, if the format has them
   foxOffTrail: [4, 12],  // metres: a fox stands this far from the edge of the nearest trail
   startCorridor: 50,     // metres of taped corridor out of the start
   finishCorridor: 60,    // metres of taped corridor from the beacon to the finish line
