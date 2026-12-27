@@ -2,8 +2,8 @@
 
 A first-person 3D game about amateur radio direction finding (ARDF), played in the browser. ARDF is a
 sport: small radio transmitters, the "foxes", are hidden in a forest, and you find them on foot with a
-handheld receiver, a map and a compass. Here there are five foxes, taking turns on one frequency in the
-80 m band. You listen, turn until the tone fades, draw bearings on the map, run to each fox, and then
+handheld receiver, a map and a compass. Here there are five foxes, taking turns on one frequency, in the
+80 m band or the 2 m band. You listen, turn until the tone fades, draw bearings on the map, run to each fox, and then
 follow the finish beacon home before the time limit.
 
 Play it: <https://fox-hunt-two.vercel.app/>
@@ -32,6 +32,11 @@ And two formats, both with five foxes:
 
 - **Sprint**: each fox sends for 12 seconds at a time, on a map 800 m across.
 - **Classic**: each fox sends for 60 seconds at a time, on a map 1600 m across.
+
+And two bands, on the same courses:
+
+- **80 m** (3.5 MHz): you turn for the quiet spot, the null, and a bearing is true wherever you take it.
+- **2 m** (144 MHz): see [below](#on-2-m).
 
 ## How to play
 
@@ -63,6 +68,16 @@ without them gets a screen that says so, with the address to open on a computer,
 | Esc | close the map, or pause |
 | H | show or hide the list of keys |
 
+### On 2 m
+
+The receiver has a small beam antenna instead of the rod, and is used the other way round: **swing for the loudest
+direction**, and face the middle of it. Its back is nearly deaf, so there are no sense buttons (the mouse buttons, F, G and V
+do nothing). The wheel, Q and E set an attenuator: put more in as you get close, or every direction is as loud.
+
+On this band the wave goes by line of sight. Hills hide a fox, and steep slopes reflect it, so the loudest direction may be a
+hillside. A maximum that is broad or double, or one that jumps as you walk, is not to be trusted. Climb: from high, open ground
+a bearing is sharp and true. The first lesson is on 80 m.
+
 The game itself has the full list of keys, the map symbols and the settings, on its start and pause
 screens. A run in progress survives a refresh of the page: it comes back paused.
 
@@ -83,6 +98,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `npm run preview` | serves that build at http://127.0.0.1:4173 |
 | `npm test` | checks that a seed still gives the same course (no browser needed) |
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
+| `npm run bearings` | says how far bearings on 2 m lie over 20 courses a format, and sends a runner round them by ear on both bands (about a minute) |
 | `npm run stamina` | sends a runner round 100 courses a format and prints what the hills cost in stamina and time (a minute or two) |
 
 ## Address parameters
@@ -94,10 +110,11 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `seed` | a whole number, 0 to 4294967295 | which course |
 | `course` | `sprint` (default), `classic` | the format |
 | `mode` | `arcade` (default), `sim` | the mode |
+| `band` | `80m` (default), `2m` | the band |
 | `quality` | `auto` (default), `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly |
-| `rx` | `rod` (default), `loop` | which receiver you carry; they differ in looks only |
+| `rx` | `rod` (default), `loop` | which receiver you carry on 80 m; they differ in looks only |
 | `mute` | `mute=1` | no sound, for automated checks |
-| `test` | `test=1` | test mode, for developing: endless stamina, a very fast sprint, every fox and the quickest way on the map; the run does not count |
+| `test` | `test=1` | test mode, for developing: endless stamina, a very fast sprint, every fox and the quickest way on the map, and on 2 m the ways by which the fox on air reaches you; the run does not count |
 
 Graphics, receiver and test mode are also in the settings, which are remembered. The address wins over them.
 
@@ -109,7 +126,7 @@ every sound synthesised by the code. The terrain, the paths, the trees and the p
 come from the seed, so the same seed and format always give the same course.
 
 The game online counts visits with [Umami](https://umami.is), and a few events: a run started or finished (mode,
-format, foxes found, minutes, whether it was over the time limit), the first lesson started, done or left (at
+format, band, foxes found, minutes, whether it was over the time limit), the first lesson started, done or left (at
 which step), and the screen for phones shown, or passed with "Open it anyway". It uses no cookies, and sends no name, course number or position; Umami itself also notes the browser,
 screen size, language and country. To have it in a build of your own, set `VITE_ANALYTICS_URL` (the address of Umami's
 script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm run build`. Leave them out to have none.
@@ -135,9 +152,10 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/gfx/floor.js` | what lies on the forest floor near you: dead branches, leaves and needles, moss, cones, mushrooms |
 | `src/gfx/life.js` | small things that move: falling leaves, midges over the marsh pools, butterflies, a circling bird of prey, passing flocks, splashes and rings on the water, motes in the sunbeams |
 | `src/gfx/props.js` | buildings and outbuildings, hunting stands, log stacks, boulders, fences, tapes, gates, control flags |
-| `src/gfx/receiverModel.js` | the two receivers at the side of the view: ferrite rod and loop (they differ in looks only) |
+| `src/gfx/receiverModel.js` | the receivers at the side of the view: ferrite rod and loop for 80 m (they differ in looks only), a beam for 2 m |
 | `src/gfx/instancing.js` | patches of repeated shapes, hidden when out of range |
 | `src/receiver.js` | antenna patterns and signal strength |
+| `src/twoMetres.js` | 2 m: how a fox reaches you past hills and off slopes, and the beam that hears it |
 | `src/audio.js` | Morse keying, receiver audio, footsteps, ambience |
 | `src/body.js` | movement, collisions, stamina |
 | `src/map.js` | the orienteering map, and after the finish the way you ran |
@@ -151,7 +169,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/lesson.js` | the first lesson: one fox, found step by step |
 | `src/analytics.js` | counts visits and a few events with Umami, if built with its two settings |
 | `src/main.js` | input, race flow, frame loop |
-| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner |
+| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner; `npm run bearings`: how far bearings on 2 m lie |
 | `.github/workflows/ci.yml` | runs both checks and the build on GitHub |
 
 For automated checks, `?mute=1` silences the page and `window.ardf` exposes the game state and a

@@ -243,6 +243,21 @@ See README.md for the file map.
 - Test mode (`?test=1`, the X key, or the settings): endless stamina, a 14 m/s sprint, and every fox and the quickest way
   (from the start through all five, whatever is found) shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
   (that also takes `test=1` out of the address).
+- The band is `bandName` (`80m`, `2m`) and `VHF` in `src/config.js`: `band=2m` in the address, fixed for a page, as the format is. A run saved on
+  the page's own course decides it over the address; a saved run without `band` is on 80 m, so `VERSION` stayed 2. Bests on 2 m have `:2m` at the end of their key, those on 80 m the keys
+  they always had. The course does not depend on it. Mark what the page shows on one band only `.only80` or `.only2`. The lesson is always on 80 m.
+- 2 m is `src/twoMetres.js`: `arrivals(k, x, z)` gives the paths of transmitter `k` (5 is the beacon) at a place, the direct one and those off up to `mirrors`
+  slopes (`findMirrors`, once a transmitter); `heardAt()` is what the beam makes of them. All of it follows from the place alone. The dear part, what the
+  land takes off each path, is worked out at the corners of a 6 m net and read between them. `prepare()` finds the slopes after the first picture.
+  Its numbers are `CFG.vhf`: `hillShadow` and `reflect` say most about how often a bearing lies.
+- `npm run bearings` (`test/bearings.js`, no pass or fail) tables the errors of bearings and sends a runner round by ear on both bands; `-- 20 table hillShadow=1,reflect=0.5` tries other
+  numbers in seconds. Wanted: true within 15° on about two thirds of the land, over 30° off on a sixth, and the runner in time on 8 of 10 Sprint courses. In Classic he needs about twice as long as on 80 m, and is in time on half.
+  Run it after a change to the land too.
+- With test mode on, the map on 2 m shows the paths at your place (`drawPaths` in `src/map.js`), and `ardf.paths()` gives them in either case (none on 80 m).
+- 80 m must stay as it is: to check, import `src/receiver.js` and an older copy of `src` in Node (`location` and `localStorage` as in `test/bearings.js`), give both the same
+  `player`, `S.gainDb`, `sense`, `rxAngle`, `channel` and `raceStart`, and compare `receiverLevel()` bit by bit.
+- Only the band's own receivers are built: rod and loop on 80 m, `beam` on 2 m, which has no whip, sense buttons or arrow. `?rx=` and V choose nothing there.
+  `gainMin` is lower on 2 m, and the HUD shows the same `S.gainDb` as an attenuator (`gainMax` is 0 dB).
 - `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
 - The receiver model (`src/gfx/receiverModel.js`) shows what the player has set (gain, sense, foxes or beacon)
   and nothing of the signal, in either mode: Simulation has only ears. Its bob and lag are for the eye:
