@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
-import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows } from './stage.js';
+import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows, pictureMaterial } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
 import { standing, nooks, onNooks } from './contact.js';
@@ -601,10 +601,8 @@ function takePictures(shapes) {
   const { half, low, high, px, cols } = PICTURE, W = 2 * cols * px, H = Math.ceil(shapes.length / cols) * px;
   const target = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace });
   const eye = new THREE.OrthographicCamera(-half, half, high, low, 0, 40), studio = new THREE.Scene();
-  const unlit = new THREE.MeshBasicMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
-  unlit.onBeforeCompile = shader => {              // the far side of a leaf card is darker, as it is on the tree itself (`volume` in shading.js)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.74;');
-  };
+  const unlit = pictureMaterial;                   // from stage.js, where its shader was asked for
+  unlit.map = treeAtlas;
   const where = shapes.map((geo, i) => [(i % cols) * px / W, Math.floor(i / cols) * px / H, px / W, px / H]);
   const take = () => {
     const before = { target: renderer.getRenderTarget(), auto: renderer.autoClear, colour: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };

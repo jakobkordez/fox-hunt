@@ -317,13 +317,46 @@ sky.renderOrder = ORDER.sky;
 scene.add(sky);
 export const aroundCamera = [sky];           // things so far away that they move with you
 
-// Glossy things (water, the receiver's metal) reflect the sky.
+// Glossy things (water, the receiver's metal) reflect the sky: a picture of it, blurred step by step for the rougher ones.
+// It takes three shaders, one of them slow to build, and nobody needs it before the first warmUp(). So its shaders are asked
+// for here, and it is made there: the driver builds them while the textures are painted, and nothing waits.
+const pmrem = new THREE.PMREMGenerator(renderer), skyRoom = new THREE.Scene().add(new THREE.Mesh(sky.geometry, skyMat));
 {
-  const pmrem = new THREE.PMREMGenerator(renderer), probe = new THREE.Scene();
-  probe.add(new THREE.Mesh(sky.geometry, skyMat));
-  scene.environment = pmrem.fromScene(probe, 0, 1, 2000).texture;
+  const target = new THREE.WebGLCubeRenderTarget(16, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace });
+  const ask = thing => { renderer.setRenderTarget(target); renderer.compile(thing, flatCamera); renderer.setRenderTarget(null); };
+  ask(skyRoom);
+  // Three.js has no call for the other two: let it go through the motions, and compile where it would draw. If its insides
+  // have changed they are not asked for ahead, and loading waits for them as it used to.
+  const draws = pmrem._cubeMapGenerator, { render } = draws ?? {};
+  if (render && pmrem._setSize && pmrem._applyPMREM && pmrem._allocateTarget && pmrem._getSourceTarget) {
+    const seen = new Set();
+    draws.render = (to, level, material) => { if (!seen.has(material)) { seen.add(material); ask(new THREE.Scene().add(new THREE.Mesh(new THREE.BoxGeometry(), material))); } };
+    pmrem._setSize(256);
+    pmrem._getSourceTarget(true);
+    pmrem._applyPMREM(pmrem._allocateTarget());
+    draws.render = render;
+  } else console.warn('sky reflection: three.js has changed, its shaders are not asked for ahead');
+  target.dispose();
+}
+function reflectSky() {
+  scene.environment = pmrem.fromScene(skyRoom, 0, 1, 2000).texture;
   scene.environmentIntensity = 0.7;
   pmrem.dispose();
+}
+
+// What the far trees' pictures are taken with (takePictures in plants.js, which puts the real atlas in). It is here so that its
+// shader, too, is built while the textures are painted; the pictures cannot be taken before it is there.
+export const pictureMaterial = new THREE.MeshBasicMaterial({ map: new THREE.DataTexture(new Uint8Array(4), 1, 1), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
+pictureMaterial.onBeforeCompile = shader => {        // the far side of a leaf card is darker, as it is on the tree itself (`volume` in shading.js)
+  shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.74;');
+};
+{
+  const leaf = new THREE.PlaneGeometry(), target = new THREE.WebGLRenderTarget(1, 1, { colorSpace: THREE.SRGBColorSpace });
+  leaf.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
+  renderer.setRenderTarget(target);
+  renderer.compile(new THREE.Scene().add(new THREE.Mesh(leaf, pictureMaterial)), flatCamera);
+  renderer.setRenderTarget(null);
+  target.dispose();
 }
 
 // Shaders are built by the graphics driver, and that is the slowest single part of loading: a
@@ -332,8 +365,11 @@ export const aroundCamera = [sky];           // things so far away that they mov
 // while the rest of the world is still being made instead of all holding up the first frame.
 // One example of each kind of thing is enough; `more` is for kinds that are only made later.
 warmClouds();
-const asked = new Set();
+renderer.getContext().flush();
+const asked = new Set(), kinds = [];                // kinds: those not drawn yet, for drawReady()
 export function warmUp(more = []) {
+  drawReady(Infinity);
+  if (!scene.environment) reflectSky();         // before the first is asked for: whether there is a reflection goes into the shaders
   const examples = [];
   const see = o => {
     if (!(o.isMesh || o.isPoints) || !o.material || Array.isArray(o.material)) return;
@@ -345,6 +381,7 @@ export function warmUp(more = []) {
   if (!examples.length) return;
   renderer.compile({ traverse: fn => examples.forEach(fn), traverseVisible() {} }, camera, scene);
   renderer.getContext().flush();                 // hand the work to the driver now, not at the first frame
+  kinds.push(...examples);
 }
 
 // The shadows are drawn with shaders of their own, which Three.js makes the first time a thing
@@ -373,6 +410,59 @@ export function warmShadows(more = []) {
   scene.fog = fog;
   renderer.getContext().flush();
 }
+// What the first picture needs of the shaders asked for: all but those of things that are not in view. Call it with everything in its place for that picture.
+const programOf = o => renderer.properties.get(o.material).currentProgram;
+export function firstShaders() {
+  scene.updateMatrixWorld();
+  const seen = new Set(), later = new Set(), view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  scene.traverseVisible(o => { if ((o.isMesh || o.isPoints) && !Array.isArray(o.material) && (!o.frustumCulled || view.intersectsObject(o))) seen.add(programOf(o)); });
+  for (const o of kinds) { const program = programOf(o); if (!seen.has(program)) later.add(program); }
+  return renderer.info.programs.filter(program => !later.has(program));
+}
+// How many of these are ready to draw with. Asking that does not wait for one. Three.js looks up the uniforms of each here, which would otherwise come in the
+// frame that first draws with it, for some milliseconds a call, so that the page lives on: call it again, but not in the same
+// breath. A browser that cannot say what is ready builds them here, one or more a call.
+const known = new Set();
+export function countReady(programs, ms = 8) {
+  if (renderer.getContext().isContextLost()) return programs.length;       // nothing more will come
+  const end = performance.now() + ms;
+  for (const program of programs) if (!known.has(program) && performance.now() < end && program.isReady()) { program.getUniforms(); known.add(program); }
+  return programs.filter(program => known.has(program)).length;
+}
+// Says whether the graphics card is through with all it has been given up to now; `ask` begins anew. After 10 s it is taken to be.
+let fence = null, askedAt = 0;
+export function cardDone(ask = false) {
+  const gl = renderer.getContext();
+  if (ask) { gl.deleteSync(fence); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); askedAt = performance.now(); gl.flush(); return false; }
+  return !fence || gl.isContextLost() || performance.now() - askedAt > 10000 || gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED;
+}
+// Draws up to `most` of the kinds of things whose shader is ready into a corner of the picture, which is hidden while loading, and drawn over later.
+// The browser and the driver do part of their work only at a shader's first draw (some 35 ms each, on a computer that has not met it before), but not on
+// the page's thread: so while the world is still being made, that is done for the shaders there are. What is not in the first
+// picture goes on after it, one a frame, and is done before you come to the thing itself. Nothing is drawn while the card is still at the last ones.
+export function drawReady(most) {
+  if (!kinds.length || !cardDone()) return;
+  countReady(kinds.map(programOf), 30);
+  const some = kinds.filter(o => known.has(programOf(o))).slice(0, most);
+  if (!some.length) return;
+  for (const o of some) kinds.splice(kinds.indexOf(o), 1);
+  drawInCorner(some);
+  cardDone(true);
+}
+const DRAWN = 1;                                   // a layer of their own (layer 0 is the game's)
+function drawInCorner(some) {
+  const were = some.map(o => [o, o.parent, o.visible, o.frustumCulled]), view = renderer.getViewport(new THREE.Vector4());
+  const lights = scene.children.filter(o => o.isLight);
+  for (const o of lights) o.layers.enable(DRAWN);
+  for (const o of some) { if (!o.parent) scene.add(o); o.visible = true; o.frustumCulled = false; o.layers.enable(DRAWN); }
+  camera.layers.set(DRAWN);
+  renderer.setViewport(0, 0, 4, 4);
+  renderer.render(scene, camera);
+  renderer.setViewport(view);
+  camera.layers.set(0);
+  for (const [o, parent, visible, culled] of were) { o.layers.disable(DRAWN); o.visible = visible; o.frustumCulled = culled; if (!parent) scene.remove(o); }
+  for (const o of lights) o.layers.disable(DRAWN);
+}
 // Say so if a shader did not build. Call once the game is on the screen: asking earlier would wait for the driver.
 export function reportShaders() {
   const gl = renderer.getContext();
@@ -389,10 +479,12 @@ function fitPixels() {
 follow(fitPixels);
 export function resize() {
   fitPixels();
-  renderer.setSize(innerWidth, innerHeight, false);
+  const ratio = renderer.getPixelRatio();          // the same size again would still be a new picture, and the page would wait for the graphics card
+  if (canvas.width !== Math.floor(innerWidth * ratio) || canvas.height !== Math.floor(innerHeight * ratio)) renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
+resize();                                          // now, while the card has nothing to do
 
 export const beforeDrawing = [];                 // called for every frame once the camera is in its place: for pictures that go with where you are
 // Call after the camera has been placed for the frame.
