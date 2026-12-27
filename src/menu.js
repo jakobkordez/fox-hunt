@@ -82,7 +82,7 @@ function sayRun() {
 choice('formats', () => formatName, name => takeCourse(name));
 choice('bands', () => bandName, name => takeCourse(undefined, name));
 document.body.classList.add(bandName === '2m' ? 'on2' : 'on80');         // what belongs to the other band is hidden (.only2, .only80)
-document.body.classList.toggle('foxoring', formatName === 'foxoring');     // and what belongs to another format (.onlyFoxoring, .notFoxoring)
+for (const name of ['foxoring', 'sprint']) document.body.classList.toggle(name, formatName === name);     // and what belongs to another format (.onlyFoxoring, .notFoxoring, .onlySprint, .notSprint)
 $('bands').querySelector('[data-value="2m"]').disabled = bandFor(formatName, '2m') !== '2m';
 $('slotLabel').textContent = CFG.slotSeconds;
 if (LAST_KEY > 5) for (const e of all('.lastKey')) e.textContent = LAST_KEY;

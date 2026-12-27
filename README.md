@@ -64,8 +64,9 @@ Classic's turns of a minute), always on 80 m and in Arcade.
    left: the fox is ahead. Louder with the right: it is behind.
 4. **Draw bearings.** Face the fox while it sends and press Space for a line on the map. Do it again
    from another place: the fox is where the lines cross. In Simulation you click where you think you are.
-5. **Find the foxes, then the finish.** Run up to a fox's orange and white flag and it is found, in any
-   order. Then press B to hear the finish beacon, and follow the tapes from it to the finish. More foxes
+5. **Find the foxes, then the finish.** Run up to a fox and it is found, in any order. In Classic it has an
+   orange and white flag, in Sprint a stand with red and white stripes, in Foxoring only a small box with a short
+   antenna and a low stake. Then press B to hear the finish beacon, and follow the tapes from it to the finish. More foxes
    beat a faster time, but a run over the time limit does not count.
 
 The result screen then shows your time to each fox and a map with the way you ran, the quickest way round, and the bearings
@@ -180,7 +181,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/gfx/plants.js` | trees (detailed up close; far away, pictures of those same shapes on crossed cards), ferns, sedge, grass |
 | `src/gfx/floor.js` | what lies on the forest floor near you: dead branches, leaves and needles, moss, cones, mushrooms |
 | `src/gfx/life.js` | small things that move: falling leaves, midges over the marsh pools, butterflies, a circling bird of prey, passing flocks, splashes and rings on the water, motes in the sunbeams |
-| `src/gfx/props.js` | buildings and outbuildings, hunting stands, log stacks, boulders, fences, tapes, gates, control flags |
+| `src/gfx/props.js` | buildings and outbuildings, hunting stands, log stacks, boulders, fences, tapes, gates, the transmitters with their flags or stands and antennas |
 | `src/gfx/receiverModel.js` | the receivers at the side of the view: ferrite rod and loop for 80 m (they differ in looks only), a beam for 2 m |
 | `src/gfx/instancing.js` | patches of repeated shapes, hidden when out of range |
 | `src/receiver.js` | antenna patterns and signal strength |
