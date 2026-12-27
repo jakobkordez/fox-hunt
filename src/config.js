@@ -106,7 +106,8 @@ export const CFG = {
   refDistance: 100,      // metres at which 0 dB gain just reaches full volume
   nullFloor: 0.02,       // leakage in the ferrite null (≈ -34 dB)
   senseFloor: 0.12,      // front/back ratio of the sense cardioid (≈ -18 dB)
-  // stamina: effort 0.45 is break-even; above it stamina drains, below it recovers
+  // stamina: effort 0.45 is break-even; above it stamina drains, below it recovers.
+  // climbEffort: what a climb adds, times its grade and the pace the hill leaves you (body.js); `npm run stamina` shows what that comes to
   staminaDrain: 0.065, staminaRecover: 0.16, climbEffort: 1.1,
   // world content
   treeDensity: 0.023,    // candidate trees per square metre: all of them grow in a thicket

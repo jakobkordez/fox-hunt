@@ -276,6 +276,10 @@ See README.md for the file map.
   `valleyDepth` (valleys some 400 m apart, along where a slow noise passes its middle), `spurs` and `knolls` (100 m and 50 m across: spurs, re-entrants,
   knolls, saddles), `terraces` (steps on some hillsides, 0 to 1). The two smaller sizes fade out on valley floors, in quiet patches, on the
   hills and round the start (`forms`, `home`). Slopes are 0.13 in the middle, 0.33 at the 90th percentile and at most about 1; turn a number up and look at trails, buildings and the race's time again.
+- Climbing costs stamina by grade times the pace the hill leaves you (`climb` in `src/body.js`, `CFG.climbEffort`), so 40 m of height takes a half to two thirds of the bar at a
+  run whether it is steep or not; at a walk (exhausted) it costs nothing, so no spell of exhaustion lasts over 16 s on any slope. After a change to the land or to these numbers run
+  `npm run stamina` (`test/stamina.js`, no pass or fail): the game's own `moveBody` runs 100 courses a format in Node, by the quickest line, by the trails and straight, and tables
+  the time exhausted and the share of the limit. Wanted: `quickest` and `trails` never exhausted on nine courses in ten, and the level-ground table as it was.
 - A trail finds its own way over the land (`easeClimb()` in `src/world.js`, `EASY`): the easiest line within 75 m of where it was laid. Junctions, foxes and
   buildings ask for gentle ground (`slopeAt`, `fallAt`), and which places a path joins counts a metre of height as four along (`wayTo`).
 
