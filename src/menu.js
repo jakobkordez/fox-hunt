@@ -4,7 +4,7 @@
 
 import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, LESSON, isHome, seed, formatName, query, stored, keep, keepReceiver, keepTest } from './config.js';
 import * as world from './world.js';
-import { S, player } from './state.js';
+import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
 import { saved, GAP } from './run.js';
 import { moveBody, surfaceAt } from './body.js';
@@ -96,7 +96,7 @@ export function showScreen(name) {
   document.body.classList.add('menus');
   dropRaceToast();
   overlay.classList.remove('hide');
-  if (name === 'finished') { showRoute(); tellQuickest(); }
+  if (name === 'finished') { tellBearings(); showRoute(); tellQuickest(); }
   else leadFromHere();
   // Enter goes on. Not after a race: a key still held down at the finish would press the button.
   (name === 'finished' ? $('title') : name === 'menu' ? (suggested ? lessonButton : startButton) : overlay.querySelector('[data-start].onPaused')).focus({ preventScroll: true });
@@ -137,7 +137,7 @@ const routeIsBig = () => routeBox.classList.contains('big');
 function showRoute() {
   if (!routeShows()) return;
   const says = code => { const i = S.punches.findIndex(p => p.code === code); return i < 0 ? '' : `${ORDER[i]} · ${fmt(S.punches[i].t)}`; };
-  drawRoute($('routeMap'), routeIsBig(), FOX_CODES.map(says), quickestOn && quickest);
+  drawRoute($('routeMap'), routeIsBig(), FOX_CODES.map(says), quickestOn && quickest, bearingsOn ? bearings : []);
 }
 // The quickest way, looked for a little between one picture and the next, one search at a time (`seeking`). `quickest` is the whole course's, whatever has
 // been found: worked out once, for the result. `ahead` is for the race's map in test mode: from where you are, through the foxes still to find.
@@ -192,6 +192,26 @@ async function tellQuickest() {
   });
   showRoute();
 }
+// The words for your bearings, a switch like the one for the quickest way. How far off they were is said only of those whose number names a fox.
+let bearingsOn = true;
+function tellBearings() {
+  const button = $('bearingsButton');
+  button.hidden = LESSON || !bearings.length;
+  const off = bearings.flatMap(({ x, z, yaw, color }) => {
+    const f = world.foxes[FOX_COLORS.indexOf(color)];
+    if (!f) return [];
+    const a = Math.atan2(x - f.x, z - f.z) - yaw;            // yaw 0 looks along -z
+    return [Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * 180 / Math.PI];
+  }).sort((a, b) => a - b);
+  const n = off.length, median = n && Math.round((off[(n - 1) >> 1] + off[n >> 1]) / 2);
+  $('bearingsSays').textContent = `Bearings: ${bearings.length}${!n ? '' : `${n < bearings.length ? ` · ${n} for a fox,` : ' ·'} ${n > 1 ? 'median ' : ''}${median}° off`}`;
+}
+$('bearingsButton').addEventListener('click', () => {
+  bearingsOn = !bearingsOn;
+  $('bearingsButton').setAttribute('aria-pressed', bearingsOn);
+  $('bearingsSwitch').textContent = bearingsOn ? 'Hide' : 'Show';
+  showRoute();
+});
 function setRouteBig(on) {
   routeBox.classList.toggle('big', on);
   routeButton.setAttribute('aria-expanded', on);
