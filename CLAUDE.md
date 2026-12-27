@@ -29,6 +29,10 @@ See README.md for the file map.
 - The metres between contours (`CONTOUR` in `src/map.js`) are one number for a course: 2.5 in Sprint, 5 in Classic, and twice that where the course is
   steep, that is where the lines would lie closer than `CLOSEST` symbol units over the steeper quarter of its land. When the land's forms change, count again how many
   courses get which (one in three Sprint, one in twenty Classic). Ticks stand only on the innermost line round a top (one) or a hollow (two to four).
+- The route is `S.route`: x, z, t of one point after the other in whole tenths (metres, seconds), a point every 4 m (`record()` in `src/run.js`, called in `update()`),
+  some 10 characters a point in `foxhunt:run` (30 kB for an hour). Only the result screen draws it (`drawRoute()` in `src/map.js`, bases `result` and `resultLarge`; `showRoute()` in `src/menu.js`, which also
+  has Tab and the click for the big one). Points more than 12 m apart are not joined, so jumping the player leaves a gap; move it in small steps, with an `update()` each, for a line.
+  For a made-up route push numbers to `ardf.S.route` (and `{ code, t }` to `ardf.S.punches`) in a running run, then put the player on the finish and call `update()`. The lesson records none.
 - The "Map symbols" pane is painted by the same code: a `<canvas data-symbol=…>` in `index.html` and an
   entry in `SAMPLES` (`src/map.js`) for each. A new or changed symbol needs both.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.

@@ -6,12 +6,30 @@ import { foxes } from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
 
-const VERSION = 1;              // count up when the shape below changes: older ones are then thrown away
+const VERSION = 2;              // count up when the shape below changes: older ones are then thrown away
 const EVERY = 5;                // seconds between two saves while running
 
 let on = false;                 // whether there is a run here to keep. Once it has ended, leaving the page must not save it again
 let last = 0;                   // the run time at the last save
 const runTime = () => Math.max(0, clock() - S.raceStart);
+
+// The route: a point every few metres gone, so that a line through them follows a trail's bends. Only the
+// result screen shows it. Longer steps than one frame can take (a test that moves you) are not joined by a line.
+const STEP = 40;                // between two points, in tenths of a metre
+export const GAP = 3 * STEP;    // points further apart than this were not run between
+export function record(atOnce = false) {
+  if (LESSON) return;
+  const r = S.route, n = r.length, x = player.x * 10, z = player.z * 10;
+  if (n && !atOnce && Math.hypot(x - r[n - 3], z - r[n - 2]) < STEP) return;
+  r.push(Math.round(x), Math.round(z), Math.max(n ? r[n - 1] : 0, Math.round(runTime() * 10)));
+}
+// Saved as the differences from point to point, which are short to write: some 10 characters a point.
+const packed = r => r.map((v, i) => i < 3 ? v : v - r[i - 3]);
+const unpacked = d => { const r = [...d]; for (let i = 3; i < r.length; i++) r[i] += r[i - 3]; return r; };
+const soundRoute = (d, time) => {
+  if (!Array.isArray(d) || d.length % 3 || !d.every(Number.isInteger)) return false;
+  return unpacked(d).every((v, i) => i % 3 < 2 ? Math.abs(v) <= 1e5 : v >= 0 && v <= (time + 1) * 10 && (i < 3 || d[i] >= 0));
+};
 
 export function follow() { on = !LESSON; }                  // from Start or Resume on
 export function clear() { on = false; if (!LESSON) forget('run'); }
@@ -24,7 +42,7 @@ export function save() {
     version: VERSION, seed, format: formatName, mode: S.mode, time: last,
     player: { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch },
     stamina: S.stamina, exhausted: S.exhausted, gain: S.gainDb, channel: S.channel,
-    assisted: S.assisted, tested: S.tested, punches: S.punches, bearings,
+    assisted: S.assisted, tested: S.tested, punches: S.punches, bearings, route: packed(S.route),
   });
   keep('run', text);
   return stored('run') === text;
@@ -42,7 +60,8 @@ const sound = r => r?.version === VERSION && within(r.seed, 0, 0xffffffff) && ['
   && [r.exhausted, r.assisted, r.tested].every(v => typeof v === 'boolean')
   && Array.isArray(r.punches) && r.punches.every(p => FOX_CODES.includes(p?.code) && within(p.t, 0, r.time + 1))
   && new Set(r.punches.map(p => p.code)).size === r.punches.length
-  && Array.isArray(r.bearings) && r.bearings.every(b => [b?.x, b?.z, b?.yaw].every(Number.isFinite) && [PENCIL, COURSE_COLOR, ...FOX_COLORS].includes(b.color));      // the colour is the line's number too
+  && Array.isArray(r.bearings) && r.bearings.every(b => [b?.x, b?.z, b?.yaw].every(Number.isFinite) && [PENCIL, COURSE_COLOR, ...FOX_COLORS].includes(b.color))      // the colour is the line's number too
+  && soundRoute(r.route, r.time);
 export function saved() {
   try { const r = JSON.parse(stored('run')); return sound(r) ? r : null; } catch { return null; }
 }
@@ -56,7 +75,7 @@ export function restore() {
   const at = v => Math.max(-HALF, Math.min(HALF, v));
   Object.assign(player, { x: at(r.player.x), z: at(r.player.z), yaw: r.player.yaw, pitch: r.player.pitch });
   Object.assign(S, { state: 'paused', mode: r.mode, stamina: r.stamina, exhausted: r.exhausted, gainDb: r.gain, channel: r.channel,
-    assisted: r.assisted, tested: r.tested, punches: r.punches });
+    assisted: r.assisted, tested: r.tested, punches: r.punches, route: unpacked(r.route) });
   for (const p of r.punches) foxes.find(f => f.code === p.code).found = true;
   bearings.push(...r.bearings);
   // There is no sound yet, and without it the clock stands at 0: the run began that long before.
