@@ -33,6 +33,10 @@ See README.md for the file map.
   some 10 characters a point in `foxhunt:run` (30 kB for an hour). Only the result screen draws it (`drawRoute()` in `src/map.js`, bases `result` and `resultLarge`; `showRoute()` in `src/menu.js`, which also
   has Tab and the click for the big one). Points more than 12 m apart are not joined, so jumping the player leaves a gap; move it in small steps, with an `update()` each, for a line.
   For a made-up route push numbers to `ardf.S.route` (and `{ code, t }` to `ardf.S.punches`) in a running run, then put the player on the finish and call `update()`. The lesson records none.
+- The quickest way on the result map is `src/quickest.js`, which `npm run stamina` uses too (there by way of the beacon and with nothing kept clear of, as always: its tables must not move by a change made for the map).
+  `findWay()` searches a 5 m net and the trails, with `strict` clear of boulders, buildings and pools, straight to the finish (the race does not ask for the beacon) and with the net's corners cut; `quickestWay()` runs the four best orders
+  with `moveBody` and takes the quickest. They are generators: `seekQuickest()` in `src/menu.js` drives them 5 ms at a time (1 to 4 s in all), once, after a finish that is not the lesson's. The run borrows `S`, `player` and `keys` and gives them back at
+  every `yield`: a new thing in the state that `moveBody` writes belongs in `names` there. `slopeSpeed` repeats `src/body.js`: change both. `ardf.quickest` is null until found, then has `line`, `order`, `time`, `length`.
 - The "Map symbols" pane is painted by the same code: a `<canvas data-symbol=…>` in `index.html` and an
   entry in `SAMPLES` (`src/map.js`) for each. A new or changed symbol needs both.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.

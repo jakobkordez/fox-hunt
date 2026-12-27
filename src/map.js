@@ -406,6 +406,17 @@ function drawWay(c, v, r) {
   }
   c.restore();
 }
+// The quickest way (quickest.js), as [x, z] in metres: thinner than your route, gold where that is cyan, and broken: gold pieces
+// on a dark line that goes on between them, or along a path it would pass for the path. It lies under your route, so where you ran the quickest way your own line is all there is to see.
+const QUICKEST = '#ffdf3d';
+function drawQuickest(c, v, line) {
+  const { u, k, dpr = 1 } = v, wide = Math.max(3.4 * u, 2 * dpr), edge = wide + Math.max(3 * u, 1.7 * dpr);
+  c.save(); inPixels(c); c.lineJoin = 'round'; c.lineCap = 'butt';
+  c.beginPath(); for (const [x, z] of line) c.lineTo(v.cx + x * k, v.cy + z * k);
+  c.strokeStyle = ROUTE_EDGE; c.lineWidth = edge; c.stroke();
+  c.setLineDash([4 * wide, 1.3 * wide]); c.strokeStyle = QUICKEST; c.lineWidth = wide; c.stroke();
+  c.restore();
+}
 function drawYou(c, v, { x, z, yaw }) {
   c.save(); inPixels(c); c.translate(v.cx + x * v.k, v.cy + z * v.k); c.rotate(-yaw); c.scale(v.u, v.u);
   c.fillStyle = BLACK; c.strokeStyle = '#fff'; c.lineWidth = 4; c.lineJoin = 'round';
@@ -441,7 +452,8 @@ const SAMPLES = (() => {
     bearing: { over: (c, v) => drawBearing(c, v, -26, 13, -1.2, FOX_COLORS[0]), wide: 66 }, pencil: { over: (c, v) => drawBearing(c, v, -20, 7, -1.2, PENCIL), wide: 66 },
     done: { over: (c, v) => drawBearing(c, v, -26, 13, -1.2, FOX_COLORS[0], 'faint'), wide: 66 },
     found: { over: (c, v) => drawFox(c, v, { x: -8, z: 4 }, '1', true), wide: 80 }, missed: { over: (c, v) => drawFox(c, v, { x: -8, z: 4 }, '2', false), wide: 80 },
-    route: { over: (c, v) => drawWay(c, v, Array.from({ length: 33 }, (_, i) => [i * 40 - 640, Math.sin(i / 5) * 60, 0]).flat()), wide: 80 }, you: { over: (c, v) => drawYou(c, v, { x: 0, z: 0, yaw: -0.6 }), wide: 104 },
+    route: { over: (c, v) => drawWay(c, v, Array.from({ length: 33 }, (_, i) => [i * 40 - 640, Math.sin(i / 5) * 60, 0]).flat()), wide: 80 },
+    quickest: { over: (c, v) => drawQuickest(c, v, Array.from({ length: 33 }, (_, i) => [i * 4 - 64, Math.sin(i / 5) * 6])), wide: 80 }, you: { over: (c, v) => drawYou(c, v, { x: 0, z: 0, yaw: -0.6 }), wide: 104 },
   };
 })();
 export const contourStep = CONTOUR;
@@ -502,18 +514,21 @@ export function drawMap() {
 
 // ───────────────────────── After the finish ─────────────────────────
 // The course's map with the way you ran, the same in both modes: nothing is secret any more. `says` has a line for
-// each fox, '' for one not found. It is another view of the map above, with a base of its own for each size.
-export function drawRoute(el, large, says) {
+// each fox, '' for one not found. `quickest`: null, or its `line` and its `words`, the longest first, for the margin of the big map. It is another view of the map above, with a base of its own for each size.
+export function drawRoute(el, large, says, quickest) {
   const v = layout(el, large ? 'resultLarge' : 'result'), base = baseFor(v), c = el.getContext('2d'), { W, m, u, k, dpr } = v;
   if (el.width !== W) el.width = el.height = W;
   inPixels(c);
   c.drawImage(base, 0, 0);
   if (large) {
     c.fillStyle = '#222'; c.font = `600 ${m * 0.62}px system-ui, sans-serif`; c.textAlign = 'right'; c.textBaseline = 'middle';
-    c.fillText('Click, Tab or Esc closes the big map', W - m, m / 2);
+    const hint = 'Click, Tab or Esc closes the big map', words = quickest?.words.find(s => c.measureText(s).width + c.measureText(hint).width + m < W - 4 * m);
+    c.fillText(hint, W - m, m / 2);
+    if (words) { c.textAlign = 'left'; c.fillText(words, 3 * m, m / 2); }      // after the N
   }
   c.save();
   c.beginPath(); c.rect(m, m, W - 2 * m, W - 2 * m); c.clip();
+  if (quickest) drawQuickest(c, v, quickest.line);
   drawWay(c, v, S.route);
   inMetres(c, v); c.lineJoin = 'round'; courseMarks(c, v, land); beaconMark(c, v, land);      // again, over the line
   // Each fox has its number and its line on whichever side of the ring there is most room.
