@@ -35,12 +35,12 @@ export function initAudio(ran = 0) {
   const foxBufs = FOX_CODES.slice(0, CFG.foxCount).map(code => {
     const natural = wordUnits(code) * unit + LEAD;
     if (CFG.longTone) {            // whole calls between the two long tones, with the same pause before, between and after them
-      const sent = sending(code), room = CFG.slotSeconds - CFG.longTone[0] - CFG.longTone[1];
+      const sent = sending(code), room = CFG.slotSeconds - CFG.longTone[0] - CFG.longTone[1] - (CFG.longTone[2] ?? 0);
       return keyed(code, (room + sent) / Math.floor((room + sent) / natural));
     }
     return keyed(code, CFG.slotSeconds / Math.max(1, Math.floor(CFG.slotSeconds / natural)));
   });
-  const longBufs = (CFG.longTone ?? []).map(len => {
+  const longBufs = (CFG.longTone ?? []).slice(0, 2).map(len => {
     const buf = ctx.createBuffer(1, Math.round(len * sr), sr);
     writeTone(buf.getChannelData(0), 0, len);
     return buf;
@@ -80,7 +80,7 @@ export function initAudio(ran = 0) {
 // Of each loop: `first`, the seconds from the opening tone to its start, and `tail`, the seconds before the closing one at which it stops.
 // The function returned sees to it that the coming slot is laid out a whole slot ahead: called often, it acts once a slot.
 function slotKeyer(ctx, t0, ran, [opening, closing], foxGains, loops) {
-  const slot = CFG.slotSeconds, start = t0 - ran;
+  const slot = CFG.slotSeconds, start = t0 - ran, hush = CFG.longTone[2] ?? 0;     // hush: the silence a slot ends with
   let next = Math.floor(ran / slot);
   const play = (buffer, dest, from, to, loop, earliest) => {
     const at = Math.max(from, earliest);           // later than `from` if the run is taken up in the middle of it
@@ -97,10 +97,10 @@ function slotKeyer(ctx, t0, ran, [opening, closing], foxGains, loops) {
   return () => {
     while (start + next * slot < ctx.currentTime + slot) {
       const fox = next % loops.length, from = start + next * slot, to = from + slot, earliest = Math.max(t0, ctx.currentTime);
-      const callsTo = to - closing.duration, callsFrom = from + opening.duration, { calls, first, tail } = loops[fox];
+      const callsTo = to - hush - closing.duration, callsFrom = from + opening.duration, { calls, first, tail } = loops[fox];
       play(opening, foxGains[fox], from, callsFrom, false, earliest);
       play(calls, foxGains[fox], callsFrom + first, callsTo - tail, true, earliest);
-      play(closing, foxGains[fox], callsTo, to, false, earliest);
+      play(closing, foxGains[fox], callsTo, to - hush, false, earliest);
       next++;
     }
   };

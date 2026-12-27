@@ -66,7 +66,8 @@ export const FORMATS = {
     label: 'Classic', worldSize: 1600, slotSeconds: 60, foxFromStart: 500, foxApart: 280, foxFromBeacon: 280,
     // Seconds of steady tone that a fox begins and ends its minute with. The lengths are from the owner's memory of real
     // transmitters, not from any rule: tune them by ear. Without this line (as in Sprint) there are only call signs.
-    longTone: [2, 3],
+    // The third number is the silence after the closing tone, before the next fox comes on.
+    longTone: [2, 3, 0.2],
     cabins: 6, boulders: 60, junctions: 30, links: 28, spurs: 22, streams: 9, marshes: 6, fences: 10, hills: 6, gullies: 3, stands: 8, logStacks: 12,
   },
 };
