@@ -3,14 +3,17 @@
 // #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
 
 import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, LESSON, isHome, seed, formatName, query, stored, keep, keepReceiver, keepTest } from './config.js';
-import { course } from './world.js';
+import * as world from './world.js';
 import { S } from './state.js';
 import { clock } from './receiver.js';
-import { saved } from './run.js';
+import { saved, GAP } from './run.js';
+import { moveBody, surfaceAt } from './body.js';
+import { quickestWay, inSlices } from './quickest.js';
 import { $, fmt, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
 import { paintSymbols, contourStep, drawRoute } from './map.js';
 
+const { course } = world;
 const overlay = $('overlay'), all = selector => overlay.querySelectorAll(selector);
 const other = s => location.href = location.pathname + s;          // another course is another page
 
@@ -93,7 +96,7 @@ export function showScreen(name) {
   document.body.classList.add('menus');
   dropRaceToast();
   overlay.classList.remove('hide');
-  if (name === 'finished') showRoute();
+  if (name === 'finished') { showRoute(); seekQuickest(); }
   // Enter goes on. Not after a race: a key still held down at the finish would press the button.
   (name === 'finished' ? $('title') : name === 'menu' ? (suggested ? lessonButton : startButton) : overlay.querySelector('[data-start].onPaused')).focus({ preventScroll: true });
 }
@@ -105,6 +108,7 @@ export function hideMenus() {
   document.activeElement?.blur();        // or the button just pressed goes on hearing the keyboard
 }
 
+const chip = i => `<span class="chip" style="--fox:${FOX_COLORS[i]}">${i + 1}</span>`;
 // `run`: { found, time, over, mode (what it counts as), was (the best before it, or null), better }
 export function showResult({ found, time, over, mode, was, better }) {
   const named = mode === 'sim' ? 'Simulation' : 'Arcade';
@@ -117,7 +121,6 @@ export function showResult({ found, time, over, mode, was, better }) {
   $('best').textContent = over ? '' : S.tested ? 'Test mode was on during this run, so it does not count.' : !was ? `This is your first ${named} result on this course.`
     : better ? `New ${named} best on this course. It was ${was.found} of ${CFG.foxCount} in ${fmt(was.time)}.`
     : `Your ${named} best on this course: ${was.found} of ${CFG.foxCount} in ${fmt(was.time)}.`;
-  const chip = i => `<span class="chip" style="--fox:${FOX_COLORS[i]}">${i + 1}</span>`;
   let before = 0;
   const leg = t => { const l = t - before; before = t; return `+${fmt(l)}`; };
   const rows = S.punches.map(({ code, t }) => `<tr><td>${chip(FOX_CODES.indexOf(code))}</td><td>${code}</td><td class="quiet">${leg(t)}</td><td>${fmt(t)}</td></tr>`);
@@ -133,7 +136,34 @@ const routeIsBig = () => routeBox.classList.contains('big');
 function showRoute() {
   if (!routeShows()) return;
   const says = code => { const i = S.punches.findIndex(p => p.code === code); return i < 0 ? '' : `${ORDER[i]} · ${fmt(S.punches[i].t)}`; };
-  drawRoute($('routeMap'), routeIsBig(), FOX_CODES.map(says));
+  drawRoute($('routeMap'), routeIsBig(), FOX_CODES.map(says), quickestOn && quickest);
+}
+// The quickest way: looked for once, when the race is over, a little between one picture and the next. The words
+// under the map switch its line off and on.
+export let quickest = null;
+let quickestOn = true, sought = false;
+const km = metres => `${(metres / 1000).toFixed(1)} km`;
+async function seekQuickest() {
+  if (LESSON || sought) return;
+  sought = true;
+  let gone = 0;
+  for (let i = 3, r = S.route; i < r.length; i += 3) { const d = Math.hypot(r[i] - r[i - 3], r[i + 1] - r[i - 2]); if (d <= GAP) gone += d / 10; }
+  $('routeLength').textContent = km(gone);
+  const button = $('quickestButton'), says = $('quickestSays');
+  try { quickest = await inSlices(quickestWay(world, { moveBody, surfaceAt })); } catch (error) { console.error(error); }
+  if (!quickest) { button.hidden = true; return; }
+  const about = `Quickest way: about ${fmt(quickest.time)}`, far = km(quickest.length), order = quickest.order.map(i => i + 1).join(' ');
+  quickest.words = [`${about}, ${far}, foxes ${order}`, `${about}, foxes ${order}`, about];
+  says.innerHTML = `${about}, ${far} <span class="chips" role="img" aria-label="foxes ${order}">${quickest.order.map(chip).join('')}</span>`;
+  button.disabled = false;
+  $('quickestSwitch').textContent = 'Hide';
+  button.addEventListener('click', () => {
+    quickestOn = !quickestOn;
+    button.setAttribute('aria-pressed', quickestOn);
+    $('quickestSwitch').textContent = quickestOn ? 'Hide' : 'Show';
+    showRoute();
+  });
+  showRoute();
 }
 function setRouteBig(on) {
   routeBox.classList.toggle('big', on);

@@ -12,6 +12,7 @@ import { canvas, resize, render, renderStats, reportShaders, stage, life } from 
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
+import * as menu from './menu.js';
 import { showScreen, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
@@ -412,7 +413,7 @@ function ready() { if (['menu', 'paused'].includes(S.state) && screen() === 'loa
 setTimeout(ready, 500);
 
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, quality, run: { save: run.save, saved: run.saved, clear: run.clear }, receiverLevel, activeFox, surfaceAt, drawCompass, drawMap };
+window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, quality, get quickest() { return menu.quickest; }, run: { save: run.save, saved: run.saved, clear: run.clear }, receiverLevel, activeFox, surfaceAt, drawCompass, drawMap };
 
 import { lap, laps } from './config.js';
 lap('start');
