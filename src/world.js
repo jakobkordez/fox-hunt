@@ -5,12 +5,13 @@ import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, steadyNoise, lap,
 
 // ───────────────────────── Terrain ─────────────────────────
 // The land is made of forms of several sizes, one laid on the other (heightAt; how high each is, is in CFG): the lie
-// of the land, valleys with broad heights between them, spurs, re-entrants, knolls and saddles on their sides, and
-// steps here and there. The floors of the valleys and some quiet patches stay gentle, for meadows, marshes and buildings.
+// of the land, valleys with broad heights between them, each height with a crest that winds along it, spurs,
+// re-entrants, knolls and saddles on their sides, and steps here and there. The large forms are longer one way than the
+// other: that way is the land's grain, and each course has its own. The floors of the valleys and some quiet patches stay gentle, for meadows, marshes and buildings.
 // The few real hills are separate things set down on it, steep enough that it pays to run round them (and the trails
 // do): each a crooked ridge with a second, lower top, and with spurs and re-entrants like the rest; gullies are cut into it. Bigger hills stand beyond the map as a backdrop.
 const smooth = t => t * t * (3 - 2 * t), clamp01 = v => Math.max(0, Math.min(1, v));
-const VALLEYS = 420, STEP = 9;   // metres: about how far apart the valleys are, and how high a hillside's steps
+const VALLEYS = 385, RISE = 660, STEP = 9;   // metres: about how far apart the valleys are across the grain, how far it is there from the land's bottom to its top, and how high a hillside's steps
 const FOOT = 1.35;               // how far a hill's foot runs out, in its radius `r`: the last third of it is hardly a slope any more
 export const hills = [];         // { x, z, r, h, long, cos, sin, …more below }: a hill h metres high, its slopes about r metres long; its ridge runs along (cos, sin), and is `long` times as long as a round hill's, and as much narrower
 export const gullies = [];       // { ax, az, bx, bz, w, depth }: a trench from a to b, w metres from its bed to its rim
@@ -53,13 +54,26 @@ const tops = [];                 // a circle round each top, for what keeps off 
 // Is this point on a hill, on either of its tops? `margin` widens (or narrows) the hills.
 export const onHill = (p, margin = 1) => tops.some(k => Math.hypot(p.x - k.x, p.z - k.z) < k.r * margin);
 // Each form has a noise of its own that remembers its last cell: mostly the next question is about a place close by.
-const foldX = steadyNoise(), foldZ = steadyNoise(), bendX = steadyNoise(), bendZ = steadyNoise(), valley = steadyNoise(), quiet = steadyNoise(), lie = steadyNoise(), rolling = steadyNoise(), spur = steadyNoise(), knoll = steadyNoise(), bump = steadyNoise(), stepped = steadyNoise();
+const foldX = steadyNoise(), foldZ = steadyNoise(), bendX = steadyNoise(), bendZ = steadyNoise(), valley = steadyNoise(), quiet = steadyNoise(), lie = steadyNoise(), rolling = steadyNoise(), spur = steadyNoise(), knoll = steadyNoise(), bump = steadyNoise(), stepped = steadyNoise(), swayX = steadyNoise(), swayZ = steadyNoise(), crest = steadyNoise();
+// The grain of the land, from a random source of its own: the way it runs, and where the slow noises begin. A noise has its
+// highest and lowest places on the corners of a square net, where they are round: unmoved, every course would have its
+// domes at the same places, in rows.
+const grain = (() => { const own = mulberry32(seed ^ 0x47726169), a = own() * Math.PI; return { cos: Math.cos(a), sin: Math.sin(a), u: own(), v: own() }; })();
+// How high above the valleys the land is here, 0 on their floors and up to 1 on the broad heights between them. (bx, bz) is
+// how far heightAt() has moved the place aside. The valleys wind along where a slow noise passes through its middle, and
+// that noise is moved aside once more, by a slower one, and drawn out along the grain. A crest winds over the heights in the same way; away from it they fall off.
+function broadAt(x, z, bx, bz) {
+  const px = x + bx + (swayX(x / 290 + 160, z / 290 + 165) - 0.5) * CFG.sway, pz = z + bz + (swayZ(x / 290 + 170, z / 290 + 175) - 0.5) * CFG.sway;
+  const u = (px * grain.cos + pz * grain.sin) / CFG.grain, v = pz * grain.cos - px * grain.sin;
+  const side = smooth(Math.min(1, Math.abs(2 * valley(u / VALLEYS + 30 + grain.u, v / VALLEYS + 30 + grain.v) - 1) / 0.7));
+  return side * (1 - CFG.crests * Math.abs(2 * crest((x + bx * 1.5) / 190 + 180, (z + bz * 1.5) / 190 + 185) - 1));
+}
+// The start lies about as high as the land there does, but neither on a valley's floor nor on a height.
+const upAtStart = Math.max(0.25, Math.min(0.75, broadAt(0, HALF - 100, 0, 0)));
 export function heightAt(x, z) {
-  // Valleys wind along where a slow noise passes through its middle: 0 on their floors, 1 on the broad heights between them.
   const bx = (bendX(x / 130 + 20, z / 130 + 60) - 0.5) * 56, bz = (bendZ(x / 130 + 25, z / 130 + 65) - 0.5) * 56;      // no valley's side is straight
-  const side = smooth(Math.min(1, Math.abs(2 * valley((x + bx) / VALLEYS + 30, (z + bz) / VALLEYS + 30) - 1) / 0.7));
-  // Round the start, which has its place whatever the land is like, the ground is gentle.
-  const sz = z - (HALF - 100), home = x * x + sz * sz > 161 * 161 ? 1 : smooth(clamp01((Math.hypot(x, sz) - 20) / 140)), up = 0.5 + (side - 0.5) * home;
+  // Round the start, which has its place whatever the land is like, the ground is gentle: out to some 160 m, more one way and less another.
+  const sz = z - (HALF - 100), home = x * x + sz * sz > 247 * 247 ? 1 : smooth(clamp01((Math.hypot(x, sz) * (1 + 0.35 * (bx + bz) / 56) - 20) / 140)), up = upAtStart + (broadAt(x, z, bx, bz) - upAtStart) * home;
   // The hills, and how far up one this is: 0 at its foot and beyond, 1 on its top. The place is first moved aside by a slow
   // noise, which bends every line of a hill; then it is measured along the ridge (u) and across it (v), once for each top.
   let hill = 0, onIt = 0, folded = false, fx = 0, fz = 0;
@@ -77,7 +91,7 @@ export function heightAt(x, z) {
   // The smaller forms leave the valley floors alone, some quiet patches, and, a little, the hills, which are steep already.
   const calm = clamp01((quiet(x / 170 + 70, z / 170 + 75) - 0.3) / 0.25);
   const forms = (0.12 + 0.88 * up) * (0.15 + 0.85 * calm) * home * (1 - 0.25 * Math.min(1, onIt * 2));
-  let h = CFG.landRise * smooth(lie(x / 800 + 10, z / 800 + 10))  // the lie of the land
+  let h = CFG.landRise * smooth(lie((x * grain.cos + z * grain.sin) / CFG.grain / RISE + 10 + grain.u, (z * grain.cos - x * grain.sin) / RISE + 10 + grain.v))  // the lie of the land
     + CFG.valleyDepth * up
     + 9 * rolling(x / 230 + 50, z / 230 + 50)                          // rolling ground
     + forms * (CFG.spurs * (spur(x / 105 + 110, z / 105 + 115) - 0.5) + CFG.knolls * (knoll(x / 52 + 120, z / 52 + 125) - 0.5))

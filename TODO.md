@@ -1,8 +1,13 @@
 # To do
 
-- **Large round ring systems remain on some maps.** The separate hills are bent ridges now, but the broad heights
-  between valleys still draw as big round sets of rings: course 2024 Classic in the east, course 5 Classic in the
-  north-east. They come from `valleyDepth` in `heightAt()` (`src/world.js`), not from the hills. It changes every course.
+- **Ring systems that are left on maps.** The broad heights between valleys are drawn out along a grain now and carry a
+  crest (`grain`, `sway`, `crests` in `CFG`), and the start no longer stands on a pedestal. Counted on 300 courses a
+  format (three or more closed contours inside each other, each at least 0.8 round, the outer one 100 m across or more):
+  Sprint 101 before and 62 now, Classic 263 and 179. Most of what is left is on the separate hills (30 Sprint, 145
+  Classic), which were not changed, and bending them more (`hillFolds` 56) did not help; Sprint's broad heights barely
+  improved (30 to 25). The land also came out gentler than meant: Sprint's median slope 0.139 to 0.117, its 90th
+  percentile 0.32 to 0.28; steeper versions gave more steep trails. Course 235 Classic has a trail 8 cm above the ground
+  at 391.5, 607.4, right at the test's limit (it is not one of the ten courses `npm test` makes).
 - **More Sprint courses have a steep trail since the hills were reshaped.** Courses with a trail steeper than 0.45 over
   10 m went from 5 to 12 of 300 on Sprint (Classic 31, as before); about half the places are on or beside a hill. The
   worst is a road at 0.78 on course 20 Classic, -287, 140. A higher price for steep ground, a wider search and a wider

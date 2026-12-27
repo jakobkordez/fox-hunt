@@ -20,11 +20,11 @@ const waiting = waitingCourse();
 const askedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : waiting?.seed ?? ((Math.random() * 1e9) >>> 0);
 const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 // ?lesson=1 is the first lesson (src/lesson.js). It has a course of its own, a Sprint in Arcade; the course in the
-// address is then the one the player came from, and goes back to (`HOME`). This seed has a fox 157 m from the start,
-// to the right of the way you face and a gentle 11 m lower, with no pool, thicket, stream or fence on the way there, 90 m to either side, or on from it to the beacon;
+// address is then the one the player came from, and goes back to (`HOME`). This seed has a fox 152 m from the start,
+// a little to the right of the way you face and 15 m higher up an even slope, with no pool, thicket, stream or fence on the way there, 90 m to either side, or on from it to the beacon;
 // what else the lesson needs to know it works out from the world. (A change to the land gives the seed another course: look for a new one then.)
 export const LESSON = params.has('lesson');
-const LESSON_SEED = 198;
+const LESSON_SEED = 100;
 export const seed = LESSON ? LESSON_SEED : askedSeed;
 export const initialMode = LESSON ? 'arcade' : askedMode;
 export const MUTED = params.has('mute');
@@ -81,8 +81,11 @@ export const isHome = run => run?.seed === askedSeed && run.format === askedForm
 export const CFG = {
   worldSize: FORMAT.worldSize,       // metres, square
   // the forms of the land, each a number of metres from its lowest to its highest (heightAt in world.js): 0 leaves that form out
-  landRise: 44,          // the lie of the land: one long rise and fall, some 800 m from bottom to top
-  valleyDepth: 38,       // valleys, some 400 m from one to the next, and the broad heights between them
+  landRise: 44,          // the lie of the land: one long rise and fall, some 700 m from bottom to top, and more along the grain
+  valleyDepth: 40,       // valleys, some 400 m from one to the next, and the broad heights between them
+  grain: 1.6,            // how much longer those two are along the grain of the land than across it; at 1 they are round. Each course has a grain of its own
+  sway: 100,             // metres: how far the lines of the valleys and heights are pushed about, from one side to the other
+  crests: 0.3,           // how much of its height a broad height loses away from the crest that winds over it: at 0 it has a flat top
   spurs: 18,             // spurs and re-entrants on the hillsides, and knolls and saddles on the heights, some 100 m across
   knolls: 7,             // the same again, half as large
   terraces: 0.6,         // how level the steps on some of the hillsides are: 0 none, 1 quite level

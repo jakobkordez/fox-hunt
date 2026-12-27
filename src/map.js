@@ -32,7 +32,7 @@ for (let iz = 0, off = Math.round((EXT - HALF) / GRID) - 1; iz < HN; iz++) heigh
 // land (13.5 are 8.6 pixels in a window of 1366 x 768; a contour is 1.6 wide, every fifth 3) the brown
 // takes over. A quarter, because one steep hillside may be dense, as long as the rest is open.
 // The larger land has to be steeper still: 10 m lose its small knolls, which 5 m do not.
-// Of the seeds 1 to 300, 101 Sprint courses get 5 m and 14 Classic ones 10 m.
+// Of the seeds 1 to 300, 35 Sprint courses get 5 m and 4 Classic ones 10 m.
 const CLOSEST = BIG_LAND ? 12.5 : 13.5;
 const CONTOUR = (() => {
   const usual = BIG_LAND ? 5 : 2.5, limit = usual / (CLOSEST * CFG.worldSize / 1024), to = HN - 2;     // the slope on which the lines lie just that close
