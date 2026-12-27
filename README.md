@@ -81,6 +81,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `npm run preview` | serves that build at http://127.0.0.1:4173 |
 | `npm test` | checks that a seed still gives the same course (no browser needed) |
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
+| `npm run stamina` | sends a runner round 100 courses a format and prints what the hills cost in stamina and time (a minute or two) |
 
 ## Address parameters
 
@@ -147,7 +148,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/lesson.js` | the first lesson: one fox, found step by step |
 | `src/analytics.js` | counts visits and a few events with Umami, if built with its two settings |
 | `src/main.js` | input, race flow, frame loop |
-| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree |
+| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner |
 | `.github/workflows/ci.yml` | runs both checks and the build on GitHub |
 
 For automated checks, `?mute=1` silences the page and `window.ardf` exposes the game state and a

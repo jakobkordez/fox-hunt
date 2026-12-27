@@ -52,14 +52,14 @@ export function moveBody(dt) {
   if (keys.has('KeyA')) { mx += fz; mz -= fx; }
   const len = Math.hypot(mx, mz), moving = len > 0;
   if (S.stamina <= 0) S.exhausted = true; else if (S.stamina > 0.2) S.exhausted = false;
-  let gait = 0, grade = 0, ground = null;          // gait: 0 stand, 1 walk (exhausted), 2 run, 3 sprint
+  let gait = 0, grade = 0, slope = 1, ground = null;          // gait: 0 stand, 1 walk (exhausted), 2 run, 3 sprint
   if (moving) {
     mx /= len; mz /= len;
     gait = S.exhausted ? 1 : (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 3 : 2;
     ground = surfaceAt(player.x, player.z);
     grade = groundAt(player.x + mx, player.z + mz) - groundAt(player.x, player.z);
     // climbs slow you, gentle descents help, steep descents have to be taken carefully
-    const slope = grade < -0.3 ? Math.max(0.6, 1.12 + (grade + 0.3) * 2) : Math.max(0.45, Math.min(1.12, 1 - 1.8 * grade));
+    slope = grade < -0.3 ? Math.max(0.6, 1.12 + (grade + 0.3) * 2) : Math.max(0.45, Math.min(1.12, 1 - 1.8 * grade));
     const climbing = fenceDist(player.x, player.z) < 0.7 ? 0.3 : 1;         // getting over a fence
     const speed = (S.test && gait === 3 ? CFG.testSprint : GAIT_SPEED[gait]) * ground.speed * slope * climbing;
     const ox = player.x, oz = player.z;
@@ -73,8 +73,11 @@ export function moveBody(dt) {
     if (S.stepDist > GAIT_STRIDE[gait] * (S.test && gait === 3 ? CFG.testSprint / CFG.sprintSpeed : 1)) { S.stepDist = 0; footstep(ground.name, gait === 3); }
   }
   // Effort drives stamina and breathing. A steady run on the flat recovers slowly; sprinting,
-  // climbing and rough ground cost; standing, walking and descending recover.
-  const effort = !moving ? 0 : Math.max(0.15, GAIT_EFFORT[gait] + CFG.climbEffort * Math.max(0, grade) * GAIT_SPEED[gait] / CFG.runSpeed
+  // climbing and rough ground cost; standing, walking and descending recover. A climb is paid for at the
+  // pace it is run at, slowed by the hill, so that a metre of height costs about the same on a steep hill
+  // as on a fair one; and at a walk it costs nothing, so that the exhausted get their breath back on any slope.
+  const climb = gait > 1 ? Math.max(0, grade) * slope * GAIT_SPEED[gait] / CFG.runSpeed : 0;
+  const effort = !moving ? 0 : Math.max(0.15, GAIT_EFFORT[gait] + CFG.climbEffort * climb
     - 0.8 * Math.max(0, -grade) + ground.effort);
   S.stamina = clamp01(S.stamina + (BREAK_EVEN - effort) * (effort < BREAK_EVEN ? CFG.staminaRecover : CFG.staminaDrain) * dt);
   if (S.test) { S.stamina = 1; S.exhausted = false; S.tested = true; }
