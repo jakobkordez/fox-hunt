@@ -6,11 +6,6 @@
   The cause, as read from the code: the hill term in `heightAt()` (`src/world.js`), where the spurs and knolls are
   also damped by 75 %. More irregular outlines and less damping would help. It changes every course: the snapshot
   has to be rewritten, the lesson's course (`LESSON_SEED`) checked again, and the places listed in `CLAUDE.md` too.
-- **The Sprint map gets dense on steep land.** At 2.5 m the contours pack closely on a steep Sprint course (course 5
-  Sprint, big map, north-west and centre). Paths, streams and symbols still read and nothing becomes a brown mass, but
-  5 m contours on steep Sprint courses would read more easily. Short ticks also show on open slopes, which the
-  "Map symbols" pane explains only for hills and hollows: word it as "ticks point downhill". The interval is set in
-  `src/map.js`; a changed symbol needs its sample in `SAMPLES` and its canvas in `index.html` too.
 - **A branch passes straight through a boulder.** Seen once: course 5 Sprint, the boulder at -297, -1, seen from
   -292, -1, yaw 1.5. Probably the stands in `src/world.js` leave room for trunks but not for low branches: about
   1.5 m more round large boulders would do. It moves `trees` in the snapshot.
