@@ -10,7 +10,7 @@ import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, o
 import { instances } from './instancing.js';
 import { dress, UNDERSIDE } from './shading.js';
 import { nooks, DIM } from './contact.js';
-import { mulberry32, lap } from '../config.js';
+import { FORMAT, VHF, mulberry32, lap } from '../config.js';
 import { tr } from '../i18n.js';
 
 const matte = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
@@ -547,30 +547,83 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   instances(tapeG, matte(0xffffff, { map: tapeMap, side: THREE.DoubleSide }), tapes, lay, { far: 250, at: t => t.a });
 }
 
-// ── controls: the orange-and-white prism on a stake. Foxes and the beacon also have the
-// transmitter box at the foot and its antenna wire going up into the trees. ──
+// ── controls: how the foxes and the beacon are marked, and their transmitters with the antennas. By the rules of IARU Region 1, part B, of 2026:
+//   flag   Classic, the lesson and every beacon: the orange-and-white prism on a stake (27.9, S6.5, F27.9).
+//   stand  Sprint's foxes: no flag; the stand of the registering device has red and white stripes (S6.5), within a metre of the antenna (S6.5).
+//   stake  Foxoring's foxes: no flag; a small transmitter with a vertical antenna of some 30 cm (FT2.6), and the registering device within a metre of it (F27.9).
+//          Nothing on it is bright: it is for the receiver to find, not for the eye.
+// The antenna of the others is vertical on 80 m, a wire going up into the trees (T2.6; Sprint's rules give no length), and on 2 m horizontally polarised, 2 to 3 m
+// above the ground (T2.8) and as strong to all sides (T2.5): here a turnstile, two crossed dipoles of a metre each, on a thin mast.
+// The rules do not say what a registering device looks like, how high its stand is, nor which antenna it is on 2 m: those are choices. The numbers that belong on the
+// device (27.12) are left out, as Simulation does not tell which fox was found; so are Sprint's ground wires (S6.6). ──
 {
   const flag = flagMap.clone(); flag.wrapS = THREE.RepeatWrapping; flag.repeat.set(3, 1); flag.needsUpdate = true;
   const prismG = new THREE.CylinderGeometry(0.2, 0.2, 0.3, 3, 1, true), wireG = new THREE.CylinderGeometry(0.006, 0.006, 7, 4);
   const cloth = matte(0xffffff, { map: flag, side: THREE.DoubleSide }), steel = matte(0x3a3a3a);
   // The transmitter: a case with a lid, two straps and a carrying handle, its antenna lead, and the
-  // stake. All of it as dark as before or darker: it must not be seen from farther off.
-  const gear = kit(), olive = new THREE.Color(0x4a5238), strap = new THREE.Color(0x23271c), metal = new THREE.Color(0x3a3a3a);
-  gear.frame();
-  gear.put(metal, new THREE.CylinderGeometry(0.012, 0.012, 1.25, 5), 0, 0.525, 0);
-  gear.frame(0.3, 0, 0.1);
-  gear.put(olive, box(0.26, 0.2, 0.18), 0, 0.01, 0);
-  gear.put(olive, box(0.272, 0.03, 0.192), 0, 0.125, 0);
-  gear.put(strap, box(0.262, 0.008, 0.182), 0, 0.107, 0);
-  for (const x of [-0.08, 0.08]) gear.put(strap, box(0.022, 0.2, 0.198), x, 0.045, 0);
-  gear.beam(strap, [-0.04, 0.14, 0], [-0.04, 0.165, 0], 0.012); gear.beam(strap, [0.04, 0.14, 0], [0.04, 0.165, 0], 0.012); gear.beam(strap, [-0.046, 0.17, 0], [0.046, 0.17, 0], 0.012);
-  const [[, gearG]] = gear.merged();
+  // stake. All of it dark, so that it is not seen from far off; only the dipoles of 2 m are bare metal, or they would not read at 10 m.
+  const olive = new THREE.Color(0x4a5238), strap = new THREE.Color(0x23271c), metal = new THREE.Color(0x3a3a3a), hole = new THREE.Color(0x0c0c0c);
+  // The registering device: a flat box on a plate, with the hole the runner's chip goes into. `y` is the top of what it is on.
+  const device = (gear, y) => {
+    gear.put(metal, box(0.09, 0.008, 0.13), 0, y + 0.004, 0);
+    gear.put(strap, box(0.06, 0.026, 0.1), 0, y + 0.021, 0);
+    gear.put(hole, new THREE.CylinderGeometry(0.011, 0.011, 0.002, 8), 0, y + 0.035, 0.025);
+  };
+  const flagStake = gear => gear.put(metal, new THREE.CylinderGeometry(0.012, 0.012, 1.25, 5), 0, 0.525, 0);
+  const stripes = [new THREE.Color(0xc22424), new THREE.Color(0xe6e6e6)], STRIPE = 0.12;
+  const stand = gear => {                          // 0.96 m high, and on into the ground, as it may stand on a slope
+    for (let i = 0; i < 9; i++) gear.put(stripes[i % 2], new THREE.CylinderGeometry(0.025, 0.025, STRIPE, 8), 0, 0.96 - STRIPE * (i + 0.5), 0);
+    device(gear, 0.96);
+  };
+  const transmitter = foot => {
+    const gear = kit();
+    gear.frame();
+    foot(gear);
+    gear.frame(0.3, 0, 0.1);
+    gear.put(olive, box(0.26, 0.2, 0.18), 0, 0.01, 0);
+    gear.put(olive, box(0.272, 0.03, 0.192), 0, 0.125, 0);
+    gear.put(strap, box(0.262, 0.008, 0.182), 0, 0.107, 0);
+    for (const x of [-0.08, 0.08]) gear.put(strap, box(0.022, 0.2, 0.198), x, 0.045, 0);
+    gear.beam(strap, [-0.04, 0.14, 0], [-0.04, 0.165, 0], 0.012); gear.beam(strap, [0.04, 0.14, 0], [0.04, 0.165, 0], 0.012); gear.beam(strap, [-0.046, 0.17, 0], [0.046, 0.17, 0], 0.012);
+    if (VHF) {                                     // the mast behind the case, its cable, and the two dipoles with a gap in the middle of each
+      const top = 2.5, z = -0.12, tube = new THREE.Color(0x9da1a4);     // as high as the receiver takes it to be: SENDER in twoMetres.js
+      gear.put(new THREE.Color(0x5c5f61), new THREE.CylinderGeometry(0.01, 0.013, top + 0.25, 6), 0, (top - 0.25) / 2, z);
+      gear.beam(strap, [0, 0.03, -0.08], [0, 0.2, z + 0.014], 0.007); gear.beam(strap, [0, 0.2, z + 0.014], [0, top, z + 0.012], 0.007);
+      gear.put(strap, box(0.05, 0.05, 0.05), 0, top, z);
+      for (const turn of [0, 1, 2, 3]) {
+        const a = (turn + 0.5) * Math.PI / 2, x = Math.cos(a), out = Math.sin(a);
+        gear.beam(tube, [x * 0.02, top, z + out * 0.02], [x * 0.5, top, z + out * 0.5], 0.014);
+      }
+    }
+    return gear.merged()[0][1];
+  };
+  // Foxoring's: a low wooden stake with the device, and apart from it the transmitter, which stands on its own ground.
+  const low = () => {
+    const gear = kit();
+    gear.frame();
+    gear.put(new THREE.Color(0x5b4c38), box(0.032, 0.55, 0.032), 0, 0.075, 0);
+    device(gear, 0.35);
+    return gear.merged()[0][1];
+  };
+  const small = () => {
+    const gear = kit();
+    gear.frame();
+    gear.put(olive, box(0.13, 0.11, 0.08), 0, 0.025, 0);                 // 3 cm of it in the ground
+    gear.put(strap, box(0.136, 0.012, 0.086), 0, 0.074, 0);
+    gear.put(metal, new THREE.CylinderGeometry(0.0015, 0.0025, 0.3, 4), 0.04, 0.23, 0);
+    return gear.merged()[0][1];
+  };
+  const flagged = transmitter(flagStake), marker = FORMAT.marker ?? 'flag';
+  const foxG = marker === 'stand' ? transmitter(stand) : marker === 'stake' ? low() : flagged, smallG = marker === 'stake' && small();
   for (const p of [...foxes, beacon]) {
-    const g = new THREE.Group();
-    add(g, prismG, cloth, 0, 1.0, 0);
-    add(g, gearG, painted, 0, 0, 0);
-    add(g, wireG, steel, 0.3, 3.6, 0.1).castShadow = false;
-    g.position.set(p.x, groundAt(p.x, p.z), p.z); g.rotation.y = p.x;
+    const g = new THREE.Group(), mark = p === beacon ? 'flag' : marker, y = groundAt(p.x, p.z), turn = p.x;
+    if (mark === 'flag') add(g, prismG, cloth, 0, 1.0, 0);
+    add(g, mark === 'flag' ? flagged : foxG, painted, 0, 0, 0);
+    if (mark === 'stake') {
+      const x = 0.55, z = 0.2, c = Math.cos(turn), s = Math.sin(turn);
+      add(g, smallG, painted, x, groundAt(p.x + x * c + z * s, p.z - x * s + z * c) - y, z);
+    } else if (!VHF) add(g, wireG, steel, 0.3, 3.6, 0.1).castShadow = false;
+    g.position.set(p.x, y, p.z); g.rotation.y = turn;
     scene.add(g);
   }
 }

@@ -72,6 +72,7 @@ export function keepTest(on) {
 export const FORMATS = {
   sprint: {
     foxes: 5, worldSize: 800, slotSeconds: 12, foxFromStart: 150, foxApart: 130, foxFromBeacon: 130,
+    marker: 'stand',                   // how a fox is marked (gfx/props.js): no flag, a stand in red and white stripes (IARU S6.5). Without this line it has a flag, as the beacon has everywhere
     cabins: 3, boulders: 16, junctions: 8, links: 8, spurs: 6, streams: 3, marshes: 2, fences: 3, hills: 2, gullies: 1, stands: 3, logStacks: 4,
   },
   classic: {
@@ -89,7 +90,9 @@ export const FORMATS = {
   //  - worldSize: a guess. The smallest land on which 8 foxes that far apart have room: the shortest way round comes to some 3 km, as in ZRS (over 3.3 km for 10 foxes, straight from one to the next).
   //    IARU's 7 to 9 km for M21 are a longer way, measured otherwise, and too long to play.
   //  - foxOffTrail: a guess. Further from the trails than in the other formats, or running along them would do.
+  //  - marker: no flag, only a small transmitter and a registering device on a low stake (IARU F27.9, FT2.6). The rules do not say how well it is hidden, nor how the device looks: guesses.
   foxoring: {
+    marker: 'stake',
     foxes: 8, worldSize: 1200, slotSeconds: 0, foxFromStart: 250, foxApart: 250, foxFromBeacon: 250, foxOffTrail: [6, 45],
     // The circle on the map, in metres on the ground. IARU F23.3 asks for the orienteering maps' own circle and gives no size.
     // 75 m across (5 mm at 1:15000) is from memory, not from a source: one edition of the maps' standard is said to have 90 m. The number beside it is a guess too: the rules only ask for the circle.
