@@ -7,6 +7,7 @@ import { noise } from '../config.js';
 import { EXT, trees } from '../world.js';
 import { clock, shadowBox, shadeLight, SAMPLES } from './stage.js';
 import { follow } from './quality.js';
+import { NOOKS, nookUniforms } from './contact.js';
 
 // ── canopy map: how much of the sky the trees close off, over the whole ground ──
 const N = 512, CELL = 2 * EXT / N;
@@ -45,7 +46,7 @@ export const canopyMap = (() => {
 
 const shared = {
   uCanopy: { value: canopyMap }, uCanopyScale: { value: 1 / (2 * EXT) }, uWind: clock,
-  uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up }, uShadowHalf: shadowBox.half, uShadeLight: shadeLight,
+  uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up }, uShadowHalf: shadowBox.half, uShadeLight: shadeLight, ...nookUniforms,
 };
 
 export const MEADOW = new THREE.Color(0x5d7430);   // open ground, and the grass on it
@@ -84,9 +85,18 @@ const GUST = /* glsl */`
   // own, and without this each would lean a different way.
   vec2 windIn(mat4 m) { return vec2(dot(m[0].xz, WIND_TO), dot(m[2].xz, WIND_TO)) / length(m[0].xyz); }`;
 
+const COVER = /* glsl */`
+  uniform sampler2D uCanopy;
+  uniform float uCanopyScale;
+  float coverAt(vec2 p) { p = p * uCanopyScale + 0.5; return texture2D(uCanopy, p).r * step(abs(p.x - 0.5), 0.5) * step(abs(p.y - 0.5), 0.5); }      // how much of the sky the trees close off there`;
+
 // Add any of these to a material:
 //   canopy  'full': darker wherever trees stand over it. 'low': the same, but only its lowest few
 //           metres (a tree's own trunk and lower boughs; its top is in the sun).
+//           Both also take away sky light in the nooks (see contact.js): 'full' where the nook map says so, less the higher above
+//           its foot a point is; 'low' at its own foot.
+//   small   a tuft or a leaf, for which `canopy` is asked only at its corners: there are many of them, one behind the other.
+//   closed  GLSL for how closed in a point is besides, by its own shape: 0 (open) to 1.
 //   volume  lit as part of a rounded mass: soft light that wraps round, the far side of a leaf
 //           card a little darker instead of lit backwards. 'card' leaves out the darker far
 //           side, for a whole tree drawn on a card, and lets it be half see-through where its leaves are thin.
@@ -135,6 +145,7 @@ export function dress(material, o = {}) {
       ${GUST}
       varying vec3 vCanopyPos;
       varying float vCanopyH, vFadeD;
+      ${o.small ? `varying vec2 vSmall;\n${COVER}${NOOKS}` : ''}
       ${shader.vertexShader}`
       .replace('#include <begin_vertex>', /* glsl */`
         #include <begin_vertex>
@@ -161,10 +172,14 @@ export function dress(material, o = {}) {
           dressAt = instanceMatrix * dressAt;
           vCanopyH = dressAt.y - instanceMatrix[3].y;
         #endif
-        vCanopyPos = (modelMatrix * dressAt).xyz;`);
+        vCanopyPos = (modelMatrix * dressAt).xyz;
+        #ifndef USE_INSTANCING
+          if (modelMatrix[3].y != 0.0) vCanopyH = vCanopyPos.y - modelMatrix[3].y;      // a thing in its own place (a boulder), and not a mesh of the land
+        #endif
+        ${o.small ? 'vSmall.x = coverAt(vCanopyPos.xz); vSmall.y = nookAt(vCanopyPos.xz, vSmall.x) * exp(-4.0 * max(vCanopyH, 0.0));' : ''}`);
     let fs = /* glsl */`
-      uniform sampler2D uCanopy;
-      uniform float uCanopyScale, uShadowHalf, uShadeLight;
+      ${o.small ? 'varying vec2 vSmall;\nuniform float uNookDepth;' : COVER + NOOKS}
+      uniform float uShadowHalf, uShadeLight;
       ${fade ? 'uniform vec2 uFade;' : ''}
       uniform vec3 uShadowCentre, uShadowRight, uShadowUp;
       varying vec3 vCanopyPos;
@@ -235,11 +250,18 @@ export function dress(material, o = {}) {
         #endif`)
       .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment
         .replace('saturate( dot( geometryNormal, directLight.direction ) )', 'saturate( dot( geometryNormal, directLight.direction ) * 0.62 + 0.38 )'));
-    if (o.canopy) fs = fs.replace('#include <opaque_fragment>', /* glsl */`
+    if (o.canopy) fs = fs.replace('#include <aomap_fragment>', /* glsl */`
+      #include <aomap_fragment>
+      float cover = ${o.small ? 'vSmall.x' : 'coverAt(vCanopyPos.xz)'};
+      {
+        // Only the sky's light: whether the sun finds its way into a nook, its shadows say.
+        float open = 1.0 - ${o.canopy === 'low' ? '(1.0 - smoothstep(-0.1, 1.1, vCanopyH))' : o.small ? 'vSmall.y' : 'nookAt(vCanopyPos.xz, cover) * exp(-4.0 * max(vCanopyH, 0.0))'};
+        ${o.closed ? `open *= 1.0 - (${o.closed});` : ''}
+        open = 1.0 - uNookDepth * (1.0 - open);
+        reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open;
+      }`).replace('#include <opaque_fragment>', /* glsl */`
       #include <opaque_fragment>
       {
-        vec2 at = vCanopyPos.xz * uCanopyScale + 0.5;
-        float cover = texture2D(uCanopy, at).r * step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5);
         // Where the sun is kept off, light comes in from the sky at the side and off the ground around, most
         // of all in a wood (shadeLight in stage.js), and greens are duller. It goes by how sun and sky share
         // the light at this point, so what the sun shines on stays as it is.
@@ -247,7 +269,7 @@ export function dress(material, o = {}) {
         float inShade = uShadeLight * mix(0.1, 1.0, cover * cover) * (1.0 - smoothstep(0.0, 1.5, fromSun / max(fromSky, 0.00001)));
         gl_FragColor.rgb += reflectedLight.indirectDiffuse * vec3(0.96, 1.0, 1.1) * inShade;
         gl_FragColor.rgb = mix(gl_FragColor.rgb, dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.08, 1.0, 0.86), min(0.3 * inShade, 0.4));
-        ${o.canopy === 'low' ? 'cover *= 1.0 - smoothstep(1.5, 7.0, vCanopyH);\n        gl_FragColor.rgb *= 0.6 + 0.4 * smoothstep(-0.1, 1.1, vCanopyH);   // and its foot is dark, where it meets the ground' : ''}
+        ${o.canopy === 'low' ? 'cover *= 1.0 - smoothstep(1.5, 7.0, vCanopyH);' : ''}
         // Past the reach of the real shadows, shade stands in for them, broken by patches of sun.
         vec3 rel = vCanopyPos - uShadowCentre;
         float beyond = smoothstep(0.8, 0.98, max(abs(dot(rel, uShadowRight)), abs(dot(rel, uShadowUp))) / uShadowHalf);

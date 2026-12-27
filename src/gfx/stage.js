@@ -394,11 +394,13 @@ export function resize() {
   camera.updateProjectionMatrix();
 }
 
+export const beforeDrawing = [];                 // called for every frame once the camera is in its place: for pictures that go with where you are
 // Call after the camera has been placed for the frame.
 export function drawFrame(seconds) {
   clock.value = seconds;
   for (const far of aroundCamera) far.position.copy(camera.position);
   aimSun(camera.position);
   moveClouds(seconds);
+  for (const fn of beforeDrawing) fn();
   renderer.render(scene, camera);
 }

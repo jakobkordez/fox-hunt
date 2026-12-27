@@ -167,6 +167,9 @@ See README.md for the file map.
 - How dark the shade is, is set by `shadeLight` in `src/gfx/stage.js` (more is lighter; `ardf.stage.shadeLight.value = 0` and
   `render()` shows the shade without it). The end of `dress()` adds that much sky light, and dulls the greens, only where
   the sun is kept off: in a wood in full, in the open a tenth. Water and the receiver do not take part.
+- Nooks (less of the sky's light where things meet; never less sun): `nookDepth` in `src/gfx/contact.js` is how much the deepest loses, `ardf.finish.nooks` the same live (0 and `render()` shows the view without). On the ground
+  and what is low on it, it comes from a map of what stands within 60 m, painted again every 8 m; anything new that stands on the ground is told to it with `standing(list, how)`. Trunk feet are in `dress()` (`closed` for a shape's own
+  nooks, `small` for tufts, which ask both maps at their corners only), stream channels and brush in the ground's `soil.w`, walls and eaves in `shelter()` (`src/gfx/props.js`; a new building needs its line in `ROOFED`), crowns in the shapes' colours (`nestle()`, `src/gfx/plants.js`), so the far pictures have them too.
 - A uniform that all materials share goes through `THREE.UniformsUtils.clone`, which `stage.js` wraps:
   three.js would otherwise give each material a copy of its own.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and

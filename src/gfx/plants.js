@@ -8,6 +8,7 @@ import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge,
 import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
+import { standing } from './contact.js';
 import { dress, fadingShadow, MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
 import { follow, quality, SHARES } from './quality.js';
 
@@ -760,6 +761,42 @@ const ballAbove = geo => {
   geo.boundingSphere = top.boundingSphere;
   return geo;
 };
+// The inside of a crown is darker than its outside, and so are the undersides of its boughs: light from the sky has to come in
+// through the leaves. Worked out once for every corner of a shape, by how many leaves lie along six ways up from it, and put into its
+// colours, so that a tree's far picture has it too. Its leaves are as bright on the whole as without it; its wood only gets darker.
+const CROWN_NOOKS = 0.6;                         // how much the light differs between the open and the thick of a crown (0: not at all)
+function nestle(geo) {
+  const SIDE = 0.6, STEPS = 7, WIDE = 24, HIGH = 24, thick = new Float32Array(WIDE * WIDE * HIGH);       // leaves to a cube, SIDE metres wide
+  const { position: p, uv, color } = geo.attributes, index = geo.index.array, x = p.array, light = new Float32Array(p.count), leaf = new Uint8Array(p.count);
+  const cube = (a, b, c) => { const i = Math.floor(a / SIDE) + WIDE / 2, j = Math.floor(b / SIDE), k = Math.floor(c / SIDE) + WIDE / 2; return i < 0 || j < 0 || k < 0 || i >= WIDE || j >= HIGH || k >= WIDE ? -1 : i + WIDE * (k + WIDE * j); };
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [index[t], index[t + 1], index[t + 2]], mid = get => (uv[get](a) + uv[get](b) + uv[get](c)) / 3;
+    if ([2, 3, 4, 10].includes(Math.floor(mid('getX') * 4) + 4 * (2 - Math.floor(mid('getY') * 3)))) continue;      // bark
+    leaf[a] = leaf[b] = leaf[c] = 1;
+    const e = [0, 1, 2].map(k => x[b * 3 + k] - x[a * 3 + k]), f = [0, 1, 2].map(k => x[c * 3 + k] - x[a * 3 + k]);
+    const area = Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) / 2;
+    for (const [u, w] of [[0.17, 0.17], [0.66, 0.17], [0.17, 0.66], [0.33, 0.33]]) {
+      const i = cube(x[a * 3] + e[0] * u + f[0] * w, x[a * 3 + 1] + e[1] * u + f[1] * w, x[a * 3 + 2] + e[2] * u + f[2] * w);
+      if (i >= 0) thick[i] += area / 4 * 0.3 / (SIDE * SIDE);            // the share of the light that one cube of them takes: they lie any way round, and are full of holes
+    }
+  }
+  const ways = [[0, 1, 0], ...[0, 1, 2, 3, 4].map(k => [Math.cos(k * 1.2566) * 0.8, 0.6, Math.sin(k * 1.2566) * 0.8])];
+  let sum = 0, leaves = 0;
+  for (let v = 0; v < p.count; v++) {
+    for (const [dx, dy, dz] of ways) {
+      let taken = 0;
+      for (let s = 1; s <= STEPS; s++) { const i = cube(x[v * 3] + dx * s * SIDE, x[v * 3 + 1] + dy * s * SIDE, x[v * 3 + 2] + dz * s * SIDE); if (i >= 0) taken += thick[i]; }
+      light[v] += Math.exp(-taken) / ways.length;
+    }
+    if (leaf[v]) { sum += light[v]; leaves++; }
+  }
+  const mean = sum / Math.max(1, leaves);
+  for (let v = 0; v < p.count; v++) {
+    const k = 1 + CROWN_NOOKS * (light[v] - mean), by = leaf[v] ? k : Math.min(1, k);
+    color.setXYZ(v, color.getX(v) * by, color.getY(v) * by, color.getZ(v) * by);
+  }
+  return geo;
+}
 const nearLists = new Map(), farLists = new Map();
 export const treeCount = {};
 const kinds = new Map([FOREST, THICKET, POLES].map(lod => [lod, new Map()]));      // where the lists of a kind and shape are, without putting its name together for every tree
@@ -781,7 +818,7 @@ for (const shapes of kinds.values()) for (const [kind, ofKind] of shapes) for (c
 for (const { spec, shape, lod, list } of nearLists.values()) {
   spec.stand ??= standFor(spec);
   spec.built ??= {};
-  instances(spec.built[shape] ??= ballAbove(spec.shapes[shape]()), spec.far ? lod.detailed : foliage, list, spec.stand,
+  instances(spec.built[shape] ??= ballAbove(nestle(spec.shapes[shape]())), spec.far ? lod.detailed : foliage, list, spec.stand,
     spec.far ? { far: lod.to, exact: true, size: lod.size, shadow: lod.shadow, crowd: true, order: lod === POLES ? ORDER.poles : ORDER.trees } : { far: lod.to + 80, size: lod.size, shadow: true, crowd: true, order: ORDER.trees });
 }
 // Every far tree in a patch is one draw, whatever its shape: each copy carries the corner and size
@@ -911,6 +948,13 @@ lap('plants: trees');
     seedling: upright(0.1, 0.3, 0.05), sapling: slim(upright(0.18, 0.4, 0.05)), bush: upright(0.2, 0.42, 0.05),
     stump: upright(0.7, 1.5, 0.08), stone: upright(0.2, 0.65, 0, 0.22), longLog: lying(6.5), shortLog: lying(3.4),
   };
+  for (const kind of ['seedling', 'sapling', 'bush']) nestle(shapes[kind]);
+  const across = (it, min, max) => min + it.size * (max - min);        // how big it is, as in `how`
+  for (const [kind, k, wide] of [['seedling', it => across(it, 0.1, 0.3), 1.6], ['bush', it => across(it, 0.2, 0.42), 1.8]]) standing(lists[kind], (it, put) => put(it.x, it.z, 0.6, 1.6 * wide * k(it), 0.4 * wide * k(it)));
+  standing(lists.sapling, (it, put) => put(it.x, it.z, 0.4, 0.5, 0.05));
+  standing(lists.stump, (it, put) => { const k = across(it, 0.7, 1.5); put(it.x, it.z, 0.8, 0.6 * k, 0.33 * k); });
+  standing(lists.stone, (it, put) => { const k = across(it, 0.2, 0.65); put(it.x, it.z, 0.85, 0.15 + 0.6 * k, 0.85 * k); });
+  for (const [kind, long, thick] of [['longLog', 6.5, 0.2], ['shortLog', 3.4, 0.27]]) standing(lists[kind], (it, put) => put(it.x, it.z, 0.8, 0.45, 0, long * (0.7 + it.size * 0.7) / 2, thick * 0.8, it.turn));
   for (const [kind, list] of Object.entries(lists)) instances(shapes[kind], small, list, how[kind], { far: REACH, size: 60, shadow });
 }
 
@@ -932,7 +976,7 @@ lap('plants: under the trees');
   g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, k) => k % 3 === 1 ? 1 : 0), 3));   // lit like the ground
   g.setIndex(idx);
-  instances(g, dress(new THREE.MeshLambertMaterial({ map: fernFrond, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }), { canopy: 'full', reach: 'fern', key: 'fern' }), ferns, (f, d, tint) => {
+  instances(g, dress(new THREE.MeshLambertMaterial({ map: fernFrond, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }), { canopy: 'full', small: true, reach: 'fern', key: 'fern' }), ferns, (f, d, tint) => {
     d.position.set(f.x, groundAt(f.x, f.z), f.z); d.rotation.y = f.rot; d.scale.setScalar(f.k * 0.95);
     tint.setHSL(0.24 + (f.k % 0.1) * 0.4, 0.3, 0.62 + (f.rot % 1) * 0.25);
     return true;
@@ -1010,6 +1054,8 @@ const moundGeo = (() => {
 // its own colours and not the tuft's.
 const STAND = 0, FLOWERS_UP = 1, LEAVES = 2, ON_GROUND = 3, LATE = 4;
 const kindOf = (first, second = first, lies = STAND) => [MEADOW_TILES[first] * 4, MEADOW_TILES[second] * 4, lies * 4];
+// How closed in a point of the brush is, by where on its picture it is: a bush is dark at its foot and inside, light at its top. The low sprays lie outside.
+const BRUSH_CLOSED = 'vMapUv.y < 0.335 ? 0.25 : 0.7 * (1.0 - smoothstep(0.34, 0.85, vMapUv.y))';
 function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low = false, part = undefined, grid = 1) {
   const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide });
   m.userData.tuft = { uFrom: { value: from }, uTo: { value: to }, uWide: { value: 1 }, uGrid: { value: grid } };
@@ -1055,7 +1101,7 @@ function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low =
         #endif
       #endif`);
   };
-  return dress(m, { canopy: 'full', patchy, fadeOut: dissolve, leaves: low || !!part, smooth: true, part, key: 'tuft' + low });
+  return dress(m, { canopy: 'full', small: true, patchy, fadeOut: dissolve, leaves: low || !!part, smooth: true, part, closed: part && BRUSH_CLOSED, key: 'tuft' + low });
 }
 
 // Sedge stands in the marshes all the time; there is not much of it.

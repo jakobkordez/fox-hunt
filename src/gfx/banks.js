@@ -74,7 +74,7 @@ const shape = (() => {
   for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);      // lit like the ground under it
   return g;
 })();
-const material = dress(new THREE.MeshLambertMaterial({ map: bankPlants, alphaTest: 0.4, side: THREE.DoubleSide }), { canopy: 'full', smooth: true, fadeOut: FADE, reach: 'fern', key: 'bank' });
+const material = dress(new THREE.MeshLambertMaterial({ map: bankPlants, alphaTest: 0.4, side: THREE.DoubleSide }), { canopy: 'full', small: true, smooth: true, fadeOut: FADE, reach: 'fern', key: 'bank' });
 const dressed = material.onBeforeCompile;
 material.onBeforeCompile = (shader, renderer) => {
   dressed(shader, renderer);

@@ -29,7 +29,7 @@ const withShader = (material, edit) => { const dressed = material.onBeforeCompil
 const woody = (fade, key) => dress(new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true }), { canopy: 'full', fadeOut: fade, key });
 WOOD.material = woody(WOOD.fade, 'branch');
 SMALL.material = withShader(woody(SMALL.fade, 'small things'), text => 'attribute float shape, wanted;\n' + text.replace('#include <project_vertex>', 'if (shape != wanted) transformed *= 0.0;\n#include <project_vertex>'));
-CARDS.material = withShader(dress(new THREE.MeshLambertMaterial({ map: floorScatter, alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { canopy: 'full', smooth: true, fadeOut: CARDS.fade, key: 'litter' }),
+CARDS.material = withShader(dress(new THREE.MeshLambertMaterial({ map: floorScatter, alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { canopy: 'full', small: true, smooth: true, fadeOut: CARDS.fade, key: 'litter' }),
   text => 'attribute float wanted;\n' + text.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = (vec2(mod(wanted, 2.0), wanted < 2.0 ? 1.0 : 0.0) + uv) * 0.5;'));
 {                                                // where a leaf ends, the picture runs into the black of its empty parts: give most of the light back, or each has a dark outline
   const before = CARDS.material.onBeforeCompile;

@@ -11,6 +11,7 @@ import { scene } from './stage.js';
 import { rockMap } from './textures.js';
 import { dress } from './shading.js';
 import { weather } from './props.js';
+import { standing } from './contact.js';
 import { instances } from './instancing.js';
 
 const r = mulberry32((seed ^ 0x57ea3b0d) >>> 0);
@@ -81,6 +82,7 @@ for (const c of crossings) if (c.kind === 'ford') {
     stones.push({ x, y: water + 0.07 - size * 0.4, z, sx: size, sy: size * 0.82, sz: size * (0.8 + r() * 0.25), turn: r() * 6.283, tip: 0, moss: 0, wet: false });
   }
 }
+standing(stones, (s, put) => put(s.x, s.z, 0.6, 0.08 + 0.8 * s.sx, 0.8 * s.sx));
 instances(lump, rock, stones, (s, d, tint) => {
   d.position.set(s.x, s.y, s.z); d.rotation.set(s.tip, s.turn, s.tip * 0.6); d.scale.set(s.sx, s.sy, s.sz);
   tint.copy(s.wet ? WET : GREY).lerp(MOSSY, s.moss * 0.7).multiplyScalar(0.85 + (s.turn % 1) * 0.3);

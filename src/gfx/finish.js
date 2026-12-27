@@ -18,10 +18,11 @@
 import * as THREE from 'three';
 import { renderer, camera, SUN_DIR } from './stage.js';
 import { quality } from './quality.js';
+import { nookDepth } from './contact.js';
 
 const SCALE = 0.25, TAPS = 14, REACH = 0.62, STRENGTH = 0.26;
 // How much glow and how much grading, from 0 (none). They can be changed while the game runs.
-export const FINISH = { glow: 0.6, grade: 1 };
+export const FINISH = { glow: 0.6, grade: 1, get nooks() { return nookDepth.value; }, set nooks(v) { nookDepth.value = v; } };      // `nooks`: see contact.js
 
 const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)));
 quad.frustumCulled = false;
