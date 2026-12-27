@@ -87,7 +87,7 @@ export const gustAt = (x, z, t) => {
   const k = Math.max(0, Math.min(1, (v - 0.15) / 1.15));
   return k * k * (3 - 2 * k);
 };
-const GUST = /* glsl */`
+export const GUST = /* glsl */`
   const vec2 WIND_TO = vec2(0.834, 0.552);
   float gustAt(vec2 p) {
     return smoothstep(0.15, 1.3, sin(dot(p, vec2(0.050, 0.033)) - uWind * 0.50) + 0.7 * sin(dot(p, vec2(0.021, -0.062)) - uWind * 0.31 + 1.3) + 0.25 * sin(dot(p, vec2(0.13, 0.07)) - uWind * 1.3));
@@ -120,12 +120,12 @@ const COVER = /* glsl */`
 //           only from nearer by, since its leaves are small and it has to stay dense.
 //   smooth  only the smoothed cut edges of `leaves`, for blades that are looked down on.
 //   sway    bends with the wind, more the higher up it is.
-//   fadeOut [distance, band]: dissolves away across `band` metres centred on `distance` from the camera,
-//           a pixel at a time.
+//   fadeOut [distance, band]: dissolves away across `band` metres centred on `distance` from the camera, each copy
+//           in a stretch of the band of its own (TURNS), and in steps of the antialiasing's samples: with four of them it
+//           is a quarter fainter at each step, all over, with no pattern of dots. With fewer than four it shrinks to nothing instead.
 //   fadeOut / fadeIn with `patch`: a pair that swaps two versions of a thing unseen (it needs `leaves`). The
 //           distance is to the middle of the `patch`-metre square the thing stands in (the same squares
-//           instances() draws by). At the lower levels its nearest copies change some 20 m from you, where
-//           leaving out pixels shows as a dotted screen: these come and go in steps of the antialiasing's samples.
+//           instances() draws by). First the one comes in and then the other goes, in the same steps.
 //   patchy  drifts between lush and dry over tens of metres, the same way on everything that has it.
 //   reach   the name of a distance in quality.js (`reach`) that the fade shrinks with at the lower
 //           quality levels. instances() draws the patches of such a material by the same distance.
@@ -141,13 +141,14 @@ function liveFade([distance, band], reach) {
   if (reach) follow(q => uniform.value.set((distance - band / 2) * q.reach[reach], band * q.reach[reach]));
   return uniform;
 }
-const TURNS = 0.3;                                 // the share of the band in which one copy of a `patch` pair changes over: while it does, both versions are drawn
+const TURNS = 0.3;                                 // the share of the band in which one copy of anything that fades comes or goes: of a `patch` pair, both versions are drawn while it does
 const turned = (gone, root) => `clamp((${gone} - fract(sin(dot(${root}, vec2(12.9898, 78.233))) * 43758.5453) * ${(1 - TURNS).toFixed(2)}) / ${TURNS.toFixed(2)}, 0.0, 1.0)`;     // how far a copy at `root` has come with that, 0 to 1
 export const UNDERSIDE = '0.6 * (1.0 - smoothstep(-0.8, 0.15, inverseTransformDirection(normal, viewMatrix).y))';
 export function dress(material, o = {}) {
   const before = material.onBeforeCompile;
-  if (o.leaves || o.smooth) material.alphaToCoverage = true;
-  const fade = o.fadeOut ?? o.fadeIn, uFade = fade && liveFade(fade, o.reach), uPatch = { value: o.patch }, uThrough = { value: o.through };
+  const fade = o.fadeOut ?? o.fadeIn;
+  if (o.leaves || o.smooth || fade) material.alphaToCoverage = true;
+  const uFade = fade && liveFade(fade, o.reach), uPatch = { value: o.patch }, uThrough = { value: o.through };
   if (o.fadeOut && !o.patch) material.userData.gone = fade[0] + fade[1] / 2;        // each copy is gone at this distance from you, at full reach
   if (o.reach) material.userData.reach = { name: o.reach, end: o.fadeIn ? 'near' : 'far' };
   material.onBeforeCompile = (shader, renderer) => {
@@ -184,7 +185,11 @@ export function dress(material, o = {}) {
             // shape goes: there is no gap to see through. Each tree has its own stretch of the band for it.
             float changed = ${turned('(vFadeD - uFade.x) / uFade.y', 'dressRoot.xz')};
             vFadeD = floor(min(1.0, ${o.fadeOut ? '2.0 - 2.0 * changed' : '2.0 * changed'}) * ${SAMPLES}.0 + 0.5) / ${SAMPLES}.0;
-            if (vFadeD <= 0.0) transformed *= 0.0;` : o.fadeOut ? 'if (vFadeD > uFade.x + uFade.y) transformed *= 0.0;' : ''}
+            if (vFadeD <= 0.0) transformed *= 0.0;` : o.fadeOut ? /* glsl */`
+            // It thins out in the same steps, or shrinks where the antialiasing has too few of them: each copy in its own stretch of the band.
+            float stays = 1.0 - ${turned('(vFadeD - uFade.x) / uFade.y', 'dressRoot.xz')};
+            ${SAMPLES < 4 ? 'vFadeD = 1.0; transformed *= stays;' : `vFadeD = floor(stays * ${SAMPLES}.0 + 0.5) / ${SAMPLES}.0;
+            if (vFadeD <= 0.0) transformed *= 0.0;`}` : ''}
         #endif`)
       .replace('#include <project_vertex>', /* glsl */`
         #include <project_vertex>
@@ -206,7 +211,7 @@ export function dress(material, o = {}) {
         ${o.volume === 'card' ? /* glsl */`
         // A picture takes no shadows. Where the shapes have them, and a crown keeps the sun off most of its own leaves, it lets less through.
         vec3 fromMiddle = vCanopyPos - uShadowCentre;
-        vThrough *= lets * mix(0.45, 1.0, smoothstep(0.8, 0.98, max(abs(dot(fromMiddle, uShadowRight)), abs(dot(fromMiddle, uShadowUp))) / uShadowHalf));` : o.part === true ? /* glsl */`
+        vThrough *= lets.x * mix(0.45, 1.0, smoothstep(0.8, 0.98, max(abs(dot(fromMiddle, uShadowRight)), abs(dot(fromMiddle, uShadowUp))) / uShadowHalf));` : o.part === true ? /* glsl */`
         vec2 leafTile = floor(vMapUv * vec2(4.0, 3.0));      // rows count from the bottom
         vThrough *= (leafTile.y > 1.5 ? ${tileRow(0)} : leafTile.y > 0.5 ? ${tileRow(1)} : ${tileRow(2)})[int(leafTile.x)];` : ''}
         vThrough *= mix(${DEEP_SHARE.toFixed(2)}, 1.0, ${o.volume || o.part ? 'smoothstep(-0.7, 0.5, dot(normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz), SUN_AT))' : 'smoothstep(0.0, 0.3, vCanopyH)'});` : ''}`);
@@ -214,7 +219,6 @@ export function dress(material, o = {}) {
       uniform float uNooks;
       ${o.small ? 'varying vec2 vSmall;' : COVER + NOOKS}
       uniform float uShadowHalf, uShadeLight;
-      ${fade ? 'uniform vec2 uFade;' : ''}
       uniform vec3 uShadowCentre, uShadowRight, uShadowUp;
       varying vec3 vCanopyPos;
       varying float vCanopyH, vFadeD;
@@ -231,14 +235,7 @@ export function dress(material, o = {}) {
         return mix(vec3(0.9, 1.0, 0.88), vec3(1.2, 1.07, 0.72), dry) * (0.88 + 0.24 * dressNoise(p * 0.55 + 5.0));
       }
       ${shader.fragmentShader}`;
-    if (fade && !o.patch) fs = fs.replace('#include <clipping_planes_fragment>', /* glsl */`
-      #include <clipping_planes_fragment>
-      {
-        float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        float gone = (vFadeD - uFade.x) / uFade.y;
-        if (gone > dither) discard;
-      }`);
-    if (o.patch && o.fadeOut) fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
+    if (o.fadeOut) fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
       #include <alphatest_fragment>
       diffuseColor.a *= vFadeD;`);
     if (o.patchy) fs = fs.replace('#include <color_fragment>', /* glsl */`
@@ -330,7 +327,7 @@ export function fadingShadow(map, alphaTest, fade, reach, patch = 0) {
       #include <begin_vertex>
       vec2 root = instanceMatrix[3].xz;
       vGone = (distance(uPatch > 0.0 ? (floor(root / uPatch) + 0.5) * uPatch : root, uShadowCentre.xz) - uFade.x) / uFade.y;
-      if (uPatch > 0.0) vGone = ${turned('vGone', 'root')};
+      vGone = ${turned('vGone', 'root')};
       if (vGone >= 1.0) transformed *= 0.0;`);
     shader.fragmentShader = 'varying float vGone;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', /* glsl */`
       #include <clipping_planes_fragment>

@@ -6,9 +6,9 @@ import * as nodeModule from 'node:module';
 
 const THREE_URL = import.meta.resolve('three');
 const STAND_INS = {
-  './stage.js': `import { Scene, PerspectiveCamera } from '${THREE_URL}'; export const scene = new Scene(), camera = new PerspectiveCamera();`,
+  './stage.js': `import { Scene, PerspectiveCamera } from '${THREE_URL}'; export const scene = new Scene(), camera = new PerspectiveCamera(), SKY_GLSL = '', skyUniforms = {};`,
   './quality.js': 'export const follow = () => {};',
-  './shading.js': `import { Color } from '${THREE_URL}'; export const MEADOW = new Color(), canopyMap = null, dress = () => {}, meadowTint = () => {}, meadowAt = () => 0, tawnyAt = () => 0;`,
+  './shading.js': `import { Color } from '${THREE_URL}'; export const MEADOW = new Color(), canopyMap = null, GUST = '', dress = () => {}, meadowTint = () => {}, meadowAt = () => 0, tawnyAt = () => 0;`,
   './textures.js': 'export const ' + ['groundNormal', 'turfDetail', 'forestSoil', 'waterNormal', 'trailSurface', 'trailBumps', 'foamMap', 'pebbleMap'].map(name => `${name} = null`).join(', ') + ';',
 };
 const urlOf = name => 'data:text/javascript,' + encodeURIComponent(STAND_INS[name]);

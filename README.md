@@ -62,6 +62,7 @@ without them gets a screen that says so, with the address to open on a computer,
 | Mouse wheel, Q E | gain: up when the tone is faint, down as you get close |
 | B | listen to the foxes or to the finish beacon |
 | Space, Z | draw a bearing, undo the last one |
+| Delete or Backspace | rub out any bearing: click it on the big map |
 | 1 to 5 | Simulation: number the line being placed, or the last one, for its fox (again takes it off) |
 | B, right mouse | Simulation, while a line is being placed: B marks it for the beacon, a right-click on a line rubs it out |
 | Tab | big map |

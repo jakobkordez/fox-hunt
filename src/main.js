@@ -8,7 +8,7 @@ import { quality } from './gfx/quality.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock, pathsHere } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
-import { canvas, resize, render, renderStats, reportShaders, stage, life } from './scene.js';
+import { canvas, resize, render, renderStats, reportShaders, arrange, firstShaders, countReady, cardDone, drawReady, stage, life } from './scene.js';
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
@@ -35,11 +35,20 @@ function plotBearing() {
       color: S.channel === 'beacon' ? COURSE_COLOR : FOX_COLORS[activeFox().index] });
   } else {
     // Simulation: the compass gives the direction, the runner has to say where they are.
-    S.placing = { yaw: player.yaw, color: PENCIL }; S.ghost = null;
-    document.body.classList.add('placing');
-    setMapLarge(true);
-    if (document.pointerLockElement === canvas) giveMouseBack();
+    openForCursor({ yaw: player.yaw, color: PENCIL });
   }
+}
+// Both modes: the big map with a cursor that only rubs lines out. The same key closes it. A line being placed is left alone: there a right-click rubs out.
+function rubOut() {
+  if (S.state !== 'running') return;
+  if (S.placing) { if (S.placing.rubs) endPlacing(true); return; }
+  if (bearings.length) openForCursor({ rubs: true }); else showToast('No lines to rub out', true);
+}
+function openForCursor(placing) {
+  S.placing = placing; S.ghost = null;
+  document.body.classList.add('placing');
+  setMapLarge(true);
+  if (document.pointerLockElement === canvas) giveMouseBack();
 }
 function endPlacing(relock) {
   S.placing = null; S.ghost = null;
@@ -49,6 +58,7 @@ function endPlacing(relock) {
 }
 // Simulation: the player says whom a line is for, the one being placed or else the last one. The same key again takes it back.
 function nameLine(color) {
+  if (S.placing?.rubs) return;
   const other = line => line.color === color ? PENCIL : color;
   if (S.placing) { S.placing = { ...S.placing, color: other(S.placing) }; return; }        // the map shows it
   const last = bearings.at(-1);
@@ -60,9 +70,11 @@ mapEl.addEventListener('mousemove', e => { if (S.placing) S.ghost = mapToWorld(e
 mapEl.addEventListener('mousedown', e => {
   if (!S.placing) return;
   e.preventDefault();
-  const p = mapToWorld(e), line = e.button === 2 && lineAt(p);
+  const { rubs } = S.placing;
+  if (rubs && e.button !== 0 && e.button !== 2) return;
+  const p = mapToWorld(e), line = (rubs || e.button === 2) && lineAt(p);
   if (line) { bearings.splice(bearings.indexOf(line), 1); return; }           // rubbed out, and the map stays for the next
-  if (e.button === 0) bearings.push({ x: p.x, z: p.z, ...S.placing });
+  if (e.button === 0 && !rubs) bearings.push({ x: p.x, z: p.z, ...S.placing });
   endPlacing(true);
 });
 
@@ -71,9 +83,9 @@ const NOT_IN_LESSON = { KeyR: 'No new course in the lesson · Esc to leave it', 
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement && e.target.type === 'text' && e.code !== 'Escape') return;    // typing a course number
   const running = S.state === 'running';
-  // While running, Tab and Space belong to the game. This has to cover the repeats of a held key
+  // While running, Tab, Space and Backspace belong to the game. This has to cover the repeats of a held key
   // too, or the browser moves keyboard focus off the page on the first repeat.
-  if (running && (e.code === 'Tab' || e.code === 'Space')) e.preventDefault();
+  if (running && ['Tab', 'Space', 'Backspace'].includes(e.code)) e.preventDefault();
   if (!running && (e.ctrlKey || e.metaKey || e.altKey)) return;      // in a menu, Ctrl+V and the like are the browser's
   if (e.repeat) { if (running && e.code === 'KeyQ') setGain(-CFG.gainStep); if (running && e.code === 'KeyE') setGain(CFG.gainStep); return; }
   keys.add(e.code);
@@ -87,10 +99,11 @@ addEventListener('keydown', e => {
     case 'KeyE': if (running) setGain(CFG.gainStep); break;
     case 'KeyF': if (running && VHF) setPitch(!S.pitch); break;      // on 80 m it is held: a sense button (update)
     case 'KeyB':                                   // while a line is being placed it is that line's B
-      if (S.placing) nameLine(COURSE_COLOR); else if (running) S.channel = S.channel === 'foxes' ? 'beacon' : 'foxes';
+      if (S.placing && !S.placing.rubs) nameLine(COURSE_COLOR); else if (running) S.channel = S.channel === 'foxes' ? 'beacon' : 'foxes';
       break;
     case 'Space': plotBearing(); break;
     case 'KeyZ': if (running) bearings.pop(); break;
+    case 'Delete': case 'Backspace': rubOut(); break;      // a small keyboard may have only one of them
     case 'Tab':                                    // open and close the big map
       if (!running) { if (routeKey()) e.preventDefault(); break; }
       if (S.placing) endPlacing(true); else setMapLarge(!mapIsLarge());
@@ -392,6 +405,7 @@ function update(dt) {
   if (LESSON ? teach(dt) : Math.hypot(finish.x - player.x, finish.z - player.z) < CFG.finishRadius) { finishRace(); return; }
 
   if (!LESSON) tellFinish();
+  menu.leadFromHere();                             // in test mode
   tellLook();
   run.saveNowAndThen();
   const rx = receiverLevel();
@@ -401,27 +415,50 @@ function update(dt) {
 
 addEventListener('resize', resize); resize();
 
-let last = performance.now(), frameCount = 0;
+let last = performance.now(), frameCount = 0, onScreen = false;                // onScreen: the first picture is
 function frame(now) {
   requestAnimationFrame(frame);
   const gap = now - last, dt = Math.min(0.05, gap / 1000); last = now;
   if (S.state === 'running') { quality.feed(gap); update(dt); }
   const drawn = frameCount ? 0 : performance.now();
+  if (onScreen) drawReady(1);
   render();
-  if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); setTimeout(reportShaders, 3000); ready(); countVisit(); findSlopes(); }
-  if (S.placing || ++frameCount % 3 === 0) drawMap();   // at most 20 Hz, and only when something on it has changed
+  if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); setTimeout(reportShaders, 3000); cardDone(true); whenDrawn(); countVisit(); }
+  if (S.placing || ++frameCount % 3 === 0 && onScreen) drawMap();   // at most 20 Hz, and only when something on it has changed
   drawCompass();
 }
-requestAnimationFrame(frame);
+
+// The first frame waits until the shaders it needs are built, and the loading screen counts them: a frame sooner would hold up the whole
+// page. A race that is already on (only a script can start one here) does not wait, nor does anyone wait for ever.
+const waitedFrom = performance.now(), count = document.createElement('span');
+count.setAttribute('aria-hidden', 'true');           // a screen reader would say every number
+arrange();
+const needed = firstShaders();
+function whenBuilt() {
+  const built = countReady(needed), says = `${built} of ${needed.length}`;
+  if (built < needed.length && S.state !== 'running' && performance.now() - waitedFrom < 30000) {
+    if (!count.isConnected) $('loadStage').replaceChildren('Letting in the light: ', count);
+    if (count.textContent !== says) count.textContent = says;
+    drawReady(3);
+    setTimeout(whenBuilt, 5);
+    return;
+  }
+  lap('shaders built');
+  last = performance.now();
+  requestAnimationFrame(frame);
+  setTimeout(ready, 1500);
+}
+// The loading screen goes when the graphics card is through with the first picture, not when it has been handed over.
+function whenDrawn() { if (cardDone()) { onScreen = true; lap('first frame: on the screen'); ready(); findSlopes(); } else setTimeout(whenDrawn, 5); }
 // On 2 m the hillsides that reflect each fox are looked for once the first picture is up, a little between one and the next. Whoever needs one sooner finds it at once.
 function findSlopes() { if (VHF) inSlices(prepare()).then(() => lap('2 m: reflecting slopes found')); }
 
 // The start screen, or the pause screen of a run taken up again, comes up with the first picture. A page nobody is looking at has no frames, so there it does not wait for one.
 function ready() { if (['menu', 'paused'].includes(S.state) && screen() === 'loading') showScreen(S.state); }
-setTimeout(ready, 500);
 
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, quality, get quickest() { return menu.quickest; }, run: { save: run.save, saved: run.saved, clear: run.clear }, receiverLevel, activeFox, paths: pathsHere, surfaceAt, drawCompass, drawMap };
+window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, quality, get quickest() { return menu.quickest; }, get ahead() { return menu.ahead; }, run: { save: run.save, saved: run.saved, clear: run.clear }, receiverLevel, activeFox, paths: pathsHere, surfaceAt, drawCompass, drawMap };
 
 import { lap, laps } from './config.js';
 lap('start');
+whenBuilt();

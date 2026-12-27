@@ -2,9 +2,9 @@
 
 import * as THREE from 'three';
 import { rng, noise } from '../config.js';
-import { GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, POOL, CHANNEL } from '../world.js';
-import { scene, camera } from './stage.js';
-import { dress, MEADOW, meadowAt, meadowTint, tawnyAt, canopyMap } from './shading.js';
+import { trees, GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, poolAt, POOL, CHANNEL } from '../world.js';
+import { scene, camera, SKY_GLSL, skyUniforms } from './stage.js';
+import { dress, MEADOW, meadowAt, meadowTint, tawnyAt, canopyMap, GUST } from './shading.js';
 import { follow } from './quality.js';
 import { groundNormal, turfDetail, forestSoil, waterNormal, trailSurface, trailBumps, foamMap, pebbleMap } from './textures.js';
 
@@ -348,10 +348,76 @@ lap('terrain: land beyond');
 const flat = { vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true };
 
 // Water, of the streams and of the marsh pools. From above you see into it, the less the deeper it
-// is; at a low angle it mirrors what stands round it: the sky, but the dark green-brown of the wood
-// where trees stand over it or beyond it (the canopy map) and near the horizon, and less light under a cloud. Ripples run
-// down a stream in two layers; on a pool two faint ones cross. Where a stream falls faster, and
-// where it comes out of a drain, it breaks white.
+// is; the lower you look along it, the more it is a mirror (MIRROR), which bends with its ripples. Nothing is drawn
+// twice for that: each point follows its mirrored line of sight over the land (`mirrored` below), and shows the wood or the slope that
+// this meets, or else the sky, by the sky's own function, clouds and all. Only the land and the trees are known there: rushes, tufts,
+// stones and buildings have no mirror image. Ripples run down a stream in two layers; on a pool two faint ones cross, and
+// come and go with the gusts. Where a stream falls faster, and where it comes out of a drain, it breaks white.
+const MIRROR = { steep: 0.02, power: 4.2 };       // the share of the light it throws back, seen from straight above, and how soon that grows to all of it at a low angle (5 is clear, flat water; ripples hide some of it)
+const RIPPLES = { calm: 0.12, gust: 0.45, trees: 0.6 };      // on a pool: how strong they are in still air, what a gust adds, and how much of them trees overhead keep away
+const GLITTER = { most: 1.6, share: 0.55, fine: 0.45, tight: 1600 };        // the sun on the ripples: the brightest a spark can be, how much of the sun's light goes into one, how strong the finest ripples are, which only the sun shows, and how small each spark is
+const FIRST = 2.5;                                // metres from the water to the first place where the mirrored line of sight is held against the land; how many follow is `mirror` in quality.js
+
+// How high the land stands, trees and all: metres above the sea, and whether that is a crown (1) or the ground (0). Crowns are
+// put in one by one, so that the mirrored line of the trees goes up and down as the real one does.
+const skyline = (() => {
+  if (!canopyMap || !pools.length && !streams.length) return null;
+  const N = 512, CELL = 2 * EXT / N, tops = new Float32Array(N * N), wood = new Float32Array(N * N), at = i => (i + 0.5) * CELL - EXT;
+  for (let z = 0, i = 0; z < N; z++) for (let x = 0; x < N; x++, i++) tops[i] = groundAt(at(x), at(z));
+  const ground = tops.slice();
+  // The brush of a thicket near the water: about as tall as brushAt() in plants.js makes it
+  const near = new Uint8Array(N * N), mark = (p, r) => {
+    const x1 = Math.min(N - 1, Math.floor((p.x + r + EXT) / CELL)), z1 = Math.min(N - 1, Math.floor((p.z + r + EXT) / CELL)), x0 = Math.max(0, Math.floor((p.x - r + EXT) / CELL));
+    for (let z = Math.max(0, Math.floor((p.z - r + EXT) / CELL)); z <= z1; z++) near.fill(1, z * N + x0, z * N + x1 + 1);
+  };
+  for (const p of pools) mark(p, 24);
+  for (const pts of streams) for (let i = 0; i < pts.length; i += 6) mark(pts[i], 12);
+  for (let z = 0, i = 0; z < N; z++) for (let x = 0; x < N; x++, i++) if (near[i] && vegClass(at(x), at(z)) === 2 && !(streamDist(at(x), at(z)) < 2.2) && !poolAt(at(x), at(z))) {
+    tops[i] += 0.85 + 2.1 * THREE.MathUtils.smoothstep(noise(at(x) / 4.5 + 210, at(z) / 4.5 + 270), 0.3, 0.72); wood[i] = 1;
+  }
+  for (const t of trees) {
+    const r = Math.max(CELL / 2, (t.cls === 2 ? 4.4 : t.pole ? 1.3 : 3.3) * t.k), high = 10.5 * t.k * (0.88 + t.sat * 0.28);
+    const x0 = Math.max(0, Math.floor((t.x - r + EXT) / CELL)), x1 = Math.min(N - 1, Math.floor((t.x + r + EXT) / CELL)), z0 = Math.max(0, Math.floor((t.z - r + EXT) / CELL)), z1 = Math.min(N - 1, Math.floor((t.z + r + EXT) / CELL));
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      const out = Math.hypot(at(x) - t.x, at(z) - t.z) / r, i = z * N + x;
+      if (out > 1.2) continue;
+      tops[i] = Math.max(tops[i], ground[i] + high * (1 - 0.55 * out)); wood[i] = 1;
+    }
+  }
+  const data = new Uint16Array(2 * N * N);
+  for (let i = 0; i < N * N; i++) { data[2 * i] = THREE.DataUtils.toHalfFloat(tops[i]); data[2 * i + 1] = THREE.DataUtils.toHalfFloat(wood[i]); }
+  const map = new THREE.DataTexture(data, N, N, THREE.RGFormat, THREE.HalfFloatType);
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+})();
+lap('terrain: skyline for the water');
+const uSkyline = { value: skyline }, uMirror = { value: new THREE.Vector3() };
+follow(({ mirror }) => { uMirror.value.fromArray(mirror); });
+const MIRRORED = /* glsl */`
+  uniform sampler2D uSkyline;
+  uniform vec3 uMirror;
+  // What is seen from 'from' in the direction 'd', which goes up: by what it meets first on its way
+  vec3 mirrored(vec3 from, vec3 d, float sunlight, float cloudy) {
+    float along = max(length(d.xz), 0.001), climb = d.y / along, far = ${FIRST.toFixed(2)}, seen = 0.0;
+    vec2 dir = d.xz / along;
+    vec3 land = vec3(0.0), haze = hazeTowards(d);
+    float facing = 0.5 - 0.5 * dot(dir, normalize(sunDir.xz));                     // 1: you see the side the sun shines on
+    vec3 crowns = mix(vec3(0.04, 0.056, 0.022), vec3(0.095, 0.13, 0.045), facing) * sunlight, slope = vec3(0.1, 0.14, 0.04) * sunlight;
+    for (int i = 0; i < int(uMirror.y); i++) {
+      vec2 top = texture2D(uSkyline, (from.xz + dir * far) * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).rg;
+      float part = (1.0 - seen) * smoothstep(0.0, 0.35 + 0.05 * far, top.x - from.y - climb * far);
+      land += part * mix(mix(slope, crowns, top.y), haze * 0.45, 0.86 * (1.0 - exp(-far * far * 1.7e-5 - far * 0.003)));
+      seen += part;
+      if (seen > 0.98) return land / seen;
+      far *= uMirror.z;
+    }
+    vec3 sky = skyAt(d, 0.0, uMirror.x * cloudy).rgb;
+    // the hills on the horizon, pale with haze
+    sky = mix(sky, mix(haze, vec3(0.05, 0.085, 0.07), 0.45), 1.0 - smoothstep(0.03, 0.09, climb));
+    sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.5, 0.2))), 0.2);                       // brown water dulls the blue of it a little
+    return land + (1.0 - seen) * sky;
+  }`;
 const flow = { value: 0 }, uCanopy = { value: canopyMap }, uFoam = { value: foamMap }, uPebbles = { value: pebbleMap };
 function water(running) {
   const m = new THREE.MeshStandardMaterial({
@@ -361,13 +427,17 @@ function water(running) {
   });
   m.customProgramCacheKey = () => 'water' + running;
   m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { uFlow: flow, uCanopy, uFoam, uPebbles });
-    shader.vertexShader = 'attribute vec4 water;\nvarying vec4 vBody;\nvarying vec2 vWater, vOver;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBody = water; vWater = uv; vOver = position.xz;');
-    shader.fragmentShader = 'uniform float uFlow;\nuniform sampler2D uCanopy, uFoam, uPebbles;\nvarying vec4 vBody;                            // how deep it is (1: as deep as a stream gets), how white, how stony its bed, how near a pool (see `still`)\nvarying vec2 vWater, vOver;\n' + shader.fragmentShader
-      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', running ? /* glsl */`
+    Object.assign(shader.uniforms, { uFlow: flow, uWind: flow, uCanopy, uFoam, uPebbles, uSkyline, uMirror }, skyUniforms);
+    shader.vertexShader = 'attribute vec4 water;\nvarying vec4 vBody;\nvarying vec2 vWater, vOver, vAir;\nuniform float uWind;\n' + GUST + '\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBody = water; vWater = uv; vOver = position.xz; vAir = vec2(position.y, gustAt(position.xz));');
+    shader.fragmentShader = 'uniform float uFlow;\nuniform sampler2D uCanopy, uFoam, uPebbles;\nvarying vec4 vBody;                            // how deep it is (1: as deep as a stream gets), how white, how stony its bed, how near a pool (see `still`)\nvarying vec2 vWater, vOver, vAir;                // vAir: the height of the water, and the wind over it\n' + shader.fragmentShader
+      .replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + SKY_GLSL + MIRRORED)
+      .replace('#include <normal_fragment_maps>', `float over = texture2D(uCanopy, vOver * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).r;       // how much of the sky the trees close off
+        ` + THREE.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', running ? /* glsl */`
         vec3 mapN = texture2D(normalMap, vWater * vec2(1.0, 0.55) + vec2(0.0, -uFlow * 0.3)).xyz + texture2D(normalMap, vWater * vec2(2.3, 1.2) + vec2(0.37, -uFlow * 0.52)).xyz - 1.0;
         mapN.xy *= 1.0 - 0.66 * min(vBody.w, 1.0);                          // and they die down before a pool` : /* glsl */`
-        vec3 mapN = texture2D(normalMap, vWater * 0.8 + vec2(0.021, 0.013) * uFlow).xyz + texture2D(normalMap, vWater.yx * 1.5 + vec2(-0.017, 0.026) * uFlow).xyz - 1.0;`) + /* glsl */`
+        vec3 mapN = texture2D(normalMap, vWater * 0.8 + vec2(0.021, 0.013) * uFlow).xyz + texture2D(normalMap, vWater.yx * 1.5 + vec2(-0.017, 0.026) * uFlow).xyz - 1.0;
+        mapN.xy *= (${RIPPLES.calm.toFixed(2)} + ${RIPPLES.gust.toFixed(2)} * vAir.y) * (1.0 - ${RIPPLES.trees.toFixed(2)} * over);`) + /* glsl */`
+        float surface = 1.0;                                                  // how much of a mirror there is at all: none at the water's edge, nor on foam
         float film = 1.0;                                                     // 0 where it is no water but the wet margin of the bank
         {
           float down = abs(dot(normalize(vViewPosition), normal));          // 1 looking straight down into it
@@ -390,33 +460,46 @@ function water(running) {
             float froth = 0.5 * threads + 0.5 * texture2D(uFoam, vWater * vec2(3.4, 1.7) + vec2(0.4 + 0.12 * threads, -uFlow * 1.4)).r;
             float here = vBody.y * (0.3 + 0.8 * smoothstep(-0.2, 0.35, ragged));
             white = smoothstep(1.0 - here, 1.7 - 0.85 * here, froth) * smoothstep(0.0, 0.3, vBody.y) * film * 0.8;
-          }` : ''}
+          }` : /* glsl */`
+          // the bed of a pool: silt, with stones and dead leaves showing in it here and there, and brown dark over it as it gets deeper
+          vec3 bed = mix(vec3(0.13, 0.1, 0.05), texture2D(uPebbles, vOver * 1.1 + mapN.xy * 0.05).rgb * vec3(0.44, 0.38, 0.22), 0.12 + 0.4 * smoothstep(0.4, 0.7, texture2D(uFoam, vOver * 0.13).r));
+          diffuseColor.rgb = mix(bed, diffuseColor.rgb, 1.0 - exp(-1.3 * vBody.x * vBody.x / max(down, 0.66)));`}
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.78, 0.78), white);
-          diffuseColor.a = opacity * edge * mix(mix(0.97, ${running ? '0.8' : 'mix(0.3, 0.85, vBody.x)'}, down * down), 1.0, white);
+          // seen aslant, the bed lies behind more water; never as much more as above it, since the line of sight bends down
+          float body = ${running ? '0.8' : 'mix(0.35, 0.9, smoothstep(0.0, 0.6, vBody.x))'};
+          diffuseColor.a = opacity * edge * mix(1.0 - pow(1.0 - body, 1.0 / sqrt(1.0 - 0.565 * (1.0 - down * down))), 1.0, white);
+          surface = edge * film * (1.0 - white);
           ${running ? /* glsl */`
           diffuseColor.rgb = mix(vec3(0.03, 0.024, 0.014), diffuseColor.rgb, film);
           diffuseColor.a = mix(0.6 * opacity * smoothstep(0.0, 0.4, rim) * (1.0 - smoothstep(0.3, 0.9, vBody.w)), diffuseColor.a, film);` : ''}
-          ${running ? 'diffuseColor.a *= 1.0 - smoothstep(1.05, 1.9, vBody.w + 0.35 * (texture2D(uFoam, vOver * 0.3).r - 0.5));       // over the pool it thins out, and the pool\'s own water takes its place' : ''}
+          ${running ? 'float thin = 1.0 - smoothstep(1.05, 1.9, vBody.w + 0.35 * (texture2D(uFoam, vOver * 0.3).r - 0.5)); diffuseColor.a *= thin; surface *= thin;       // over the pool it thins out, and the pool\'s own water takes its place' : ''}
         }`)
+      // the sky's light on what is in the water, but not three.js's own mirror image of the sky: that is worked out here
+      .replace('#include <lights_fragment_maps>', 'irradiance += getIBLIrradiance( geometryNormal );')
       .replace('#include <lights_fragment_end>', /* glsl */`
         #include <lights_fragment_end>
         {
-          float over = texture2D(uCanopy, vOver * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).r;
           vec3 back = (vec4(reflect(-geometryViewDir, normal), 0.0) * viewMatrix).xyz;    // the mirrored line of sight, in the world
-          float up = back.y;                                                           // how steeply up it goes
-          // the crowns it meets on its way: looked up where it is as high as their lower and their upper half
-          vec2 away = back.xz / max(up, 0.12);
-          float beyond = max(texture2D(uCanopy, (vOver + away * 4.0) * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).r, texture2D(uCanopy, (vOver + away * 9.0) * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).r);
-          float woods = max(1.0 - smoothstep(0.04, 0.3 + 0.9 * over, up), smoothstep(0.06, 0.5, beyond));
+          back.y = abs(back.y);                                                        // the far side of a ripple mirrors no ground: another ripple is in front of it
           float shade = 1.0 - 0.4 * over;                                              // as on the ground beside it (see dress())
-          reflectedLight.directDiffuse *= shade; reflectedLight.indirectDiffuse *= shade;
-          vec3 sky = reflectedLight.indirectSpecular;
-          reflectedLight.directSpecular *= film; sky *= ${running ? 'film * mix(0.75, 1.0, min(vBody.w, 1.0))' : 'film'};      // broken by its ripples, a stream mirrors less than a pool
-          // what is mirrored of a wood has its own colour, not the sky's, with some sky between the crowns; and brown water dulls the blue of that too
-          float light = dot(sky, vec3(0.3, 0.5, 0.2)), gaps = smoothstep(0.45, 0.95, texture2D(uFoam, (vOver + away * 1.5) * 0.16).r);
-          reflectedLight.indirectSpecular = mix(mix(sky, vec3(light), 0.5), light * vec3(0.14, 0.18, 0.09), mix(0.94, 0.45, gaps) * max(woods, min(1.0, over * 1.8))) * mix(1.0, cloudLight, 0.7);
+          float mirror = surface * (${MIRROR.steep.toFixed(3)} + ${(1 - MIRROR.steep).toFixed(3)} * pow(1.0 - saturate(dot(geometryViewDir, normal)), ${MIRROR.power.toFixed(2)}));
+          float solid = mirror + (1.0 - mirror) * diffuseColor.a, deep = (1.0 - mirror) * diffuseColor.a / max(solid, 0.001);
+          // the sun, broken into sparks by ripples too fine to bend anything else, and gone where a shadow or a cloud lies on the water. (Past the
+          // reach of the shadows: where trees stand towards the sun.) None is brighter than so much, so that they do not run together in the glow.
+          vec3 spark = vec3(0.0);
+          if (dot(back, sunDir) > 0.75) {
+            vec2 fine = ${GLITTER.fine.toFixed(2)} * (0.5 + vAir.y) * (1.0 - 0.5 * over) * (texture2D(normalMap, vOver * 0.9 + vec2(0.05, -0.03) * uFlow).xy + texture2D(normalMap, vOver.yx * 1.3 + vec2(0.04, 0.06) * uFlow).xy - 1.0);
+            vec3 sunward = normalize(back + 2.0 * vec3(back.y * fine.x, -dot(back.xz, fine), back.y * fine.y));      // a ripple tips it up and down more than sideways: so the sparks lie in a path towards the sun
+            spark = directLight.color * ${GLITTER.share.toFixed(2)} * exp((dot(sunward, sunDir) - 1.0) * ${GLITTER.tight.toFixed(1)});
+            spark *= 1.0 - smoothstep(0.1, 0.5, max(over, texture2D(uCanopy, (vOver + sunDir.xz * 14.0) * ${(1 / (2 * EXT)).toFixed(8)} + 0.5).r)) * smoothstep(40.0, 80.0, length(vViewPosition));
+            spark /= 1.0 + max(spark.r, max(spark.g, spark.b)) * ${(1 / GLITTER.most).toFixed(3)};
+          }
+          reflectedLight.directDiffuse *= shade * deep; reflectedLight.indirectDiffuse *= shade * deep;
+          reflectedLight.directSpecular = spark * surface / max(solid, 0.001);
+          reflectedLight.indirectSpecular = mirror > 0.004 ? mirrored(vec3(vOver.x, vAir.x, vOver.y), normalize(back), cloudLight, smoothstep(0.03, 0.07, mirror)) * mirror / max(solid, 0.001) : vec3(0.0);
+          diffuseColor.a = solid;
         }`);
-    if (!shader.fragmentShader.includes('uFlow * 0.52') && running || !shader.fragmentShader.includes('float woods')) console.warn('water: the shader has changed, it will not run or mirror as it should');
+    if (!shader.fragmentShader.includes('uFlow * 0.52') && running || !shader.fragmentShader.includes('float mirror = surface')) console.warn('water: the shader has changed, it will not run or mirror as it should');
   };
   return m;
 }
@@ -653,7 +736,8 @@ const trailsNear = (() => {
   // A strip lies on the ground as it is drawn, not on groundAt(): a bank or a channel falls away in creases
   // there, up to a hand's width off. Its points are a metre apart, and closer only where that leaves the ground.
   const heightIn = (r, s) => drawnAt(r.x + r.nx * s, r.z + r.nz * s);
-  const WITHIN = [[0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7]];      // where a triangle is held against the ground
+  const WITHIN = [[0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7],
+    [0.25, 0.75, 0], [0.75, 0.25, 0], [0, 0.25, 0.75], [0, 0.75, 0.25], [0.25, 0, 0.75], [0.75, 0, 0.25]];      // where a triangle is held against the ground: the quarters of its sides too, for a bank can fall away between a corner and the middle of a side
   const between = (a, b, f) => {
     const mix = (from, to) => from + (to - from) * f;
     return { x: mix(a.x, b.x), z: mix(a.z, b.z), nx: mix(a.nx, b.nx), nz: mix(a.nz, b.nz), over: mix(a.over, b.over), run: mix(a.run, b.run), strength: mix(a.strength, b.strength),

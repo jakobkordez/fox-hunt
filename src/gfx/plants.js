@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
-import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows } from './stage.js';
+import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows, pictureMaterial } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
 import { standing, nooks, onNooks } from './contact.js';
@@ -546,6 +546,19 @@ function poleSpray(tile, from, a, droop, len, wide, roll, tint) {
   for (let v = 0; v < p.count; v++) { const x = (p.getX(v) - from[0]) * 0.6, z = (p.getZ(v) - from[2]) * 0.6, l = Math.hypot(x, 0.9, z); n.setXYZ(v, x / l, 0.9 / l, z / l); }
   return paint(atlasTile(g, tile), (out, x, y, z) => { const k = 0.8 + 0.35 * Math.min(1, Math.hypot(x - from[0], z - from[2])); out.setRGB(k * tint[0], k * tint[1], k * tint[2]); });
 }
+// What is left of a whorl low on a young pine: two thin sprays of tile [11] on one bent card with its fold at the stem, going out the way
+// `a` points and not quite opposite, at different angles. Half dead in the shade of the stand: duller than the crown, with less blue.
+function lowSprays(from, a, len) {
+  const g = new THREE.PlaneGeometry(2, 1, 2, 1), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, other = a + 2.3 + rnd() * 1.2;
+  const ways = [[a, len, -0.05 - rnd() * 0.2, 0.5 + rnd() * 0.5], [other, len * (0.65 + rnd() * 0.3), 0.05 + rnd() * 0.2, -0.5 - rnd() * 0.5]];
+  for (let v = 0; v < p.count; v++) {
+    const [way, long, climb, roll] = ways[p.getX(v) < 0 ? 0 : 1], out = Math.abs(p.getX(v)), up = (p.getY(v) + 0.28) * len * (out ? 0.55 : 0.3), aside = out * up * Math.sin(roll);
+    p.setXYZ(v, from[0] + Math.cos(way) * out * long - Math.sin(way) * aside, from[1] + out * long * climb + up * (out ? Math.cos(roll) : 1), from[2] + Math.sin(way) * out * long + Math.cos(way) * aside);
+    uv.setX(v, out); n.setXYZ(v, Math.cos(way) * out * 0.6, 0.8, Math.sin(way) * out * 0.6);
+  }
+  g.normalizeNormals();
+  return paint(atlasTile(g, 11), (out, x, y, z) => { const live = Math.min(1, Math.hypot(x - from[0], z - from[2]) / len); out.setRGB(1.2 - 0.05 * live, 1.25, 0.85); });
+}
 const pole = {
   // Spruce and fir: a long narrow crown over a skirt of dead, brown branches. Four ragged cones carry it, and boughs
   // stick out between them. The lower levels draw the upper two (cones are the most leaf by far) and the longest boughs.
@@ -570,11 +583,13 @@ const pole = {
     return i ? topAt(poleSpray(6, at(Math.min(9.6, y)), i * 2.4 + rnd() * 0.8, -0.1 + rnd() * 0.25 - y * 0.02, len, (0.6 + rnd() * 0.25) * big, (rnd() - 0.5) * 1.1, [1, 1, 1]), y)
       : paint(atlasTile(new THREE.ConeGeometry(0.3, 1.5, 4, 1, true).translate(0.05, 9.65, -0.05), 6), out => out.setScalar(1.05));
   }) })),
-  // Pine: it needs the most light, so its crown is the shortest; dead branches below it, in the open whorls of a young pine.
-  pine: apart(9032, 0, 1, () => poleTree({ knee: [0.3, 5.0, 0.12], top: [0.02, 9.7, -0.1], thick: 0.115, bark: pineBark, dead: pineStub, twigs: 8, from: 1.3, to: 4.6, long: 1.0, sag: 0.1, crown: at => [...Array(12)].map((_, i) => {
-    const t = 1 - i / 11, big = (2.0 - t * 0.9) * ([5, 7, 10].includes(i) ? 1.15 : 0.95);
+  // Pine: it needs the most light, so its crown is the shortest. Below it, down to where your eyes are, the last thin sprays of old
+  // whorls, half dead, and between them the twigs of dead ones. Each pair of sprays is one card to thinLeaves(), numbers 12 to 15 from the
+  // top: the lower levels draw 13 and 15, and of the crown the top three, 5 and 10.
+  pine: apart(9032, 0, 1, () => poleTree({ knee: [0.3, 5.0, 0.12], top: [0.02, 9.7, -0.1], thick: 0.115, bark: pineBark, dead: pineStub, twigs: 12, from: 0.9, to: 4.6, long: 0.95, sag: 0.1, crown: at => [...[...Array(12)].map((_, i) => {
+    const t = 1 - i / 11, big = (2.0 - t * 0.9) * ([5, 10].includes(i) ? 1.2 : 0.9);
     return pineSpray(i % 3 === 2 ? 9 : 11, at(3.6 + t * 5.8), i * 2.4 + rnd(), 0.1 + t * 0.95, big, big * 0.64, (rnd() - 0.5) * 1.6, [0, 7.4, 0], 1.6);
-  }) })),
+  }), ...[[3.5, 0.4, 1.1], [2.85, 2.0, 1.45], [2.3, 3.3, 0.95], [1.8, 5.0, 1.2]].map(([y, a, len]) => lowSprays(at(y), a, len))] })),
   // Beech, hornbeam, oak: a thin stem that leans to the light and forks, with flat sprays down most of it.
   leafy: apart(9033, 0, 1, () => poleTree({ knee: [0.42, 4.4, -0.2], top: [-0.1, 9.1, 0.25], thick: 0.11, bark: beechBark, twigs: 4, from: 1.2, to: 3, long: 0.8, sag: 0.35, crown: at => {
     const fork = at(3.7), end = [1.15, 7.5, -0.7], on = y => { const f = (y - fork[1]) / (end[1] - fork[1]); return fork.map((v, k) => v + (end[k] - v) * f); };
@@ -601,10 +616,8 @@ function takePictures(shapes) {
   const { half, low, high, px, cols } = PICTURE, W = 2 * cols * px, H = Math.ceil(shapes.length / cols) * px;
   const target = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace });
   const eye = new THREE.OrthographicCamera(-half, half, high, low, 0, 40), studio = new THREE.Scene();
-  const unlit = new THREE.MeshBasicMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
-  unlit.onBeforeCompile = shader => {              // the far side of a leaf card is darker, as it is on the tree itself (`volume` in shading.js)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.74;');
-  };
+  const unlit = pictureMaterial;                   // from stage.js, where its shader was asked for
+  unlit.map = treeAtlas;
   const where = shapes.map((geo, i) => [(i % cols) * px / W, Math.floor(i / cols) * px / H, px / W, px / H]);
   const take = () => {
     const before = { target: renderer.getRenderTarget(), auto: renderer.autoClear, colour: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
@@ -651,7 +664,7 @@ const ROUND = /* glsl */`
   #ifdef USE_INSTANCING
     vec3 toEye = cameraPosition - instanceMatrix[3].xyz;
     vec2 eyeward = normalize(vec2(dot(instanceMatrix[0].xyz, toEye), dot(instanceMatrix[2].xyz, toEye))), across = vec2(eyeward.y, -eyeward.x);
-    vec2 bulge = across * dot(position.xz, across) * ${(0.9 / PICTURE.half).toFixed(4)} + eyeward * 0.25;
+    vec2 bulge = across * dot(position.xz, across) * ${(0.9 / PICTURE.half).toFixed(4)} + eyeward * lets.y;
     objectNormal = normalize(vec3(bulge.x, 0.55, bulge.y));
   #endif`;
 // Each species: its shapes, which of them a tree takes (`edge` is true at the edge of the forest,
@@ -729,9 +742,31 @@ function standPole(t, d, tint) {
 const FAR = 460, FOREST = { size: 100, fade: [145, 30], reach: 'forest', thin: ['trees', it => it.t.pole === false ? 0.7 + 0.3 * own(it.t, 8) : 0.7 * own(it.t, 8)] }, THICKET = { size: 80, fade: [130, 30], reach: 'thicket' };
 const POLES = { size: 40, fade: [64, 20], reach: 'pole', far: 300, thin: ['poles', it => own(it.t, 8)] };        // thin, and many: pictures from much nearer by, and none in the far haze, where the tall trees make the wood
 // `thin` is the order in which the far ones are left out at the lower levels (see instances()): of the tall trees, those of the stands first.
-// How much sun the pictures let through next to the shapes, so that a crown seen against the sun is as bright before the change as after it: a picture
-// has no dark inside, so it needs less. Measured, species by species, with both in view.
-FOREST.through = 0.58; THICKET.through = 0.4; POLES.through = 0.36;
+// What makes a picture as bright as its shape and of the same colour, seen against the sun, across it and with it behind you. A picture is lit as
+// one smooth front, where the shape is a thousand leaves that lie every way, half of them in each other's shade. So each has five numbers:
+// how much red, green and blue it has next to the shape; how much sun its leaves let through, as a share of the shape's; and how far it faces you (ROUND: 0 is
+// not at all, straight up; a crown that light goes through differs little from its bright side to its dark one, and has little or less than none).
+// Measured, thirty trees a shape, with both in the change-over band: change a crown or its light, and measure again. How, is in CLAUDE.md. It is the
+// mean that agrees: a shape seen against the sun may have a neighbour's shadow on it, which its picture does not take.
+FOREST.like = {
+  beech: { broad: [0.92, 0.91, 1.14, 0.04, -0.09], slender: [0.97, 0.95, 1.2, 0.21, -0.03], forked: [0.93, 0.91, 1.17, 0.03, -0.1] },
+  birch: { single: [0.94, 0.98, 1.19, 0, -0.16], twin: [0.95, 0.99, 1.18, 0, -0.11] },
+  fir: { full: [1.13, 1.01, 1.14, 0, -0.06], forest: [1.09, 0.98, 1.12, 0, -0.02] },
+  larch: { full: [0.8, 0.8, 1.06, 0, 0.03], open: [0.83, 0.83, 1.04, 0, 0.03] },
+  oak: { wide: [0.92, 0.94, 1.18, 0, -0.08], tall: [0.85, 0.87, 1.1, 0, -0.06] },
+  pine: { flat: [1.13, 1.16, 1.21, 0.12, -0.01], crooked: [1.12, 1.12, 1.16, 0.48, -0.01], umbrella: [1.09, 1.09, 1.11, 0.45, 0.04] },
+  spruce: { old: [0.91, 0.91, 1, 0, 0.03], forest: [0.94, 0.94, 1.02, 0, 0.03], open: [0.92, 0.92, 1, 0, 0.06] },
+  willow: { weeping: [0.94, 0.96, 1.13, 0, -0.15], upright: [0.94, 0.94, 1.09, 0.02, -0.12] },
+};
+THICKET.like = {
+  birch: { single: [0.95, 0.95, 1.17, 0.28, -0.08], twin: [0.94, 0.93, 1.26, 0.2, -0.1] },
+  hazel: { low: [0.97, 0.91, 1.39, 0.29, -0.1], tall: [0.97, 0.92, 1.3, 0.19, -0.08] },
+  young: { full: [1.22, 1.1, 1.25, 0.21, 0.21], slim: [1.39, 1.17, 1.47, 0.4, 0.21] },
+};
+POLES.like = {
+  pole: { leafy: [0.74, 0.81, 1.46, 0.44, 0], larch: [0.82, 0.88, 1.51, 0.6, -0.03], birch: [1.11, 1.15, 1.75, 0.86, 0.04], pine: [1.06, 1.08, 1.25, 0.94, 0.03], dark: [0.91, 0.84, 1.2, 0.38, 0.14] },
+};
+const UNMEASURED = [1, 1, 1, 0.6, 0.05];         // for a shape that is not among them yet
 for (const lod of [FOREST, THICKET, POLES]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
 const growing = { volume: true, sway: true, canopy: 'low', leaves: true, part: true, through: 1 };
@@ -826,7 +861,7 @@ for (const t of trees) {
     const spec = SPECIES[kind], key = kind + shape + lod.size;
     ofKind.set(shape, lists = { near: [], far: spec.far ? [] : null });
     nearLists.set(key, { spec, shape, lod, list: lists.near });
-    if (spec.far) farLists.set(key, { spec, shape, lod, list: lists.far });
+    if (spec.far) farLists.set(key, { spec, shape, lod, list: lists.far, like: lod.like[kind]?.[shape] ?? UNMEASURED });
     treeCount[kind + ' ' + shape] ??= 0;
   }
   lists.near.push(t); lists.far?.push(t);
@@ -854,7 +889,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     g.setIndex(cards.index);
     list.forEach((it, n) => part.set(where.get(it.spec.built[it.shape]), n * 4));
     g.setAttribute('picture', new THREE.InstancedBufferAttribute(part, 4));
-    g.setAttribute('lets', new THREE.InstancedBufferAttribute(Float32Array.from(list, it => letsThrough.get(it.spec.built[it.shape])), 1));
+    g.setAttribute('lets', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(it => [letsThrough.get(it.spec.built[it.shape]) * it.like[3], it.like[4]])), 2));
     g.setAttribute('turn', new THREE.InstancedBufferAttribute(new Float32Array(order ?? list.length), 1));
     g.setAttribute('box', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(() => [x0, z0, x1, z1])), 4));
     g.boundingSphere = cards.boundingSphere; g.boundingBox = cards.boundingBox;
@@ -873,7 +908,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     follow(({ thin }) => { const [full, end, least] = thin[lod.thin?.[0]] ?? [Infinity]; if (full < Infinity) uThin.value.set(full, end, least); else uThin.value.set(1e6, 1e6, 0); });
     cards.onBeforeCompile = shader => {
       shader.uniforms.uThin = uThin;
-      shader.vertexShader = 'attribute vec4 picture, box;\nattribute float turn, lets;\nuniform vec3 uThin;\n' + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
+      shader.vertexShader = 'attribute vec4 picture, box;\nattribute vec2 lets;\nattribute float turn;\nuniform vec3 uThin;\n' + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
         .replace('#include <uv_vertex>', '#include <uv_vertex>\n  float second = step(1.5, uv.x);\n  vMapUv = picture.xy + vec2(second * 0.5, 0.0) + (uv - vec2(second * 2.0, 0.0)) * picture.zw;')
         .replace('#include <begin_vertex>', /* glsl */`
           #include <begin_vertex>
@@ -887,10 +922,11 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
         float aside = abs(fract(vMapUv.x * ${(2 * PICTURE.cols).toFixed(1)}) - 0.5) * ${(2 * PICTURE.half).toFixed(1)};       // metres
         diffuseColor.a = mix(min(1.0, diffuseColor.a * 1.8 - 0.1), mix(diffuseColor.a, 1.0 - sqrt(max(0.0, 1.0 - diffuseColor.a)), 0.75), smoothstep(0.1, 0.4, aside));`);
     };
-    lod.simple = dress(cards, { volume: 'card', canopy: 'low', leaves: true, fadeIn: lod.fade, patch: lod.size, reach: lod.reach, through: lod.through, key: 'far' });
-    const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape })));
+    lod.simple = dress(cards, { volume: 'card', canopy: 'low', leaves: true, fadeIn: lod.fade, patch: lod.size, reach: lod.reach, through: 1, key: 'far' });
+    const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape, like: f.like })));
     const shape = lod === POLES ? narrowCards : crossedCards;
-    instances(shape, lod.simple, list, (it, d, tint) => it.spec.stand(it.t, d, tint),
+    const stand = ({ t, spec, like }, d, tint) => { spec.stand(t, d, tint); tint.r *= like[0]; tint.g *= like[1]; tint.b *= like[2]; return true; };
+    instances(shape, lod.simple, list, stand,
       { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, order: lod === POLES ? ORDER.farPoles : ORDER.farTrees, each: ownPicture(shape) });   // always there: it hides itself where the detailed one shows
   }
 }
@@ -1000,11 +1036,12 @@ lap('plants: under the trees');
   g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, k) => k % 3 === 1 ? 1 : 0), 3));   // lit like the ground
   g.setIndex(idx);
-  instances(g, dress(new THREE.MeshLambertMaterial({ map: fernFrond, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }), { canopy: 'full', small: true, reach: 'fern', through: 0.6, key: 'fern' }), ferns, (f, d, tint) => {
+  const fade = [90, 24];
+  instances(g, dress(new THREE.MeshLambertMaterial({ map: fernFrond, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }), { canopy: 'full', small: true, smooth: true, fadeOut: fade, reach: 'fern', through: 0.6, key: 'fern' }), ferns, (f, d, tint) => {
     d.position.set(f.x, groundAt(f.x, f.z), f.z); d.rotation.y = f.rot; d.scale.setScalar(f.k * 0.95);
     tint.setHSL(0.24 + (f.k % 0.1) * 0.4, 0.3, 0.62 + (f.rot % 1) * 0.25);
     return true;
-  }, { far: 75, size: 40 });
+  }, { far: fade[0] + fade[1] / 2, size: 40 });
 }
 
 // ───────────────────────── Grass and sedge ─────────────────────────

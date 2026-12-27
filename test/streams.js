@@ -1,0 +1,55 @@
+// npm run streams: where the streams of many courses end, and whether their water ever rises on its way down.
+// Not part of `npm test`, which asks the same of its ten courses (by streamEnds() below): this counts, and names each odd one.
+//   npm run streams [-- <courses a format, 300>]
+import { availableParallelism } from 'node:os';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+
+const place = p => `${p.x.toFixed(1)},${p.z.toFixed(1)}`;
+
+// How each stream ends: { kind: 'pool' | 'map' | 'join' | 'nowhere', off, step } (`off`: metres from the line of the stream it joins,
+// `step`: how much higher its water is than that one's there), and every stretch where the water rises downstream.
+export function streamEnds(world, HALF) {
+  return world.streams.map((pts, s) => {
+    const e = pts.at(-1), rises = [];
+    let near = { off: Infinity }, length = 0;
+    world.streams.forEach((o, k) => {
+      if (o !== pts && (pts.into ? o === pts.into : o.into !== pts)) for (let i = 1; i < o.length; i++) {
+        const a = o[i - 1], b = o[i], dx = b.x - a.x, dz = b.z - a.z, f = Math.max(0, Math.min(1, ((e.x - a.x) * dx + (e.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+        const off = Math.hypot(a.x + dx * f - e.x, a.z + dz * f - e.z);
+        if (off < near.off) near = { off, step: e.y - (a.y + (b.y - a.y) * f), into: k };
+      }
+    });
+    for (let i = 1; i < pts.length; i++) {
+      length += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      const by = pts[i].y - pts[i - 1].y;
+      if (by <= 0.001) continue;
+      const last = rises.at(-1);
+      if (last && last.to === i - 1) { last.by += by; last.to = i; } else rises.push({ from: i - 1, to: i, by });
+    }
+    const kind = pts.pool && world.pools.includes(pts.pool) ? 'pool' : Math.max(Math.abs(e.x), Math.abs(e.z)) > HALF ? 'map' : near.off < 3 ? 'join' : 'nowhere';
+    return { s, kind, ...near, at: place(e), points: pts.length, length, edge: world.trailEdge(e.x, e.z), marsh: !!pts.endsInMarsh, rises: rises.map(r => ({ ...r, n: pts.length, at: place(pts[r.from]), pool: pts.pool && pts[r.to].y === pts.pool.level, under: pts.slice(r.from, r.to + 1).some(p => p.under), ford: pts.slice(r.from, r.to + 1).some(p => p.ford) })) };
+  });
+}
+
+if (!isMainThread && workerData?.streams) {
+  const { seed, course } = workerData;
+  globalThis.location = { search: `?seed=${seed}&course=${course}&mode=arcade&mute=1` };
+  globalThis.localStorage = { getItem: () => null, setItem() {} };
+  const { HALF } = await import('../src/config.js'), world = await import('../src/world.js');
+  parentPort.postMessage({ ends: streamEnds(world, HALF), crossings: world.crossings.length, pools: world.pools.length });
+} else if (isMainThread) {
+  const many = +(process.argv[2] ?? 300);
+  const make = data => new Promise((done, fail) => { const w = new Worker(new URL(import.meta.url), { workerData: { ...data, streams: true } }); w.on('message', done); w.on('error', fail); });
+  for (const course of ['sprint', 'classic']) {
+    const queue = Array.from({ length: many }, (_, i) => i + 1), found = [];
+    await Promise.all(Array.from({ length: availableParallelism() }, async () => { for (let seed; (seed = queue.shift());) found[seed] = await make({ seed, course }); }));
+    const all = found.flatMap((f, seed) => f.ends.map(e => ({ seed, ...e }))), of = kind => all.filter(e => e.kind === kind), rise = all.filter(e => e.rises.length), joins = of('join');
+    const sum = (list, f) => list.reduce((n, x) => n + f(x), 0), most = (list, f) => Math.max(0, ...list.map(f)).toFixed(3);
+    console.log(`${course}, ${many} courses: ${all.length} streams, ${(sum(all, e => e.length) / 1000).toFixed(1)} km, ${sum(found.filter(Boolean), f => f.crossings)} crossings, ${sum(found.filter(Boolean), f => f.pools)} pools`);
+    console.log(`  ends: ${of('pool').length} in a pool, ${of('map').length} off the map, ${joins.length} in another stream, ${of('nowhere').length} nowhere`);
+    console.log(`  joins: ${joins.filter(e => e.off > 0.3).length} more than 0.3 m off the other's line (at most ${most(joins, e => e.off)}), ${joins.filter(e => Math.abs(e.step) > 0.01).length} with levels over 1 cm apart (at most ${most(joins, e => Math.abs(e.step))})`);
+    console.log(`  water rises on ${new Set(rise.map(e => e.seed)).size} courses, in ${sum(rise, e => e.rises.length)} places (at most ${most(rise.flatMap(e => e.rises), r => r.by)} m)`);
+    for (const e of of('nowhere')) console.log(`  nowhere: course ${e.seed}, stream ${e.s} (${e.points} points) at ${e.at}: ${e.off.toFixed(1)} m from stream ${e.into}, trail's edge ${e.edge.toFixed(1)} m off${e.marsh ? ', in a marsh' : ''}`);
+    for (const e of rise) for (const r of e.rises) console.log(`  rises: course ${e.seed}, stream ${e.s} at ${r.at}, points ${r.from} to ${r.to} of ${r.n}, by ${r.by.toFixed(3)} m${r.pool ? ', pool' : ''}${r.under ? ', under a trail' : ''}${r.ford ? ', ford' : ''}`);
+  }
+}

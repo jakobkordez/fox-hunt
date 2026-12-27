@@ -25,27 +25,40 @@ See README.md for the file map.
   Symbols are sized in units (`q` metres or `u` pixels each). In Classic the small map leaves out `TOO_SMALL`.
 - A bearing's number is its colour and nothing else (`numberOf()` in `src/map.js`): Arcade sets it, in Simulation the player does (`nameLine()` in `src/main.js`: 1 to 5 for the line being placed or
   the last one, B only while placing), and the game may never hint at or check it. Lines for a found fox are drawn faint, in both modes. While a line is being placed, a right-click takes away the line that `lineAt()`
-  finds under it (drawn broken) and the map stays; on empty map it cancels. To test: `mousemove` and `mousedown` events on `#map`. The chips beside the clock show in both modes, and only what has been found.
+  finds under it (drawn broken) and the map stays; on empty map it cancels. Delete or Backspace, in both modes, opens the map only to rub out (`rubOut()`; `S.placing` is then `{ rubs: true }`): left or right click. To test: `mousemove` and `mousedown` events on `#map`. The chips beside the clock show in both modes, and only what has been found.
 - The metres between contours (`CONTOUR` in `src/map.js`) are one number for a course: 2.5 in Sprint, 5 in Classic, and twice that where the course is
   steep, that is where the lines would lie closer than `CLOSEST` symbol units over the steeper quarter of its land. When the land's forms change, count again how many
-  courses get which (one in three Sprint, one in twenty Classic). Ticks stand only on the innermost line round a top (one) or a hollow (two to four).
+  courses get which (one in nine Sprint, one in seventy-five Classic). Ticks stand only on the innermost line round a top (one) or a hollow (two to four).
 - The route is `S.route`: x, z, t of one point after the other in whole tenths (metres, seconds), a point every 4 m (`record()` in `src/run.js`, called in `update()`),
   some 10 characters a point in `foxhunt:run` (30 kB for an hour). Only the result screen draws it (`drawRoute()` in `src/map.js`, bases `result` and `resultLarge`; `showRoute()` in `src/menu.js`, which also
   has Tab and the click for the big one). Points more than 12 m apart are not joined, so jumping the player leaves a gap; move it in small steps, with an `update()` each, for a line.
   For a made-up route push numbers to `ardf.S.route` (and `{ code, t }` to `ardf.S.punches`) in a running run, then put the player on the finish and call `update()`. The lesson records none.
+- The result map also has the player's `bearings`, lowest of what is drawn over the base (`drawBearing` with the look `after`): one for a fox or the beacon ends a little past its distance, a pencil line goes right across.
+  `tellBearings()` in `src/menu.js` writes the words under the map (`#bearingsButton`, their switch; hidden without lines, and the map is then larger). The median miss counts only lines whose colour names a fox.
 - The quickest way on the result map is `src/quickest.js`, which `npm run stamina` uses too (there by way of the beacon and with nothing kept clear of, as always: its tables must not move by a change made for the map).
   `findWay()` searches a 5 m net and the trails, with `strict` clear of boulders, buildings and pools, straight to the finish (the race does not ask for the beacon) and with the net's corners cut; `quickestWay()` runs the four best orders
-  with `moveBody` and takes the quickest. They are generators: `seekQuickest()` in `src/menu.js` drives them 5 ms at a time (1 to 4 s in all; 1.5 ms while a race runs, `IN_RACE`, some 7 s in Classic: with 5 ms frames came late), once a page: after a finish that is not the lesson's, or as soon as test mode is on and a menu or a race is up. The run borrows `S`, `player` and `keys` and gives them back at
-  every `yield`: a new thing in the state that `moveBody` writes belongs in `names` there. `slopeSpeed` repeats `src/body.js`: change both. `ardf.quickest` is null until found, then has `line`, `order`, `time`, `length`.
+  with `moveBody` and takes the quickest. They are generators: `inSlices()` drives them 5 ms at a time (1 to 4 s in all; 1.5 ms while a race runs, `IN_RACE`, some 7 s in Classic: with 5 ms frames came late). The whole course's (`seekQuickest()` in `src/menu.js`) is worked out once a page, after a finish that is not the lesson's, or before it in test mode. The run borrows `S`, `player` and `keys` and gives them back at
+  every `yield`: a new thing in the state that `moveBody` writes belongs in `names` there. `slopeSpeed` repeats `src/body.js`: change both. `ardf.quickest` is null until found, then has `line`, `order`, `time`, `length`, `ends` (where in the line each stop is).
+- In test mode the race's map has another, `ardf.ahead`: from where you are through the foxes still to find. `leadFromHere()` (`src/menu.js`), called at every step, on a menu and when test mode goes on, begins a new search when the foxes left are
+  others, or you are 30 m off the line or 60 m along it (`OFF`, `ALONG`); one search at a time, and one that is out of date when it ends is thrown away. The net, the ways from each fox and the legs between foxes stay in `kept` until the result is up, so a later search
+  takes some 0.1 to 0.6 s in Sprint and 0.5 to 2 s in Classic. Its running is most of that, so from `here` only orders within 3 % of the best by the net are run. The map draws what `restOf()` leaves of the line: from you by the nearest point of the leg to the next fox.
 - The "Map symbols" pane is painted by the same code: a `<canvas data-symbol=…>` in `index.html` and an
   entry in `SAMPLES` (`src/map.js`) for each. A new or changed symbol needs both.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
-  Loading ends at `first frame: drawing`; the map's base is painted after that, on first use
+  Loading ends at `first frame: on the screen`; the map's base is painted after that, on first use
   (`map: base painted`). Shader compiling is the slowest single part: anything new that is only
   made once the game runs should be handed to `warmUp()` (`src/gfx/stage.js`) at load, and to
   `warmShadows()` too if it casts a shadow.
-- The full log of a shader that does not build is only fetched with `?test=1` (asking for it holds
-  up the first frame); without it, a broken shader is named on the console about 3 s after the
+- The driver builds the shaders on other threads for as long as nobody asks for one that is not ready (drawing with it, `getUniforms()`, `LINK_STATUS`): that waits, and
+  the page stands still. All but two of what is drawn while loading goes through `drawReady()` (`src/gfx/stage.js`), which takes only what is ready: at each `warmUp()` it draws one of each kind it was given
+  into a corner of the hidden picture, on layer 1, for a shader's first draw costs the browser some 35 ms more the first time. The two are the sky's reflection (`reflectSky()`, at the first
+  `warmUp()`) and the far trees' pictures (`takePictures`): their shaders are asked for at the start, before the textures are painted. So what is handed to `warmUp()` must be finished, or say `needsUpdate` when it changes.
+- The first frame waits in `whenBuilt()` (`src/main.js`) until the shaders it needs are there (`firstShaders()`: all but those of things out of view), and the loading screen counts them; the start screen comes
+  when the graphics card is through with that frame (lap `first frame: on the screen`). The kinds left over are then drawn one a frame. A script that calls `ardf.begin()` or `ardf.render()` sooner does not wait.
+  Anything that makes the page wait for the card on the way there (reading pixels, a new size for the canvas, drawing the 2D map) waits for all that work too.
+- To time loading without the browser's shader cache, wrap `gl.shaderSource` before the modules run and put a number of its own for each load into every `main()`.
+- The full log of a shader that does not build is only fetched with `?test=1` (asking for it takes
+  some milliseconds a shader); without it, a broken shader is named on the console about 3 s after the
   first frame.
 - Keep numbers that depend on the seed out of shader text (use a uniform): a new course would
   otherwise have to compile its shaders again. The height of the valley floor travels as the fog's
@@ -91,7 +104,7 @@ See README.md for the file map.
 - The trails are one mesh (`src/gfx/terrain.js`, `PIECE`, `REACH`, `STRIDE`): its index holds only the
   pieces within 460 m of the player and is rebuilt every 20 m gone, so jump the player and `render()`
   before judging a far view. Road, path and small path share one material; the kind picks the look.
-  The strip lies on the ground as drawn (`drawnAt`) and gets more points only where it would be over 2.5 cm off it (`CLOSE`, `FINER`).
+  The strip lies on the ground as drawn (`drawnAt`) and gets more points only where it would be over 1.8 cm off it (`CLOSE`, `FINER`), asked at the places in `WITHIN`: the quarters of a triangle's sides belong there, or a bank that falls away near a corner is missed.
 - A patch is filled when you first come near it, during the race: `set` in `instances()` may draw no
   random numbers and depend on nothing but its item, and what a patch needs at load (a shader, a
   texture) must show in the first patch of its kind, which is filled at once. `cull()` looks at a patch
@@ -107,20 +120,31 @@ See README.md for the file map.
   a stream meets a trail (`pipe` under a road, `slab` drain under a path, `ford` on a small path).
 - A drain's mouths (`a`, `b` of a crossing, with the way `out` each faces) stand where the ground as drawn is down on the stream's bed,
   further out than the points marked `under`; one is null where the stream rises right at the trail (2 in some 3500). `npm test` holds
-  every mouth against the ground's mesh ("no drain is buried"). `src/gfx/crossings.js` roofs the drain back to where the bank covers it.
+  every mouth against the ground's mesh ("no drain is buried"). Behind a mouth `fill()` in `src/gfx/crossings.js` lays earth over
+  the drain, back to the trail or to where the bank covers it: a mesh with the ground's own material and with the looks of the ground's corners near it (found in the scene by its `soil` and `afar`: a new attribute of the ground has to be
+  added to `LOOKS` there). It also hides the stream's water, which is drawn up to the trail's bank. `groundAt` knows nothing of it. Each crossing has a random source of its own.
 - The foam's amount is the second number of the `water` attribute (`white` in `src/gfx/terrain.js`): steep places, below a step, below a drain.
 - A stream's line is put right only after everything that keeps away from streams has its place ("The streams' lines and ends"
   in `src/world.js`): steps are smoothed and ends cut back from trails. `streamDist` is then the new line and `laidDist` the
   first one, which later planting must ask, or trees move. One without room for a pool in its marsh is led on to one (`leadOn()`).
+- A stream that comes to another is led into it by `joinUp()` (beside `leadOn()`): in a bend to a point clear of trails, then up to four points along the other's own line, where the drawn water fades out. From `stream.joint` on its points are copies of
+  those of `stream.into` (`on`), with the same `bed` and `y`; `stream.keep` is the point of the other no pool may cut off. A stream is dug (`dig()`) after the one it joins, and neither its bed nor its water rises on the way. `npm test` holds every end and every level against this
+  ("streams end in water", "water runs down"); `npm run streams [-- <courses a format, 300>]` counts the ends over many courses and names the odd ones (some 2 minutes).
 - Boulders that overlap are moved apart after everything is planted ("Boulders apart" in `src/world.js`); `obstacles` holds the same boulders in the same order.
+- Low branches keep out of boulders by `branchRoom(tree, r)` (`src/world.js`): how far beyond a boulder's `r` a trunk has to stand. A tree of the stands that is nearer is not planted; for a first tree
+  the boulder is moved instead (end of "Boulders apart"), up to 5 m, or stays where there is no place. Its numbers were measured from the shapes in `src/gfx/plants.js`, and its kinds of ground follow `speciesOf`: change them with those.
 - A building is moved off trails last (after the trees), counting a trail's whole width; a dead-end path that still runs into one is cut short.
 - The strip of stream water (`src/gfx/terrain.js`) is drawn narrower than the channel: its edge is measured
   against the ground as drawn (`drawnAt`, whose cells are 1.25 m wide), or the ground would cut it off in a
   zigzag. Where you get your feet wet (`waterAt`) does not follow from it. The pebbles seen through the water
-  are painted by the water's own shader. Water has no `dress()`: it reads the canopy map itself, above the water
-  and along the mirrored line of sight (woods are mirrored dark). The fourth number of its `water` attribute
+  are painted by the water's own shader, and so is the bed of a pool. Water has no `dress()`: it reads the canopy map itself. The fourth number of its `water` attribute
   (`stillness()`) calms a stream over its last metres before a pool, so that the two meet without a line.
 - Plants of the banks (`src/gfx/banks.js`) grow in clumps, thick inside bends and on flat banks, none on steep ones. They are laid a 60 m square a frame as you come near, like the forest floor.
+- Water mirrors without a second drawing of the scene: `mirrored()` (`src/gfx/terrain.js`) follows the mirrored line of sight over a picture of
+  how high the land and its crowns stand (`skyline`, made at load from `trees` and, near water, the thicket's brush: a new height or crown width in
+  `src/gfx/plants.js` belongs there too), and where nothing is in the way it takes the sky's own colour, `skyAt()` in `SKY_GLSL` (`src/gfx/stage.js`), which
+  the sky is drawn with. A change to the sky so shows in the water by itself. Tufts, rushes, stones and buildings have no mirror image. The numbers are `MIRROR`, `RIPPLES`
+  and `GLITTER` beside it, and `mirror` in `src/gfx/quality.js`. The share of the mirror is worked into the water's alpha: a pool's shore is where `surface` runs out.
 - Marsh pools are hollows in the same pass (`world.pools`: an ellipse and a water `level` each;
   `poolAt(x, z)`). They draw from a random source of their own, so adding or changing them
   moves nothing else a seed gives but what is named at `npm test` above. A stream that ends in a marsh runs into one (`stream.pool`).
@@ -132,6 +156,8 @@ See README.md for the file map.
   about 330 m, or past 118 m at `medium` and 78 m at `low`. `speciesOf` gives a pole its species, `shapeOf` calls it `pole` and names the shape: `poleShape` lets a 40 m patch
   have only one of spruce and larch, and one of beech and birch, which keeps the draw calls down. `standPole` stretches and leans each one its own way. A pole's cost is the area
   of its leaf cards (20 to 45 m²): keep it. At the lower levels its top three cards stay, then numbers 13, 5, 18, 10 … from the top (`thinLeaves`): big ones belong there.
+  The pine has 16: twelve in its crown, and below them, down to eye level, four pairs of thin sprays (`lowSprays`: a pair is one bent card, so it stays or goes as one). Its lower levels draw 0, 1, 2, 13, 5, 10 and 15:
+  with another number of cards, or another order by height, look again which stay, or the stand is bare at eye level there.
 - Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
   There are two pictures a shape, one for each crossed card. How thin a card is drawn goes in steps of the antialiasing's samples, quarters with four (`volume: 'card'`
@@ -140,6 +166,11 @@ See README.md for the file map.
 - Shape and picture change over in the same steps of the antialiasing's samples (`patch` in `dress()`): first the picture comes in, then the shape goes,
   each tree in its own stretch of the band (`TURNS`). Do not leave out pixels by a pattern there: a patch goes by the distance to its middle,
   so at `low` trees 20 m from you are in the band, and the pattern shows as a dotted screen. The shape's shadow comes and goes with it (`fadingShadow` with a `patch`).
+- All else that fades out by distance (`fadeOut` in `dress()` without a `patch`: undergrowth, brush, ferns, plants of the banks, branches, litter, cones) goes
+  in the same steps, each copy by its own distance and in its own stretch of the band; `fadeOut` turns `alphaToCoverage` on by itself. With fewer than four samples a pixel
+  the copy shrinks to nothing instead (to see it: `antialias: false` in `src/gfx/stage.js` for a moment), so a shader that moves its points by itself must do so in proportion to `transformed`,
+  as `src/gfx/banks.js` does. Only shadows still leave out points by a pattern (`fadingShadow`): the shadow map has no samples, and its softening hides it.
+  To test a fade with the camera still, move its `uFade.value.x` (`ardf.stage.renderer.properties.get(material).uniforms`) by half a metre at a time.
 - Leaves part at the camera: `part` in `dress()` (`src/gfx/shading.js`) thins a material out from about 1.6 m
   of the eye and has it gone by 0.5 m, in pieces a few pixels wide at any distance (`part: true` for tree
   leaves, sparing bark; `part: 'all'`, from 0.95 m to 0.45 m, for the thicket brush).
@@ -185,7 +216,12 @@ See README.md for the file map.
   crowns in the shapes' colours (`nestle()`, `CROWN_DEEP`, `CROWN_OPEN` in `src/gfx/plants.js`), so the far pictures have them too.
 - Leaves let the sun through (`through` in `dress()`): seen against the sun they glow, by `leafLight` in `src/gfx/shading.js` (`ardf.plants.leafLight.value = 0` and `render()` shows the
   view without it), from the light three.js has just worked out, so shadows and clouds hold for it. Each kind has a share; in the tree atlas each tile has one (`TILE_THROUGH`, bark 0): a new tile needs its own.
-  How much is worked out in the vertex shader. The far pictures have shares of their own (`FOREST.through` … in `src/gfx/plants.js`), measured against the shapes in the change-over band: change a crown's look and measure again.
+  How much is worked out in the vertex shader. The far pictures have shares of their own (next bullet).
+- A far picture is made as bright as its shape by five numbers a shape (`FOREST.like`, `THICKET.like`, `POLES.like` in `src/gfx/plants.js`: red, green, blue, the share of the sun its leaves let through, how far it faces you).
+  They need no shader of their own (colour of the copy, and `lets`). Change a crown, its light or its occlusion, and measure that shape again: stand so that the middle of a real tree's patch (the change-over and the shadows go by it, not by the tree) is 5 m inside the band's near end, where all shadows are in, `render()` once, hold the
+  shadow map (`shadowMap.autoUpdate = false`), hide all else, and draw the tree alone as shape and as picture (`uFade` by hand), over black and over white, which gives its mean colour without the background. Do it facing the sun, across it and away, with some
+  thirty trees a shape, on both formats, and take the middle: with eight, where they happen to stand is worth 10 levels against the sun. (Towards the sun the shadow map reaches the band: 145 m of ground are 64 m of its square. A shape there takes its neighbours' shadows, a picture takes none, so only the mean agrees: a single tree is some 18 levels off, brighter as a shape if it stands free, darker if others stand sunward of it.) Turning the first four numbers and the fifth a little at a time gives the slopes to solve for; two rounds are enough. Hold the clouds off (`clouds.shade = 0`).
+  The pictures are taken with all leaves: at `medium` and `low` the thinned shapes let more sun in and are brighter than their pictures against the sun, birches and hazels by some 15 levels.
 - A uniform that all materials share goes through `THREE.UniformsUtils.clone`, which `stage.js` wraps:
   three.js would otherwise give each material a copy of its own.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
@@ -241,7 +277,7 @@ See README.md for the file map.
   `ardf.stage.renderer.forceContextLoss()`. A lost picture is not taken back, only reloaded.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
 - Test mode (`?test=1`, the X key, or the settings): endless stamina, a 14 m/s sprint, and every fox and the quickest way
-  (from the start through all five, whatever is found) shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
+  (from where you are through the foxes still to find) shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
   (that also takes `test=1` out of the address).
 - The band is `bandName` (`80m`, `2m`) and `VHF` in `src/config.js`: `band=2m` in the address, fixed for a page, as the format is. A run saved on
   the page's own course decides it over the address; a saved run without `band` is on 80 m, so `VERSION` stayed 2. Bests on 2 m have `:2m` at the end of their key, those on 80 m the keys
@@ -299,11 +335,12 @@ See README.md for the file map.
   The graphics card slows its clock when it has little to do, and waits for the processor: times then differ by a factor of two. Before each query draw
   some 18 ms of something fixed and heavy in the same context, time that too, and take only samples in which it took as long as ever: then runs agree within 1 or 2 %.
   If something else uses the card at the same time, whatever disturbs a sample adds to it: take 80 or more in turn, and compare the fastest tenth.
-- The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`: course 198 (`LESSON_SEED`; the reasons for it are beside it: choose anew when the land changes) in Arcade, and
+- The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`: course 100 (`LESSON_SEED`; the reasons for it are beside it: choose anew when the land changes) in Arcade, and
   one fox on air all the time (`S.onlyFox`, null in a real run) until it is found. Then the foxes take turns for one step, which asks for a
   bearing on fox `next` (`pickNext()`); the cycle hangs on the audio clock, so move `S.raceStart` by whole slots to test it without waiting. Drive it like a run (`ardf.keys`, key events, `ardf.update`) and read
   `#lessonStep`, `#lessonSays`, `#lessonCount`. It must leave `foxhunt:run` and the bests alone; `seed`, `mode` and `course` in its address are the course it goes
   back to. Mark what a menu shows only there `.inLesson`, only elsewhere `.notLesson`.
+- Each fox and the beacon has a pitch of its own, a little off `toneHz`, fixed for a course: `CFG.toneSpread` (0 for none) and `pitches()` in `src/audio.js`.
 - In Classic a fox begins and ends its minute with a long tone: the two lengths, and the silence before the next fox, are `longTone` in `FORMATS` (`src/config.js`), and `slotKeyer()` in `src/audio.js` lays out
   each minute (tone, whole calls, tone) one ahead, by the audio clock from the start of the run, for the fox whose minute it is: moving `S.raceStart` by hand there leaves the sound behind (in Sprint it does not).
   To check the signal without sound, keep `?mute=1` and connect `ardf.S.audio.foxGains[i]` (before the muted `master`) to an `AudioWorkletNode` without outputs that notes when the tone starts and stops.
@@ -316,25 +353,32 @@ See README.md for the file map.
   (`foxhunt:anyway` in sessionStorage: remove it to be asked again). Only on that screen is Umami's script added without a picture.
 - A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`. Places on it (x, z, worked out from the
   world's data; they move when the terrain or the trails do):
-  - Sprint: meadow 0, 160 · forest (rich soil) -260, 100 · thicket -330, 240 · drain under a path 275, -27 · pools at a stream's end 334, 101,
-    340, 1 and -97, 125 · marshes those three, -296, -255 and -309, -34 · road across the steepest slope it has -326, -133 · highest point 86 m at -100, 45 (in the wood) ·
-    open top with a view 30, 130 · lodge -315, -158. It has no ford now: for one take Classic.
-  - Classic: meadow under a high slope -700, 610 · beech wood 170, 700 · pine wood 520, -240 · spruce wood -700, 470 · highest point 98 m, at the edge
-    of the wood 30, 350, on a hill with two tops · open slope below its lower top, with a view, -10, 280 · valley floor -690, 630 · a stream's end in a pool -393, -309 ·
-    road across a steep slope 211, -394 · small path across one -130, 677 · drain under a path -291, -67 · pipes under a road -393, 277 and -124, 610 · fords -386, 141 and -238, 198.
+  - Sprint: meadow 130, 80 · forest (rich soil) -270, 90 · beech wood 280, 0 · pine wood 80, -280 · thicket -360, 60 · pools at a stream's end -62, 120 and -367, 265 ·
+    marshes those two, 283, -321 and 274, 131 · highest point 89 m at -190, 10 (in the wood) · open top -60, 180 · meadow under a high slope 50, 50 · lodge 59, -229.
+    No stream meets a trail there now, and no road crosses a steep slope: for drains, pipes and fords take Classic.
+  - Classic: meadow under a high slope -480, 730 · beech wood 560, 320 · pine wood -680, -400 · spruce wood 600, 640 · highest point 108 m at -230, 60 (in the wood, on a hill) ·
+    open slope high up -510, 470 · valley floor 570, 40 · a stream's end in a pool 529, -450 · road across a steep slope 398, -613 · small path across a very steep one -513, 132 ·
+    drains under a path -297, 617 and -396, -341 · pipe under a road -385, -322 · fords -306, 653 and 558, -478.
 - The land's forms are added up in `heightAt()` (`src/world.js`), and how high each is, is a number in `CFG`: `landRise` (the whole map),
-  `valleyDepth` (valleys some 400 m apart, along where a slow noise passes its middle), `spurs` and `knolls` (100 m and 50 m across: spurs, re-entrants,
+  `valleyDepth` (valleys some 400 m apart, along where a slow noise passes its middle, and the broad heights between them), `spurs` and `knolls` (100 m and 50 m across: spurs, re-entrants,
   knolls, saddles), `terraces` (steps on some hillsides, 0 to 1). The two smaller sizes fade out on valley floors, in quiet patches and
-  round the start (`forms`, `home`), and lose a quarter on the hills. Slopes are 0.13 in the middle, 0.33 at the 90th percentile and at most about 1; turn a number up and look at trails, buildings and the race's time again.
+  round the start (`forms`, `home`), and lose a quarter on the hills. Slopes are 0.12 in the middle, 0.29 at the 90th percentile and at most about 1; turn a number up and look at trails, buildings and the race's time again.
 - The separate hills (`hills`, 2 on Sprint and 6 on Classic, and 7 beyond the map) are each a ridge with a long flank and a short one and a second, lower top; the numbers of each come from a
   source of their own (`gentle`, `off`, `aside`, `low`, `small`). `CFG.hillFolds` bends their lines by a slow noise: over some 55 m they fold and get cliffs. `onHill` and the trails go by a circle
-  round each top (`tops`), not by the real outline. The large round heights some maps still have are no hills but the broad land between valleys (`valleyDepth`).
+  round each top (`tops`), not by the real outline. Broad high land that is no hill is the land between valleys (next).
+- The broad heights are shaped in `broadAt()`: `grain` draws them (and `landRise`) out along a direction each course has of its own, `sway` bends their outlines and the valleys, and `crests` lets them fall off from a winding crest.
+  The slow noises also begin somewhere else on each course: a noise is highest and lowest on the corners of its square net, and is round there. Drawing the heights out by making them narrower steepens the trails:
+  that took the Classic courses with a trail over 0.45 from 31 to 79 of 300. So `grain` only makes them longer (`VALLEYS` is the distance across it).
 - Climbing costs stamina by grade times the pace the hill leaves you (`climb` in `src/body.js`, `CFG.climbEffort`), so 40 m of height takes a half to two thirds of the bar at a
   run whether it is steep or not; at a walk (exhausted) it costs nothing, so no spell of exhaustion lasts over 16 s on any slope. After a change to the land or to these numbers run
   `npm run stamina` (`test/stamina.js`, no pass or fail): the game's own `moveBody` runs 100 courses a format in Node, by the quickest line, by the trails and straight, and tables
   the time exhausted and the share of the limit. Wanted: `quickest` and `trails` never exhausted on nine courses in ten, and the level-ground table as it was.
 - A trail finds its own way over the land (`easeClimb()` in `src/world.js`, `EASY`): the easiest line within 75 m of where it was laid. Junctions, foxes and
   buildings ask for gentle ground (`slopeAt`, `fallAt`), and which places a path joins counts a metre of height as four along (`wayTo`).
+- Where that line still comes out steeper over 10 m than `GRADE.most` (0.27 on a road, 0.4 on a path, 0.42 on a small path; the baseAt ground), `layAnew()` lays the stretch again, 130 m to either side of it:
+  `hairpins()` looks among all ways over a 7 m net and knows its heading, so it can go aslant, turn back on itself or go round the back of a hill, which `easeClimb()`, always going on towards its end, cannot.
+  A sharp turn costs more the steeper the ground, and a line whose arms make a wall between them (`pinch()`, over `GRADE.wall`) or that meets itself is not taken: the old one then stays, steep as it is.
+  It draws nothing from `rng`, but a trail it moves moves the spurs that start there and what is planted beside it. On 300 courses a format no trail is over 0.45 (39 courses had one before) and the steepest road is 0.41.
 
 ## Conventions
 

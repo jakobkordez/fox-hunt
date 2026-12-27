@@ -81,10 +81,11 @@ material.onBeforeCompile = (shader, renderer) => {
   shader.vertexShader = 'attribute vec2 lean;\nattribute vec3 kind;                              // which picture, how far it leans, how much it gives in the wind\n' + shader.vertexShader
     .replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = (vec2(mod(kind.x, 2.0), kind.x < 2.0 ? 1.0 : 0.0) + uv) * 0.5;')
     .replace('#include <project_vertex>', /* glsl */`
-      if (transformed.y > 0.0) {
-        transformed.xz += lean * sin(kind.y);
-        transformed.y = cos(kind.y);
-        transformed.xz += windIn(instanceMatrix) * kind.z * (0.25 * sin(uWind * 1.7 + instanceMatrix[3].x + instanceMatrix[3].z) + 1.3 * gustAt(instanceMatrix[3].xz));
+      if (transformed.y > 0.0) {                     // the top of a card: at 1, or lower while the plant shrinks away (see dress())
+        float tall = transformed.y;
+        transformed.xz += lean * sin(kind.y) * tall;
+        transformed.y = cos(kind.y) * tall;
+        transformed.xz += windIn(instanceMatrix) * tall * kind.z * (0.25 * sin(uWind * 1.7 + instanceMatrix[3].x + instanceMatrix[3].z) + 1.3 * gustAt(instanceMatrix[3].xz));
       }
       #include <project_vertex>`);
 };
