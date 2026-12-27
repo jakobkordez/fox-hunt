@@ -1000,11 +1000,12 @@ lap('plants: under the trees');
   g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, k) => k % 3 === 1 ? 1 : 0), 3));   // lit like the ground
   g.setIndex(idx);
-  instances(g, dress(new THREE.MeshLambertMaterial({ map: fernFrond, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }), { canopy: 'full', small: true, reach: 'fern', through: 0.6, key: 'fern' }), ferns, (f, d, tint) => {
+  const fade = [90, 24];
+  instances(g, dress(new THREE.MeshLambertMaterial({ map: fernFrond, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }), { canopy: 'full', small: true, smooth: true, fadeOut: fade, reach: 'fern', through: 0.6, key: 'fern' }), ferns, (f, d, tint) => {
     d.position.set(f.x, groundAt(f.x, f.z), f.z); d.rotation.y = f.rot; d.scale.setScalar(f.k * 0.95);
     tint.setHSL(0.24 + (f.k % 0.1) * 0.4, 0.3, 0.62 + (f.rot % 1) * 0.25);
     return true;
-  }, { far: 75, size: 40 });
+  }, { far: fade[0] + fade[1] / 2, size: 40 });
 }
 
 // ───────────────────────── Grass and sedge ─────────────────────────

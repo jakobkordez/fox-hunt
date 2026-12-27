@@ -15,12 +15,6 @@
 - **A branch passes straight through a boulder.** Seen once: course 5 Sprint, the boulder at -297, -1, seen from
   -292, -1, yaw 1.5. Probably the stands in `src/world.js` leave room for trunks but not for low branches: about
   1.5 m more round large boulders would do. It moves `trees` in the snapshot.
-- **The undergrowth still dissolves by the old dotted pattern.** Stumps, logs and bushes of the undergrowth fade out
-  through a fixed screen of dots, at about 26 m at `low`. The brush at a thicket's edge does the same at every level:
-  loose dark square dots round it, seen on course 599516731 Sprint from the start, looking up the trail (the thicket
-  right of the trail, below the group of firs). The trees were mended (the far picture comes in behind the
-  shape, in quarters of a pixel: `dress()` in `src/gfx/shading.js`); the undergrowth was left because it has no far
-  picture to come in behind it.
 - **Shader compiling is the largest wait before the first picture.** It is the bulk of `first frame: drawing` in
   `ardf.laps` (about 0.35 s on Sprint and 0.5 s on Classic on a fast desktop). One untested lead: ask for the far-tree
   pictures' shader before the textures are painted, so that it is ready when `takePictures` needs it (it now waits 110

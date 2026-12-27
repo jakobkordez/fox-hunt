@@ -140,6 +140,11 @@ See README.md for the file map.
 - Shape and picture change over in the same steps of the antialiasing's samples (`patch` in `dress()`): first the picture comes in, then the shape goes,
   each tree in its own stretch of the band (`TURNS`). Do not leave out pixels by a pattern there: a patch goes by the distance to its middle,
   so at `low` trees 20 m from you are in the band, and the pattern shows as a dotted screen. The shape's shadow comes and goes with it (`fadingShadow` with a `patch`).
+- All else that fades out by distance (`fadeOut` in `dress()` without a `patch`: undergrowth, brush, ferns, plants of the banks, branches, litter, cones) goes
+  in the same steps, each copy by its own distance and in its own stretch of the band; `fadeOut` turns `alphaToCoverage` on by itself. With fewer than four samples a pixel
+  the copy shrinks to nothing instead (to see it: `antialias: false` in `src/gfx/stage.js` for a moment), so a shader that moves its points by itself must do so in proportion to `transformed`,
+  as `src/gfx/banks.js` does. Only shadows still leave out points by a pattern (`fadingShadow`): the shadow map has no samples, and its softening hides it.
+  To test a fade with the camera still, move its `uFade.value.x` (`ardf.stage.renderer.properties.get(material).uniforms`) by half a metre at a time.
 - Leaves part at the camera: `part` in `dress()` (`src/gfx/shading.js`) thins a material out from about 1.6 m
   of the eye and has it gone by 0.5 m, in pieces a few pixels wide at any distance (`part: true` for tree
   leaves, sparing bark; `part: 'all'`, from 0.95 m to 0.45 m, for the thicket brush).
