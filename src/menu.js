@@ -11,7 +11,7 @@ import { moveBody, surfaceAt } from './body.js';
 import { quickestWay, inSlices } from './quickest.js';
 import { $, fmt, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
-import { paintSymbols, contourStep, drawRoute } from './map.js';
+import { paintSymbols, contourStep, drawRoute, setQuickest } from './map.js';
 
 const { course } = world;
 const overlay = $('overlay'), all = selector => overlay.querySelectorAll(selector);
@@ -96,7 +96,8 @@ export function showScreen(name) {
   document.body.classList.add('menus');
   dropRaceToast();
   overlay.classList.remove('hide');
-  if (name === 'finished') { showRoute(); seekQuickest(); }
+  if (name === 'finished') { showRoute(); tellQuickest(); }
+  else if (S.test) seekQuickest();
   // Enter goes on. Not after a race: a key still held down at the finish would press the button.
   (name === 'finished' ? $('title') : name === 'menu' ? (suggested ? lessonButton : startButton) : overlay.querySelector('[data-start].onPaused')).focus({ preventScroll: true });
 }
@@ -138,23 +139,30 @@ function showRoute() {
   const says = code => { const i = S.punches.findIndex(p => p.code === code); return i < 0 ? '' : `${ORDER[i]} · ${fmt(S.punches[i].t)}`; };
   drawRoute($('routeMap'), routeIsBig(), FOX_CODES.map(says), quickestOn && quickest);
 }
-// The quickest way: looked for once, when the race is over, a little between one picture and the next. The words
-// under the map switch its line off and on.
+// The quickest way: looked for once a course, when the race is over or, for the race's own map, as soon as test mode is on,
+// a little between one picture and the next. It is the whole course's, whatever has been found.
 export let quickest = null;
-let quickestOn = true, sought = false;
+let quickestOn = true, seeking = null, told = false;
 const km = metres => `${(metres / 1000).toFixed(1)} km`;
-async function seekQuickest() {
-  if (LESSON || sought) return;
-  sought = true;
+const seekQuickest = () => seeking ??= (async () => {
+  if (LESSON) return;
+  const found = await inSlices(quickestWay(world, { moveBody, surfaceAt }));
+  if (!found) return;
+  const about = `Quickest way: about ${fmt(found.time)}`, order = found.order.map(i => i + 1).join(' ');
+  found.words = [`${about}, ${km(found.length)}, foxes ${order}`, `${about}, foxes ${order}`, about];
+  setQuickest(quickest = found);
+})().catch(error => console.error(error));
+// On the result screen: the words under the map, which switch its line off and on.
+async function tellQuickest() {
+  if (LESSON || told) return;
+  told = true;
   let gone = 0;
   for (let i = 3, r = S.route; i < r.length; i += 3) { const d = Math.hypot(r[i] - r[i - 3], r[i + 1] - r[i - 2]); if (d <= GAP) gone += d / 10; }
   $('routeLength').textContent = km(gone);
   const button = $('quickestButton'), says = $('quickestSays');
-  try { quickest = await inSlices(quickestWay(world, { moveBody, surfaceAt })); } catch (error) { console.error(error); }
+  await seekQuickest();
   if (!quickest) { button.hidden = true; return; }
-  const about = `Quickest way: about ${fmt(quickest.time)}`, far = km(quickest.length), order = quickest.order.map(i => i + 1).join(' ');
-  quickest.words = [`${about}, ${far}, foxes ${order}`, `${about}, foxes ${order}`, about];
-  says.innerHTML = `${about}, ${far} <span class="chips" role="img" aria-label="foxes ${order}">${quickest.order.map(chip).join('')}</span>`;
+  says.innerHTML = `${quickest.words.at(-1)}, ${km(quickest.length)} <span class="chips" role="img" aria-label="foxes ${quickest.order.map(i => i + 1).join(' ')}">${quickest.order.map(chip).join('')}</span>`;
   button.disabled = false;
   $('quickestSwitch').textContent = 'Hide';
   button.addEventListener('click', () => {
@@ -292,6 +300,7 @@ export function setTest(on) {
   S.test = on;
   if (on && S.state === 'running') S.tested = true;
   keepTest(on);
+  if (on) seekQuickest();
   showTest();
 }
 const showTestSetting = choice('setTest', () => S.test ? 'on' : 'off', v => setTest(v === 'on'));

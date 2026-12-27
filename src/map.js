@@ -417,6 +417,12 @@ function drawQuickest(c, v, line) {
   c.setLineDash([4 * wide, 1.3 * wide]); c.strokeStyle = QUICKEST; c.lineWidth = wide; c.stroke();
   c.restore();
 }
+function writeWords(c, v, { words }, taken = 0) {      // in the big map's upper margin, after the N: the longest that fits beside what is `taken` at the right
+  c.fillStyle = '#222'; c.font = `600 ${v.m * 0.62}px system-ui, sans-serif`; c.textAlign = 'left'; c.textBaseline = 'middle';
+  const says = words.find(s => c.measureText(s).width + taken < v.W - 4 * v.m);
+  if (says) c.fillText(says, 3 * v.m, v.m / 2);
+}
+function marksAgain(c, v) { inMetres(c, v); c.lineJoin = 'round'; courseMarks(c, v, land); beaconMark(c, v, land); }      // over the line, which starts and ends in them
 function drawYou(c, v, { x, z, yaw }) {
   c.save(); inPixels(c); c.translate(v.cx + x * v.k, v.cy + z * v.k); c.rotate(-yaw); c.scale(v.u, v.u);
   c.fillStyle = BLACK; c.strokeStyle = '#fff'; c.lineWidth = 4; c.lineJoin = 'round';
@@ -471,7 +477,9 @@ export function paintSymbols(canvases) {
 // The map is drawn again only when something on it has changed. Whatever drawMap() shows has to be
 // in mapShows() as well, or the map will not follow it. A bearing, a placing and a ghost are each a
 // new object every time; a bearing's colour can change later, and any of them can go.
-const mapShows = v => [v.size, v.small, S.placing, S.ghost, S.mode, S.test, foxes.filter(f => f.found).length, ...bearings.flatMap(b => [b, b.color])];
+const mapShows = v => [v.size, v.small, S.placing, S.ghost, S.mode, S.test, S.test && quickest, foxes.filter(f => f.found).length, ...bearings.flatMap(b => [b, b.color])];
+let quickest = null;                   // the quickest way, for test mode: null until menu.js has found it
+export function setQuickest(way) { quickest = way; }
 let shown = null, at = null;           // what is on the canvas now, and where it has you
 const SEEN = 0.25;                     // you have moved enough to see when the arrow, or its tip as it turns, has gone this far, in pixels
 function mapChanged(v) {
@@ -487,7 +495,7 @@ mapEl.addEventListener('contextrestored', repaint);
 export function drawMap() {
   const v = layout();
   if (!mapChanged(v)) return;
-  const base = baseFor(v), arcade = S.mode === 'arcade', going = S.placing && S.ghost && lineAt(S.ghost);
+  const base = baseFor(v), arcade = S.mode === 'arcade', going = S.placing && S.ghost && lineAt(S.ghost), way = S.test && quickest;
   if (mapEl.width !== v.W) mapEl.width = mapEl.height = v.W;
   inPixels(mctx);
   mctx.drawImage(base, 0, 0);
@@ -499,14 +507,15 @@ export function drawMap() {
       : name ? [`${who}: click where you are · ${name} again takes it off · Esc cancels`, `${who}: click where you are`]
       : ['Click where you are · 1 to 5 or B: whom the line is for · right-click a line to rub it out · Esc cancels', 'Click where you are · 1 to 5 or B: whom it is for · Esc cancels', 'Click where you are · Esc cancels'];
     mctx.fillText(says.find(s => mctx.measureText(s).width < v.W - v.m) ?? says.at(-1), v.W / 2, v.m / 2, v.W);
-  }
+  } else if (way && v.m) writeWords(mctx, v, way);
   mctx.save();
   mctx.beginPath(); mctx.rect(v.m, v.m, v.W - 2 * v.m, v.W - 2 * v.m); mctx.clip();
+  if (way) { drawQuickest(mctx, v, way.line); marksAgain(mctx, v); }
   const done = b => foxes[FOX_COLORS.indexOf(b.color)]?.found;           // the lines for a fox that has been found lie faint under the others
   for (const found of [true, false]) for (const b of bearings) if (!!done(b) === found) drawBearing(mctx, v, b.x, b.z, b.yaw, b.color, b === going ? 'going' : found && 'faint');
   if (S.placing && S.ghost) drawBearing(mctx, v, S.ghost.x, S.ghost.z, S.placing.yaw, S.placing.color === PENCIL ? 'rgba(0,0,0,.5)' : S.placing.color, 'ghost');
   // Arcade assists: found foxes and your own position. Test mode shows every fox, in either
-  // mode: the ones still to find with a broken circle, and each with its code.
+  // mode: the ones still to find with a broken circle, and each with its code. (The quickest way it shows lies under all this.)
   if (arcade || S.test) foxes.forEach((f, i) => { if (f.found || S.test) drawFox(mctx, v, f, S.test ? `${i + 1} ${f.code}` : String(i + 1), f.found); });
   if (arcade) drawYou(mctx, v, player);
   mctx.restore();
@@ -522,15 +531,15 @@ export function drawRoute(el, large, says, quickest) {
   c.drawImage(base, 0, 0);
   if (large) {
     c.fillStyle = '#222'; c.font = `600 ${m * 0.62}px system-ui, sans-serif`; c.textAlign = 'right'; c.textBaseline = 'middle';
-    const hint = 'Click, Tab or Esc closes the big map', words = quickest?.words.find(s => c.measureText(s).width + c.measureText(hint).width + m < W - 4 * m);
+    const hint = 'Click, Tab or Esc closes the big map';
     c.fillText(hint, W - m, m / 2);
-    if (words) { c.textAlign = 'left'; c.fillText(words, 3 * m, m / 2); }      // after the N
+    if (quickest) writeWords(c, v, quickest, c.measureText(hint).width + m);
   }
   c.save();
   c.beginPath(); c.rect(m, m, W - 2 * m, W - 2 * m); c.clip();
   if (quickest) drawQuickest(c, v, quickest.line);
   drawWay(c, v, S.route);
-  inMetres(c, v); c.lineJoin = 'round'; courseMarks(c, v, land); beaconMark(c, v, land);      // again, over the line
+  marksAgain(c, v);
   // Each fox has its number and its line on whichever side of the ring there is most room.
   const px = p => ({ x: v.cx + p.x * k, y: v.cy + p.z * k }), big = 26 * u, line = Math.max(17 * u, 11 * dpr), high = big + line, ring = 21 * u;
   const taken = [[start, 24], [finish, 20], [beacon, 32], ...foxes.map(f => [f, 18])].map(([p, r]) => { const { x, y } = px(p); r *= u; return [x - r, y - r, x + r, y + r]; });

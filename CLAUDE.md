@@ -35,7 +35,7 @@ See README.md for the file map.
   For a made-up route push numbers to `ardf.S.route` (and `{ code, t }` to `ardf.S.punches`) in a running run, then put the player on the finish and call `update()`. The lesson records none.
 - The quickest way on the result map is `src/quickest.js`, which `npm run stamina` uses too (there by way of the beacon and with nothing kept clear of, as always: its tables must not move by a change made for the map).
   `findWay()` searches a 5 m net and the trails, with `strict` clear of boulders, buildings and pools, straight to the finish (the race does not ask for the beacon) and with the net's corners cut; `quickestWay()` runs the four best orders
-  with `moveBody` and takes the quickest. They are generators: `seekQuickest()` in `src/menu.js` drives them 5 ms at a time (1 to 4 s in all), once, after a finish that is not the lesson's. The run borrows `S`, `player` and `keys` and gives them back at
+  with `moveBody` and takes the quickest. They are generators: `seekQuickest()` in `src/menu.js` drives them 5 ms at a time (1 to 4 s in all; 1.5 ms while a race runs, `IN_RACE`, some 7 s in Classic: with 5 ms frames came late), once a page: after a finish that is not the lesson's, or as soon as test mode is on and a menu or a race is up. The run borrows `S`, `player` and `keys` and gives them back at
   every `yield`: a new thing in the state that `moveBody` writes belongs in `names` there. `slopeSpeed` repeats `src/body.js`: change both. `ardf.quickest` is null until found, then has `line`, `order`, `time`, `length`.
 - The "Map symbols" pane is painted by the same code: a `<canvas data-symbol=…>` in `index.html` and an
   entry in `SAMPLES` (`src/map.js`) for each. A new or changed symbol needs both.
@@ -238,8 +238,8 @@ See README.md for the file map.
   picture. To see them: make `getContext` return null before the modules run; throw in a module;
   `ardf.stage.renderer.forceContextLoss()`. A lost picture is not taken back, only reloaded.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
-- Test mode (`?test=1`, the X key, or the settings): endless stamina, a 14 m/s sprint and every fox
-  shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
+- Test mode (`?test=1`, the X key, or the settings): endless stamina, a 14 m/s sprint, and every fox and the quickest way
+  (from the start through all five, whatever is found) shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
   (that also takes `test=1` out of the address).
 - `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
 - The receiver model (`src/gfx/receiverModel.js`) shows what the player has set (gain, sense, foxes or beacon)
