@@ -1,5 +1,6 @@
 // Nooks: where things meet, part of the sky is hidden, and less of its light gets in. Without that, trees and
-// walls look set down on the ground, not rooted in it. Only the sky's light is dimmed: what the sun shines on stays as it is.
+// walls look set down on the ground, not rooted in it. It is the sky's light that is dimmed, and in the deepest nooks a part of the
+// sun's: right at a trunk's foot, under a bush and under eaves something is in the sun's way at most hours.
 //
 // Three things say how closed in a point is:
 //   · the nook map below, for the ground and all that lies or grows low on it: how closed in the ground is by what stands
@@ -13,27 +14,39 @@ import { HALF, lap } from '../config.js';
 import { trees, blocks, cabins, outbuildings, stands, logStacks, boulders, fencePosts, ferns, crossings } from '../world.js';
 import { renderer, camera, beforeDrawing } from './stage.js';
 
-// How much of the sky's light the deepest nook loses (0: none, and no nook is seen; 1: all of it). `ardf.finish.nooks`
-// is the same number, to try others while the game runs.
-export const nookDepth = { value: 0.65 };
-// How far it reaches from what stands there, next to what is given for each kind below (1: as given).
-const REACH = 1;
+// The one knob for all of it: 1 is as made, 0 none, 0.5 half as strong. `ardf.finish.nooks` is the same number, to be turned while the
+// game runs. The crowns have it in their colours and their far pictures: `onNooks` is called to paint those again.
+export const nooks = { value: 1 }, onNooks = [];
+export function setNooks(v) { nooks.value = v; for (const fn of onNooks) fn(); }
+// What the deepest nook loses at 1: of the sky's light, and of the sun's. The sun's share grows with how closed in a point is, so the wide, faint
+// spots have next to none of it: it is seen in the open, where the sky's light is a small part of the whole, close to what stands there.
+const DEPTH = 0.88, SUN_DEPTH = 0.6;
+// GLSL: dims the light three.js has worked out by how closed in a point is (`closed`; under 0 for a place more open than a wood's floor is on the whole).
+export const DIM = /* glsl */`
+        {
+          float skyOpen = max(0.08, 1.0 - uNooks * ${DEPTH.toFixed(2)} * closed);
+          reflectedLight.indirectDiffuse *= skyOpen; reflectedLight.indirectSpecular *= skyOpen;
+          reflectedLight.directDiffuse *= max(0.2, 1.0 - uNooks * ${SUN_DEPTH.toFixed(2)} * smoothstep(0.15, 0.95, closed));
+        }`;
+// How far a nook reaches from what stands there, next to what is given for each kind below (1: as given). Round it lies a second one, wider
+// and faint: so many times as far, and so much of the first one's depth.
+const REACH = 1, WIDE = 3, FAINT = 0.6;
 
 const SPAN = 120, TEXELS = 1024, CELL = 60;       // the map's width in metres and in texels; what stands on the land is kept in squares of CELL metres
 const MOVE = 8, SNAP = 16 * SPAN / TEXELS;        // it is painted again after so many metres; it moves in whole texels, also of its smaller copies
 const map = new THREE.WebGLRenderTarget(TEXELS, TEXELS, { format: THREE.RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 const uNookMap = { value: map.texture }, uNookAt = { value: new THREE.Vector2(Infinity) };        // the middle of what it shows
-export const nookUniforms = { uNookMap, uNookAt, uNookDepth: nookDepth };
-// For the shaders: how closed in the ground is at a place of the world, 0 to 1. Towards the edge of the map it turns into
-// what a wood has on the whole, by how much of the sky its crowns close off (`cover`), so that no ring shows where the map ends.
-const WOOD = 0.08;                                // measured: the mean of the map in a wood
+export const nookUniforms = { uNookMap, uNookAt, uNooks: nooks };
+// For the shaders: how closed in the ground is at a place of the world, next to what a wood's floor is on the whole (by how much of the sky the crowns
+// close off, `cover`): darker at the trunks, a little lighter between them. So
+// nothing is left of it towards the edge of the map, no ring shows where that ends, and far land is as it was.
+const WOOD = 0.28;                                // measured: the mean of the map in a wood
 export const NOOKS = /* glsl */`
   uniform sampler2D uNookMap;
   uniform vec2 uNookAt;
-  uniform float uNookDepth;
   float nookAt( vec2 p, float cover ) {
     vec2 at = ( p - uNookAt ) * ${(1 / SPAN).toFixed(8)};
-    return mix( 1.0 - texture2D( uNookMap, at + 0.5 ).r, ${WOOD.toFixed(2)} * cover, smoothstep( 0.3, 0.42, length( at ) ) );
+    return ( 1.0 - texture2D( uNookMap, at + 0.5 ).r - ${WOOD.toFixed(2)} * cover ) * ( 1.0 - smoothstep( 0.3, 0.42, length( at ) ) );
   }`;
 
 // What stands on the land. `how(item, put)` calls put(x, z, how closed in the ground is at its side (0 to 1), how far that reaches, its radius) or, for a
@@ -57,7 +70,7 @@ const paint = new THREE.ShaderMaterial({
     varying vec4 vHalf;
     varying float vReach;
     void main() {
-      vAt = position.xy * (spot.zw + kind.x + kind.y);
+      vAt = position.xy * (spot.zw + kind.x + kind.y * ${WIDE.toFixed(2)});
       vHalf = vec4(spot.zw, kind.x, kind.z); vReach = kind.y;
       float c = cos(kind.w), s = sin(kind.w);
       gl_Position = vec4((spot.xy + vec2(vAt.x * c + vAt.y * s, vAt.y * c - vAt.x * s) - uNookAt) * ${(2 / SPAN).toFixed(8)}, 0.0, 1.0);
@@ -68,8 +81,9 @@ const paint = new THREE.ShaderMaterial({
     varying float vReach;
     void main() {
       vec2 off = abs(vAt) - vHalf.xy;
-      float k = 1.0 - clamp((length(max(off, 0.0)) + min(max(off.x, off.y), 0.0) - vHalf.z) / vReach, 0.0, 1.0);
-      gl_FragColor = vec4(vec3(vHalf.w * k * k), 1.0);
+      float from = (length(max(off, 0.0)) + min(max(off.x, off.y), 0.0) - vHalf.z) / vReach;
+      float k = 1.0 - clamp(from, 0.0, 1.0), far = 1.0 - clamp(from / ${WIDE.toFixed(2)}, 0.0, 1.0);
+      gl_FragColor = vec4(vec3(1.0 - (1.0 - vHalf.w * k * k) * (1.0 - vHalf.w * ${FAINT.toFixed(2)} * far * far)), 1.0);
     }`,
 });
 function lay(cell) {
@@ -111,7 +125,7 @@ standing(trees.filter(onMap), (t, put) => {
 });
 standing(ferns, (f, put) => put(f.x, f.z, 0.45, 0.6 * f.k, 0.12 * f.k));
 standing(boulders, (b, put) => put(b.x, b.z, 0.95, 0.35 + 0.6 * b.r, 0.92 * b.r));
-standing(fencePosts, (p, put) => put(p.x, p.z, 0.6, 0.4, 0.06));
+standing(fencePosts, (p, put) => put(p.x, p.z, 0.85, 0.45, 0.06));
 standing(crossings.flatMap(c => [c.a, c.b]).filter(at => at), (at, put) => put(at.x + at.out[0] * 0.1, at.z + at.out[1] * 0.1, 0.8, 0.7, 0.3));       // the mouths of drains
 {
   const same = (list, b) => list.some(o => Math.abs(o.x - b.x) < 0.01 && Math.abs(o.z - b.z) < 0.01);

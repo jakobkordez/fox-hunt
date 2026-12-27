@@ -7,7 +7,7 @@ import { noise } from '../config.js';
 import { EXT, trees } from '../world.js';
 import { clock, shadowBox, shadeLight, SAMPLES, SUN_DIR } from './stage.js';
 import { follow } from './quality.js';
-import { NOOKS, nookUniforms } from './contact.js';
+import { NOOKS, DIM, nookUniforms } from './contact.js';
 
 // ── canopy map: how much of the sky the trees close off, over the whole ground ──
 const N = 512, CELL = 2 * EXT / N;
@@ -133,6 +133,7 @@ const COVER = /* glsl */`
 //           With `volume` or `part` it goes by the side of the crown, else by the height above the root. What uses the
 //           tree atlas (`part: true`) goes by the tile as well; for a 'card' the material's own shader has it as `lets`,
 //           copy by copy, and tells leaves from bark (`leafy`).
+// `UNDERSIDE` is a `closed` for rocks and logs: what faces the ground.
 // `key` tells apart materials whose own shader changes differ only in their numbers.
 // Where a fade begins and how wide it is, kept up with the quality level.
 function liveFade([distance, band], reach) {
@@ -142,6 +143,7 @@ function liveFade([distance, band], reach) {
 }
 const TURNS = 0.3;                                 // the share of the band in which one copy of a `patch` pair changes over: while it does, both versions are drawn
 const turned = (gone, root) => `clamp((${gone} - fract(sin(dot(${root}, vec2(12.9898, 78.233))) * 43758.5453) * ${(1 - TURNS).toFixed(2)}) / ${TURNS.toFixed(2)}, 0.0, 1.0)`;     // how far a copy at `root` has come with that, 0 to 1
+export const UNDERSIDE = '0.6 * (1.0 - smoothstep(-0.8, 0.15, inverseTransformDirection(normal, viewMatrix).y))';
 export function dress(material, o = {}) {
   const before = material.onBeforeCompile;
   if (o.leaves || o.smooth) material.alphaToCoverage = true;
@@ -196,7 +198,7 @@ export function dress(material, o = {}) {
         #ifndef USE_INSTANCING
           if (modelMatrix[3].y != 0.0) vCanopyH = vCanopyPos.y - modelMatrix[3].y;      // a thing in its own place (a boulder), and not a mesh of the land
         #endif
-        ${o.small ? 'vSmall.x = coverAt(vCanopyPos.xz); vSmall.y = nookAt(vCanopyPos.xz, vSmall.x) * exp(-4.0 * max(vCanopyH, 0.0));' : ''}
+        ${o.small ? 'vSmall.x = coverAt(vCanopyPos.xz); vSmall.y = nookAt(vCanopyPos.xz, vSmall.x) * exp(-1.4 * max(vCanopyH, 0.0));' : ''}
         ${o.through ? /* glsl */`
         // How much sun comes through here: worked out at the corners of a leaf card, for there are few of those and many points between.
         float against = max(0.0, dot(normalize(vCanopyPos - cameraPosition), SUN_AT));
@@ -209,7 +211,8 @@ export function dress(material, o = {}) {
         vThrough *= (leafTile.y > 1.5 ? ${tileRow(0)} : leafTile.y > 0.5 ? ${tileRow(1)} : ${tileRow(2)})[int(leafTile.x)];` : ''}
         vThrough *= mix(${DEEP_SHARE.toFixed(2)}, 1.0, ${o.volume || o.part ? 'smoothstep(-0.7, 0.5, dot(normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz), SUN_AT))' : 'smoothstep(0.0, 0.3, vCanopyH)'});` : ''}`);
     let fs = /* glsl */`
-      ${o.small ? 'varying vec2 vSmall;\nuniform float uNookDepth;' : COVER + NOOKS}
+      uniform float uNooks;
+      ${o.small ? 'varying vec2 vSmall;' : COVER + NOOKS}
       uniform float uShadowHalf, uShadeLight;
       ${fade ? 'uniform vec2 uFade;' : ''}
       uniform vec3 uShadowCentre, uShadowRight, uShadowUp;
@@ -289,11 +292,8 @@ export function dress(material, o = {}) {
       #include <aomap_fragment>
       float cover = ${o.small ? 'vSmall.x' : 'coverAt(vCanopyPos.xz)'};
       {
-        // Only the sky's light: whether the sun finds its way into a nook, its shadows say.
-        float open = 1.0 - ${o.canopy === 'low' ? '(1.0 - smoothstep(-0.1, 1.1, vCanopyH))' : o.small ? 'vSmall.y' : 'nookAt(vCanopyPos.xz, cover) * exp(-4.0 * max(vCanopyH, 0.0))'};
-        ${o.closed ? `open *= 1.0 - (${o.closed});` : ''}
-        open = 1.0 - uNookDepth * (1.0 - open);
-        reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open;
+        float closed = ${o.canopy === 'low' ? '0.62 * (1.0 - smoothstep(-0.1, 0.8, vCanopyH)) + 0.3 * (1.0 - smoothstep(0.0, 3.5, vCanopyH))' : o.small ? 'vSmall.y' : 'nookAt(vCanopyPos.xz, cover) * exp(-1.4 * max(vCanopyH, 0.0))'};
+        ${o.closed ? `closed = 1.0 - (1.0 - closed) * (1.0 - (${o.closed}));` : ''}${DIM}
       }`).replace('#include <opaque_fragment>', /* glsl */`
       #include <opaque_fragment>
       {

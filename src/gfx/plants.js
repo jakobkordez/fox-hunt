@@ -8,7 +8,7 @@ import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge,
 import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
-import { standing } from './contact.js';
+import { standing, nooks, onNooks } from './contact.js';
 import { dress, leafLight, TILE_THROUGH, fadingShadow, MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
 import { follow, quality, SHARES } from './quality.js';
 
@@ -605,24 +605,29 @@ function takePictures(shapes) {
   unlit.onBeforeCompile = shader => {              // the far side of a leaf card is darker, as it is on the tree itself (`volume` in shading.js)
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.74;');
   };
-  const before = { target: renderer.getRenderTarget(), auto: renderer.autoClear, colour: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
-  renderer.setRenderTarget(target); renderer.setClearColor(0x22331a, 0); renderer.clear();       // leaf-coloured where there is nothing, so edges do not go dark
-  renderer.autoClear = false;
-  target.scissorTest = true;
-  const where = shapes.map((geo, i) => {
-    const x = (i % cols) * px, y = Math.floor(i / cols) * px, mesh = new THREE.Mesh(geo, unlit);
-    studio.add(mesh);
-    for (const side of [0, 1]) {                   // as each of the two cards faces
-      eye.position.set(side * 20, 0, (1 - side) * 20); eye.rotation.y = side * Math.PI / 2;
-      target.viewport.set(x + side * W / 2, y, px, px); target.scissor.set(x + side * W / 2, y, px, px);
-      renderer.setRenderTarget(target);
-      renderer.render(studio, eye);
-    }
-    studio.remove(mesh);
-    return [x / W, y / H, px / W, px / H];
-  });
-  renderer.setRenderTarget(before.target); renderer.autoClear = before.auto; renderer.setClearColor(before.colour, before.alpha);
-  unlit.dispose();
+  const where = shapes.map((geo, i) => [(i % cols) * px / W, Math.floor(i / cols) * px / H, px / W, px / H]);
+  const take = () => {
+    const before = { target: renderer.getRenderTarget(), auto: renderer.autoClear, colour: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
+    renderer.setRenderTarget(target); renderer.setClearColor(0x22331a, 0); renderer.clear();       // leaf-coloured where there is nothing, so edges do not go dark
+    renderer.autoClear = false;
+    target.scissorTest = true;
+    shapes.forEach((geo, i) => {
+      const x = (i % cols) * px, y = Math.floor(i / cols) * px, mesh = new THREE.Mesh(geo, unlit), { start, count } = geo.drawRange;
+      geo.setDrawRange(0, Infinity);                 // with all its leaves, also when the pictures are taken again (thinLeaves())
+      studio.add(mesh);
+      for (const side of [0, 1]) {                   // as each of the two cards faces
+        eye.position.set(side * 20, 0, (1 - side) * 20); eye.rotation.y = side * Math.PI / 2;
+        target.viewport.set(x + side * W / 2, y, px, px); target.scissor.set(x + side * W / 2, y, px, px);
+        renderer.setRenderTarget(target);
+        renderer.render(studio, eye);
+      }
+      studio.remove(mesh);
+      geo.setDrawRange(start, count);
+    });
+    renderer.setRenderTarget(before.target); renderer.autoClear = before.auto; renderer.setClearColor(before.colour, before.alpha);
+    unlit.dispose();
+  };
+  take(); onNooks.push(take);
   return { map: target.texture, where };
 }
 // Two upright cards at right angles, to carry the two pictures: the second one's `uv` is 2 further on, to tell
@@ -767,7 +772,10 @@ const ballAbove = geo => {
 // The inside of a crown is darker than its outside, and so are the undersides of its boughs: light from the sky has to come in
 // through the leaves. Worked out once for every corner of a shape, by how many leaves lie along six ways up from it, and put into its
 // colours, so that a tree's far picture has it too. Its leaves are as bright on the whole as without it; its wood only gets darker.
-const CROWN_NOOKS = 0.6;                         // how much the light differs between the open and the thick of a crown (0: not at all)
+// How much the light differs between the thick of a crown and its middling places, and between those and the open: the outer leaves are left nearly alone.
+const CROWN_DEEP = 1.3, CROWN_OPEN = 0.5;
+const nestled = [];                              // what is to be painted again when `nooks` is turned
+onNooks.push(() => { for (const again of nestled) again(); });
 function nestle(geo) {
   const SIDE = 0.6, STEPS = 7, WIDE = 24, HIGH = 24, thick = new Float32Array(WIDE * WIDE * HIGH);       // leaves to a cube, SIDE metres wide
   const { position: p, uv, color } = geo.attributes, index = geo.index.array, x = p.array, light = new Float32Array(p.count), leaf = new Uint8Array(p.count);
@@ -794,10 +802,15 @@ function nestle(geo) {
     if (leaf[v]) { sum += light[v]; leaves++; }
   }
   const mean = sum / Math.max(1, leaves);
-  for (let v = 0; v < p.count; v++) {
-    const k = 1 + CROWN_NOOKS * (light[v] - mean), by = leaf[v] ? k : Math.min(1, k);
-    color.setXYZ(v, color.getX(v) * by, color.getY(v) * by, color.getZ(v) * by);
-  }
+  const now = new Float32Array(p.count).fill(1);
+  const colour = () => {
+    for (let v = 0; v < p.count; v++) {
+      const off = light[v] - mean, k = Math.max(0.12, 1 + nooks.value * off * (off < 0 ? CROWN_DEEP : leaf[v] ? CROWN_OPEN : 0)), by = k / now[v];
+      now[v] = k; color.setXYZ(v, color.getX(v) * by, color.getY(v) * by, color.getZ(v) * by);
+    }
+    color.needsUpdate = true;
+  };
+  colour(); nestled.push(colour);
   return geo;
 }
 const nearLists = new Map(), farLists = new Map();
@@ -1066,7 +1079,7 @@ const moundGeo = (() => {
 const STAND = 0, FLOWERS_UP = 1, LEAVES = 2, ON_GROUND = 3, LATE = 4;
 const kindOf = (first, second = first, lies = STAND) => [MEADOW_TILES[first] * 4, MEADOW_TILES[second] * 4, lies * 4];
 // How closed in a point of the brush is, by where on its picture it is: a bush is dark at its foot and inside, light at its top. The low sprays lie outside.
-const BRUSH_CLOSED = 'vMapUv.y < 0.335 ? 0.25 : 0.7 * (1.0 - smoothstep(0.34, 0.85, vMapUv.y))';
+const BRUSH_CLOSED = 'vMapUv.y < 0.335 ? 0.3 : 0.75 * (1.0 - smoothstep(0.36, 0.9, vMapUv.y))';
 function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low = false, part = undefined, grid = 1) {
   const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide });
   m.userData.tuft = { uFrom: { value: from }, uTo: { value: to }, uWide: { value: 1 }, uGrid: { value: grid } };

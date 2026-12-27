@@ -8,8 +8,8 @@ import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts
 import { scene, place } from './stage.js';
 import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, tapeMap, treeAtlas, atlasTile, flagMap } from './textures.js';
 import { instances } from './instancing.js';
-import { dress } from './shading.js';
-import { nookDepth } from './contact.js';
+import { dress, UNDERSIDE } from './shading.js';
+import { nooks, DIM } from './contact.js';
 import { mulberry32, lap } from '../config.js';
 
 const matte = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
@@ -26,20 +26,20 @@ const add = (group, geo, mat, x, y, z) => {
 // the building's own frame. A part whose `house` is all noughts has none of this.
 function shelter(material) {
   material.onBeforeCompile = shader => {
-    shader.uniforms.uNookDepth = nookDepth;
+    shader.uniforms.uNooks = nooks;
     shader.vertexShader = 'attribute vec4 house;\nattribute vec3 at;\nvarying vec4 vHouse;\nvarying vec3 vAt;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHouse = house; vAt = at;');
-    shader.fragmentShader = 'uniform float uNookDepth;\nvarying vec4 vHouse;\nvarying vec3 vAt;\n' + shader.fragmentShader.replace('#include <aomap_fragment>', /* glsl */`
+    shader.fragmentShader = 'uniform float uNooks;\nvarying vec4 vHouse;\nvarying vec3 vAt;\n' + shader.fragmentShader.replace('#include <aomap_fragment>', /* glsl */`
       #include <aomap_fragment>
       if (vHouse.x > 0.0) {
         float behind = vHouse.z - abs(vAt.z), under = vHouse.x + vHouse.y * behind - vAt.y;      // metres in from the front or back wall, and below the roof
         float downward = smoothstep(0.3, 0.8, -inverseTransformDirection(normal, viewMatrix).y);
-        float open = 1.0 - 0.75 * (1.0 - smoothstep(-0.1, 0.8, vAt.y));                        // the foot
-        float eaves = step(-0.02, under) * (1.0 - smoothstep(0.0, 1.1, under)) * smoothstep(-0.9, -0.5, behind);       // they reach out so far and no farther
-        open *= 1.0 - max(0.7 * eaves, 0.8 * downward);
+        float open = (1.0 - 0.7 * (1.0 - smoothstep(-0.1, 0.7, vAt.y))) * (1.0 - 0.35 * (1.0 - smoothstep(0.0, 2.2, vAt.y)));      // the foot
+        float eaves = step(-0.02, under) * (1.0 - smoothstep(0.0, 1.5, under)) * smoothstep(-0.9, -0.5, behind);       // they reach out so far and no farther
+        open *= 1.0 - max(0.8 * eaves, 0.8 * downward);
         if (vHouse.w > 0.0 && vAt.z > vHouse.z - 0.1 && vAt.y < vHouse.w) open *= 1.0 - (0.25 + 0.5 * smoothstep(0.8, vHouse.w, vAt.y)) * (1.0 - 0.6 * smoothstep(0.2, 2.2, vAt.z - vHouse.z));       // the porch, darkest at the wall and up under its roof
-        if (vHouse.w < 0.0 && under > 0.0) open *= 1.0 - 0.6 * smoothstep(0.0, 1.3, behind);
-        open = 1.0 - uNookDepth * (1.0 - open);
-        reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open;
+        if (vHouse.w > 0.0) open *= 1.0 - 0.55 * exp(-2.8 * length(vec2(max(vAt.z - vHouse.z, 0.0), max(vAt.y - 0.3, 0.0))));      // the corner where its floor meets the wall
+        if (vHouse.w < 0.0 && under > 0.0) open *= 1.0 - 0.75 * smoothstep(0.0, 1.3, behind);
+        float closed = 1.0 - open;${DIM}
       }`);
   };
   return material;
@@ -326,7 +326,7 @@ function lean(d, x, z, rot, reach, share = 1) {
 
 // ── log stacks: felled timber piled beside the trail between stakes, waiting for the truck ──
 {
-  const bark = dress(matte(0xb8a48c, { map: treeAtlas }), { canopy: 'full', key: 'prop' }), ends = dress(matte(0xffffff, { map: logEndMap }), { canopy: 'full', key: 'prop' });
+  const bark = dress(matte(0xb8a48c, { map: treeAtlas }), { canopy: 'full', closed: UNDERSIDE, key: 'prop' }), ends = dress(matte(0xffffff, { map: logEndMap }), { canopy: 'full', closed: UNDERSIDE, key: 'prop' });
   for (const big of [true, false]) {
     const k = kit(), r = big ? 0.2 : 0.23, rows = big ? [5, 4, 3] : [4, 3];
     k.frame();
@@ -415,7 +415,7 @@ export function weather(material, foot = -1e6, fine = 1) {
   return material;
 }
 {
-  const mat = dress(weather(new THREE.MeshStandardMaterial({ color: 0x7e7d77, roughness: 0.95 }), 0.46), { canopy: 'full', key: 'boulder' });
+  const mat = dress(weather(new THREE.MeshStandardMaterial({ color: 0x7e7d77, roughness: 0.95 }), 0.46), { canopy: 'full', closed: UNDERSIDE, key: 'boulder' });
   const own = mulberry32(6011), v = new THREE.Vector3();
   // The balls, one fine and, for far away, one coarse, with the triangles sharing their corners so that
   // they shade as one surface. (Three.js has mergeVertices() for this; it took 8 ms of loading.)
@@ -497,7 +497,7 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   for (let uv = postG.attributes.uv, i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.5, uv.getY(i));
   for (let { uv, position: p } = railG.attributes, i = 0; i < uv.count; i++) uv.setXY(i, 0.02 + 0.085 * (p.getX(i) / 0.045 + p.getY(i) / 0.1 + 1) / 2, p.getZ(i) * 2);     // within one board of the picture
   // bare wood goes silver-grey in the weather, so the picture's brown is taken out and it is lightened
-  const wood = dress(matte(new THREE.Color(2.0, 2.15, 2.35), { map: plankMap }), { canopy: 'full', key: 'prop' });
+  const wood = dress(matte(new THREE.Color(2.0, 2.15, 2.35), { map: plankMap }), { canopy: 'full', closed: UNDERSIDE, key: 'prop' });
   const chance = (p, n) => { const v = Math.sin(p.x * 12.9898 + p.z * 78.233 + n * 37.7) * 43758.5453; return v - Math.floor(v); };      // the same for a post whenever it is asked
   const age = (p, n, tint) => { const k = 0.74 + 0.36 * chance(p, n); tint.setRGB(k, k * (0.97 + 0.03 * chance(p, n + 1)), k * (0.92 + 0.1 * chance(p, n + 2))); return true; };
   instances(postG, wood, fencePosts, (p, d, tint) => {
