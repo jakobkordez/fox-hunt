@@ -127,7 +127,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | Parameter | Values | What it does |
 |---|---|---|
 | `seed` | a whole number, 0 to 4294967295 | which course |
-| `course` | `sprint` (default), `classic` | the format |
+| `course` | `classic` (default), `sprint` | the format |
 | `mode` | `arcade` (default), `sim` | the mode |
 | `band` | `80m` (default), `2m` | the band |
 | `lang` | `en`, `sl` | the language, English or Slovenian; without it the one chosen in the settings, else the browser's |

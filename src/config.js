@@ -1,6 +1,6 @@
 // Tunables, constants and the seeded random sources shared by every module.
 
-// ── URL: ?seed=…&mode=arcade|sim&course=sprint|classic&band=80m|2m&lang=en|sl (see i18n.js), plus ?mute=1 to keep the page silent for automated checks ──
+// ── URL: ?seed=…&mode=arcade|sim&course=classic|sprint&band=80m|2m&lang=en|sl (see i18n.js), plus ?mute=1 to keep the page silent for automated checks ──
 const params = new URLSearchParams(location.search);
 // What the player has chosen is remembered in localStorage, under foxhunt:<name>. Where there is a
 // URL parameter for the same thing, the URL wins.
@@ -90,7 +90,7 @@ export const FORMATS = {
     cabins: 2, boulders: 6, junctions: 4, links: 3, spurs: 3, streams: 1, marshes: 1, fences: 1, hills: 1, gullies: 0, stands: 1, logStacks: 2,
   },
 };
-const askedFormat = waiting?.format ?? (params.get('course') === 'classic' ? 'classic' : 'sprint');
+const askedFormat = waiting?.format ?? (params.get('course') === 'sprint' ? 'sprint' : 'classic');      // Classic unless the address asks for Sprint
 export const formatName = LESSON ? 'lesson' : askedFormat;
 const bandOf = name => name === '2m' ? '2m' : '80m', runOnIt = LESSON ? null : runHere(askedSeed, askedFormat);
 const askedBand = bandOf(runOnIt ? runOnIt.band : params.get('band'));
