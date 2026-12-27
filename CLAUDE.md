@@ -43,12 +43,20 @@ See README.md for the file map.
 - The "Map symbols" pane is painted by the same code: a `<canvas data-symbol=…>` in `index.html` and an
   entry in `SAMPLES` (`src/map.js`) for each. A new or changed symbol needs both.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
-  Loading ends at `first frame: drawing`; the map's base is painted after that, on first use
+  Loading ends at `first frame: on the screen`; the map's base is painted after that, on first use
   (`map: base painted`). Shader compiling is the slowest single part: anything new that is only
   made once the game runs should be handed to `warmUp()` (`src/gfx/stage.js`) at load, and to
   `warmShadows()` too if it casts a shadow.
-- The full log of a shader that does not build is only fetched with `?test=1` (asking for it holds
-  up the first frame); without it, a broken shader is named on the console about 3 s after the
+- The driver builds the shaders on other threads for as long as nobody asks for one that is not ready (drawing with it, `getUniforms()`, `LINK_STATUS`): that waits, and
+  the page stands still. All but two of what is drawn while loading goes through `drawReady()` (`src/gfx/stage.js`), which takes only what is ready: at each `warmUp()` it draws one of each kind it was given
+  into a corner of the hidden picture, on layer 1, for a shader's first draw costs the browser some 35 ms more the first time. The two are the sky's reflection (`reflectSky()`, at the first
+  `warmUp()`) and the far trees' pictures (`takePictures`): their shaders are asked for at the start, before the textures are painted. So what is handed to `warmUp()` must be finished, or say `needsUpdate` when it changes.
+- The first frame waits in `whenBuilt()` (`src/main.js`) until the shaders it needs are there (`firstShaders()`: all but those of things out of view), and the loading screen counts them; the start screen comes
+  when the graphics card is through with that frame (lap `first frame: on the screen`). The kinds left over are then drawn one a frame. A script that calls `ardf.begin()` or `ardf.render()` sooner does not wait.
+  Anything that makes the page wait for the card on the way there (reading pixels, a new size for the canvas, drawing the 2D map) waits for all that work too.
+- To time loading without the browser's shader cache, wrap `gl.shaderSource` before the modules run and put a number of its own for each load into every `main()`.
+- The full log of a shader that does not build is only fetched with `?test=1` (asking for it takes
+  some milliseconds a shader); without it, a broken shader is named on the console about 3 s after the
   first frame.
 - Keep numbers that depend on the seed out of shader text (use a uniform): a new course would
   otherwise have to compile its shaders again. The height of the valley floor travels as the fog's

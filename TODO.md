@@ -15,10 +15,13 @@
 - **A branch passes straight through a boulder.** Seen once: course 5 Sprint, the boulder at -297, -1, seen from
   -292, -1, yaw 1.5. Probably the stands in `src/world.js` leave room for trunks but not for low branches: about
   1.5 m more round large boulders would do. It moves `trees` in the snapshot.
-- **Shader compiling is the largest wait before the first picture.** It is the bulk of `first frame: drawing` in
-  `ardf.laps` (about 0.35 s on Sprint and 0.5 s on Classic on a fast desktop). One untested lead: ask for the far-tree
-  pictures' shader before the textures are painted, so that it is ready when `takePictures` needs it (it now waits 110
-  to 200 ms there). That changes the order in which programs are made.
+- **Loading: what is left after the shaders were unblocked.** The page no longer stands still for the shaders and the
+  loading screen counts them; cold, the first picture comes 0.25 to 0.55 s sooner, warm there is no gain. What is left
+  is mostly the game's own code: making the world and painting the textures (about 2.7 s of a cold Classic load). The
+  ten slowest programs take 0.2 to 0.5 s each cold: four Standard materials, three textured Lambert ones, the water's
+  front and back versions. The early start of the sky reflection's shaders leans on private parts of three.js's
+  `PMREMGenerator` (it warns and waits as before if those change). Whether a race hitches when a new kind of thing
+  first comes into view on Sprint was measured on a busy machine and is not settled.
 - **The stones behind a drain's mouth look like a stone stair.** Seen from the trail above, they make a stepped apron
   up to about 3 m long: plainest on course 336359053 Classic near -48, 513 and at the road near 162, 524. The ground's
   1.25 m cells do not allow a steeper bank; the roof of the drain is built in `src/gfx/crossings.js`.

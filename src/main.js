@@ -8,7 +8,7 @@ import { quality } from './gfx/quality.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
-import { canvas, resize, render, renderStats, reportShaders, stage, life } from './scene.js';
+import { canvas, resize, render, renderStats, reportShaders, arrange, firstShaders, countReady, cardDone, drawReady, stage, life } from './scene.js';
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
@@ -409,25 +409,48 @@ function update(dt) {
 
 addEventListener('resize', resize); resize();
 
-let last = performance.now(), frameCount = 0;
+let last = performance.now(), frameCount = 0, onScreen = false;                // onScreen: the first picture is
 function frame(now) {
   requestAnimationFrame(frame);
   const gap = now - last, dt = Math.min(0.05, gap / 1000); last = now;
   if (S.state === 'running') { quality.feed(gap); update(dt); }
   const drawn = frameCount ? 0 : performance.now();
+  if (onScreen) drawReady(1);
   render();
-  if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); setTimeout(reportShaders, 3000); ready(); countVisit(); }
-  if (S.placing || ++frameCount % 3 === 0) drawMap();   // at most 20 Hz, and only when something on it has changed
+  if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); setTimeout(reportShaders, 3000); cardDone(true); whenDrawn(); countVisit(); }
+  if (S.placing || ++frameCount % 3 === 0 && onScreen) drawMap();   // at most 20 Hz, and only when something on it has changed
   drawCompass();
 }
-requestAnimationFrame(frame);
+
+// The first frame waits until the shaders it needs are built, and the loading screen counts them: a frame sooner would hold up the whole
+// page. A race that is already on (only a script can start one here) does not wait, nor does anyone wait for ever.
+const waitedFrom = performance.now(), count = document.createElement('span');
+count.setAttribute('aria-hidden', 'true');           // a screen reader would say every number
+arrange();
+const needed = firstShaders();
+function whenBuilt() {
+  const built = countReady(needed), says = `${built} of ${needed.length}`;
+  if (built < needed.length && S.state !== 'running' && performance.now() - waitedFrom < 30000) {
+    if (!count.isConnected) $('loadStage').replaceChildren('Letting in the light: ', count);
+    if (count.textContent !== says) count.textContent = says;
+    drawReady(3);
+    setTimeout(whenBuilt, 5);
+    return;
+  }
+  lap('shaders built');
+  last = performance.now();
+  requestAnimationFrame(frame);
+  setTimeout(ready, 1500);
+}
+// The loading screen goes when the graphics card is through with the first picture, not when it has been handed over.
+function whenDrawn() { if (cardDone()) { onScreen = true; lap('first frame: on the screen'); ready(); } else setTimeout(whenDrawn, 5); }
 
 // The start screen, or the pause screen of a run taken up again, comes up with the first picture. A page nobody is looking at has no frames, so there it does not wait for one.
 function ready() { if (['menu', 'paused'].includes(S.state) && screen() === 'loading') showScreen(S.state); }
-setTimeout(ready, 500);
 
 // Debug handle for the console and automated checks.
 window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, quality, get quickest() { return menu.quickest; }, get ahead() { return menu.ahead; }, run: { save: run.save, saved: run.saved, clear: run.clear }, receiverLevel, activeFox, surfaceAt, drawCompass, drawMap };
 
 import { lap, laps } from './config.js';
 lap('start');
+whenBuilt();

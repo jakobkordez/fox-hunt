@@ -3,7 +3,7 @@
 
 import { groundAt } from './world.js';
 import { player } from './state.js';
-import { canvas, camera, renderer, scene, sun, shadeLight, clouds, resize, drawFrame, warmUp, warmShadows, reportShaders, look } from './gfx/stage.js';
+import { canvas, camera, renderer, scene, sun, shadeLight, clouds, resize, drawFrame, warmUp, warmShadows, reportShaders, firstShaders, countReady, cardDone, drawReady, look } from './gfx/stage.js';
 import { animateTerrain, drawSides } from './gfx/terrain.js';
 import { updateGrass } from './gfx/plants.js';
 import { updateFloor } from './gfx/floor.js';
@@ -26,10 +26,10 @@ warmFinish();
 follow(drawSides);                               // only now: the shaders for both sides have been asked for, whatever the level
 lap(`scene: ${renderer.info.programs.length} shaders asked for`);
 
-export { canvas, resize, reportShaders };
+export { canvas, resize, reportShaders, firstShaders, countReady, cardDone, drawReady };
 
-export function render() {
-  const seconds = performance.now() / 1000;
+// Everything into its place for where you are and look.
+export function arrange(seconds = performance.now() / 1000) {
   camera.position.set(player.x, groundAt(player.x, player.z) + 1.7, player.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
   look();
@@ -39,6 +39,10 @@ export function render() {
   animateTerrain(seconds);
   updateLife(seconds, player.x, player.z);
   poseReceiver();
+}
+export function render() {
+  const seconds = performance.now() / 1000;
+  arrange(seconds);
   drawFrame(seconds);
   cost = { triangles: renderer.info.render.triangles, calls: renderer.info.render.calls };
   finishFrame();
