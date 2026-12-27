@@ -352,7 +352,7 @@ function baseFor(v) {
 }
 
 // ───────────────────────── What is drawn over it ─────────────────────────
-// `look`: 'ghost' not placed yet, 'faint' for a fox that has been found, 'going' the one a right-click would rub out
+// `look`: 'ghost' not placed yet, 'faint' for a fox that has been found, 'going' the one a click would rub out
 const numberOf = color => color === COURSE_COLOR ? 'B' : String(FOX_COLORS.indexOf(color) + 1 || '');         // a pencil line has none
 function drawBearing(c, v, x, z, yaw, color, look) {
   const far = CFG.worldSize * 2, { u } = v, x0 = v.cx + x * v.k, y0 = v.cy + z * v.k, dx = -Math.sin(yaw), dy = -Math.cos(yaw), name = numberOf(color);
@@ -502,8 +502,9 @@ export function drawMap() {
   if (S.placing) {                                   // in the margin, so that it hides nothing you may want to click
     mctx.fillStyle = '#111'; mctx.fillRect(0, 0, v.W, v.m);
     mctx.fillStyle = '#fff'; mctx.font = `600 ${v.m * 0.62}px system-ui, sans-serif`; mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
-    const name = numberOf(S.placing.color), who = name === 'B' ? 'Beacon' : `Fox ${name}`;
-    const says = going ? ['Right-click rubs out the broken line · click places yours · Esc cancels', 'Right-click rubs out the broken line']
+    const { rubs } = S.placing, name = !rubs && numberOf(S.placing.color), who = name === 'B' ? 'Beacon' : `Fox ${name}`;
+    const says = rubs ? [!bearings.length ? 'No lines left · Esc closes' : going ? 'Click to rub out the broken line · Esc closes' : 'Click a line to rub it out · Esc closes']
+      : going ? ['Right-click rubs out the broken line · click places yours · Esc cancels', 'Right-click rubs out the broken line']
       : name ? [`${who}: click where you are · ${name} again takes it off · Esc cancels`, `${who}: click where you are`]
       : ['Click where you are · 1 to 5 or B: whom the line is for · right-click a line to rub it out · Esc cancels', 'Click where you are · 1 to 5 or B: whom it is for · Esc cancels', 'Click where you are · Esc cancels'];
     mctx.fillText(says.find(s => mctx.measureText(s).width < v.W - v.m) ?? says.at(-1), v.W / 2, v.m / 2, v.W);
@@ -513,7 +514,7 @@ export function drawMap() {
   if (way) { drawQuickest(mctx, v, way.line); marksAgain(mctx, v); }
   const done = b => foxes[FOX_COLORS.indexOf(b.color)]?.found;           // the lines for a fox that has been found lie faint under the others
   for (const found of [true, false]) for (const b of bearings) if (!!done(b) === found) drawBearing(mctx, v, b.x, b.z, b.yaw, b.color, b === going ? 'going' : found && 'faint');
-  if (S.placing && S.ghost) drawBearing(mctx, v, S.ghost.x, S.ghost.z, S.placing.yaw, S.placing.color === PENCIL ? 'rgba(0,0,0,.5)' : S.placing.color, 'ghost');
+  if (S.placing && !S.placing.rubs && S.ghost) drawBearing(mctx, v, S.ghost.x, S.ghost.z, S.placing.yaw, S.placing.color === PENCIL ? 'rgba(0,0,0,.5)' : S.placing.color, 'ghost');
   // Arcade assists: found foxes and your own position. Test mode shows every fox, in either
   // mode: the ones still to find with a broken circle, and each with its code. (The quickest way it shows lies under all this.)
   if (arcade || S.test) foxes.forEach((f, i) => { if (f.found || S.test) drawFox(mctx, v, f, S.test ? `${i + 1} ${f.code}` : String(i + 1), f.found); });
