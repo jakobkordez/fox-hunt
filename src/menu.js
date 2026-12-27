@@ -4,11 +4,11 @@
 
 import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, LESSON, isHome, seed, formatName, query, stored, keep, keepReceiver, keepTest } from './config.js';
 import * as world from './world.js';
-import { S } from './state.js';
+import { S, player } from './state.js';
 import { clock } from './receiver.js';
 import { saved, GAP } from './run.js';
 import { moveBody, surfaceAt } from './body.js';
-import { quickestWay, inSlices } from './quickest.js';
+import { quickestWay, restOf, inSlices } from './quickest.js';
 import { $, fmt, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
 import { paintSymbols, contourStep, drawRoute, setQuickest } from './map.js';
@@ -97,7 +97,7 @@ export function showScreen(name) {
   dropRaceToast();
   overlay.classList.remove('hide');
   if (name === 'finished') { showRoute(); tellQuickest(); }
-  else if (S.test) seekQuickest();
+  else leadFromHere();
   // Enter goes on. Not after a race: a key still held down at the finish would press the button.
   (name === 'finished' ? $('title') : name === 'menu' ? (suggested ? lessonButton : startButton) : overlay.querySelector('[data-start].onPaused')).focus({ preventScroll: true });
 }
@@ -139,19 +139,36 @@ function showRoute() {
   const says = code => { const i = S.punches.findIndex(p => p.code === code); return i < 0 ? '' : `${ORDER[i]} · ${fmt(S.punches[i].t)}`; };
   drawRoute($('routeMap'), routeIsBig(), FOX_CODES.map(says), quickestOn && quickest);
 }
-// The quickest way: looked for once a course, when the race is over or, for the race's own map, as soon as test mode is on,
-// a little between one picture and the next. It is the whole course's, whatever has been found.
-export let quickest = null;
-let quickestOn = true, seeking = null, told = false;
+// The quickest way, looked for a little between one picture and the next, one search at a time (`seeking`). `quickest` is the whole course's, whatever has
+// been found: worked out once, for the result. `ahead` is for the race's map in test mode: from where you are, through the foxes still to find.
+export let quickest = null, ahead = null;
+let quickestOn = true, seeking = null, told = false, kept = {};
 const km = metres => `${(metres / 1000).toFixed(1)} km`;
-const seekQuickest = () => seeking ??= (async () => {
-  if (LESSON) return;
-  const found = await inSlices(quickestWay(world, { moveBody, surfaceAt }));
-  if (!found) return;
-  const about = `Quickest way: about ${fmt(found.time)}`, order = found.order.map(i => i + 1).join(' ');
-  found.words = [`${about}, ${km(found.length)}, foxes ${order}`, `${about}, foxes ${order}`, about];
-  setQuickest(quickest = found);
-})().catch(error => console.error(error));
+const search = asked => inSlices(quickestWay(world, { moveBody, surfaceAt }, { ...asked, kept }));
+const wordsFor = (from, { time, length, order }) => {
+  const about = `${from}: about ${fmt(time)}`, by = order.length ? `${order.length > 1 ? 'foxes' : 'fox'} ${order.map(i => i + 1).join(' ')}` : 'to the finish';
+  return [`${about}, ${km(length)}, ${by}`, `${about}, ${by}`, about];
+};
+async function seekQuickest() {
+  const way = quickest ?? await search();
+  if (way) quickest ??= { ...way, words: wordsFor('Quickest way', way) };
+}
+const OFF = 30, ALONG = 60;               // metres off the line, or gone along it, after which it is worked out again
+const isFound = i => world.foxes[i].found, stillLeft = () => world.foxes.map((f, i) => i).filter(i => !isFound(i));
+const isFor = left => way => way.order.length === left.length && way.order.every(i => left.includes(i));
+// Called at every step of a race, and when a menu comes up or test mode goes on: nearly always there is nothing to do.
+export function leadFromHere() {
+  if (LESSON || !S.test || seeking || !['menu', 'running', 'paused'].includes(S.state)) return;
+  const left = stillLeft(), { x, z } = player;
+  if (ahead && isFor(left)(ahead)) { const { off, along } = restOf(ahead, isFound, x, z); if (off <= OFF && along <= ALONG) return; }
+  const atStart = left.length === CFG.foxCount && Math.hypot(x - world.start.x, z - world.start.z) < 1;      // then it is the whole course's
+  seeking = (async () => {
+    if (atStart) await seekQuickest();
+    const way = (atStart ? quickest : await search({ here: [x, z], left })) ?? { order: left, line: [[x, z]], ends: left.map(() => 0).concat(0), none: true };
+    // Out of date by now? Then it is thrown away, and the next one begun. (Gone far along it is no reason: it is nearer to the truth than the one before.)
+    if (isFor(stillLeft())(way) && restOf(way, isFound, player.x, player.z).off <= OFF) setQuickest(ahead = { ...way, words: way.none ? [] : wordsFor('Quickest way from here', way) });
+  })().then(() => { seeking = null; leadFromHere(); }, error => { console.error(error); seeking = Promise.resolve(); });      // after an error no more of them
+}
 // On the result screen: the words under the map, which switch its line off and on.
 async function tellQuickest() {
   if (LESSON || told) return;
@@ -160,7 +177,9 @@ async function tellQuickest() {
   for (let i = 3, r = S.route; i < r.length; i += 3) { const d = Math.hypot(r[i] - r[i - 3], r[i + 1] - r[i - 2]); if (d <= GAP) gone += d / 10; }
   $('routeLength').textContent = km(gone);
   const button = $('quickestButton'), says = $('quickestSays');
-  await seekQuickest();
+  await seeking;                           // one from test mode may still be at it
+  try { await seekQuickest(); } catch (error) { console.error(error); }
+  kept = {};                               // no more searches on this page
   if (!quickest) { button.hidden = true; return; }
   says.innerHTML = `${quickest.words.at(-1)}, ${km(quickest.length)} <span class="chips" role="img" aria-label="foxes ${quickest.order.map(i => i + 1).join(' ')}">${quickest.order.map(chip).join('')}</span>`;
   button.disabled = false;
@@ -300,7 +319,7 @@ export function setTest(on) {
   S.test = on;
   if (on && S.state === 'running') S.tested = true;
   keepTest(on);
-  if (on) seekQuickest();
+  leadFromHere();
   showTest();
 }
 const showTestSetting = choice('setTest', () => S.test ? 'on' : 'off', v => setTest(v === 'on'));
