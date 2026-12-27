@@ -353,18 +353,19 @@ function baseFor(v) {
 }
 
 // ───────────────────────── What is drawn over it ─────────────────────────
-// `look`: 'ghost' not placed yet, 'faint' for a fox that has been found, 'going' the one a click would rub out
+// `look`: 'ghost' not placed yet, 'faint' for a fox that has been found, 'going' the one a click would rub out,
+// 'after' on the result map, where it is thinner still and ends `reach` metres from its foot
 const numberOf = color => color === COURSE_COLOR ? 'B' : String(FOX_COLORS.indexOf(color) + 1 || '');         // a pencil line has none
-function drawBearing(c, v, x, z, yaw, color, look) {
-  const far = CFG.worldSize * 2, { u } = v, x0 = v.cx + x * v.k, y0 = v.cy + z * v.k, dx = -Math.sin(yaw), dy = -Math.cos(yaw), name = numberOf(color);
+function drawBearing(c, v, x, z, yaw, color, look, reach = CFG.worldSize * 2) {
+  const { u, dpr = 1 } = v, after = look === 'after', wide = after ? Math.max(2.2 * u, 1.4 * dpr) : 3 * u, x0 = v.cx + x * v.k, y0 = v.cy + z * v.k, dx = -Math.sin(yaw), dy = -Math.cos(yaw), name = numberOf(color);
   c.save(); inPixels(c);
-  if (look === 'faint') c.globalAlpha = 0.5;
-  c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + dx * far * v.k, y0 + dy * far * v.k);
-  c.strokeStyle = 'rgba(251,249,240,.75)'; c.lineWidth = 6.5 * u; c.stroke();
-  c.strokeStyle = c.fillStyle = color; c.lineWidth = 3 * u; if (look === 'going') c.setLineDash([9 * u, 9 * u]); c.stroke(); c.setLineDash([]);
-  c.beginPath(); c.arc(x0, y0, 5.5 * u, 0, 7);
+  if (look === 'faint' || after) c.globalAlpha = after ? 0.75 : 0.5;
+  c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + dx * reach * v.k, y0 + dy * reach * v.k);
+  c.strokeStyle = 'rgba(251,249,240,.75)'; c.lineWidth = wide + (after ? 2 : 3.5) * u; c.stroke();
+  c.strokeStyle = c.fillStyle = color; c.lineWidth = wide; if (look === 'going') c.setLineDash([9 * u, 9 * u]); c.stroke(); c.setLineDash([]);
+  c.beginPath(); c.arc(x0, y0, (after ? 4 : 5.5) * u, 0, 7);
   if (look === 'ghost' || look === 'going') c.stroke(); else c.fill();
-  if (name) label(c, v, name, x + dx * 46 * v.q, z + dy * 46 * v.q, 22, color);        // on the line itself, clear of your own ring
+  if (name) label(c, v, name, x + dx * 46 * v.q, z + dy * 46 * v.q, after ? 18 : 22, color);        // on the line itself, clear of your own ring
   c.restore();
 }
 function drawRing(c, v, f, found, edged) {                            // `edged`: on a light ring, to stand out from a map full of lines
@@ -525,8 +526,9 @@ export function drawMap() {
 
 // ───────────────────────── After the finish ─────────────────────────
 // The course's map with the way you ran, the same in both modes: nothing is secret any more. `says` has a line for
-// each fox, '' for one not found. `quickest`: null, or its `line` and its `words`, the longest first, for the margin of the big map. It is another view of the map above, with a base of its own for each size.
-export function drawRoute(el, large, says, quickest) {
+// each fox, '' for one not found. `lines`: the bearings to show. They lie lowest, under both ways, and one for a fox or the beacon ends a little
+// past its distance: 25 lines right across the map would hide the land and the ways. A pencil line has nowhere to end. `quickest`: null, or its `line` and its `words`, the longest first, for the margin of the big map. It is another view of the map above, with a base of its own for each size.
+export function drawRoute(el, large, says, quickest, lines) {
   const v = layout(el, large ? 'resultLarge' : 'result'), base = baseFor(v), c = el.getContext('2d'), { W, m, u, k, dpr } = v;
   if (el.width !== W) el.width = el.height = W;
   inPixels(c);
@@ -539,6 +541,10 @@ export function drawRoute(el, large, says, quickest) {
   }
   c.save();
   c.beginPath(); c.rect(m, m, W - 2 * m, W - 2 * m); c.clip();
+  for (const b of lines) {
+    const goal = b.color === COURSE_COLOR ? beacon : foxes[FOX_COLORS.indexOf(b.color)];
+    drawBearing(c, v, b.x, b.z, b.yaw, b.color, 'after', goal ? Math.hypot(goal.x - b.x, goal.z - b.z) + 40 * v.q : undefined);
+  }
   if (quickest) drawQuickest(c, v, quickest.line);
   drawWay(c, v, S.route);
   marksAgain(c, v);

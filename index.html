@@ -241,18 +241,21 @@
   #overlay #routeButton { display: block; padding: 0; background: none; border-radius: 0; cursor: zoom-in; }
   #routeMap { display: block; width: var(--size); height: var(--size); background: #fbf9f0; }
   #routeLength { margin-left: .3em; font-size: .72em; font-weight: 400; letter-spacing: 0; }
-  /* the words for the quickest way, with a piece of its line, are the switch for it */
-  #overlay #quickestButton { display: flex; align-items: center; gap: .6em; box-sizing: border-box; width: var(--size); height: 2.2em; margin-top: .5em; padding: 0 .1em; background: none; box-shadow: none; font-weight: 400; color: inherit; text-align: left; white-space: nowrap; }
+  #route:has(#bearingsButton:not([hidden])) { --size: min(100vw - 30em - 4.4em, 100vh - 11.2em); }
+  /* the words for the quickest way, with a piece of its line, are the switch for it; those for the bearings likewise */
+  #overlay #quickestButton, #overlay #bearingsButton { display: flex; align-items: center; gap: .6em; box-sizing: border-box; width: var(--size); height: 2.2em; margin-top: .5em; padding: 0 .1em; background: none; box-shadow: none; font-weight: 400; color: inherit; text-align: left; white-space: nowrap; }
+  #overlay #bearingsButton { height: 1.8em; margin-top: 0; }
   #overlay #quickestButton:disabled { cursor: default; }
-  #overlay #quickestButton[hidden], #route.big #quickestButton { display: none !important; }
-  #quickestButton i { flex: none; width: 2.3em; height: .42em; box-sizing: border-box; border: solid #0c2b33; border-width: .1em 0; background: repeating-linear-gradient(90deg, #ffdf3d 0 .62em, #0c2b33 .62em .8em); }
-  #quickestButton[aria-pressed=false] i { opacity: .35; }
+  #overlay #quickestButton[hidden], #route.big #quickestButton, #overlay #bearingsButton[hidden], #route.big #bearingsButton { display: none !important; }
+  #quickestButton i, #bearingsButton i { flex: none; width: 2.3em; height: .42em; box-sizing: border-box; border: solid #0c2b33; border-width: .1em 0; background: repeating-linear-gradient(90deg, #ffdf3d 0 .62em, #0c2b33 .62em .8em); }
+  #bearingsButton i { height: .28em; border: 0; background: linear-gradient(90deg, #d62828 33%, #1d6fd6 33% 67%, #168a40 67%); box-shadow: 0 0 0 .1em rgba(251,249,240,.75); }
+  #quickestButton[aria-pressed=false] i, #bearingsButton[aria-pressed=false] i { opacity: .35; }
   #quickestButton .chips { display: inline-flex; gap: .2em; margin-left: .3em; vertical-align: middle; }
   #quickestButton .chip { font-size: .85em; }
-  #quickestSays { font-variant-numeric: tabular-nums; }
-  #quickestSwitch { margin-left: auto; text-decoration: underline; text-underline-offset: .2em; }
+  #quickestSays, #bearingsSays { font-variant-numeric: tabular-nums; }
+  #quickestSwitch, #bearingsSwitch { margin-left: auto; text-decoration: underline; text-underline-offset: .2em; }
   #route.pane { padding: 1em 1.2em .7em; }
-  #route.big { position: fixed; inset: 0; align-self: stretch; max-height: none; margin: 0; padding: 0; z-index: 1; display: flex; align-items: center; justify-content: center; border-radius: 0;
+  #overlay #route.big { position: fixed; inset: 0; align-self: stretch; max-height: none; margin: 0; padding: 0; z-index: 1; display: flex; align-items: center; justify-content: center; border-radius: 0;
     background: rgba(11,17,12,.88); cursor: zoom-out; --size: min(100vw - 1.4em, 100vh - 1.4em); }
   #route.big > header { display: none; }
   #overlay #route.big #routeButton { cursor: zoom-out; outline: 0; }
@@ -337,6 +340,7 @@
     <header><h2>Your route <span id="routeLength" class="quiet"></span></h2><span class="quiet">Click the map or press Tab for the big one</span></header>
     <button id="routeButton" aria-label="Map with your route: show it big, or small again" aria-expanded="false"><canvas id="routeMap" width="16" height="16"></canvas></button>
     <button id="quickestButton" aria-pressed="true" disabled title="At a steady run, for someone who knows where the foxes are"><i></i><span id="quickestSays">Quickest way: working it out…</span><span id="quickestSwitch" class="quiet"></span></button>
+    <button id="bearingsButton" aria-pressed="true" hidden title="The lines you drew. How far off is the angle between a line and the fox whose number it has"><i></i><span id="bearingsSays"></span><span id="bearingsSwitch" class="quiet">Hide</span></button>
   </section>
   <main id="sheet">
     <header>
@@ -522,7 +526,7 @@
       <section><h3>During a run</h3>
         <dl>
           <dt><canvas data-symbol="bearing"></canvas></dt><dd>a bearing, with the fox’s number, or B for the beacon; in Simulation the number is what you gave it</dd>
-          <dt><canvas data-symbol="done"></canvas></dt><dd>a bearing for a fox you have found</dd>
+          <dt><canvas data-symbol="done"></canvas></dt><dd>a bearing for a fox you have found; after the finish, every bearing</dd>
           <dt><canvas data-symbol="pencil"></canvas></dt><dd>Simulation: a bearing without a number</dd>
           <dt><canvas data-symbol="you"></canvas></dt><dd>Arcade: you, and where you look</dd>
           <dt><canvas data-symbol="found"></canvas></dt><dd>a fox you have found</dd>
