@@ -20,7 +20,8 @@
     "test": "node test/run.js",
     "test:update": "node test/run.js --update",
     "check:shaders": "node test/shaders.js",
-    "stamina": "node test/stamina.js"
+    "stamina": "node test/stamina.js",
+    "streams": "node test/streams.js"
   },
   "dependencies": {
     "three": "^0.188.0"
