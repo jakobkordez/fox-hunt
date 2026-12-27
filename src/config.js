@@ -20,11 +20,11 @@ const waiting = waitingCourse();
 const askedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : waiting?.seed ?? ((Math.random() * 1e9) >>> 0);
 const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 // ?lesson=1 is the first lesson (src/lesson.js). It has a course of its own, a Sprint in Arcade; the course in the
-// address is then the one the player came from, and goes back to (`HOME`). This seed has a fox 180 m from the start,
-// behind you as you start and a gentle 20 m lower, with no pool, thicket, stream or fence on the way there or on from it to the beacon;
+// address is then the one the player came from, and goes back to (`HOME`). This seed has a fox 157 m from the start,
+// to the right of the way you face and a gentle 11 m lower, with no pool, thicket, stream or fence on the way there, 90 m to either side, or on from it to the beacon;
 // what else the lesson needs to know it works out from the world. (A change to the land gives the seed another course: look for a new one then.)
 export const LESSON = params.has('lesson');
-const LESSON_SEED = 165;
+const LESSON_SEED = 198;
 export const seed = LESSON ? LESSON_SEED : askedSeed;
 export const initialMode = LESSON ? 'arcade' : askedMode;
 export const MUTED = params.has('mute');
@@ -82,6 +82,7 @@ export const CFG = {
   spurs: 18,             // spurs and re-entrants on the hillsides, and knolls and saddles on the heights, some 100 m across
   knolls: 7,             // the same again, half as large
   terraces: 0.6,         // how level the steps on some of the hillsides are: 0 none, 1 quite level
+  hillFolds: 48,         // how far the lines of the separate hills are pushed about, from one side to the other: at 0 they are smooth ovals, from some 55 on they fold over each other
   hillCount: FORMAT.hills, gullyCount: FORMAT.gullies,   // the few steep things set down on it
   foxCount: 5,
   slotSeconds: FORMAT.slotSeconds,   // each fox's time on air per cycle
