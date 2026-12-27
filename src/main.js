@@ -346,7 +346,7 @@ const onClick = (selector, fn) => { for (const b of document.querySelectorAll(se
 onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) begin(chosenMode()); });     // the mouse and the sound may only be taken inside the click
 onClick('[data-new]', e => { if (sureClick(e.currentTarget)) newCourse(); });
 onClick('[data-lesson]', openLesson);
-onClick('[data-first-run]', () => { location.href = location.pathname + query((Math.random() * 1e9) >>> 0, 'arcade', 'sprint', '80m'); });
+onClick('[data-first-run]', () => { location.href = location.pathname + query((Math.random() * 1e9) >>> 0, 'arcade', 'classic', '80m'); });
 onClick('[data-home]', () => { if (S.state === 'paused') track('lesson-left', { step: stepNumber() }); location.href = location.pathname + HOME; });
 onClick('[data-again]', e => { if (!sureClick(e.currentTarget)) return; endRun(); location.href = location.pathname + query(seed, chosenMode()); });
 onClick('#modes button', () => { if (S.state === 'menu') setMode(chosenMode()); });

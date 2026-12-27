@@ -231,8 +231,8 @@ const words = {
   'You found a fox and the finish': 'Lisica in cilj sta najdena',
   'In a run you do the same for all five foxes. Find as many as you can, in any order, and reach the finish before the time limit.':
     'V pravem teku narediš enako za vseh pet lisic. Poišči jih čim več, v poljubnem vrstnem redu, in pridi na cilj, preden poteče čas.',
-  'Sprint in Arcade is the one to begin with: there each fox sends for only 12 seconds at a time, so it is soon back. Classic has the turns of a minute that you had here, on a much larger map. What the signs on the map mean is under Map symbols, below.':
-    'Za začetek je najboljši Sprint v Arkadi: vsaka lisica oddaja le po 12 sekund, zato je kmalu spet na vrsti. V Klasiki oddaja po eno minuto, tako kot tukaj, karta pa je precej večja. Kaj pomenijo znaki na karti, piše spodaj pod »Znaki na karti«.',
+  'Classic in Arcade is the one to begin with: the foxes take turns of a minute, as they did here, on a much larger map. Sprint is shorter and quicker: there each fox sends for only 12 seconds at a time. What the signs on the map mean is under Map symbols, below.':
+    'Za začetek je najboljša Klasika v Arkadi: lisice oddajajo po eno minuto, tako kot tukaj, karta pa je precej večja. Sprint je krajši in hitrejši: tam vsaka lisica oddaja le po 12 sekund. Kaj pomenijo znaki na karti, piše spodaj pod »Znaki na karti«.',
 
   // ── how to play ──
   'How to play': 'Navodila',
