@@ -3,19 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fox Hunt</title>
-<meta name="description" content="A browser game about radio direction finding: find five hidden transmitters in the forest with a receiver, a map and a compass.">
+<title>Fox Hunt: ARDF radio direction finding browser game</title>
+<meta name="description" content="Radio fox hunt in your browser: a free 3D game about ARDF (amateur radio direction finding). Find five hidden transmitters by ear, on 80 m or 2 m.">
+<!-- The game writes the course into its address: for a search engine all of them are this one page -->
+<link rel="canonical" href="https://ardf.jkob.cc/">
 <meta name="theme-color" content="#101510">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Fox Hunt">
+<meta property="og:site_name" content="Fox Hunt">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Fox Hunt: ARDF radio direction finding browser game">
 <meta property="og:url" content="https://ardf.jkob.cc/">
-<meta property="og:description" content="A browser game about radio direction finding: find five hidden transmitters in the forest with a receiver, a map and a compass.">
+<meta property="og:description" content="Radio fox hunt in your browser: a free 3D game about ARDF (amateur radio direction finding). Find five hidden transmitters by ear, on 80 m or 2 m.">
 <meta property="og:image" content="https://ardf.jkob.cc/share.jpg">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A path along the edge of a wood above a misty valley, a radio receiver in the hand, and the words: Fox Hunt, radio direction finding in the forest.">
+<meta property="og:image:alt" content="A meadow at the edge of a wood in morning light, with misty hills behind, a radio receiver in front, and the words: Fox Hunt, radio direction finding in the forest.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2016%2016%27%3E%3Cpath%20fill=%27%232b2f2b%27%20d=%27M0%200h16v16H0z%27/%3E%3Cpath%20fill=%27%23fff%27%20d=%27M1%201h14L1%2015z%27/%3E%3Cpath%20fill=%27%23ff6a00%27%20d=%27M15%201v14H1z%27/%3E%3C/svg%3E">
+<meta name="twitter:title" content="Fox Hunt: ARDF radio direction finding browser game">
+<meta name="twitter:description" content="Radio fox hunt in your browser: a free 3D game about ARDF (amateur radio direction finding). Find five hidden transmitters by ear, on 80 m or 2 m.">
+<meta name="twitter:image" content="https://ardf.jkob.cc/share.jpg">
+<meta name="twitter:image:alt" content="A meadow at the edge of a wood in morning light, with misty hills behind, a radio receiver in front, and the words: Fox Hunt, radio direction finding in the forest.">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" href="/favicon-96.png" sizes="96x96">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": ["VideoGame", "WebApplication"],
+  "@id": "https://ardf.jkob.cc/#game",
+  "name": "Fox Hunt",
+  "url": "https://ardf.jkob.cc/",
+  "description": "Radio fox hunt in your browser: a free 3D game about ARDF (amateur radio direction finding). Find five hidden transmitters by ear, on 80 m or 2 m.",
+  "image": "https://ardf.jkob.cc/share.jpg",
+  "screenshot": ["https://ardf.jkob.cc/ardf/forest-trail.jpg", "https://ardf.jkob.cc/ardf/map.jpg"],
+  "genre": ["Sports", "Simulation", "Orienteering"],
+  "about": { "@type": "Thing", "name": "Amateur radio direction finding", "alternateName": "ARDF" },
+  "playMode": "https://schema.org/SinglePlayer",
+  "gamePlatform": "Web browser",
+  "applicationCategory": "GameApplication",
+  "operatingSystem": "Any with a desktop browser",
+  "browserRequirements": "JavaScript, WebGL 2, a keyboard and a mouse",
+  "inLanguage": "en",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": 0, "priceCurrency": "EUR" },
+  "license": "https://opensource.org/license/mit"
+}
+</script>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #101510; color: #eef3e6;
     font-family: system-ui, "Segoe UI", sans-serif; }
@@ -156,13 +192,18 @@
   #overlay button:hover { background: rgba(238,243,230,.22); }
   #overlay button.go { background: var(--paper); color: var(--ink); }
   #overlay button.go:hover { background: #fff; }
-  #overlay :is(button, input, h1):focus-visible { outline: .16em solid var(--signal); outline-offset: .16em; }
+  #overlay :is(button, input, h1, a):focus-visible { outline: .16em solid var(--signal); outline-offset: .16em; }
   #overlay h1:focus-visible { outline: 0; }
 
   #sheet { flex: none; box-sizing: border-box; width: 30em; height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 1.25em;
     padding: 2.2em 1.8em 1.4em; background: rgba(11,17,12,.92); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   #title { margin: 0; font-size: 3em; line-height: 1.08; font-weight: 700; letter-spacing: -.02em; }
   #sub { margin-top: .35em !important; white-space: pre-line; }
+  #overlay a { color: inherit; }
+  #overlay a:hover { color: #fff; }
+  #sheet > header { position: relative; }
+  #about { position: absolute; right: 0; top: 1.75em; font-size: .92em; color: var(--quiet) !important; }        /* beside the title: takes no row of its own */
+  noscript p + p { margin-top: .6em !important; }
   #sheet h2 { margin: 0 0 .45em; font-size: .92em; font-weight: 600; color: var(--quiet); }
   #sheet .end { margin-top: auto; }
   .stack { display: flex; flex-direction: column; gap: .6em; }
@@ -349,12 +390,16 @@
     <header>
       <h1 id="title" tabindex="-1">Fox Hunt</h1>
       <p id="sub" class="quiet">Find five hidden transmitters by ear and map</p>
+      <a id="about" class="onMenu notLesson" href="ardf/">What is ARDF?</a>
     </header>
 
     <div class="onLoading" role="status">
       <div id="loadDots"><span class="chip now" style="--fox:#d62828">1</span><span class="chip" style="--fox:#1d6fd6">2</span><span class="chip" style="--fox:#168a40">3</span><span class="chip" style="--fox:#a3169a">4</span><span class="chip" style="--fox:#c77700">5</span></div>
       <p id="loadStage" class="quiet">Fetching the game</p>
-      <noscript>Fox Hunt needs JavaScript. Allow it for this page, then reload.</noscript>
+      <noscript>
+        <p>Fox Hunt is a free 3D game about amateur radio direction finding (ARDF): you run through a forest and find five hidden transmitters by ear, with a receiver, a map and a compass. It needs JavaScript. Allow it for this page, then reload.</p>
+        <p>This page works without it: <a href="ardf/">What is ARDF?</a></p>
+      </noscript>
     </div>
 
     <div class="onFailed stack">
@@ -370,6 +415,7 @@
       <button class="go" id="copyLink">Copy the link</button>
       <button id="sendLink">Send it to myself</button>
       <p id="linkSays" class="quiet" role="status"></p>
+      <p>To read here and now: <a href="ardf/">What is ARDF?</a></p>
       <p class="quiet">If you do have a keyboard here, the game may still work.</p>
       <button id="openAnyway">Open it anyway</button>
     </div>

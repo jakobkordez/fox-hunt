@@ -348,6 +348,10 @@ See README.md for the file map.
 - `src/analytics.js` adds Umami's script with the first picture, if the build had `VITE_ANALYTICS_URL` and
   `VITE_ANALYTICS_ID` (both are in `.env.production`, which is in the repo: neither is a secret); `track(name, data)` sends an event, and does nothing without the script. It is off on the dev server, at a
   local address, and on a page opened with `?mute=1` or `?test=1`: tests must keep `?mute=1`, on the live site above all, or they count as visits.
+- For search engines: the head of `index.html` has the title, the description (also in the Open Graph and Twitter tags and in the JSON-LD: change all together) and the canonical address `https://ardf.jkob.cc/`, which holds for every
+  address parameter, the lesson's too. A new parameter that shows a page of its own words would need another. `public/` is copied to the site's root: `robots.txt`, `sitemap.xml`, icons (all drawn from `favicon.svg`), `site.webmanifest`, and `ardf/index.html`,
+  the page "What is ARDF?": static, no code of the game, with Umami's tag written out (address and id as in `.env.production`; it counts on `ardf.jkob.cc` only). A new public page goes into `sitemap.xml` with a canonical of its own, and a changed one gets a new `lastmod`.
+  What it says the game simplifies must stay true. The dev server answers `/ardf/` with the game (unmuted): open `/ardf/index.html` there, or use `npm run preview`. The start screen's link to it is `#about`; the phone's screen and `<noscript>` have one too.
 - A phone or a tablet without a mouse gets a screen of its own (`#overlay[data-screen=touch]`, `askForComputer()` in `src/fail.js`) before
   any part of the game runs. `onlyTouch()` in `src/boot.js` decides, by the pointers and the size of the screen. To see it: `resize_window`
   preset `mobile` in the Browser pane, then reload. "Open it anyway" (`#openAnyway`) gets past it, and holds for the tab
@@ -386,7 +390,7 @@ See README.md for the file map.
 - World generation is deterministic per seed: draw only from `rng` / `noise` in `src/config.js`,
   or from a source of its own made from the seed (`mulberry32(seed ^ …)`, as the pools do).
 - `src/world.js` is data only (no rendering); `src/scene.js` and `src/gfx/` draw it.
-- No image or model files: textures are painted in `src/gfx/textures.js`, shapes are built in code. (`public/share.jpg` is no game asset: only the page's `og:image` names it, for links shared elsewhere.)
+- No image or model files: textures are painted in `src/gfx/textures.js`, shapes are built in code. (What is in `public/` is no game asset: `share.jpg` is the `og:image` for links shared elsewhere, the rest is for search engines, below.)
 - The installed Three.js is r188. Check `node_modules/three/src` before relying on an API from
   memory (for example `PCFSoftShadowMap` is still exported, but only gives a warning and `PCFShadowMap`).
 - Two modes must keep working: Arcade (assists) and Simulation (clock, compass and audio only:
