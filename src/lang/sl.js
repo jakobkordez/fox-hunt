@@ -108,13 +108,27 @@ const words = {
   'Receiver: loop': 'Sprejemnik: okvirna antena',
   'Pitch tone on: the higher, the stronger': 'Dodatni ton: čim višji, tem močnejši signal',
   'Pitch tone off': 'Dodatni ton je izklopljen',
-  'Press R again for a new course · this run ends': 'Še enkrat R za novo progo · ta tek se konča',
-  'Press T again for Arcade · this run then counts as Arcade': 'Še enkrat T za Arkado · tek bo štel kot Arkada',
-  'Press X again for test mode · this run will not count': 'Še enkrat X za preizkusni način · ta tek ne bo štel',
   'No new course in the lesson · Esc to leave it': 'V lekciji ni nove proge · Esc za izhod',
   'The lesson stays in Arcade': 'Lekcija ostane v Arkadi',
   'No test mode in the lesson': 'V lekciji ni preizkusnega načina',
-  'This run cannot be saved here · click again to leave it for the lesson': 'Tega teka tu ni mogoče shraniti · klikni še enkrat, da ga pustiš za lekcijo',
+
+  // ── the questions, in a race and over a menu ──
+  'End this run and start a new course?': 'Želiš končati ta tek in začeti novo progo?',
+  'End this run and start this course again?': 'Želiš končati ta tek in ponoviti to progo?',
+  'End this run and open the first lesson?': 'Želiš končati ta tek in odpreti prvo lekcijo?',
+  'What you have run so far will be lost.': 'Dosedanji tek bo izgubljen.',
+  'This browser cannot save the run, so it will be lost.': 'Brskalnik teka ne more shraniti, zato bo izgubljen.',
+  'End this run': 'Končaj tek',
+  'Keep this run': 'Obdrži tek',
+  'Switch to Arcade?': 'Želiš preklopiti v Arkado?',
+  'This run will then count as Arcade, even if you switch back.': 'Ta tek bo potem štel kot Arkada, tudi če preklopiš nazaj.',
+  'Switch to Arcade': 'Preklopi v Arkado',
+  'Stay in Simulation': 'Ostani v Simulaciji',
+  'Turn on test mode?': 'Želiš vklopiti preizkusni način?',
+  'This run will then not count, even if you turn it off again.': 'Ta tek potem ne bo štel, tudi če način spet izklopiš.',
+  'Turn on test mode': 'Vklopi preizkusni način',
+  'Leave it off': 'Pusti izklopljeno',
+  'Enter': 'Enter',
 
   // ── words on the map ──
   'contours {step} m · north lines {north} m': 'plastnice {step} m · severnice {north} m',
@@ -187,7 +201,6 @@ const words = {
   'Part of this run was in Arcade, so it counts as Arcade.': 'Del tega teka je bil v Arkadi, zato šteje kot Arkada.',
   'Test mode was on during this run, so it will not count.': 'Med tem tekom je bil vklopljen preizkusni način, zato ne bo štel.',
   'Start this course again': 'Ponovi to progo',
-  'Click again to end run': 'Še en klik konča tek',
   'Leave the lesson': 'Zapusti lekcijo',
 
   // ── the result ──
@@ -289,7 +302,8 @@ const words = {
   'show / hide the key list': 'pokaži / skrij seznam tipk',
   'Arcade / Simulation': 'Arkada / Simulacija',
   'volume': 'glasnost',
-  'new course (in a run, press twice)': 'nova proga (med tekom pritisni dvakrat)',
+  'yes, when the game asks; Esc is no': 'da, ko igra vpraša; Esc je ne',
+  'new course (in a run, it asks first)': 'nova proga (med tekom prej vpraša)',
   'test mode on / off': 'vklop / izklop preizkusnega načina',
 
   // ── the map symbols ──

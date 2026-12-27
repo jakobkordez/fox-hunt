@@ -250,7 +250,7 @@ See README.md for the file map.
 - What a run counts as (`S.assisted`, `S.tested`) is marked only while `S.state` is `running`, or on Resume. T in a
   pause or on the start screen presses the other mode button, and does nothing where those are not shown. X (test mode) works
   in a race, on those two screens, and wherever the settings are open; not on the result or failure screen. In a running run the first T
-  from Simulation to Arcade, and the first X that turns test mode on, only ask, as R does (below); not where the run counts so already.
+  from Simulation to Arcade, and the first X that turns test mode on, ask, as R does (below); not where the run counts so already.
 - Messages the running race gives by itself: the time limit (`tellLimit` in `src/hud.js`, worked out from the run's time, so nothing is saved),
   the finish with foxes missing (`tellFinish`, Arcade), and "Click to look around" (`tellLook`, both in `src/main.js`), which stands as long as the mouse is
   not held: under automation that is always. `standToast()` is for such a standing message; any other covers it for its time.
@@ -265,9 +265,12 @@ See README.md for the file map.
   course of the waiting run (`waitingCourse()` in `src/config.js`), and another course's start screen offers the way back to it (`#waiting`) until a run started there takes its place. What a run gains that the player would miss has to be
   added to `save()`, `sound()` and `restore()`, and `VERSION` counted up. `ardf.run` has `save()`, `saved()` and `clear()` (which
   also stops the saving until the next `begin()`). Clear `foxhunt:run` after tests, or the next page starts in that run.
-- R in a run (`running` or `paused`) only asks; a second R within 3 s opens the new course. Keys other than those for moving
-  and listening, a pause and Resume forget the first (`sure(key)` in `src/main.js`; one key is asked about at a time). Where no run is on, R is immediate;
-  on the screen for a lost picture it reloads the page. The pause screen's `[data-again]` and `[data-new]` ask too: they need a second click within 3 s.
+- What would end a run or change what it counts as asks first (`src/ask.js`; its texts are in `QUESTIONS`), and yes is never the same key or click again. In a race (R, T, X) that is a prompt, `#askRace`:
+  Enter is yes; Esc is no and does not pause; a key that does something else (`ACTS`) is no and does its own work; moving, turning, listening and volume leave it standing; the same key asks anew; after 8 s (`LAPSE`) it is a no.
+  With the mouse held Esc reaches the page as the mouse's release (`pointerlockchange` in `src/main.js`), which drops the question and leaves the mouse free, with "Click to look around".
+  In a pause (R, `[data-again]`, `[data-new]`, and `[data-lesson]` in How to play where the run cannot be saved) it is `#askMenu`, a modal `<dialog>` beside the sheet, never under the mouse that asked: two buttons, the focus on the one for no, Esc is no, Enter is yes.
+  Only where a button was pressed by the keyboard, or after Tab, does Enter press the button with the focus: a second Enter must not confirm. `element.click()` in a script counts as the keyboard. Nothing else hears a key while it is up.
+  A pause, the finish, `begin()` and a lost picture take a question away (`dropQuestion()`). Where no run is on, R is immediate; on the screen for a lost picture it reloads the page.
 - The page starts at `src/boot.js`, which imports the game in five parts with a pause after each, so that the
   loading screen can be drawn. The parts must stay a beginning of the order in which `src/main.js` would
   run the modules anyway: `rng` is shared, and drawing from it in another order gives other colours.

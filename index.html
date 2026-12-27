@@ -149,6 +149,15 @@
   #hud:has(#map.large) #toast { top: calc(2.5vmin - .82em); }
   #hud:has(#map.large) #crosshair { display: none; }
 
+  /* A question in a race (ask.js): under the place of a message, and with the big map up in the free corner over the compass. */
+  #askRace { position: absolute; left: 50%; top: calc(18% + 2.6em); transform: translateX(-50%); width: max-content; max-width: 26em; padding: .6em 1em .75em;
+    background: rgba(11,17,12,.86); box-shadow: inset 0 0 0 .13em var(--signal); }
+  #askRace[hidden] { display: none; }
+  #askRace b { font-size: 1.2em; }
+  #askRace p { margin: .1em 0 .55em; }
+  #askRace div { display: flex; flex-wrap: wrap; gap: .3em 1.4em; font-weight: 600; }
+  #hud:has(#map.large) #askRace { left: auto; right: var(--edge); top: var(--edge); transform: none; box-sizing: border-box; width: 17em; }
+
   /* The first lesson: what to do now, top middle. With the big map up it goes to the left column, or
      where the map is wider than what lies between the columns (see below) across the strip over it. */
   body.lesson .notLesson, body:not(.lesson) .inLesson { display: none !important; }
@@ -236,6 +245,19 @@
   .choice span { font-size: .92em; color: var(--quiet); }
   #overlay [aria-pressed=true] { background: rgba(238,243,230,.2); box-shadow: inset 0 0 0 .13em var(--paper); }
   .choice[aria-pressed=true]::after { content: ''; position: absolute; right: .85em; top: .8em; width: .7em; height: .32em; border: solid var(--paper); border-width: 0 0 .17em .17em; transform: rotate(-45deg); }
+
+  /* A question over a menu (ask.js). It stands beside the sheet, so that no button of it comes up under the mouse that asked. */
+  #askMenu { position: fixed; inset: 0 auto 0 31em; margin: auto 1em; box-sizing: border-box; width: min(29em, 100vw - 33em); height: fit-content; padding: 1.3em 1.5em 1.5em;
+    border: 0; border-radius: .4em; background: #131c14; color: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 .6em 3em rgba(0,0,0,.6); }
+  #askMenu::backdrop { background: rgba(11,17,12,.6); }
+  #askMenu h2 { margin: 0 0 .35em; font-size: 1.35em; line-height: 1.25; }
+  #askMenu .side { margin-top: 1.2em; }
+  #overlay #askYes { background: #a83722; }
+  #overlay #askYes:hover { background: #c04228; }
+  #askMenu kbd { margin-left: .3em; font-weight: 400; }
+  #askMenu .go kbd { background: rgba(11,17,12,.14); }
+  #askMenu:not(.byEnter) #askYes kbd { display: none; }
+  #overlay #askMenu.byEnter button:focus-visible { outline: 0; }         /* Enter does not press the button with the focus then: no mark that says so */
 
   #courseForm { display: flex; gap: .5em; }
   #overlay input[type=text] { flex: 1; min-width: 0; box-sizing: border-box; padding: .5em .7em; border: 0; border-radius: .4em; background: rgba(0,0,0,.4);
@@ -395,9 +417,16 @@
     <canvas id="map" width="1024" height="1024"></canvas>
   </div>
   <div id="toast" class="plate"></div>
+  <div id="askRace" class="plate" role="alert" hidden><b data-ask="asks"></b><p data-ask="says"></p>
+    <div><span><kbd data-t>Enter</kbd> <span data-ask="yes"></span></span><span><kbd>Esc</kbd> <span data-ask="no"></span></span></div></div>
 </div>
 
 <div id="overlay" data-screen="loading">
+  <dialog id="askMenu" role="alertdialog" aria-labelledby="askAsks" aria-describedby="askSays">
+    <h2 id="askAsks" data-ask="asks"></h2>
+    <p id="askSays" data-ask="says"></p>
+    <div class="side"><button id="askYes" data-yes><span data-ask="yes"></span> <kbd data-t>Enter</kbd></button><button class="go" data-no><span data-ask="no"></span> <kbd>Esc</kbd></button></div>
+  </dialog>
   <section class="pane onFinished notLesson" id="route" aria-label="Your route">
     <header><h2 data-t>Your route <span id="routeLength" class="quiet"></span></h2><span class="quiet" data-t>Click the map or press Tab for the big one</span></header>
     <button id="routeButton" aria-label="Map with your route: show it big, or small again" aria-expanded="false"><canvas id="routeMap" width="16" height="16"></canvas></button>
@@ -561,10 +590,11 @@
       <section><h3 data-t>Game</h3>
         <dl>
           <dt><kbd>Esc</kbd></dt><dd data-t>close the map; pause, or resume</dd>
+          <dt><kbd data-t>Enter</kbd></dt><dd data-t>yes, when the game asks; Esc is no</dd>
           <dt><kbd>H</kbd></dt><dd data-t>show / hide the key list</dd>
           <dt><kbd>T</kbd></dt><dd data-t>Arcade / Simulation</dd>
           <dt><kbd>− +</kbd></dt><dd data-t>volume</dd>
-          <dt><kbd>R</kbd></dt><dd data-t>new course (in a run, press twice)</dd>
+          <dt><kbd>R</kbd></dt><dd data-t>new course (in a run, it asks first)</dd>
           <dt><kbd>X</kbd></dt><dd data-t>test mode on / off</dd>
         </dl></section>
     </div>
