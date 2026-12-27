@@ -141,6 +141,8 @@ export function updateHud(rx) {
   if (changed('sense', tag)) $('senseTag').classList.toggle('on', tag);
   if (VHF) text('senseTag', tr('Pitch tone'));
   if (S.sense) text('senseTag', S.senseDir === 1 ? tr('Sense · loud if ahead') : tr('Sense · loud if behind'));
+  style('stamina', 'transform', `scaleX(${Math.round(S.stamina * 200) / 200})`);
+  style('stamina', 'background', S.exhausted ? '#e0573d' : '#7fd67f');
   if (S.mode !== 'arcade') return;                   // the rest is Arcade's, and hidden in Simulation
 
   const on = activeFox();
@@ -150,6 +152,4 @@ export function updateHud(rx) {
   text('airTime', beacon || S.onlyFox !== null ? tr('continuous') : `${Math.ceil(on.remaining)} s`);
   const db = 20 * Math.log10(Math.max(rx.level, 1e-4));           // -40 … 0 dB on the bar
   style('meter', 'transform', `scaleX(${Math.round(Math.max(0, Math.min(1, (db + 40) / 40)) * 200) / 200})`);
-  style('stamina', 'transform', `scaleX(${Math.round(S.stamina * 200) / 200})`);
-  style('stamina', 'background', S.exhausted ? '#e0573d' : '#7fd67f');
 }

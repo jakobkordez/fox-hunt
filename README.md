@@ -31,9 +31,11 @@ Foxes 1 and 2 need a second bearing.*
 
 There are two modes:
 
-- **Arcade** helps you: it shows a signal meter, the antenna pattern, which fox is on air, your stamina,
+- **Arcade** helps you: it shows a signal meter, the antenna pattern, which fox is on air,
   and your position and the foxes you have found on the map.
 - **Simulation** gives you a clock, a compass, a plain map and your ears.
+
+Both show your stamina.
 
 And two formats, both with five foxes:
 

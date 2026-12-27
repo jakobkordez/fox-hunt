@@ -405,5 +405,5 @@ See README.md for the file map.
 - No image or model files: textures are painted in `src/gfx/textures.js`, shapes are built in code. (What is in `public/` is no game asset: `share.jpg` is the `og:image` for links shared elsewhere, the rest is for search engines, below.)
 - The installed Three.js is r188. Check `node_modules/three/src` before relying on an API from
   memory (for example `PCFSoftShadowMap` is still exported, but only gives a warning and `PCFShadowMap`).
-- Two modes must keep working: Arcade (assists) and Simulation (clock, compass and audio only:
-  no signal meter, no on-air display, no position or found foxes on the map).
+- Two modes must keep working: Arcade (assists) and Simulation (clock, compass, the stamina bar and audio only:
+  no signal meter, no on-air display, no position or found foxes on the map; the owner asked for the stamina bar there).
