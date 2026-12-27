@@ -231,6 +231,20 @@
   .pane { flex: 0 1 46em; box-sizing: border-box; max-height: calc(100% - 2em); margin: 1em; padding: 1.2em 1.6em 1.4em; align-self: flex-start; overflow: auto;
     background: rgba(11,17,12,.88); border-radius: .4em; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   .pane[hidden] { display: none; }
+  /* After a race: the map with the way you ran, a square as large as there is room for beside the sheet. A pane that is opened takes its
+     place. Big, it lies over everything. It comes before the sheet on the page, so that Tab goes from it to the buttons. */
+  #sheet { order: -1; }
+  #route { flex: none; --size: min(100vw - 30em - 4.4em, 100vh - 7.2em); }
+  #route > header { width: var(--size); gap: 1em; margin-bottom: .6em; }
+  #route h2 { white-space: nowrap; }
+  #overlay:has(.pane:not(#route, [hidden])) #route { display: none; }
+  #overlay #routeButton { display: block; padding: 0; background: none; border-radius: 0; cursor: zoom-in; }
+  #routeMap { display: block; width: var(--size); height: var(--size); background: #fbf9f0; }
+  #route.pane { padding: 1em 1.2em 1.2em; }
+  #route.big { position: fixed; inset: 0; align-self: stretch; max-height: none; margin: 0; padding: 0; z-index: 1; display: flex; align-items: center; justify-content: center; border-radius: 0;
+    background: rgba(11,17,12,.88); cursor: zoom-out; --size: min(100vw - 1.4em, 100vh - 1.4em); }
+  #route.big > header { display: none; }
+  #overlay #route.big #routeButton { cursor: zoom-out; outline: 0; }
   .pane > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: .8em; }
   .pane h2 { margin: 0; font-size: 1.5em; line-height: 1.2; letter-spacing: -.01em; }
   .pane h3 { margin: 0 0 .3em; font-size: 1em; }
@@ -308,6 +322,10 @@
 </div>
 
 <div id="overlay" data-screen="loading">
+  <section class="pane onFinished notLesson" id="route" aria-label="Your route">
+    <header><h2>Your route</h2><span class="quiet">Click the map or press Tab for the big one</span></header>
+    <button id="routeButton" aria-label="Map with your route: show it big, or small again" aria-expanded="false"><canvas id="routeMap" width="16" height="16"></canvas></button>
+  </section>
   <main id="sheet">
     <header>
       <h1 id="title" tabindex="-1">Fox Hunt</h1>
@@ -481,13 +499,15 @@
           <dt><canvas data-symbol="corridor"></canvas></dt><dd>tapes to run between</dd>
           <dt><canvas data-symbol="beacon"></canvas></dt><dd>finish beacon</dd>
           <dt><canvas data-symbol="finish"></canvas></dt><dd>finish</dd>
+          <dt><canvas data-symbol="missed"></canvas></dt><dd>after the finish: a fox you did not find</dd>
+          <dt><canvas data-symbol="route"></canvas></dt><dd>after the finish: the way you ran</dd>
         </dl></section>
       <section><h3>During a run</h3>
         <dl>
           <dt><canvas data-symbol="bearing"></canvas></dt><dd>Arcade: a bearing, with the fox’s number, or B for the beacon</dd>
           <dt><canvas data-symbol="pencil"></canvas></dt><dd>Simulation: a bearing from where you clicked</dd>
           <dt><canvas data-symbol="you"></canvas></dt><dd>Arcade: you, and where you look</dd>
-          <dt><canvas data-symbol="found"></canvas></dt><dd>Arcade: a fox you have found</dd>
+          <dt><canvas data-symbol="found"></canvas></dt><dd>a fox you have found</dd>
         </dl></section>
     </div>
     <p class="quiet last">North is up. The small map shows the same land with every other contour; some small things are only on the big map (<kbd>Tab</kbd>).</p>

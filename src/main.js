@@ -12,7 +12,7 @@ import { canvas, resize, render, renderStats, reportShaders, stage, life } from 
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
-import { showScreen, showResult, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
+import { showScreen, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
 import * as run from './run.js';
@@ -73,7 +73,7 @@ addEventListener('keydown', e => {
     case 'Space': plotBearing(); break;
     case 'KeyZ': if (running) bearings.pop(); break;
     case 'Tab':                                    // open and close the big map
-      if (!running) break;
+      if (!running) { if (routeKey()) e.preventDefault(); break; }
       if (S.placing) endPlacing(true); else setMapLarge(!mapIsLarge());
       break;
     case 'KeyH': if (running) toggleKeys(); break;
@@ -223,6 +223,7 @@ function pause() {
 function finishRace() {
   S.finalTime = clock() - S.raceStart;
   S.state = 'finished';
+  run.record(true);
   run.clear();
   forgetAsked();
   if (S.placing) endPlacing(false);
@@ -346,6 +347,7 @@ function update(dt) {
   if (keys.has('ArrowLeft')) player.yaw += CFG.keyTurnRate * dt;
   if (keys.has('ArrowRight')) player.yaw -= CFG.keyTurnRate * dt;
   moveBody(dt);
+  run.record();
 
   // Two sense buttons. Each switches the whip in and turns the receiver a quarter turn: the left
   // one turns it left, so the loud side (red arrow) faces where you look; the right one turns it

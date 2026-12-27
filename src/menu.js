@@ -9,7 +9,7 @@ import { clock } from './receiver.js';
 import { saved } from './run.js';
 import { $, fmt, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
-import { paintSymbols, contourStep } from './map.js';
+import { paintSymbols, contourStep, drawRoute } from './map.js';
 
 const overlay = $('overlay'), all = selector => overlay.querySelectorAll(selector);
 const other = s => location.href = location.pathname + s;          // another course is another page
@@ -93,6 +93,7 @@ export function showScreen(name) {
   document.body.classList.add('menus');
   dropRaceToast();
   overlay.classList.remove('hide');
+  if (name === 'finished') showRoute();
   // Enter goes on. Not after a race: a key still held down at the finish would press the button.
   (name === 'finished' ? $('title') : name === 'menu' ? (suggested ? lessonButton : startButton) : overlay.querySelector('[data-start].onPaused')).focus({ preventScroll: true });
 }
@@ -122,6 +123,34 @@ export function showResult({ found, time, over, mode, was, better }) {
   const rows = S.punches.map(({ code, t }) => `<tr><td>${chip(FOX_CODES.indexOf(code))}</td><td>${code}</td><td class="quiet">${leg(t)}</td><td>${fmt(t)}</td></tr>`);
   FOX_CODES.forEach((code, i) => { if (!S.punches.some(p => p.code === code)) rows.push(`<tr class="missed"><td>${chip(i)}</td><td>${code}</td><td></td><td>not found</td></tr>`); });
   $('splits').innerHTML = rows.join('') + `<tr><td colspan="2">Finish</td><td class="quiet">${leg(time)}</td><td>${fmt(time)}</td></tr>`;
+}
+
+// ── the map with the way you ran, beside the result; a click on it or Tab shows it as large as the window ──
+const routeBox = $('route'), routeButton = $('routeButton');
+const ORDER = ['1st', '2nd', '3rd', '4th', '5th'];
+const routeShows = () => overlay.dataset.screen === 'finished' && !LESSON && !open;       // a pane takes its place while it is open
+const routeIsBig = () => routeBox.classList.contains('big');
+function showRoute() {
+  if (!routeShows()) return;
+  const says = code => { const i = S.punches.findIndex(p => p.code === code); return i < 0 ? '' : `${ORDER[i]} · ${fmt(S.punches[i].t)}`; };
+  drawRoute($('routeMap'), routeIsBig(), FOX_CODES.map(says));
+}
+function setRouteBig(on) {
+  routeBox.classList.toggle('big', on);
+  routeButton.setAttribute('aria-expanded', on);
+  routeButton.focus({ preventScroll: true });
+  showRoute();
+}
+routeButton.addEventListener('click', () => setRouteBig(!routeIsBig()));
+routeBox.addEventListener('click', e => { if (routeIsBig() && !routeButton.contains(e.target)) setRouteBig(false); });       // beside the big map
+addEventListener('resize', showRoute);
+$('routeMap').addEventListener('contextrestored', showRoute);
+// Tab opens the map from where the finish leaves the keyboard, and closes it from anywhere. The next one goes on to the buttons, as on any page.
+export function routeKey() {
+  if (!routeShows()) return false;
+  if (!routeIsBig() && ![document.body, $('title')].includes(document.activeElement)) return false;
+  setRouteBig(!routeIsBig());
+  return true;
 }
 
 // ── the course: its number, typed or pasted; a whole link works too. Start, Go, Enter and the Format
@@ -171,11 +200,13 @@ export function openPane(id) {
   if (id === 'settings') showSettings();
   if (id) { $(id).hidden = false; $(id).scrollTop = 0; navFor(id).setAttribute('aria-expanded', true); }
   if (id === 'legend') paintLegend();
+  showRoute();
 }
 const paintLegend = () => paintSymbols(all('#legend canvas'));
 $('contourStep').textContent = contourStep;
 addEventListener('resize', () => { if (open === 'legend') paintLegend(); });
 export function closePane() {            // Esc; says whether there was one to close
+  if (routeIsBig()) { setRouteBig(false); return true; }
   if (!open) return false;
   const back = navFor(open);
   openPane(null);
