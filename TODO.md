@@ -12,8 +12,11 @@
   10 m went from 5 to 12 of 300 on Sprint (Classic 31, as before); about half the places are on or beside a hill. The
   worst is a road at 0.78 on course 20 Classic, -287, 140. A higher price for steep ground, a wider search and a wider
   way round hills in `easeClimb()` were tried and left 10 to 13 courses.
-- **A few Classic streams stop short of the stream they join.** 5 of 300 courses, where it was 1: courses 18, 42 and
-  206 Classic end some 6 to 10 m short, cut back beside a trail; on course 7 one runs into the limit of 800 steps.
+- **Where two streams join, the backed-up water can stand above the lower bank.** Every stream ends in a stream, a
+  pool or off the map now (`joinUp()`, `npm run streams`), and no water rises on its way down. Measured 2.1 m out from the
+  stream's middle, the water at a join stands 0.25 m over the bank on course 28 Classic, 0.11 m on course 180 Classic
+  and 0.10 m on course 107 Sprint (the first looked right from the bank; the other two were not looked at). 69 of the
+  226 joining streams share only one point with the other, so the joint has little overlap there.
 - **The README's pictures show the land before the hills were reshaped.** `docs/forest-trail.jpg`, `docs/map.jpg`,
   `docs/valleys.jpg` and `public/share.jpg` were taken on course 336359053 a day earlier; the places still exist but
   look different, and the map in the picture is no longer the course's map.
@@ -27,10 +30,7 @@
   front and back versions. The early start of the sky reflection's shaders leans on private parts of three.js's
   `PMREMGenerator` (it warns and waits as before if those change). Whether a race hitches when a new kind of thing
   first comes into view on Sprint was measured on a busy machine and is not settled.
-- **The stones behind a drain's mouth look like a stone stair.** Seen from the trail above, they make a stepped apron
-  up to about 3 m long: plainest on course 336359053 Classic near -48, 513 and at the road near 162, 524. The ground's
-  1.25 m cells do not allow a steeper bank; the roof of the drain is built in `src/gfx/crossings.js`.
-- **Pine stands still show bare stems at eye level.** The young pine has 48 triangles and a crown that starts high:
-  see course 336359053 Sprint at 315, -105, worst at `low` and `medium`. About 20 more triangles a pine would give it
-  whorls of dead branches at eye level (`pole` shapes in `src/gfx/plants.js`); the limit so far was no more triangles
-  and no more leaf-card area than before.
+- **A drain's crossing costs some 1,400 triangles.** The stair of stones is gone: a mouth is a low wall in an earth bank
+  now (`src/gfx/crossings.js`). The rounded stones, at up to 80 triangles each, are the first place to save. Where a road
+  lies hardly higher than its pipe (Classic 336359053 before the land changed, -393, 277) the earth over it is a
+  visible hump; in sun the fill can be a little brighter than the damp bank beside it, and nothing grows on it.

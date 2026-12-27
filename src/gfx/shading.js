@@ -211,7 +211,7 @@ export function dress(material, o = {}) {
         ${o.volume === 'card' ? /* glsl */`
         // A picture takes no shadows. Where the shapes have them, and a crown keeps the sun off most of its own leaves, it lets less through.
         vec3 fromMiddle = vCanopyPos - uShadowCentre;
-        vThrough *= lets * mix(0.45, 1.0, smoothstep(0.8, 0.98, max(abs(dot(fromMiddle, uShadowRight)), abs(dot(fromMiddle, uShadowUp))) / uShadowHalf));` : o.part === true ? /* glsl */`
+        vThrough *= lets.x * mix(0.45, 1.0, smoothstep(0.8, 0.98, max(abs(dot(fromMiddle, uShadowRight)), abs(dot(fromMiddle, uShadowUp))) / uShadowHalf));` : o.part === true ? /* glsl */`
         vec2 leafTile = floor(vMapUv * vec2(4.0, 3.0));      // rows count from the bottom
         vThrough *= (leafTile.y > 1.5 ? ${tileRow(0)} : leafTile.y > 0.5 ? ${tileRow(1)} : ${tileRow(2)})[int(leafTile.x)];` : ''}
         vThrough *= mix(${DEEP_SHARE.toFixed(2)}, 1.0, ${o.volume || o.part ? 'smoothstep(-0.7, 0.5, dot(normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz), SUN_AT))' : 'smoothstep(0.0, 0.3, vCanopyH)'});` : ''}`);
