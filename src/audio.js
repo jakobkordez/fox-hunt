@@ -1,9 +1,15 @@
 // All sound, synthesised with WebAudio: the receiver (keyed Morse tone plus hiss) and the world
 // around you (footsteps per surface, wind, birds, breathing).
 
-import { CFG, FOX_CODES, MORSE, MUTED, noise } from './config.js';
+import { CFG, FOX_CODES, MORSE, MUTED, VHF, noise } from './config.js';
 import { S } from './state.js';
 import { activeFox } from './receiver.js';
+
+// One period of the tone, `a` in radians, never over 1. On 80 m it is a pure sine. A small AM set for 2 m adds a little second harmonic,
+// in the phase in which a detector's bend makes it (one side of the wave taller), and a little third, which flattens both sides.
+const bent = a => Math.sin(a) - CFG.vhf.harmonics[0] * Math.cos(2 * a) + CFG.vhf.harmonics[1] * Math.sin(3 * a);
+const peak = VHF ? Math.max(...Array.from({ length: 720 }, (_, i) => Math.abs(bent(i * Math.PI / 360)))) : 1;
+const wave = VHF ? a => bent(a) / peak : Math.sin;
 
 // `ran`: seconds the run has gone on already, if it was taken up again after a refresh.
 export function initAudio(ran = 0) {
@@ -13,7 +19,7 @@ export function initAudio(ran = 0) {
     const i0 = Math.floor(t * sr), i1 = Math.min(data.length, Math.floor((t + len) * sr));
     for (let i = i0; i < i1; i++) {
       const tt = i / sr - t;
-      data[i] = Math.sin(w * i) * Math.min(1, tt / ramp, (len - tt) / ramp);
+      data[i] = wave(w * i) * Math.min(1, tt / ramp, (len - tt) / ramp);
     }
   };
   // One call sign, keyed once. Returns the buffer's length in Morse units, word gap included.
@@ -61,7 +67,7 @@ export function initAudio(ran = 0) {
   };
   const foxGains = foxBufs.map(() => mkGain(rxBus)), beaconGain = mkGain(rxBus), noiseGain = mkGain(rxBus);
   const windGain = mkGain(worldBus), breathGain = mkGain(worldBus);
-  const hissBp = filter('bandpass', CFG.toneHz, 1.6, noiseGain);
+  const hissBp = filter('bandpass', ...(VHF ? CFG.vhf.hissBand : [CFG.toneHz, 1.6]), noiseGain);
   const windLp = filter('lowpass', 350, 0.5, windGain);
   const breathBp = filter('bandpass', 1200, 1.1, breathGain);
   const t0 = ctx.currentTime + 0.05;
