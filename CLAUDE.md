@@ -254,6 +254,12 @@ See README.md for the file map.
   numbers in seconds. Wanted: true within 15° on about two thirds of the land, over 30° off on a sixth, and the runner in time on 8 of 10 Sprint courses. In Classic he needs about twice as long as on 80 m, and is in time on half.
   Run it after a change to the land too.
 - With test mode on, the map on 2 m shows the paths at your place (`drawPaths` in `src/map.js`), and `ardf.paths()` gives them in either case (none on 80 m).
+- The sound of 2 m is five more numbers of `CFG.vhf`, to tune by ear. The hiss goes by the carrier after the attenuator (`beamLevel()` in `src/receiver.js`), which is on for a fox's whole turn, so it must
+  not move with the Morse, nor in Classic's gap. To measure, keep `?mute=1` and connect `ardf.S.audio.noiseGain`, the fox gains and `rxBus` to an `AudioWorkletNode` without outputs; stand still and set `ardf.S.gainDb`:
+  - `hiss`: how loud with no carrier (`gainDb = -300`; to hear it, the attenuator all the way in). 0.22 is -27 dB RMS, 20 dB under a fox at full signal; keep it 12 dB under.
+  - `hissHalf`: the carrier that halves it. The carrier is `Math.atanh(ardf.receiverLevel().level)`; to hear it, take the attenuator out step by step while a fox sends.
+  - `hissBand`: its colour, middle (Hz) and Q. A wider band (smaller Q) is also louder: measure `hiss` again.
+  - `harmonics`: second and third of the tone, as parts of the fundamental, built into the buffers when the sound starts (`wave` in `src/audio.js`, the peak kept at 1). Measure at 700, 1400 and 2100 Hz in one key-down.
 - 80 m must stay as it is: to check, import `src/receiver.js` and an older copy of `src` in Node (`location` and `localStorage` as in `test/bearings.js`), give both the same
   `player`, `S.gainDb`, `sense`, `rxAngle`, `channel` and `raceStart`, and compare `receiverLevel()` bit by bit.
 - Only the band's own receivers are built: rod and loop on 80 m, `beam` on 2 m, which has no whip, sense buttons or arrow. `?rx=` and V choose nothing there.

@@ -133,6 +133,11 @@ export const CFG = {
     faceSize: 45,        // metres: how large a face is. A smaller one catches less of the wave
     mirrorTurn: 5,       // how badly a face does that looks the wrong way: more makes each hillside heard from fewer places
     ripple: 5,           // dB up and down over a few metres, where two paths of like strength meet
+    // the sound of the receiver (audio.js): to tune by ear. CLAUDE.md says how to measure each
+    hiss: 0.22,          // how loud the set hisses with no carrier. Twice as much is 6 dB louder; 0 is no hiss at all
+    hissHalf: 0.3,       // the carrier, after the attenuator, that halves the hiss (at 1 the tone is at three quarters of full volume). Less: a faint fox already quiets it
+    hissBand: [1200, 0.6],   // its colour: the middle of the band in Hz, and how narrow (Q). 80 m has 700 and 1.6, a hollow rush round the tone
+    harmonics: [0.15, 0.08],   // the second and the third harmonic of the tone, as parts of the fundamental. 0, 0 is the pure tone of 80 m
   },
   // stamina: effort 0.45 is break-even; above it stamina drains, below it recovers.
   // climbEffort: what a climb adds, times its grade and the pace the hill leaves you (body.js); `npm run stamina` shows what that comes to
