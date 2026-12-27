@@ -81,6 +81,7 @@ you drew, with how many degrees they were off (the median).
 | Tab | big map |
 | Esc | close the map, or pause and resume |
 | H | show or hide the list of keys |
+| Enter, Esc | yes and no, when the game asks before something that would end or change a run |
 
 ### On 2 m
 
@@ -187,6 +188,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/boot.js` | where the page starts: brings the game in part by part and shows how far it is |
 | `src/fail.js` | the screen that says why the game cannot run |
 | `src/menu.js` | start, pause and result screens, how to play, settings |
+| `src/ask.js` | the questions before something that ends a run or changes what it counts as: a dialog over a menu, a prompt in a race |
 | `src/hud.js` | the HUD: clock, compass, receiver readouts, meters, list of keys |
 | `src/state.js` | everything that changes while you play |
 | `src/run.js` | saves the run in progress, with its route, and takes it up again after a refresh |
