@@ -17,9 +17,6 @@
   stream's middle, the water at a join stands 0.25 m over the bank on course 28 Classic, 0.11 m on course 180 Classic
   and 0.10 m on course 107 Sprint (the first looked right from the bank; the other two were not looked at). 69 of the
   226 joining streams share only one point with the other, so the joint has little overlap there.
-- **The README's pictures show the land before the hills were reshaped.** `docs/forest-trail.jpg`, `docs/map.jpg`,
-  `docs/valleys.jpg` and `public/share.jpg` were taken on course 336359053 a day earlier; the places still exist but
-  look different, and the map in the picture is no longer the course's map.
 - **Loading: what is left after the shaders were unblocked.** The page no longer stands still for the shaders and the
   loading screen counts them; cold, the first picture comes 0.25 to 0.55 s sooner, warm there is no gain. What is left
   is mostly the game's own code: making the world and painting the textures (about 2.7 s of a cold Classic load). The
