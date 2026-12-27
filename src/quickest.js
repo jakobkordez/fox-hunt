@@ -33,10 +33,10 @@ export function inSlices(work) {
 const slopeSpeed = g => g < -0.3 ? Math.max(0.6, 1.12 + (g + 0.3) * 2) : Math.max(0.45, Math.min(1.12, 1 - 1.8 * g));      // as in src/body.js
 
 // Runs along a line of points. `held`: the keys that are down. `near`: how close to the last point is there, `corner`: to one on
-// the way (2 m cut enough off to lose a small path).
+// the way (2 m cut enough off to lose a small path). `until`: seconds after which it gives up.
 // The player and the state of the body are the game's own: they are only borrowed, and given back at every yield.
 const DT = 1 / 60;
-export function* runAlong(moveBody, line, { held = ['KeyW'], fresh = true, near = 1.5, corner = 2, each } = {}) {
+export function* runAlong(moveBody, line, { held = ['KeyW'], fresh = true, near = 1.5, corner = 2, until = 6000, each } = {}) {
   const swap = (() => {
     const names = ['stamina', 'exhausted', 'test', 'stepDist', 'bobT', 'bobAmp', 'breath'];
     let other = { S: Object.fromEntries(names.map(n => [n, S[n]])), player: { ...player }, keys: held };
@@ -53,15 +53,15 @@ export function* runAlong(moveBody, line, { held = ['KeyW'], fresh = true, near 
   let i = 1, spell = 0, best = Infinity, since = 0, dodge = 0, steps = 0;
   swap();
   try {
-    while (i < line.length && r.time < 6000) {
-      if (++steps % 100 === 0) { swap(); try { yield; } finally { swap(); } }
+    while (i < line.length && r.time < until) {
+      if (++steps % 50 === 0) { swap(); try { yield; } finally { swap(); } }
       const far = Math.hypot(line[i][0] - player.x, line[i][1] - player.z);
       if (far < (i === line.length - 1 ? near : corner)) { i++; best = Infinity; since = 0; continue; }
       if (far < best - 0.3) { best = far; since = r.time; }
       if (r.time - since > 2 && dodge <= 0) { dodge = 1; since = r.time; r.stuck++; if (r.stuck % 6 === 5 && i < line.length - 1) i++; best = Infinity; }     // up against a trunk: a step to the side
       dodge -= DT;
       player.yaw = Math.atan2(-(line[i][0] - player.x), -(line[i][1] - player.z)) + (dodge > 0 ? (r.stuck % 2 ? 1.2 : -1.2) : 0);
-      S.stepDist = 0;                                 // no footstep, so no sound
+      S.stepDist = -99;                               // no footstep, so no sound, not even when pushed out of a boulder
       moveBody(DT);
       r.time += DT; r.low = Math.min(r.low, S.stamina);
       if (S.exhausted) { r.tired += DT; spell += DT; r.longest = Math.max(r.longest, spell); } else spell = 0;
@@ -75,9 +75,12 @@ export function* runAlong(moveBody, line, { held = ['KeyW'], fresh = true, near 
 // the net below to the next, whatever lies between two of them. `strict`, for the map: to the finish, as the race asks no
 // more; never through a boulder, a building or a pool, nor over the finish on the way; and the corners of the net cut off.
 // `easy`: also the lines that leave the trails only where it saves two thirds of the time.
-// Gives the `best` best orders, the best first, each as { order: the foxes' indices, line, easyLine }; null if there is no way to one of them.
+// `here`: [x, z] to set out from instead of the start, `left`: the indices of the foxes still to find. `net`: what netOf() gave, to use it
+// again: it also keeps the ways from each fox and the legs between two, so another search from `here` has only the way to the next stop to find.
+// Gives the `best` best orders, the best first, each as { t: seconds by the net, order: the foxes' indices, line, ends: where in the line each stop is, easyLine };
+// null if there is no way to one of them.
 const CELL = 5;
-export function* findWay(world, surfaceAt, { strict = false, easy = false, best = 1 } = {}) {
+export function* netOf(world, surfaceAt, strict = false) {
   const { start, finish, beacon, foxes, trails, obstacles, inBlock, groundAt, fenceDist, poolAt, pools, blocks } = world;
   const stops = [start, ...foxes, strict ? finish : beacon].map(p => [p.x, p.z]);
 
@@ -86,9 +89,9 @@ export function* findWay(world, surfaceAt, { strict = false, easy = false, best 
   const add = (x, z) => { px.push(x); pz.push(z); links.push([]); return px.length - 1; };
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) add((i + 1) * CELL - HALF, (j + 1) * CELL - HALF);
   yield;
-  const near = (x, z, fn) => {
+  const near = (x, z, fn, reach = 1) => {
     const ci = Math.round((x + HALF) / CELL) - 1, cj = Math.round((z + HALF) / CELL) - 1;
-    for (let j = Math.max(0, cj - 1); j <= Math.min(N - 1, cj + 1); j++) for (let i = Math.max(0, ci - 1); i <= Math.min(N - 1, ci + 1); i++) fn(j * N + i);
+    for (let j = Math.max(0, cj - reach); j <= Math.min(N - 1, cj + reach); j++) for (let i = Math.max(0, ci - reach); i <= Math.min(N - 1, ci + reach); i++) fn(j * N + i);
   };
   const tie = (a, b) => { links[a].push(b); links[b].push(a); };
   for (let j = 0; j < N; j++) {
@@ -113,6 +116,7 @@ export function* findWay(world, surfaceAt, { strict = false, easy = false, best 
     yield;
   }
   const at = stops.map(([x, z]) => { const n = add(x, z); near(x, z, g => tie(g, n)); met(x, z, m => tie(m, n)); return n; });
+  const own = add(0, 0);                    // the last place is `here`: links lead out of it only, so nothing of it stays behind for the next search
   const M = px.length, high = new Float64Array(M), speed = new Float64Array(M), trail = new Uint8Array(M), shut = new Uint8Array(M);
 
   // What a straight piece may not cross. `close` marks the places near such a thing, which alone need asking.
@@ -125,22 +129,40 @@ export function* findWay(world, surfaceAt, { strict = false, easy = false, best 
     return false;
   };
   const things = strict ? [...obstacles, ...blocks, ...pools.map(p => ({ x: p.x, z: p.z, r: Math.max(p.rx, p.rz) * 1.2 })), { ...finish, r: CFG.finishRadius }] : [];
-  for (let n = 0; n < M; n++) {
+  const survey = n => {
     const x = px[n], z = pz[n], s = surfaceAt(x, z);
     high[n] = groundAt(x, z);
     speed[n] = s.speed * (fenceDist(x, z) < 0.7 ? 0.5 : 1); trail[n] = s.name === 'gravel' || s.name === 'dirt';
     shut[n] = inBlock(x, z, 0.8) || within(obstacles, x, z, 0.5);
     if (strict) { close[n] = within(things, x, z, 11); if (close[n] && inWay(x, z, false)) shut[n] = 1; }
-    if (n % 64 === 0) yield;
-  }
+  };
+  for (let n = 0; n < own; n++) { survey(n); if (n % 64 === 0) yield; }
   at.forEach(n => { shut[n] = 0; });
+
+  // Puts `here` in its place. True if it stands where no way may lead (in a pool, against a wall): then the first step out of it is free.
+  function setOut([x, z]) {
+    px[own] = x; pz[own] = z; survey(own); close[own] = 1;
+    const out = new Set(), clear = m => !shut[m] && !blocked(x, z, px[m], pz[m], false);
+    near(x, z, m => { if (clear(m)) out.add(m); }); met(x, z, m => { if (clear(m)) out.add(m); });
+    const stuck = !out.size;
+    for (let reach = 1; !out.size && reach < 9; reach++) near(x, z, m => { if (!shut[m]) out.add(m); }, reach);
+    if (stuck) close[own] = 0;
+    links[own] = [...out];
+    return stuck;
+  }
+  return { at, own, px, pz, links, M, high, speed, trail, shut, close, last, blocked, things, setOut, ways: [], legs: new Map() };
+}
+export function* findWay(world, surfaceAt, { strict = false, easy = false, best = 1, here = null, left = [0, 1, 2, 3, 4], net = null } = {}) {
+  const { finish, groundAt, fenceDist } = world;
+  const { at, own, px, pz, links, M, high, speed, trail, shut, close, last, blocked, things, setOut, ways, legs } = net ?? (yield* netOf(world, surfaceAt, strict));
+  const want = left.map(i => i + 1), stuck = here && setOut(here);
 
   // Dijkstra from one place, times in seconds at a run; off a trail it takes `off` times as long
   const up = heap => { let i = heap.length - 1; const it = heap[i]; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= it[0]) break; heap[i] = heap[p]; i = p; } heap[i] = it; };
-  function* from(a, off) {
+  function* from(a, off, stops = at) {
     const t = new Float64Array(M).fill(Infinity), back = new Int32Array(M).fill(-1), heap = [[0, a]];
     t[a] = 0;
-    for (let count = 0, left = new Set(at); heap.length;) {
+    for (let count = 0, left = new Set(stops); heap.length;) {
       if (++count % 256 === 0) yield;
       const [d, n] = heap[0], end = heap.pop();
       if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= end[0]) break; heap[i] = heap[c]; i = c; } heap[i] = end; }
@@ -150,21 +172,22 @@ export function* findWay(world, surfaceAt, { strict = false, easy = false, best 
       for (const m of links[n]) {
         if (shut[m]) continue;
         const len = Math.hypot(px[m] - px[n], pz[m] - pz[n]); if (len < 0.01) { if (d < t[m]) { t[m] = d; back[m] = n; heap.push([d, m]); up(heap); } continue; }
-        const own = trail[n] && trail[m], v = own ? (speed[n] + speed[m]) / 2 : Math.min(1.05, (speed[n] + speed[m]) / 2);
-        const e = d + len / (CFG.runSpeed * v * slopeSpeed((high[m] - high[n]) / len)) * (own ? 1 : off);
+        const on = trail[n] && trail[m], v = on ? (speed[n] + speed[m]) / 2 : Math.min(1.05, (speed[n] + speed[m]) / 2);
+        const e = d + len / (CFG.runSpeed * v * slopeSpeed((high[m] - high[n]) / len)) * (on ? 1 : off);
         if (e < t[m] && !(close[n] && close[m] && blocked(px[n], pz[n], px[m], pz[m], m === last))) { t[m] = e; back[m] = n; heap.push([e, m]); up(heap); }
       }
     }
     return { t, to: b => { const line = []; for (let n = b; n >= 0; n = back[n]) line.push([px[n], pz[n]]); return line.reverse(); } };
   }
-  const quick = [], slow = [];
-  for (const a of at.slice(0, 6)) quick.push(yield* from(a, 1));
+  const quick = [], slow = [];              // from 0, where the way begins, and from 1 to 5, the foxes
+  if (here) quick[0] = yield* from(own, 1, [...want, 6].map(k => at[k]));
+  for (const k of here ? want : [0, ...want]) quick[k] = ways[k] ??= yield* from(at[k], 1);
   if (easy) for (const a of at.slice(0, 6)) slow.push(yield* from(a, 3));
   const orders = [];
   const visit = (order, t) => {
     const k = order.at(-1);
-    if (order.length === 6) { orders.push({ t: t + quick[k].t[last], order: [...order, 6] }); return; }
-    for (let j = 1; j < 6; j++) if (!order.includes(j)) visit([...order, j], t + quick[k].t[at[j]]);
+    if (order.length > want.length) { orders.push({ t: t + quick[k].t[last], order: [...order, 6] }); return; }
+    for (const j of want) if (!order.includes(j)) visit([...order, j], t + quick[k].t[at[j]]);
   };
   visit([0], 0);
   orders.sort((a, b) => a.t - b.t);
@@ -196,20 +219,23 @@ export function* findWay(world, surfaceAt, { strict = false, easy = false, best 
     const cut = []; for (let n = line.length - 1; n >= 0; n = back[n]) cut.push(line[n]);
     return cut.reverse();
   }
-  const legs = new Map();                   // strict: the legs with their corners cut, which several orders share
+  const first = new Map(), kept = a => here && !a ? first : legs;       // strict: the legs with their corners cut, which several orders share, and all searches but the ones from `here`
   function* round(ways, order) {
-    const all = [];
+    const all = [], ends = [];
     for (let i = 1; i < order.length; i++) {
       const a = order[i - 1], b = order[i];
-      let leg = legs.get(a * 10 + b);
-      if (!leg) { leg = ways[a].to(at[b]); if (strict) legs.set(a * 10 + b, leg = yield* cutCorners(leg, b === 6)); }
-      all.push(...leg.slice(i > 1 ? 1 : 0));
+      let leg = kept(a).get(a * 10 + b);
+      if (!leg) { leg = ways[a].to(at[b]); if (strict) {
+        const free = stuck && !a ? leg.splice(0, 1) : [];
+        kept(a).set(a * 10 + b, leg = [...free, ...yield* cutCorners(leg, b === 6)]);
+      } }
+      all.push(...leg.slice(i > 1 ? 1 : 0)); ends.push(all.length - 1);
     }
     if (!strict) all.push([finish.x, finish.z]);
-    return all;
+    return { line: all, ends };
   }
   const found = [];
-  for (const { order } of orders.slice(0, best)) found.push({ order: order.slice(1, 6).map(k => k - 1), line: yield* round(quick, order), easyLine: easy ? yield* round(slow, order) : null });
+  for (const { t, order } of orders.slice(0, best)) found.push({ t, order: order.slice(1, -1).map(k => k - 1), ...yield* round(quick, order), easyLine: easy ? (yield* round(slow, order)).line : null });
   return found;
 }
 const within = (circles, x, z, more) => {
@@ -222,14 +248,33 @@ const nearLine = (p, ax, az, bx, bz) => {
 };
 export const lengthOf = line => line.reduce((sum, p, i) => i ? sum + Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0, 0);
 
-// What the map after the finish shows: { order, line, length in metres, time in seconds }, or null.
-export function* quickestWay(world, { moveBody, surfaceAt }) {
+// What the map after the finish shows, and from `here` through the foxes `left` the race's map in test mode: { order, line, ends, length in metres, time in seconds }, or null.
+// `kept`: an object of the caller's in which the net stays for the next search.
+export function* quickestWay(world, { moveBody, surfaceAt }, { here, left, kept = {} } = {}) {
   // The net's times are a few per cent off, more than there is between the first orders: so the first few are run.
-  const ways = yield* findWay(world, surfaceAt, { strict: true, best: 4 });
+  kept.net ??= yield* netOf(world, surfaceAt, true);
+  const ways = yield* findWay(world, surfaceAt, { strict: true, best: 4, here, left, net: kept.net });
   let quickest = null;
-  for (const { order, line } of ways ?? []) {
-    const { time } = yield* runAlong(moveBody, line, { near: CFG.finishRadius, corner: 0.6 });
-    if (!(time >= quickest?.time)) quickest = { order, line, length: lengthOf(line), time };
+  for (const { t, order, line, ends } of ways ?? []) {
+    if (here && t > ways[0].t * 1.03) break;     // the running is most of the work of a search from `here`, which is soon done again: only the likely ones
+    const { time } = yield* runAlong(moveBody, line, { near: CFG.finishRadius, corner: 0.6, until: quickest?.time });
+    if (!(time >= quickest?.time)) quickest = { order, line, ends, length: lengthOf(line), time };
   }
   return quickest;
+}
+
+// What is left of a way for someone at (x, z): from the point nearest to them on the leg to its first fox not yet `found`, as they have not been
+// further. { line: from (x, z) by that point to the end, off: how far it is to it, along: how far it lies from the way's beginning }
+export function restOf({ order, line, ends }, found, x, z) {
+  let leg = 0; while (leg < order.length && found(order[leg])) leg++;
+  let off = Infinity, along = 0, next = 0, point = null;
+  for (let i = 1, gone = 0; i <= ends[leg]; i++) {
+    const [ax, az] = line[i - 1], dx = line[i][0] - ax, dz = line[i][1] - az, long = Math.hypot(dx, dz);
+    if (leg === 0 || i > ends[leg - 1]) {
+      const f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (long * long || 1))), d = Math.hypot(ax + dx * f - x, az + dz * f - z);
+      if (d < off) { off = d; along = gone + long * f; next = i; point = [ax + dx * f, az + dz * f]; }
+    }
+    gone += long;
+  }
+  return point ? { line: [[x, z], point, ...line.slice(next)], off, along } : { line: [], off: Math.hypot(line[0][0] - x, line[0][1] - z), along: 0 };
 }

@@ -35,8 +35,11 @@ See README.md for the file map.
   For a made-up route push numbers to `ardf.S.route` (and `{ code, t }` to `ardf.S.punches`) in a running run, then put the player on the finish and call `update()`. The lesson records none.
 - The quickest way on the result map is `src/quickest.js`, which `npm run stamina` uses too (there by way of the beacon and with nothing kept clear of, as always: its tables must not move by a change made for the map).
   `findWay()` searches a 5 m net and the trails, with `strict` clear of boulders, buildings and pools, straight to the finish (the race does not ask for the beacon) and with the net's corners cut; `quickestWay()` runs the four best orders
-  with `moveBody` and takes the quickest. They are generators: `seekQuickest()` in `src/menu.js` drives them 5 ms at a time (1 to 4 s in all; 1.5 ms while a race runs, `IN_RACE`, some 7 s in Classic: with 5 ms frames came late), once a page: after a finish that is not the lesson's, or as soon as test mode is on and a menu or a race is up. The run borrows `S`, `player` and `keys` and gives them back at
-  every `yield`: a new thing in the state that `moveBody` writes belongs in `names` there. `slopeSpeed` repeats `src/body.js`: change both. `ardf.quickest` is null until found, then has `line`, `order`, `time`, `length`.
+  with `moveBody` and takes the quickest. They are generators: `inSlices()` drives them 5 ms at a time (1 to 4 s in all; 1.5 ms while a race runs, `IN_RACE`, some 7 s in Classic: with 5 ms frames came late). The whole course's (`seekQuickest()` in `src/menu.js`) is worked out once a page, after a finish that is not the lesson's, or before it in test mode. The run borrows `S`, `player` and `keys` and gives them back at
+  every `yield`: a new thing in the state that `moveBody` writes belongs in `names` there. `slopeSpeed` repeats `src/body.js`: change both. `ardf.quickest` is null until found, then has `line`, `order`, `time`, `length`, `ends` (where in the line each stop is).
+- In test mode the race's map has another, `ardf.ahead`: from where you are through the foxes still to find. `leadFromHere()` (`src/menu.js`), called at every step, on a menu and when test mode goes on, begins a new search when the foxes left are
+  others, or you are 30 m off the line or 60 m along it (`OFF`, `ALONG`); one search at a time, and one that is out of date when it ends is thrown away. The net, the ways from each fox and the legs between foxes stay in `kept` until the result is up, so a later search
+  takes some 0.1 to 0.6 s in Sprint and 0.5 to 2 s in Classic. Its running is most of that, so from `here` only orders within 3 % of the best by the net are run. The map draws what `restOf()` leaves of the line: from you by the nearest point of the leg to the next fox.
 - The "Map symbols" pane is painted by the same code: a `<canvas data-symbol=…>` in `index.html` and an
   entry in `SAMPLES` (`src/map.js`) for each. A new or changed symbol needs both.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
@@ -241,7 +244,7 @@ See README.md for the file map.
   `ardf.stage.renderer.forceContextLoss()`. A lost picture is not taken back, only reloaded.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
 - Test mode (`?test=1`, the X key, or the settings): endless stamina, a 14 m/s sprint, and every fox and the quickest way
-  (from the start through all five, whatever is found) shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
+  (from where you are through the foxes still to find) shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
   (that also takes `test=1` out of the address).
 - `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
 - The receiver model (`src/gfx/receiverModel.js`) shows what the player has set (gain, sense, foxes or beacon)

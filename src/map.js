@@ -14,6 +14,7 @@ import {
 } from './world.js';
 import { S, player, bearings } from './state.js';
 import { GAP } from './run.js';
+import { restOf } from './quickest.js';
 
 export const mapEl = document.getElementById('map');
 const mctx = mapEl.getContext('2d');
@@ -478,12 +479,12 @@ export function paintSymbols(canvases) {
 // in mapShows() as well, or the map will not follow it. A bearing, a placing and a ghost are each a
 // new object every time; a bearing's colour can change later, and any of them can go.
 const mapShows = v => [v.size, v.small, S.placing, S.ghost, S.mode, S.test, S.test && quickest, foxes.filter(f => f.found).length, ...bearings.flatMap(b => [b, b.color])];
-let quickest = null;                   // the quickest way, for test mode: null until menu.js has found it
+let quickest = null;                   // the quickest way from here, for test mode: null until menu.js has found one. It is drawn from where you are, so it moves with you
 export function setQuickest(way) { quickest = way; }
 let shown = null, at = null;           // what is on the canvas now, and where it has you
 const SEEN = 0.25;                     // you have moved enough to see when the arrow, or its tip as it turns, has gone this far, in pixels
 function mapChanged(v) {
-  const now = mapShows(v), moved = S.mode === 'arcade' && !(at && Math.abs(player.yaw - at.yaw) * 20 * v.u < SEEN && Math.hypot(player.x - at.x, player.z - at.z) * v.k < SEEN);
+  const now = mapShows(v), moved = (S.mode === 'arcade' || S.test && quickest) && !(at && Math.abs(player.yaw - at.yaw) * 20 * v.u < SEEN && Math.hypot(player.x - at.x, player.z - at.z) * v.k < SEEN);
   if (shown && !moved && now.length === shown.length && now.every((x, i) => x === shown[i])) return false;
   shown = now; at = { x: player.x, z: player.z, yaw: player.yaw };
   return true;
@@ -510,7 +511,7 @@ export function drawMap() {
   } else if (way && v.m) writeWords(mctx, v, way);
   mctx.save();
   mctx.beginPath(); mctx.rect(v.m, v.m, v.W - 2 * v.m, v.W - 2 * v.m); mctx.clip();
-  if (way) { drawQuickest(mctx, v, way.line); marksAgain(mctx, v); }
+  if (way) { drawQuickest(mctx, v, restOf(way, i => foxes[i].found, player.x, player.z).line); marksAgain(mctx, v); }
   const done = b => foxes[FOX_COLORS.indexOf(b.color)]?.found;           // the lines for a fox that has been found lie faint under the others
   for (const found of [true, false]) for (const b of bearings) if (!!done(b) === found) drawBearing(mctx, v, b.x, b.z, b.yaw, b.color, b === going ? 'going' : found && 'faint');
   if (S.placing && S.ghost) drawBearing(mctx, v, S.ghost.x, S.ghost.z, S.placing.yaw, S.placing.color === PENCIL ? 'rgba(0,0,0,.5)' : S.placing.color, 'ghost');
