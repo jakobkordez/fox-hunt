@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "license": "MIT",
   "description": "A 3D browser game about amateur radio direction finding (ARDF): find five hidden transmitters in a forest with a receiver, a map and a compass",
-  "homepage": "https://fox-hunt-two.vercel.app/",
+  "homepage": "https://ardf.jkob.cc/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jakobkordez/fox-hunt.git"
