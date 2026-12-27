@@ -8,13 +8,14 @@ import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, steadyNoise, lap,
 // of the land, valleys with broad heights between them, spurs, re-entrants, knolls and saddles on their sides, and
 // steps here and there. The floors of the valleys and some quiet patches stay gentle, for meadows, marshes and buildings.
 // The few real hills are separate things set down on it, steep enough that it pays to run round them (and the trails
-// do); gullies are the same, cut into it. Bigger hills stand beyond the map as a backdrop.
+// do): each a crooked ridge with a second, lower top, and with spurs and re-entrants like the rest; gullies are cut into it. Bigger hills stand beyond the map as a backdrop.
 const smooth = t => t * t * (3 - 2 * t), clamp01 = v => Math.max(0, Math.min(1, v));
 const VALLEYS = 420, STEP = 9;   // metres: about how far apart the valleys are, and how high a hillside's steps
-export const hills = [];         // { x, z, r, h, wide, cos, sin }: a dome h metres high, about r metres from top to foot
+const FOOT = 1.35;               // how far a hill's foot runs out, in its radius `r`: the last third of it is hardly a slope any more
+export const hills = [];         // { x, z, r, h, long, cos, sin, …more below }: a hill h metres high, its slopes about r metres long; its ridge runs along (cos, sin), and is `long` times as long as a round hill's, and as much narrower
 export const gullies = [];       // { ax, az, bx, bz, w, depth }: a trench from a to b, w metres from its bed to its rim
 {
-  const hill = (x, z, r, turn = rng() * Math.PI) => ({ x, z, r, h: r * (0.24 + rng() * 0.14), wide: 0.78 + rng() * 0.44, cos: Math.cos(turn), sin: Math.sin(turn) });
+  const hill = (x, z, r, turn = rng() * Math.PI) => ({ x, z, r, h: r * (0.22 + rng() * 0.12), long: 1.1 + rng() * 0.25, cos: Math.cos(turn), sin: Math.sin(turn) });
   const apart = (p, gap) => hills.every(o => Math.hypot(p.x - o.x, p.z - o.z) > p.r + o.r + gap);
   for (let i = 0; i < CFG.hillCount; i++) for (let tries = 0; tries < 80; tries++) {          // on the map, clear of the start
     const p = hill((rng() * 2 - 1) * (HALF - 90), (rng() * 2 - 1) * (HALF - 90), (60 + rng() * 55) * (HALF < 500 ? 0.75 : 1));   // smaller on a small map
@@ -33,28 +34,49 @@ export const gullies = [];       // { ax, az, bx, bz, w, depth }: a trench from 
     gullies.push({ ax: x, az: z, bx: x + Math.cos(a) * l, bz: z + Math.sin(a) * l, w: 20 + rng() * 10, depth: 5 + rng() * 5 });
   }
 }
-// Is this point on a hill? `margin` widens (or narrows) the hills.
-export const onHill = (p, margin = 1) => hills.some(k => Math.hypot(p.x - k.x, p.z - k.z) < k.r * margin);
+// What sets one hill apart from the next, from a random source of its own. `gentle`: over 1 the flank to one side of the ridge
+// is the long one and the other short and steep, under 1 the other way round. The second top stands `off` along the ridge
+// and `aside` of it (1 is where the hill's foot is), is `low` as high and `small` as wide. `far`: beyond this there is
+// nothing of the hill, squared.
+const tops = [];                 // a circle round each top, for what keeps off the hills
+{
+  const own = mulberry32(seed ^ 0x48696c6c);
+  for (const k of hills) {
+    const side = own() < 0.5 ? -1 : 1, end = own() < 0.5 ? -1 : 1, foot = k.r * FOOT;
+    k.aside = (own() - 0.5) * 0.7; k.gentle = 1 + side * (0.12 + own() * 0.15); k.off = end * (0.5 + own() * 0.25);
+    k.low = 0.5 + own() * 0.3; k.small = 0.62 + own() * 0.18;
+    k.far = (foot * Math.hypot((Math.abs(k.off) + k.small) * k.long, Math.max(1, Math.abs(k.aside) + k.small) * 1.27 / k.long) + CFG.hillFolds * 0.71) ** 2;
+    const u = k.off * foot * k.long, v = k.aside * foot / k.long;
+    tops.push(k, { x: k.x + u * k.cos - v * k.sin, z: k.z + u * k.sin + v * k.cos, r: k.r * k.small });
+  }
+}
+// Is this point on a hill, on either of its tops? `margin` widens (or narrows) the hills.
+export const onHill = (p, margin = 1) => tops.some(k => Math.hypot(p.x - k.x, p.z - k.z) < k.r * margin);
 // Each form has a noise of its own that remembers its last cell: mostly the next question is about a place close by.
-const bendX = steadyNoise(), bendZ = steadyNoise(), valley = steadyNoise(), quiet = steadyNoise(), lie = steadyNoise(), rolling = steadyNoise(), spur = steadyNoise(), knoll = steadyNoise(), bump = steadyNoise(), stepped = steadyNoise();
+const foldX = steadyNoise(), foldZ = steadyNoise(), bendX = steadyNoise(), bendZ = steadyNoise(), valley = steadyNoise(), quiet = steadyNoise(), lie = steadyNoise(), rolling = steadyNoise(), spur = steadyNoise(), knoll = steadyNoise(), bump = steadyNoise(), stepped = steadyNoise();
 export function heightAt(x, z) {
   // Valleys wind along where a slow noise passes through its middle: 0 on their floors, 1 on the broad heights between them.
   const bx = (bendX(x / 130 + 20, z / 130 + 60) - 0.5) * 56, bz = (bendZ(x / 130 + 25, z / 130 + 65) - 0.5) * 56;      // no valley's side is straight
   const side = smooth(Math.min(1, Math.abs(2 * valley((x + bx) / VALLEYS + 30, (z + bz) / VALLEYS + 30) - 1) / 0.7));
   // Round the start, which has its place whatever the land is like, the ground is gentle.
   const sz = z - (HALF - 100), home = x * x + sz * sz > 161 * 161 ? 1 : smooth(clamp01((Math.hypot(x, sz) - 20) / 140)), up = 0.5 + (side - 0.5) * home;
-  // The hills, and how far up one this is: 0 at its foot and beyond, 1 on its top.
-  let hill = 0, onIt = 0;
+  // The hills, and how far up one this is: 0 at its foot and beyond, 1 on its top. The place is first moved aside by a slow
+  // noise, which bends every line of a hill; then it is measured along the ridge (u) and across it (v), once for each top.
+  let hill = 0, onIt = 0, folded = false, fx = 0, fz = 0;
   for (const k of hills) {
     const dx = x - k.x, dz = z - k.z;
-    if (dx * dx + dz * dz > k.r * k.r * 2.3) continue;
-    const u = (dx * k.cos + dz * k.sin) / k.wide, v = (dz * k.cos - dx * k.sin) * k.wide;
-    const t = Math.hypot(u, v) / (k.r * (0.88 + 0.24 * noise(x / 45 + k.x, z / 45 + k.z)));      // the foot is not a neat oval
-    if (t < 1) { hill += k.h * (1 - t * t) * (1 - t * t); onIt = Math.max(onIt, 1 - t * t); }
+    if (dx * dx + dz * dz > k.far) continue;
+    if (!folded) { folded = true; fx = (foldX(x / 80 + 140, z / 80 + 145) - 0.5) * CFG.hillFolds; fz = (foldZ(x / 80 + 150, z / 80 + 155) - 0.5) * CFG.hillFolds; }
+    const px = dx + fx, pz = dz + fz, foot = k.r * FOOT;
+    const u = (px * k.cos + pz * k.sin) / (foot * k.long), across = (pz * k.cos - px * k.sin) / foot * k.long, v = across / (across > 0 ? k.gentle : 2 - k.gentle);
+    const u2 = (u - k.off) / k.small, v2 = (v - k.aside) / k.small, a = 1 - u * u - v * v, b = 1 - u2 * u2 - v2 * v2;
+    if (a <= 0 && b <= 0) continue;
+    const one = a > 0 ? a * a * a : 0, two = b > 0 ? b * b * b * k.low : 0, t = one + two - one * two;     // where the two meet there is a saddle or a shoulder, never a crease
+    hill += k.h * t; onIt = Math.max(onIt, t);
   }
-  // The smaller forms leave the valley floors alone, some quiet patches, and what is steep already.
+  // The smaller forms leave the valley floors alone, some quiet patches, and, a little, the hills, which are steep already.
   const calm = clamp01((quiet(x / 170 + 70, z / 170 + 75) - 0.3) / 0.25);
-  const forms = (0.12 + 0.88 * up) * (0.15 + 0.85 * calm) * home * (1 - 0.75 * Math.min(1, onIt * 2));
+  const forms = (0.12 + 0.88 * up) * (0.15 + 0.85 * calm) * home * (1 - 0.25 * Math.min(1, onIt * 2));
   let h = CFG.landRise * smooth(lie(x / 800 + 10, z / 800 + 10))  // the lie of the land
     + CFG.valleyDepth * up
     + 9 * rolling(x / 230 + 50, z / 230 + 50)                          // rolling ground
@@ -63,7 +85,7 @@ export function heightAt(x, z) {
   // Here and there a hillside goes down in steps: the height is held back, and then hurries on.
   const steps = CFG.terraces * home * (1 - Math.min(1, onIt * 3)) * clamp01((stepped(x / 140 + 130, z / 140 + 135) - 0.6) / 0.15);
   if (steps > 0) h -= steps * STEP / 6.283 * Math.sin(h / STEP * 6.283);
-  h += hill;
+  h += hill * home;                                                // one near the start does not reach it
   for (const g of gullies) {
     const dx = g.bx - g.ax, dz = g.bz - g.az, f = Math.max(0, Math.min(1, ((x - g.ax) * dx + (z - g.az) * dz) / (dx * dx + dz * dz)));
     const ox = x - g.ax - dx * f, oz = z - g.az - dz * f;
@@ -443,7 +465,7 @@ function easeClimb(pts, type, open) {                // `open`: a dead end, whic
           if (isIn(px, pz, b, b.R)) own += 20 * du;
           if (isIn(px, pz, b, b.R + du)) close.push(b);                          // so near a building the way from the last station counts too
         }
-        for (const h of hills) if ((px - h.x) * (px - h.x) + (pz - h.z) * (pz - h.z) < h.r * 0.85 * (h.r * 0.85)) own += du;
+        for (const h of tops) if ((px - h.x) * (px - h.x) + (pz - h.z) * (pz - h.z) < h.r * 0.85 * (h.r * 0.85)) own += du;
         own += cut * Math.max(0, Math.abs(baseAt(px - uz * 3, pz + ux * 3) - baseAt(px + uz * 3, pz - ux * 3)) / 6 - 0.25) * du;       // a bench across a steep slope wants high banks
         if (streamDist(px, pz) < 6) own += 0.8 * du;
         if (i > 2 && i < n - 2 && laid.dist(px, pz) < 7) own += 0.8 * du;
