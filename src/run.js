@@ -1,7 +1,7 @@
 // The run in progress, kept in the browser (`foxhunt:run`) so that a refresh, a crash or a lost picture
 // does not end it. Only one is kept, and the first lesson neither makes, takes up nor clears one. What is only for the eye or the ear (bob, breath) is not in it.
 
-import { CFG, HALF, LESSON, FOX_CODES, seed, formatName, stored, keep, forget } from './config.js';
+import { CFG, HALF, LESSON, FOX_CODES, FOX_COLORS, COURSE_COLOR, PENCIL, seed, formatName, stored, keep, forget } from './config.js';
 import { foxes } from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
@@ -42,7 +42,7 @@ const sound = r => r?.version === VERSION && within(r.seed, 0, 0xffffffff) && ['
   && [r.exhausted, r.assisted, r.tested].every(v => typeof v === 'boolean')
   && Array.isArray(r.punches) && r.punches.every(p => FOX_CODES.includes(p?.code) && within(p.t, 0, r.time + 1))
   && new Set(r.punches.map(p => p.code)).size === r.punches.length
-  && Array.isArray(r.bearings) && r.bearings.every(b => [b?.x, b?.z, b?.yaw].every(Number.isFinite) && typeof b.color === 'string');
+  && Array.isArray(r.bearings) && r.bearings.every(b => [b?.x, b?.z, b?.yaw].every(Number.isFinite) && [PENCIL, COURSE_COLOR, ...FOX_COLORS].includes(b.color));      // the colour is the line's number too
 export function saved() {
   try { const r = JSON.parse(stored('run')); return sound(r) ? r : null; } catch { return null; }
 }

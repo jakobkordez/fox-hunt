@@ -23,6 +23,9 @@ See README.md for the file map.
   the first `drawMap()`, and one again when its `size` in `layout()` changes (window or page zoom). `survey()` works out
   the land's outlines and contours once, in metres; `paintLand(c, v, f)` paints any piece of land.
   Symbols are sized in units (`q` metres or `u` pixels each). In Classic the small map leaves out `TOO_SMALL`.
+- A bearing's number is its colour and nothing else (`numberOf()` in `src/map.js`): Arcade sets it, in Simulation the player does (`nameLine()` in `src/main.js`: 1 to 5 for the line being placed or
+  the last one, B only while placing), and the game may never hint at or check it. Lines for a found fox are drawn faint, in both modes. While a line is being placed, a right-click takes away the line that `lineAt()`
+  finds under it (drawn broken) and the map stays; on empty map it cancels. To test: `mousemove` and `mousedown` events on `#map`. The chips beside the clock show in both modes, and only what has been found.
 - The metres between contours (`CONTOUR` in `src/map.js`) are one number for a course: 2.5 in Sprint, 5 in Classic, and twice that where the course is
   steep, that is where the lines would lie closer than `CLOSEST` symbol units over the steeper quarter of its land. When the land's forms change, count again how many
   courses get which (one in three Sprint, one in twenty Classic). Ticks stand only on the innermost line round a top (one) or a hollow (two to four).
