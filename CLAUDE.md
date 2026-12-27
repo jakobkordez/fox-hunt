@@ -120,7 +120,9 @@ See README.md for the file map.
   a stream meets a trail (`pipe` under a road, `slab` drain under a path, `ford` on a small path).
 - A drain's mouths (`a`, `b` of a crossing, with the way `out` each faces) stand where the ground as drawn is down on the stream's bed,
   further out than the points marked `under`; one is null where the stream rises right at the trail (2 in some 3500). `npm test` holds
-  every mouth against the ground's mesh ("no drain is buried"). `src/gfx/crossings.js` roofs the drain back to where the bank covers it.
+  every mouth against the ground's mesh ("no drain is buried"). Behind a mouth `fill()` in `src/gfx/crossings.js` lays earth over
+  the drain, back to the trail or to where the bank covers it: a mesh with the ground's own material and with the looks of the ground's corners near it (found in the scene by its `soil` and `afar`: a new attribute of the ground has to be
+  added to `LOOKS` there). It also hides the stream's water, which is drawn up to the trail's bank. `groundAt` knows nothing of it. Each crossing has a random source of its own.
 - The foam's amount is the second number of the `water` attribute (`white` in `src/gfx/terrain.js`): steep places, below a step, below a drain.
 - A stream's line is put right only after everything that keeps away from streams has its place ("The streams' lines and ends"
   in `src/world.js`): steps are smoothed and ends cut back from trails. `streamDist` is then the new line and `laidDist` the

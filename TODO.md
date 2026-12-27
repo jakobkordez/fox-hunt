@@ -27,6 +27,7 @@
   front and back versions. The early start of the sky reflection's shaders leans on private parts of three.js's
   `PMREMGenerator` (it warns and waits as before if those change). Whether a race hitches when a new kind of thing
   first comes into view on Sprint was measured on a busy machine and is not settled.
-- **The stones behind a drain's mouth look like a stone stair.** Seen from the trail above, they make a stepped apron
-  up to about 3 m long: plainest on course 336359053 Classic near -48, 513 and at the road near 162, 524. The ground's
-  1.25 m cells do not allow a steeper bank; the roof of the drain is built in `src/gfx/crossings.js`.
+- **A drain's crossing costs some 1,400 triangles.** The stair of stones is gone: a mouth is a low wall in an earth bank
+  now (`src/gfx/crossings.js`). The rounded stones, at up to 80 triangles each, are the first place to save. Where a road
+  lies hardly higher than its pipe (Classic 336359053 before the land changed, -393, 277) the earth over it is a
+  visible hump; in sun the fill can be a little brighter than the damp bank beside it, and nothing grows on it.
