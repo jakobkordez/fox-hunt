@@ -167,6 +167,9 @@ See README.md for the file map.
 - How dark the shade is, is set by `shadeLight` in `src/gfx/stage.js` (more is lighter; `ardf.stage.shadeLight.value = 0` and
   `render()` shows the shade without it). The end of `dress()` adds that much sky light, and dulls the greens, only where
   the sun is kept off: in a wood in full, in the open a tenth. Water and the receiver do not take part.
+- Leaves let the sun through (`through` in `dress()`): seen against the sun they glow, by `leafLight` in `src/gfx/shading.js` (`ardf.plants.leafLight.value = 0` and `render()` shows the
+  view without it), from the light three.js has just worked out, so shadows and clouds hold for it. Each kind has a share; in the tree atlas each tile has one (`TILE_THROUGH`, bark 0): a new tile needs its own.
+  How much is worked out in the vertex shader. The far pictures have shares of their own (`FOREST.through` … in `src/gfx/plants.js`), measured against the shapes in the change-over band: change a crown's look and measure again.
 - A uniform that all materials share goes through `THREE.UniformsUtils.clone`, which `stage.js` wraps:
   three.js would otherwise give each material a copy of its own.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
