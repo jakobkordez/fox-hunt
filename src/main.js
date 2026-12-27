@@ -13,7 +13,7 @@ import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
 import * as menu from './menu.js';
-import { showScreen, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setPitch, setTest, setVolume } from './menu.js';
+import { showScreen, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
 import * as run from './run.js';
@@ -98,7 +98,6 @@ addEventListener('keydown', e => {
     // the receiver and the map, which are only on the screen during a race
     case 'KeyQ': if (running) setGain(-CFG.gainStep); break;
     case 'KeyE': if (running) setGain(CFG.gainStep); break;
-    case 'KeyF': if (running && VHF) setPitch(!S.pitch); break;      // on 80 m it is held: a sense button (update)
     case 'KeyB':                                   // while a line is being placed it is that line's B
       if (S.placing && !S.placing.rubs) nameLine(COURSE_COLOR); else if (running) S.channel = S.channel === 'foxes' ? 'beacon' : 'foxes';
       break;
@@ -152,7 +151,7 @@ canvas.addEventListener('mousedown', e => {
   if (S.state !== 'running') return;
   if (S.placing) { endPlacing(true); return; }
   if (document.pointerLockElement !== canvas) { lockPointer(); return; }
-  if (e.button === 0) { mouseSenseL = true; if (VHF) setPitch(!S.pitch); }
+  if (e.button === 0) { mouseSenseL = true; }
   if (e.button === 1) { e.preventDefault(); plotBearing(); }
   if (e.button === 2) mouseSenseR = true;
 });

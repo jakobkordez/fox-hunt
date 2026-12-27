@@ -293,7 +293,7 @@ See README.md for the file map.
   He does not know a jumping bearing from a steady one, as a person would.
   Run it after a change to the land too.
 - With test mode on, the map on 2 m shows the paths at your place (`drawPaths` in `src/map.js`; white off a slope, orange off something close by), and `ardf.paths()` gives them in either case (none on 80 m).
-- The pitch tone of 2 m (`S.pitch`, `foxhunt:pitch`; F, the left mouse button or the settings; off at first) is one oscillator, `S.audio.pitch`, that follows the carrier after the attenuator: `pitchHz`, `pitchDb`,
+- The pitch tone of 2 m (`S.pitch`, `foxhunt:pitch`; switched in the settings only, the owner wanted no key for it; off at first) is one oscillator, `S.audio.pitch`, that follows the carrier after the attenuator: `pitchHz`, `pitchDb`,
   `pitchLoud`. While it is on the Morse tone goes down to `pitchDuck`; the two peaks must stay under 1 together, the loudest the tone is on 80 m.
 - The sound of 2 m is five more numbers of `CFG.vhf`, to tune by ear. The hiss goes by the carrier after the attenuator (`beamLevel()` in `src/receiver.js`), which is on for a fox's whole turn, so it must
   not move with the Morse, nor in Classic's gap. To measure, keep `?mute=1` and connect `ardf.S.audio.noiseGain`, the fox gains and `rxBus` to an `AudioWorkletNode` without outputs; stand still and set `ardf.S.gainDb`:
@@ -303,7 +303,7 @@ See README.md for the file map.
   - `harmonics`: second and third of the tone, as parts of the fundamental, built into the buffers when the sound starts (`wave` in `src/audio.js`, the peak kept at 1). Measure in one key-down at the fox's own pitch (`pitches()`, some 10 Hz off 700 at most) and at twice and three times that.
 - 80 m must stay as it is: to check, import `src/receiver.js` and an older copy of `src` in Node (`location` and `localStorage` as in `test/bearings.js`), give both the same
   `player`, `S.gainDb`, `sense`, `rxAngle`, `channel` and `raceStart`, and compare `receiverLevel()` bit by bit.
-- Only the band's own receivers are built: rod and loop on 80 m, `beam` on 2 m, which has no whip, sense buttons or arrow. `?rx=` and V choose nothing there; G and the right mouse button do nothing, F and the left one switch the pitch tone.
+- Only the band's own receivers are built: rod and loop on 80 m, `beam` on 2 m, which has no whip, sense buttons or arrow. `?rx=` and V choose nothing there; F, G and the mouse buttons do nothing.
   `S.gainDb` runs from -95 to 25 there in steps of 5, and the HUD shows it as an attenuator of 120 dB (`gainMax` is 0 dB).
 - `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
 - The receiver model (`src/gfx/receiverModel.js`) shows what the player has set (gain, sense, foxes or beacon)

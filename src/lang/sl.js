@@ -67,7 +67,6 @@ const words = {
   'loud if behind': 'glasno: zadaj',
   'gain': 'ojačenje',
   'attenuator': 'slabilnik',
-  'pitch tone on / off': 'dodatni ton',
   'foxes / beacon': 'lisice / svetilnik',
   'draw, undo, rub out': 'vriši, umakni, briši',
   'draw, undo, number': 'vriši, umakni, št.',
@@ -260,8 +259,8 @@ const words = {
   'Find the foxes, then the finish': 'Poišči lisice, nato cilj',
   'Run up to a fox’s orange and white flag and it is found. Any order will do. Then press <kbd>B</kbd> to hear the finish beacon, marked B on the map, and follow the tapes from it to the finish. More foxes beat a faster time, but a run over the time limit does not count.':
     'Steci do oranžno-bele zastavice in lisica je najdena. Vrstni red je poljuben. Nato pritisni <kbd>B</kbd>, da slišiš ciljni svetilnik, na karti označen z B, in od njega sledi trakovom do cilja. Več lisic šteje več kot boljši čas, tek čez časovno omejitev pa ne šteje.',
-  'Wear headphones. The attenuator makes the receiver less sensitive: with the mouse wheel, put more in as you get close, or every direction is as loud, and take it out when the tone is faint. The hiss falls as the signal rises. If loudness is hard to judge, the left mouse button or <kbd>F</kbd> adds a second tone, whose pitch rises with the signal.':
-    'Nadeni si slušalke. Slabilnik zmanjša občutljivost sprejemnika: s kolescem miške ga povečuj, ko se bližaš, sicer so vse smeri enako glasne, in zmanjšaj, ko je ton šibek. Ko signal raste, šum pada. Če glasnost težko oceniš, levi gumb miške ali <kbd>F</kbd> vklopi dodatni ton, ki je tem višji, čim močnejši je signal.',
+  'Wear headphones. The attenuator makes the receiver less sensitive: with the mouse wheel, put more in as you get close, or every direction is as loud, and take it out when the tone is faint. The hiss falls as the signal rises. If loudness is hard to judge, the settings can add a second tone, whose pitch rises with the signal.':
+    'Nadeni si slušalke. Slabilnik zmanjša občutljivost sprejemnika: s kolescem miške ga povečuj, ko se bližaš, sicer so vse smeri enako glasne, in zmanjšaj, ko je ton šibek. Ko signal raste, šum pada. Če glasnost težko oceniš, v nastavitvah vklopi dodatni ton, ki je tem višji, čim močnejši je signal.',
   'Wear headphones. Gain is how strongly the receiver amplifies: with the mouse wheel, turn it up when the tone is faint, and down as you get close, or the null disappears.':
     'Nadeni si slušalke. Ojačenje pove, koliko sprejemnik ojači signal: s kolescem miške ga povečaj, ko je ton šibek, in zmanjšuj, ko se bližaš, sicer minimum izgine.',
 
@@ -275,7 +274,6 @@ const words = {
   'sense: loud if fox ahead': 'stran: glasno, če je lisica spredaj',
   'sense: loud if behind': 'stran: glasno, če je zadaj',
   'attenuator: up or E for a louder tone': 'slabilnik: navzgor ali E za glasnejši ton',
-  'pitch tone on or off: the higher, the stronger': 'vklop ali izklop dodatnega tona: čim višji, tem močnejši signal',
   'foxes / finish beacon': 'lisice / ciljni svetilnik',
   'swap the receiver’s look': 'zamenjaj videz sprejemnika',
   'Map': 'Karta',
@@ -355,8 +353,8 @@ const words = {
   'They look different but work the same.': 'Videz je drugačen, delovanje enako.',
   'Off': 'Izklop',
   'On': 'Vklop',
-  'A second tone beside the Morse: the stronger the signal, the higher it is. The left mouse button or F switches it in a run.':
-    'Ton, ki se sliši ob Morsejevih znakih: čim močnejši je signal, tem višji je. Med tekom ga preklopi levi gumb miške ali F.',
+  'A second tone beside the Morse: the stronger the signal, the higher it is.':
+    'Ton, ki se sliši ob Morsejevih znakih: čim močnejši je signal, tem višji je.',
   'Key list at the start': 'Seznam tipk na začetku',
   'Up for the first 25 seconds of a run. H shows or hides it at any time.': 'Viden je prvih 25 sekund teka. Tipka H ga kadarkoli pokaže ali skrije.',
   'Test mode': 'Preizkusni način',

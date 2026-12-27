@@ -87,7 +87,7 @@ you drew, with how many degrees they were off (the median).
 The receiver has a small beam antenna instead of the rod, and is used the other way round: **swing for the loudest
 direction**, and face the middle of it. Its back is nearly deaf, so there are no sense buttons (the right mouse button, G and V
 do nothing). The wheel, Q and E set an attenuator, 120 dB in steps of 5: put more in as you get close, or every direction is as loud.
-The left mouse button or F switches a second tone on and off, whose pitch rises with the signal; it is off at first, and also in the settings.
+The settings can add a second tone, whose pitch rises with the signal; it is off at first.
 
 On this band the wave goes by line of sight. Hills hide a fox, and things reflect it. The edge of a wood, a building or a fence close by
 makes the loudest direction jump within a few steps: take several bearings as you run, and go by the middle. A steep slope far off is

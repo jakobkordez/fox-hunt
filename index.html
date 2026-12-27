@@ -375,7 +375,6 @@
       <div class="only80"><span><kbd data-t>Left mouse</kbd> <kbd>F</kbd></span><span data-t>loud if fox ahead</span></div>
       <div class="only80"><span><kbd data-t>Right mouse</kbd> <kbd>G</kbd></span><span data-t>loud if behind</span></div>
       <div><span><kbd data-t>Wheel</kbd> <kbd>Q E</kbd></span><span class="only80" data-t>gain</span><span class="only2" data-t>attenuator</span></div>
-      <div class="only2"><span><kbd data-t>Left mouse</kbd> <kbd>F</kbd></span><span data-t>pitch tone on / off</span></div>
       <div><span><kbd>B</kbd></span><span data-t>foxes / beacon</span></div>
       <div><span><kbd data-t>Space</kbd> <kbd>Z</kbd> <kbd class="arcadeOnly">Del</kbd><kbd class="simOnly">1–5</kbd></span><span class="arcadeOnly" data-t>draw, undo, rub out</span><span class="simOnly" data-t>draw, undo, number</span></div>
       <div><span><kbd>Tab</kbd></span><span data-t>big map</span></div>
@@ -529,7 +528,7 @@
       <li><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M20 50 112 4M98 54 62 2" stroke="#d62828" stroke-width="2"/><path transform="translate(20 50) rotate(63)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><path transform="translate(98 54) rotate(-35)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="71.0" y="15.0" width="13" height="13" rx="3" fill="#d62828"/><text x="77.5" y="25.1" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Draw a bearing, then another</h3><p data-t>Face the fox while it sends and press <kbd>Space</kbd>: a line on the map (<kbd>Tab</kbd>) shows the way you look, your bearing. Do it again from another place: the fox is where the lines cross. In Simulation, click where you think you are, and press <kbd>1</kbd> to <kbd>5</kbd> to number the line for its fox.</p></div></li>
       <li><svg viewBox="0 0 120 62" aria-hidden="true"><g fill="none" stroke="#e65bbd" stroke-width="2.5"><circle cx="24" cy="34" r="9"/><path d="M36 33 76 26" stroke-dasharray="6 4"/><circle cx="94" cy="24" r="8"/><circle cx="94" cy="24" r="14"/></g><text x="24" y="38.5" fill="#e65bbd" font-size="12" font-weight="700" text-anchor="middle">B</text></svg><div><h3 data-t>Find the foxes, then the finish</h3><p data-t>Run up to a fox’s orange and white flag and it is found. Any order will do. Then press <kbd>B</kbd> to hear the finish beacon, marked B on the map, and follow the tapes from it to the finish. More foxes beat a faster time, but a run over the time limit does not count.</p></div></li>
     </ol>
-    <p class="last quiet only2" data-t>Wear headphones. The attenuator makes the receiver less sensitive: with the mouse wheel, put more in as you get close, or every direction is as loud, and take it out when the tone is faint. The hiss falls as the signal rises. If loudness is hard to judge, the left mouse button or <kbd>F</kbd> adds a second tone, whose pitch rises with the signal.</p>
+    <p class="last quiet only2" data-t>Wear headphones. The attenuator makes the receiver less sensitive: with the mouse wheel, put more in as you get close, or every direction is as loud, and take it out when the tone is faint. The hiss falls as the signal rises. If loudness is hard to judge, the settings can add a second tone, whose pitch rises with the signal.</p>
     <p class="last quiet only80" data-t>Wear headphones. Gain is how strongly the receiver amplifies: with the mouse wheel, turn it up when the tone is faint, and down as you get close, or the null disappears.</p>
   </section>
   <section class="pane" id="keyTable" aria-label="Keys" hidden>
@@ -547,7 +546,6 @@
           <dt class="only80"><kbd data-t>Left mouse</kbd> <kbd>F</kbd></dt><dd class="only80" data-t>sense: loud if fox ahead</dd>
           <dt class="only80"><kbd data-t>Right mouse</kbd> <kbd>G</kbd></dt><dd class="only80" data-t>sense: loud if behind</dd>
           <dt><kbd data-t>Wheel</kbd> <kbd>Q E</kbd></dt><dd><span class="only80" data-t>gain</span><span class="only2" data-t>attenuator: up or E for a louder tone</span></dd>
-          <dt class="only2"><kbd data-t>Left mouse</kbd> <kbd>F</kbd></dt><dd class="only2" data-t>pitch tone on or off: the higher, the stronger</dd>
           <dt><kbd>B</kbd></dt><dd data-t>foxes / finish beacon</dd>
           <dt class="only80"><kbd>V</kbd></dt><dd class="only80" data-t>swap the receiver’s look</dd>
         </dl></section>
@@ -629,7 +627,7 @@
     <div class="setting"><label for="setVolume" data-t>Volume</label><div class="slide"><input type="range" id="setVolume" min="0" max="100" step="1"><output id="volumeNow" for="setVolume"></output></div><span class="quiet" id="volumeNote"></span></div>
     <div class="setting"><label for="setMouse" data-t>Mouse sensitivity</label><div class="slide"><input type="range" id="setMouse" min="-2" max="2" step="0.125"><output id="mouseNow" for="setMouse"></output></div></div>
     <div class="setting only80"><span data-t>Receiver</span><div class="side" id="setReceiver"><button data-value="rod" data-t>Ferrite rod</button><button data-value="loop" data-t>Loop</button></div><span class="quiet" data-t>They look different but work the same.</span></div>
-    <div class="setting only2"><span data-t>Pitch tone</span><div class="side" id="setPitch"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>A second tone beside the Morse: the stronger the signal, the higher it is. The left mouse button or F switches it in a run.</span></div>
+    <div class="setting only2"><span data-t>Pitch tone</span><div class="side" id="setPitch"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>A second tone beside the Morse: the stronger the signal, the higher it is.</span></div>
     <div class="setting"><span data-t>Key list at the start</span><div class="side" id="setKeys"><button data-value="on" data-t>Show</button><button data-value="off" data-t>Hide</button></div><span class="quiet" data-t>Up for the first 25 seconds of a run. H shows or hides it at any time.</span></div>
     <div class="setting developer notLesson"><span data-t>Test mode</span><div class="side" id="setTest"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>For developing the game: endless stamina, a very fast sprint, every fox and the quickest way on the map<span class="only2">, and the ways by which the fox on air reaches you</span>. A run with it does not count.</span></div>
   </section>
