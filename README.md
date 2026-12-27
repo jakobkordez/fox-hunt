@@ -8,6 +8,8 @@ follow the finish beacon home before the time limit.
 
 Play it: <https://ardf.jkob.cc/>
 
+What the sport is, how bearings are taken on both bands, and what the game simplifies: <https://ardf.jkob.cc/ardf/>
+
 Status: prototype.
 
 ![A path coming out of a wood onto a meadow against the morning sun, with mist and mountains behind, the receiver in the hand, the clock, the compass and the map](docs/forest-trail.jpg)
@@ -109,7 +111,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | Command | What it does |
 |---|---|
 | `npm run build` | writes the game to `dist/`: static files that run from any folder of a static host |
-| `npm run preview` | serves that build at http://127.0.0.1:4173 |
+| `npm run preview` | serves that build at http://127.0.0.1:4173, with the page about the sport at `/ardf/` (on the dev server it is `/ardf/index.html`) |
 | `npm test` | checks that a seed still gives the same course, and that the course is sound (no browser needed) |
 | `npm run test:update` | takes the courses as they are now for the right ones, after a change that was meant |
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
@@ -141,7 +143,7 @@ and bundler. The game uses no image, model or sound files: every texture is pain
 every sound synthesised by the code. The terrain, the paths, the trees and the places of the foxes all
 come from the seed, so the same seed and format always give the same course.
 
-The game online counts visits with [Umami](https://umami.is), and a few events: a run started or finished (mode,
+The game online, and the page about the sport, count visits with [Umami](https://umami.is); the game also counts a few events: a run started or finished (mode,
 format, band, foxes found, minutes, whether it was over the time limit), the first lesson started, done or left (at
 which step), and the screen for phones shown, or passed with "Open it anyway". It uses no cookies, and sends no name, course number or position; Umami itself also notes the browser,
 screen size, language and country. To have it in a build of your own, set `VITE_ANALYTICS_URL` (the address of Umami's
@@ -151,6 +153,9 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 
 | File | What it holds |
 |---|---|
+| `index.html` | the page: what it tells search engines, all styles, the HUD and the menus |
+| `public/ardf/index.html` | the page "What is ARDF?", plain HTML that a phone can read too; its pictures are smaller copies of three from `docs/` |
+| `public/` | also what the site serves beside the game: `robots.txt`, `sitemap.xml`, the icons, `site.webmanifest`, and `share.jpg`, the picture for shared links |
 | `src/config.js` | tunables, race formats, seeded random sources |
 | `src/world.js` | terrain, course setting, everything on the map (data only) |
 | `src/scene.js` | places the camera and draws a frame |
