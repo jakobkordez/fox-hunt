@@ -1,4 +1,4 @@
-// The quickest way round the course, for the map after the finish and for `npm run stamina`: the foxes in the best
+// The quickest way round the course, for the map after the finish, the race's map in test mode, and for `npm run stamina`: the foxes in the best
 // order, found over trails and open ground by the speeds of src/body.js, and the runner who tries it out with the
 // game's own moveBody. No world and no body are imported here, they are handed in: the test has others to try.
 //
@@ -7,19 +7,19 @@
 // The search leaves out the stamina and the single trunks of trees; the time told has both, as it is run.
 //
 // All of it takes up to seconds, so these are generators that yield every fraction of a millisecond or so: `inSlices()`
-// goes through one between frames, `atOnce()` in one go. Only once a run is over: a race must not know of it.
+// goes through one between frames, `atOnce()` in one go. Only once a run is over, or in test mode: a real race must not know of it.
 
 import { CFG, HALF } from './config.js';
 import { S, player, keys } from './state.js';
 
 export function atOnce(work) { for (;;) { const { value, done } = work.next(); if (done) return value; } }
-const SLICE = 5;               // ms at a time
+const SLICE = 5, IN_RACE = 1.5;            // ms at a time: in a race so few that no frame comes late for it
 export function inSlices(work) {
   return new Promise((done, fail) => {
     const { port1, port2 } = new MessageChannel();          // no timer: those wait longer and longer, and up to a minute in a hidden page
     port1.onmessage = () => {
       try {
-        for (const end = performance.now() + SLICE; performance.now() < end;) {
+        for (const end = performance.now() + (S.state === 'running' ? IN_RACE : SLICE); performance.now() < end;) {
           const step = work.next();
           if (step.done) { port1.close(); done(step.value); return; }
         }
