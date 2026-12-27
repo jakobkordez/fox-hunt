@@ -64,6 +64,18 @@ export const mapToWorld = e => {
   return { x: at(e.clientX - r.left), z: at(e.clientY - r.top) };
 };
 
+// The bearing under a point of the big map, or none: the nearest within 8 pixels of the page, the later one where several start.
+export function lineAt(p) {
+  const v = layout();
+  let best = null, nearest = 8 * v.dpr / v.k;
+  for (const b of bearings) {
+    const x = p.x - b.x, z = p.z - b.z, sin = Math.sin(b.yaw), cos = Math.cos(b.yaw);
+    const d = x * sin + z * cos < 0 ? Math.abs(x * cos - z * sin) : Math.hypot(x, z);        // beside the line, or behind its foot
+    if (d <= nearest) { nearest = d; best = b; }
+  }
+  return best;
+}
+
 // ───────────────────────── Lines round areas ─────────────────────────
 // Marching squares: given the cells of a grid (nx points wide) that a line passes through, which
 // points are `inside`, and where between two neighbouring points the line crosses, gives the lines
@@ -340,16 +352,19 @@ function baseFor(v) {
 }
 
 // ───────────────────────── What is drawn over it ─────────────────────────
-function drawBearing(c, v, x, z, yaw, color, ghost) {
-  const far = CFG.worldSize * 2, { u } = v, x0 = v.cx + x * v.k, y0 = v.cy + z * v.k, dx = -Math.sin(yaw), dy = -Math.cos(yaw), name = color === COURSE_COLOR ? 'B' : FOX_COLORS.indexOf(color) + 1;      // a pencil line has none
+// `look`: 'ghost' not placed yet, 'faint' for a fox that has been found, 'going' the one a right-click would rub out
+const numberOf = color => color === COURSE_COLOR ? 'B' : String(FOX_COLORS.indexOf(color) + 1 || '');         // a pencil line has none
+function drawBearing(c, v, x, z, yaw, color, look) {
+  const far = CFG.worldSize * 2, { u } = v, x0 = v.cx + x * v.k, y0 = v.cy + z * v.k, dx = -Math.sin(yaw), dy = -Math.cos(yaw), name = numberOf(color);
   c.save(); inPixels(c);
+  if (look === 'faint') c.globalAlpha = 0.5;
   c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + dx * far * v.k, y0 + dy * far * v.k);
   c.strokeStyle = 'rgba(251,249,240,.75)'; c.lineWidth = 6.5 * u; c.stroke();
-  c.strokeStyle = c.fillStyle = color; c.lineWidth = 3 * u; c.stroke();
+  c.strokeStyle = c.fillStyle = color; c.lineWidth = 3 * u; if (look === 'going') c.setLineDash([9 * u, 9 * u]); c.stroke(); c.setLineDash([]);
   c.beginPath(); c.arc(x0, y0, 5.5 * u, 0, 7);
-  if (ghost) c.stroke(); else c.fill();
+  if (look === 'ghost' || look === 'going') c.stroke(); else c.fill();
+  if (name) label(c, v, name, x + dx * 46 * v.q, z + dy * 46 * v.q, 22, color);        // on the line itself, clear of your own ring
   c.restore();
-  if (name) label(c, v, String(name), x + dx * 46 * v.q, z + dy * 46 * v.q, 22, color);        // on the line itself, clear of your own ring
 }
 function drawRing(c, v, f, found, edged) {                            // `edged`: on a light ring, to stand out from a map full of lines
   c.save(); inMetres(c, v);
@@ -424,6 +439,7 @@ const SAMPLES = (() => {
     start: { start: { x: 0, z: 4 }, wide: 66 }, corridor: { corridors: [{ pts: row(-24, 24, 0) }], trails: [{ type: TRAIL_TYPES[1], pts: row(-24, 24, 0) }] },
     beacon: { beacon: { x: -11, z: 0 }, wide: 66 }, finish: { finish: { x: 0, z: 0 }, wide: 72 },
     bearing: { over: (c, v) => drawBearing(c, v, -26, 13, -1.2, FOX_COLORS[0]), wide: 66 }, pencil: { over: (c, v) => drawBearing(c, v, -20, 7, -1.2, PENCIL), wide: 66 },
+    done: { over: (c, v) => drawBearing(c, v, -26, 13, -1.2, FOX_COLORS[0], 'faint'), wide: 66 },
     found: { over: (c, v) => drawFox(c, v, { x: -8, z: 4 }, '1', true), wide: 80 }, missed: { over: (c, v) => drawFox(c, v, { x: -8, z: 4 }, '2', false), wide: 80 },
     route: { over: (c, v) => drawWay(c, v, Array.from({ length: 33 }, (_, i) => [i * 40 - 640, Math.sin(i / 5) * 60, 0]).flat()), wide: 80 }, you: { over: (c, v) => drawYou(c, v, { x: 0, z: 0, yaw: -0.6 }), wide: 104 },
   };
@@ -442,14 +458,13 @@ export function paintSymbols(canvases) {
 // ───────────────────────── Drawing it ─────────────────────────
 // The map is drawn again only when something on it has changed. Whatever drawMap() shows has to be
 // in mapShows() as well, or the map will not follow it. A bearing, a placing and a ghost are each a
-// new object every time, and bearings only come and go at the end of the list, so the last one
-// stands for them all.
-const mapShows = v => [v.size, v.small, bearings.at(-1), S.placing, S.ghost, S.mode, S.test, foxes.filter(f => f.found).length];
+// new object every time; a bearing's colour can change later, and any of them can go.
+const mapShows = v => [v.size, v.small, S.placing, S.ghost, S.mode, S.test, foxes.filter(f => f.found).length, ...bearings.flatMap(b => [b, b.color])];
 let shown = null, at = null;           // what is on the canvas now, and where it has you
 const SEEN = 0.25;                     // you have moved enough to see when the arrow, or its tip as it turns, has gone this far, in pixels
 function mapChanged(v) {
   const now = mapShows(v), moved = S.mode === 'arcade' && !(at && Math.abs(player.yaw - at.yaw) * 20 * v.u < SEEN && Math.hypot(player.x - at.x, player.z - at.z) * v.k < SEEN);
-  if (shown && !moved && now.every((x, i) => x === shown[i])) return false;
+  if (shown && !moved && now.length === shown.length && now.every((x, i) => x === shown[i])) return false;
   shown = now; at = { x: player.x, z: player.z, yaw: player.yaw };
   return true;
 }
@@ -460,20 +475,24 @@ mapEl.addEventListener('contextrestored', repaint);
 export function drawMap() {
   const v = layout();
   if (!mapChanged(v)) return;
-  const base = baseFor(v), arcade = S.mode === 'arcade';
+  const base = baseFor(v), arcade = S.mode === 'arcade', going = S.placing && S.ghost && lineAt(S.ghost);
   if (mapEl.width !== v.W) mapEl.width = mapEl.height = v.W;
   inPixels(mctx);
   mctx.drawImage(base, 0, 0);
   if (S.placing) {                                   // in the margin, so that it hides nothing you may want to click
     mctx.fillStyle = '#111'; mctx.fillRect(0, 0, v.W, v.m);
     mctx.fillStyle = '#fff'; mctx.font = `600 ${v.m * 0.62}px system-ui, sans-serif`; mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
-    const says = ['Click where you are to draw the bearing · right-click, Tab or Esc cancels', 'Click where you are · Esc cancels'];
-    mctx.fillText(says.find(s => mctx.measureText(s).width < v.W - v.m) ?? says[1], v.W / 2, v.m / 2, v.W);
+    const name = numberOf(S.placing.color), who = name === 'B' ? 'Beacon' : `Fox ${name}`;
+    const says = going ? ['Right-click rubs out the broken line · click places yours · Esc cancels', 'Right-click rubs out the broken line']
+      : name ? [`${who}: click where you are · ${name} again takes it off · Esc cancels`, `${who}: click where you are`]
+      : ['Click where you are · 1 to 5 or B: whom the line is for · right-click a line to rub it out · Esc cancels', 'Click where you are · 1 to 5 or B: whom it is for · Esc cancels', 'Click where you are · Esc cancels'];
+    mctx.fillText(says.find(s => mctx.measureText(s).width < v.W - v.m) ?? says.at(-1), v.W / 2, v.m / 2, v.W);
   }
   mctx.save();
   mctx.beginPath(); mctx.rect(v.m, v.m, v.W - 2 * v.m, v.W - 2 * v.m); mctx.clip();
-  for (const b of bearings) drawBearing(mctx, v, b.x, b.z, b.yaw, b.color);
-  if (S.placing && S.ghost) drawBearing(mctx, v, S.ghost.x, S.ghost.z, S.placing.yaw, 'rgba(0,0,0,.5)', true);
+  const done = b => foxes[FOX_COLORS.indexOf(b.color)]?.found;           // the lines for a fox that has been found lie faint under the others
+  for (const found of [true, false]) for (const b of bearings) if (!!done(b) === found) drawBearing(mctx, v, b.x, b.z, b.yaw, b.color, b === going ? 'going' : found && 'faint');
+  if (S.placing && S.ghost) drawBearing(mctx, v, S.ghost.x, S.ghost.z, S.placing.yaw, S.placing.color === PENCIL ? 'rgba(0,0,0,.5)' : S.placing.color, 'ghost');
   // Arcade assists: found foxes and your own position. Test mode shows every fox, in either
   // mode: the ones still to find with a broken circle, and each with its code.
   if (arcade || S.test) foxes.forEach((f, i) => { if (f.found || S.test) drawFox(mctx, v, f, S.test ? `${i + 1} ${f.code}` : String(i + 1), f.found); });
