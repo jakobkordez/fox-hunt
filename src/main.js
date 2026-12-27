@@ -21,12 +21,13 @@ import { teach, stepNumber } from './lesson.js';
 import { prepare } from './twoMetres.js';
 import { inSlices } from './quickest.js';
 import { countVisit, track } from './analytics.js';
+import { tr, codeOf } from './i18n.js';
 
 const { foxes, finish, course } = world;
 
 // ───────────────────────── Receiver controls, map plotting ─────────────────────────
 const setGain = d => { S.gainDb = Math.max(CFG.gainMin, Math.min(CFG.gainMax, S.gainDb + d)); };
-function turnVolume(by) { setVolume(CFG.volume * by); showToast(`Volume ${Math.round(CFG.volume * 100)}%`); }
+function turnVolume(by) { setVolume(CFG.volume * by); showToast(tr('Volume {n}%', { n: Math.round(CFG.volume * 100) })); }
 
 function plotBearing() {
   if (S.state !== 'running' || S.placing) return;
@@ -42,7 +43,7 @@ function plotBearing() {
 function rubOut() {
   if (S.state !== 'running') return;
   if (S.placing) { if (S.placing.rubs) endPlacing(true); return; }
-  if (bearings.length) openForCursor({ rubs: true }); else showToast('No lines to rub out', true);
+  if (bearings.length) openForCursor({ rubs: true }); else showToast(tr('No lines to rub out'), true);
 }
 function openForCursor(placing) {
   S.placing = placing; S.ghost = null;
@@ -64,7 +65,7 @@ function nameLine(color) {
   const last = bearings.at(-1);
   if (!last) return;
   last.color = other(last);
-  showToast(last.color === PENCIL ? 'Last line: no number' : `Last line: fox ${FOX_COLORS.indexOf(color) + 1}`, true);
+  showToast(last.color === PENCIL ? tr('Last line: no number') : tr('Last line: fox {n}', { n: FOX_COLORS.indexOf(color) + 1 }), true);
 }
 mapEl.addEventListener('mousemove', e => { if (S.placing) S.ghost = mapToWorld(e); });
 mapEl.addEventListener('mousedown', e => {
@@ -79,7 +80,7 @@ mapEl.addEventListener('mousedown', e => {
 });
 
 // ───────────────────────── Keyboard and mouse ─────────────────────────
-const NOT_IN_LESSON = { KeyR: 'No new course in the lesson · Esc to leave it', KeyT: 'The lesson stays in Arcade', KeyX: 'No test mode in the lesson' };
+const NOT_IN_LESSON = { KeyR: tr('No new course in the lesson · Esc to leave it'), KeyT: tr('The lesson stays in Arcade'), KeyX: tr('No test mode in the lesson') };
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement && e.target.type === 'text' && e.code !== 'Escape') return;    // typing a course number
   const running = S.state === 'running';
@@ -93,7 +94,7 @@ addEventListener('keydown', e => {
   if (LESSON && S.state !== 'lost' && NOT_IN_LESSON[e.code]) { if (running && !e.ctrlKey && !e.metaKey) showToast(NOT_IN_LESSON[e.code], true); return; }
   const number = /^(?:Digit|Numpad)([1-5])$/.exec(e.code)?.[1];
   if (number && running && S.mode === 'sim' && !e.ctrlKey && !e.metaKey && !e.altKey) nameLine(FOX_COLORS[number - 1]);
-  switch (e.code) {
+  switch (codeOf(e)) {
     // the receiver and the map, which are only on the screen during a race
     case 'KeyQ': if (running) setGain(-CFG.gainStep); break;
     case 'KeyE': if (running) setGain(CFG.gainStep); break;
@@ -124,7 +125,7 @@ addEventListener('keydown', e => {
       break;
     case 'KeyV':                                   // on 2 m there is one receiver to carry
       if (VHF) break;
-      setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Receiver: ferrite rod' : 'Receiver: loop'); break;
+      setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? tr('Receiver: ferrite rod') : tr('Receiver: loop')); break;
   }
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -159,7 +160,7 @@ addEventListener('mouseup', e => { if (e.button === 0) mouseSenseL = false; if (
 
 // While a race runs without the mouse, a message says how to get it back, and stays. It comes at once when the
 // browser refuses or the mouse has been let go, and otherwise after half a second, as the browser takes a moment to answer.
-const LOOK_WAIT = 500, MAP_CLOSED = 'Map closed · click to look around';
+const LOOK_WAIT = 500, MAP_CLOSED = tr('Map closed · click to look around');
 let heldAt = 0;                    // when the mouse was last where it belongs; -Infinity: say it now
 let byKeys = false;                // turning with the arrow keys: such a player needs no telling, until the mouse is next held or let go
 function tellLook() {
@@ -167,7 +168,7 @@ function tellLook() {
   if (document.pointerLockElement === canvas) byKeys = false;
   else if (keys.has('ArrowLeft') || keys.has('ArrowRight')) byKeys = true;
   if (document.pointerLockElement === canvas || S.placing || !canvas.requestPointerLock) heldAt = now;
-  standToast(!byKeys && now - heldAt > LOOK_WAIT ? 'Click to look around' : '');
+  standToast(!byKeys && now - heldAt > LOOK_WAIT ? tr('Click to look around') : '');
 }
 // The browser may refuse: it does for about a second after Esc, for one. The race goes on, and the next click asks again.
 function lockPointer() {
@@ -285,9 +286,9 @@ function newCourse() {
 }
 // Some keys would spoil a run at one touch, so while there is one they have to be pressed twice. Only one is asked about at a time.
 const ASK = {
-  KeyR: 'Press R again for a new course · this run ends',
-  KeyT: 'Press T again for Arcade · this run then counts as Arcade',
-  KeyX: 'Press X again for test mode · this run will not count',
+  KeyR: tr('Press R again for a new course · this run ends'),
+  KeyT: tr('Press T again for Arcade · this run then counts as Arcade'),
+  KeyX: tr('Press X again for test mode · this run will not count'),
 }, ASK_MS = 3000;
 let asked = null, askedAt = 0;
 function sure(key) {                // says whether this is the second time
@@ -313,7 +314,7 @@ let askedButton = null, itsWords = '', askedButtonTimer = 0;
 function sureClick(button) {
   if (!racing() || askedButton === button) return true;
   askedButton = button; itsWords = button.textContent;
-  button.textContent = 'Click again to end run';
+  button.textContent = tr('Click again to end run');
   askedButtonTimer = setTimeout(putBack, ASK_MS);
   return false;
 }
@@ -331,7 +332,7 @@ addEventListener('keydown', e => {
 }, true);
 // The lesson is another page. A run in progress has been saved by the pause and waits, unless the browser keeps
 // nothing (storage off or full): then the first click only says that the run would be lost.
-const ASK_LESSON = 'This run cannot be saved here · click again to leave it for the lesson', ASK_LESSON_MS = 5000;
+const ASK_LESSON = tr('This run cannot be saved here · click again to leave it for the lesson'), ASK_LESSON_MS = 5000;
 let askedLesson = -Infinity;
 function openLesson() {
   if (racing() && !run.save() && performance.now() - askedLesson >= ASK_LESSON_MS) {
@@ -374,7 +375,7 @@ function tellFinish() {
   if (d > 60) finishTold = false;
   if (finishTold || d > 25 || !left || S.mode !== 'arcade') return;
   finishTold = true;
-  showToast(`The finish ends your run · ${left} ${left === 1 ? 'fox' : 'foxes'} left`, true, 4000);
+  showToast(tr('The finish ends your run · {n} {n:fox|foxes} left', { n: left }), true, 4000);
 }
 
 // ───────────────────────── Loop ─────────────────────────
@@ -401,7 +402,7 @@ function update(dt) {
     showFound(i);
     run.save();
     beep(1760, 0.12);
-    showToast(S.mode === 'arcade' ? `Fox ${i + 1} (${f.code}) found` : 'Fox found', true);
+    showToast(S.mode === 'arcade' ? tr('Fox {n} ({code}) found', { n: i + 1, code: f.code }) : tr('Fox found'), true);
   });
   if (LESSON ? teach(dt) : Math.hypot(finish.x - player.x, finish.z - player.z) < CFG.finishRadius) { finishRace(); return; }
 
@@ -436,9 +437,9 @@ count.setAttribute('aria-hidden', 'true');           // a screen reader would sa
 arrange();
 const needed = firstShaders();
 function whenBuilt() {
-  const built = countReady(needed), says = `${built} of ${needed.length}`;
+  const built = countReady(needed), says = tr('{built} of {all}', { built, all: needed.length });
   if (built < needed.length && S.state !== 'running' && performance.now() - waitedFrom < 30000) {
-    if (!count.isConnected) $('loadStage').replaceChildren('Letting in the light: ', count);
+    if (!count.isConnected) $('loadStage').replaceChildren(tr('Letting in the light: '), count);
     if (count.textContent !== says) count.textContent = says;
     drawReady(3);
     setTimeout(whenBuilt, 5);

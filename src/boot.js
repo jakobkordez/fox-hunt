@@ -4,7 +4,10 @@
 // The parts are the first modules main.js would run anyway, in its own order. Keep it so: some
 // draw from the world's one random source (`rng`), and a course looks the way it does by who draws first.
 
+import { tr, translatePage } from './i18n.js';
 import { explain, pictureLost, askForComputer } from './fail.js';
+
+translatePage();
 
 // A phone or a tablet by itself cannot play: there are no touch controls. It is told so before any of the work starts.
 // The browser does not say whether there is a keyboard, so the pointers have to tell. Turned away is a touch screen
@@ -19,11 +22,11 @@ const onlyTouch = () => navigator.maxTouchPoints > 0 && is('(pointer: coarse)')
   && (!is('(any-pointer: fine)') || Math.min(screen.width, screen.height) < 500);
 
 const PARTS = [
-  ['Setting the course', () => import('./world.js')],
-  ['Painting bark and leaves', () => import('./gfx/textures.js')],
-  ['Growing the trees', () => import('./gfx/plants.js')],
-  ['Laying the ground', () => import('./gfx/terrain.js')],
-  ['Hiding the foxes', () => import('./main.js')],
+  [tr('Setting the course'), () => import('./world.js')],
+  [tr('Painting bark and leaves'), () => import('./gfx/textures.js')],
+  [tr('Growing the trees'), () => import('./gfx/plants.js')],
+  [tr('Laying the ground'), () => import('./gfx/terrain.js')],
+  [tr('Hiding the foxes'), () => import('./main.js')],
 ];
 const dots = document.querySelectorAll('#loadDots .chip');
 const early = () => pictureLost(false), view = document.getElementById('view');

@@ -2,7 +2,7 @@
 // to play, keys, map symbols, settings). The markup and its style are in index.html;
 // #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
 
-import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, LESSON, isHome, seed, formatName, BANDS, bandName, query, stored, keep, keepReceiver, keepPitch, keepTest } from './config.js';
+import { CFG, FOX_CODES, FOX_COLORS, MUTED, LESSON, isHome, seed, formatName, BANDS, bandName, query, stored, keep, keepReceiver, keepPitch, keepTest } from './config.js';
 import * as world from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
@@ -12,8 +12,10 @@ import { quickestWay, restOf, inSlices } from './quickest.js';
 import { $, fmt, showToast, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
 import { paintSymbols, contourStep, drawRoute, setQuickest } from './map.js';
+import { tr, num } from './i18n.js';
 
 const { course } = world;
+const FORMAT_NAMES = { sprint: tr('Sprint'), classic: tr('Classic') };
 const overlay = $('overlay'), all = selector => overlay.querySelectorAll(selector);
 const other = s => location.href = location.pathname + s;          // another course is another page
 
@@ -37,11 +39,11 @@ document.body.classList.toggle('lesson', LESSON);
 const suggested = !LESSON && stored('guide') !== 'seen', startButton = overlay.querySelector('.onMenu[data-start]'), lessonButton = overlay.querySelector('.onMenu[data-lesson]');
 startButton.classList.toggle('go', !suggested); lessonButton.classList.toggle('go', suggested);
 if (suggested) startButton.before(lessonButton);
-if (LESSON) startButton.textContent = 'Start the lesson';
+if (LESSON) startButton.textContent = tr('Start the lesson');
 // A run may be waiting on the course the lesson goes back to. Only one is kept, so a run started on a new course
 // would take its place: the way back then says so, and comes first at the end of the lesson.
 if (LESSON && isHome(saved())) {
-  for (const b of all('[data-home]')) b.textContent = 'Back to your run';
+  for (const b of all('[data-home]')) b.textContent = tr('Back to your run');
   const fresh = overlay.querySelector('[data-first-run]'), back = fresh.parentElement.querySelector('[data-home]');
   fresh.before(back);
   fresh.classList.remove('go'); back.classList.add('go');
@@ -54,7 +56,8 @@ function sayWaiting() {
   $('waiting').hidden = !elsewhere;
   if (!elsewhere) return;
   const n = run.punches.length;
-  $('waitingSays').textContent = `A run is waiting on course ${run.seed} (${FORMATS[run.format].label}, ${BANDS[run.band ?? '80m']}): ${fmt(run.time)} run, ${n || 'no'} ${n === 1 ? 'fox' : 'foxes'} found. Starting here ends that run.`;
+  $('waitingSays').textContent = tr('A run is waiting on course {seed} ({format}, {band}): {time} run, {found} {n:fox|foxes} found. Starting here ends that run.',
+    { seed: run.seed, format: FORMAT_NAMES[run.format], band: BANDS[run.band ?? '80m'], time: fmt(run.time), n, found: n || tr('no') });
 }
 $('waiting').querySelector('button').addEventListener('click', () => {
   const run = saved();                   // it may have ended in another tab since
@@ -71,9 +74,9 @@ export function chooseMode(mode) {
 }
 // The pause screen's one line on what the run counts as. While test mode is on, its own note says so.
 function sayRun() {
-  $('modeNote').textContent = S.tested && !S.test ? 'Test mode was on during this run, so it will not count.'
-    : !S.assisted ? 'If you resume in Arcade, this run will count as Arcade.'
-    : chosen === 'sim' ? 'Part of this run was in Arcade, so it counts as Arcade.' : '';
+  $('modeNote').textContent = S.tested && !S.test ? tr('Test mode was on during this run, so it will not count.')
+    : !S.assisted ? tr('If you resume in Arcade, this run will count as Arcade.')
+    : chosen === 'sim' ? tr('Part of this run was in Arcade, so it counts as Arcade.') : '';
 }
 
 choice('formats', () => formatName, name => takeCourse(name));
@@ -82,16 +85,17 @@ document.body.classList.add(bandName === '2m' ? 'on2' : 'on80');         // what
 $('slotLabel').textContent = CFG.slotSeconds;
 
 const HEADING = {
-  menu: () => LESSON ? ['First lesson', 'Find one fox, step by step'] : ['Fox Hunt', 'Find five hidden transmitters by ear and map'],
-  paused: () => ['Paused', LESSON ? $('lessonStep').textContent || 'First lesson' : `${S.punches.length} of ${CFG.foxCount} foxes found · ${fmt(Math.max(0, clock() - S.raceStart))} of ${course.limitMin}:00\n${FORMAT.label} · ${BANDS[bandName]} · course ${seed}`],
-  finished: LESSON ? () => ['Lesson done', 'You found a fox and the finish'] : null,      // of a race, showResult() writes it
+  menu: () => LESSON ? [tr('First lesson'), tr('Find one fox, step by step')] : [tr('Fox Hunt'), tr('Find five hidden transmitters by ear and map')],
+  paused: () => [tr('Paused'), LESSON ? $('lessonStep').textContent || tr('First lesson')
+    : `${tr('{found} of {all} foxes found · {time} of {limit}:00', { found: S.punches.length, all: CFG.foxCount, time: fmt(Math.max(0, clock() - S.raceStart)), limit: course.limitMin })}\n${FORMAT_NAMES[formatName]} · ${BANDS[bandName]} · ${tr('course {seed}', { seed })}`],
+  finished: LESSON ? () => [tr('Lesson done'), tr('You found a fox and the finish')] : null,      // of a race, showResult() writes it
 };
 export function showScreen(name) {
   overlay.dataset.screen = name;
   if (HEADING[name]) [$('title').textContent, $('sub').textContent] = HEADING[name]();
   for (const b of $('modes').children) {
     const best = readBest(b.dataset.value);
-    b.lastElementChild.textContent = name === 'paused' ? '' : best ? `Best ${best.found} of ${CFG.foxCount} in ${fmt(best.time)}` : 'No result yet';
+    b.lastElementChild.textContent = name === 'paused' ? '' : best ? tr('Best {found} of {all} in {time}', { found: best.found, all: CFG.foxCount, time: fmt(best.time) }) : tr('No result yet');
   }
   if (name === 'menu') sayWaiting();
   chooseMode(S.mode);
@@ -114,26 +118,27 @@ export function hideMenus() {
 const chip = i => `<span class="chip" style="--fox:${FOX_COLORS[i]}">${i + 1}</span>`;
 // `run`: { found, time, over, mode (what it counts as), was (the best before it, or null), better }
 export function showResult({ found, time, over, mode, was, better }) {
-  const named = mode === 'sim' ? 'Simulation' : 'Arcade', onBand = bandName === '80m' ? '' : ` on ${BANDS[bandName]}`;
-  $('title').textContent = over ? 'Over the time limit' : found === CFG.foxCount ? 'All foxes found' : 'Finished';
-  $('sub').textContent = `${FORMAT.label} · ${BANDS[bandName]} · ${named}${S.tested ? ' · test run' : ''} · course ${seed}`;
-  $('result').innerHTML = `<div><b>${found}<small> / ${CFG.foxCount}</small></b><span class="quiet">foxes found</span></div>`
-    + ` <div><b>${fmt(time)}</b><span class="quiet">of ${course.limitMin}:00</span></div>`;
-  $('overrun').textContent = over ? 'A run over the time limit does not count.' : '';
-  $('counted').textContent = mode === S.mode ? '' : 'Part of this run was in Arcade, so it counts as Arcade.';
-  $('best').textContent = over ? '' : S.tested ? 'Test mode was on during this run, so it does not count.' : !was ? `This is your first ${named} result on this course${onBand}.`
-    : better ? `New ${named} best on this course${onBand}. It was ${was.found} of ${CFG.foxCount} in ${fmt(was.time)}.`
-    : `Your ${named} best on this course${onBand}: ${was.found} of ${CFG.foxCount} in ${fmt(was.time)}.`;
+  const named = mode === 'sim' ? tr('Simulation') : tr('Arcade'), all = CFG.foxCount;
+  const best = { mode: named, band: bandName === '80m' ? '' : tr(' on {band}', { band: BANDS[bandName] }), all, found: was?.found, time: was && fmt(was.time) };
+  $('title').textContent = over ? tr('Over the time limit') : found === all ? tr('All foxes found') : tr('Finished');
+  $('sub').textContent = `${FORMAT_NAMES[formatName]} · ${BANDS[bandName]} · ${named}${S.tested ? tr(' · test run') : ''} · ${tr('course {seed}', { seed })}`;
+  $('result').innerHTML = `<div><b>${found}<small> / ${all}</small></b><span class="quiet">${tr('foxes found')}</span></div>`
+    + ` <div><b>${fmt(time)}</b><span class="quiet">${tr('of {limit}:00', { limit: course.limitMin })}</span></div>`;
+  $('overrun').textContent = over ? tr('A run over the time limit does not count.') : '';
+  $('counted').textContent = mode === S.mode ? '' : tr('Part of this run was in Arcade, so it counts as Arcade.');
+  $('best').textContent = over ? '' : S.tested ? tr('Test mode was on during this run, so it does not count.') : !was ? tr('This is your first {mode} result on this course{band}.', best)
+    : better ? tr('New {mode} best on this course{band}. It was {found} of {all} in {time}.', best)
+    : tr('Your {mode} best on this course{band}: {found} of {all} in {time}.', best);
   let before = 0;
   const leg = t => { const l = t - before; before = t; return `+${fmt(l)}`; };
   const rows = S.punches.map(({ code, t }) => `<tr><td>${chip(FOX_CODES.indexOf(code))}</td><td>${code}</td><td class="quiet">${leg(t)}</td><td>${fmt(t)}</td></tr>`);
-  world.foxes.forEach(({ code }, i) => { if (!S.punches.some(p => p.code === code)) rows.push(`<tr class="missed"><td>${chip(i)}</td><td>${code}</td><td></td><td>not found</td></tr>`); });
-  $('splits').innerHTML = rows.join('') + `<tr><td colspan="2">Finish</td><td class="quiet">${leg(time)}</td><td>${fmt(time)}</td></tr>`;
+  world.foxes.forEach(({ code }, i) => { if (!S.punches.some(p => p.code === code)) rows.push(`<tr class="missed"><td>${chip(i)}</td><td>${code}</td><td></td><td>${tr('not found')}</td></tr>`); });
+  $('splits').innerHTML = rows.join('') + `<tr><td colspan="2">${tr('Finish')}</td><td class="quiet">${leg(time)}</td><td>${fmt(time)}</td></tr>`;
 }
 
 // ── the map with the way you ran, beside the result; a click on it or Tab shows it as large as the window ──
 const routeBox = $('route'), routeButton = $('routeButton');
-const ORDER = ['1st', '2nd', '3rd', '4th', '5th'];
+const ORDER = [tr('1st'), tr('2nd'), tr('3rd'), tr('4th'), tr('5th')];
 const routeShows = () => overlay.dataset.screen === 'finished' && !LESSON && !open;       // a pane takes its place while it is open
 const routeIsBig = () => routeBox.classList.contains('big');
 function showRoute() {
@@ -145,15 +150,15 @@ function showRoute() {
 // been found: worked out once, for the result. `ahead` is for the race's map in test mode: from where you are, through the foxes still to find.
 export let quickest = null, ahead = null;
 let quickestOn = true, seeking = null, told = false, kept = {};
-const km = metres => `${(metres / 1000).toFixed(1)} km`;
+const km = metres => `${num((metres / 1000).toFixed(1))} km`;
 const search = asked => inSlices(quickestWay(world, { moveBody, surfaceAt }, { ...asked, kept }));
 const wordsFor = (from, { time, length, order }) => {
-  const about = `${from}: about ${fmt(time)}`, by = order.length ? `${order.length > 1 ? 'foxes' : 'fox'} ${order.map(i => i + 1).join(' ')}` : 'to the finish';
+  const about = tr('{way}: about {time}', { way: from, time: fmt(time) }), by = order.length ? tr('{n:fox|foxes} {order}', { n: order.length, order: order.map(i => i + 1).join(' ') }) : tr('to the finish');
   return [`${about}, ${km(length)}, ${by}`, `${about}, ${by}`, about];
 };
 async function seekQuickest() {
   const way = quickest ?? await search();
-  if (way) quickest ??= { ...way, words: wordsFor('Quickest way', way) };
+  if (way) quickest ??= { ...way, words: wordsFor(tr('Quickest way'), way) };
 }
 const OFF = 30, ALONG = 60;               // metres off the line, or gone along it, after which it is worked out again
 const isFound = i => world.foxes[i].found, stillLeft = () => world.foxes.map((f, i) => i).filter(i => !isFound(i));
@@ -168,7 +173,7 @@ export function leadFromHere() {
     if (atStart) await seekQuickest();
     const way = (atStart ? quickest : await search({ here: [x, z], left })) ?? { order: left, line: [[x, z]], ends: left.map(() => 0).concat(0), none: true };
     // Out of date by now? Then it is thrown away, and the next one begun. (Gone far along it is no reason: it is nearer to the truth than the one before.)
-    if (isFor(stillLeft())(way) && restOf(way, isFound, player.x, player.z).off <= OFF) setQuickest(ahead = { ...way, words: way.none ? [] : wordsFor('Quickest way from here', way) });
+    if (isFor(stillLeft())(way) && restOf(way, isFound, player.x, player.z).off <= OFF) setQuickest(ahead = { ...way, words: way.none ? [] : wordsFor(tr('Quickest way from here'), way) });
   })().then(() => { seeking = null; leadFromHere(); }, error => { console.error(error); seeking = Promise.resolve(); });      // after an error no more of them
 }
 // On the result screen: the words under the map, which switch its line off and on.
@@ -183,13 +188,13 @@ async function tellQuickest() {
   try { await seekQuickest(); } catch (error) { console.error(error); }
   kept = {};                               // no more searches on this page
   if (!quickest) { button.hidden = true; return; }
-  says.innerHTML = `${quickest.words.at(-1)}, ${km(quickest.length)} <span class="chips" role="img" aria-label="foxes ${quickest.order.map(i => i + 1).join(' ')}">${quickest.order.map(chip).join('')}</span>`;
+  says.innerHTML = `${quickest.words.at(-1)}, ${km(quickest.length)} <span class="chips" role="img" aria-label="${tr('{n:fox|foxes} {order}', { n: quickest.order.length, order: quickest.order.map(i => i + 1).join(' ') })}">${quickest.order.map(chip).join('')}</span>`;
   button.disabled = false;
-  $('quickestSwitch').textContent = 'Hide';
+  $('quickestSwitch').textContent = tr('Hide');
   button.addEventListener('click', () => {
     quickestOn = !quickestOn;
     button.setAttribute('aria-pressed', quickestOn);
-    $('quickestSwitch').textContent = quickestOn ? 'Hide' : 'Show';
+    $('quickestSwitch').textContent = quickestOn ? tr('Hide') : tr('Show');
     showRoute();
   });
   showRoute();
@@ -206,12 +211,13 @@ function tellBearings() {
     return [Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * 180 / Math.PI];
   }).sort((a, b) => a - b);
   const n = off.length, median = n && Math.round((off[(n - 1) >> 1] + off[n >> 1]) / 2);
-  $('bearingsSays').textContent = `Bearings: ${bearings.length}${!n ? '' : `${n < bearings.length ? ` · ${n} for a fox,` : ' ·'} ${n > 1 ? 'median ' : ''}${median}° off`}`;
+  $('bearingsSays').textContent = tr('Bearings: {n}', { n: bearings.length })
+    + (!n ? '' : `${n < bearings.length ? tr(' · {n} for a fox,', { n }) : ' ·'} ${n > 1 ? tr('median {angle}° off', { angle: median }) : tr('{angle}° off', { angle: median })}`);
 }
 $('bearingsButton').addEventListener('click', () => {
   bearingsOn = !bearingsOn;
   $('bearingsButton').setAttribute('aria-pressed', bearingsOn);
-  $('bearingsSwitch').textContent = bearingsOn ? 'Hide' : 'Show';
+  $('bearingsSwitch').textContent = bearingsOn ? tr('Hide') : tr('Show');
   showRoute();
 });
 function setRouteBig(on) {
@@ -235,7 +241,7 @@ export function routeKey() {
 // ── the course: its number, typed or pasted; a whole link works too. Start, Go, Enter and the Format
 // buttons all take what is in the field. Another course is another page, so they open that one's start screen ──
 const seedField = $('courseSeed'), says = $('courseSays');
-const facts = `About ${(course.length / 1000).toFixed(1)} km by the shortest route. Time limit ${course.limitMin} min.`;
+const facts = tr('About {km} km by the shortest route. Time limit {min} min.', { km: (course.length / 1000).toFixed(1), min: course.limitMin });
 function sayCourse(wrong) { says.textContent = wrong ?? facts; says.classList.toggle('wrong', !!wrong); }
 function resetCourse() { seedField.value = seed; $('courseGo').hidden = true; sayCourse(); }
 resetCourse();
@@ -251,7 +257,7 @@ function typedCourse() {
 // Says whether the course asked for is the one that is loaded. If it is another, that one's page is opened.
 export function takeCourse(format, band) {
   const want = typedCourse();
-  if (!want) { sayCourse('Type a course number up to 4294967295, or paste a link to a course.'); seedField.focus(); return false; }
+  if (!want) { sayCourse(tr('Type a course number up to 4294967295, or paste a link to a course.')); seedField.focus(); return false; }
   format ??= want.format; band ??= want.band;
   if (want.number === seed && format === formatName && band === bandName) { resetCourse(); return true; }
   other(query(want.number, chosen, format, band));
@@ -262,7 +268,8 @@ seedField.addEventListener('input', () => {
   const want = typedCourse(), same = want?.number === seed && want.format === formatName && want.band === bandName;
   $('courseGo').hidden = same;
   sayCourse();
-  if (!same) says.textContent = want ? `Not loaded yet: Start or Go opens course ${want.number}${want.format === formatName ? '' : `, ${FORMATS[want.format].label}`}${want.band === bandName ? '' : `, on ${BANDS[want.band]}`}.` : 'Type a course number, or paste a link to a course.';
+  if (!same) says.textContent = want ? tr('Not loaded yet: Start or Go opens course {course}.', { course: want.number + (want.format === formatName ? '' : `, ${FORMAT_NAMES[want.format]}`) + (want.band === bandName ? '' : tr(', on {band}', { band: BANDS[want.band] })) })
+    : tr('Type a course number, or paste a link to a course.');
   if (want?.mode && want.mode !== chosen) $('modes').querySelector(`[data-value=${want.mode}]`).click();      // a link's mode is chosen where you can see it
 });
 $('courseForm').addEventListener('submit', e => { e.preventDefault(); takeCourse(); });
@@ -282,7 +289,7 @@ export function openPane(id) {
   showRoute();
 }
 const paintLegend = () => paintSymbols(all('#legend canvas'));
-$('contourStep').textContent = contourStep;
+$('contourStep').textContent = num(contourStep);
 addEventListener('resize', () => { if (open === 'legend') paintLegend(); });
 export function closePane() {            // Esc; says whether there was one to close
   if (routeIsBig()) { setRouteBig(false); return true; }
@@ -301,10 +308,11 @@ if (suggested) openPane('guide');
 
 // ───────────────────────── Settings ─────────────────────────
 // Each takes effect at once and is remembered. The keys that change the same things come here too.
+const LEVELS = { high: tr('High'), medium: tr('Medium'), low: tr('Low') };
 const showQuality = choice('setQuality', () => quality.mode, mode => quality.set(mode));
 follow(() => {
   showQuality();
-  $('qualityNow').textContent = quality.mode === 'auto' ? `Now at ${quality.level[0].toUpperCase() + quality.level.slice(1)}. Goes down if the game runs slowly, up if it can.` : 'Stays at this level, however slowly the game runs.';
+  $('qualityNow').textContent = quality.mode === 'auto' ? tr('Now at {level}. Goes down if the game runs slowly, up if it can.', { level: LEVELS[quality.level] }) : tr('Stays at this level, however slowly the game runs.');
 });
 
 // The slider moves in equal steps of loudness, as the keys do: 1% at one end, 100% at the other.
@@ -317,16 +325,16 @@ export function setVolume(v) {
 }
 function showVolume() {
   volume.value = 50 * Math.log10(CFG.volume * 100);
-  $('volumeNow').textContent = volume.ariaValueText = `${Math.round(CFG.volume * 100)}%`;
+  $('volumeNow').textContent = volume.ariaValueText = tr('{n}%', { n: Math.round(CFG.volume * 100) });
 }
 volume.addEventListener('input', () => setVolume(10 ** (volume.value / 50) / 100));
-$('volumeNote').textContent = MUTED ? 'This page is silent whatever is set here (?mute in its address).' : 'The − and + keys change it too.';
+$('volumeNote').textContent = MUTED ? tr('This page is silent whatever is set here (?mute in its address).') : tr('The − and + keys change it too.');
 
 // Mouse sensitivity goes in doublings; the middle is 1, which is CFG.mouseSens as it stands.
 const mouse = $('setMouse');
 function showMouse() {
   mouse.value = Math.log2(CFG.mouseScale);
-  $('mouseNow').textContent = mouse.ariaValueText = `${CFG.mouseScale.toFixed(2)}×`;
+  $('mouseNow').textContent = mouse.ariaValueText = `${num(CFG.mouseScale.toFixed(2))}×`;
 }
 mouse.addEventListener('input', () => { CFG.mouseScale = 2 ** mouse.value; keep('mouse', CFG.mouseScale); showMouse(); });
 
@@ -334,7 +342,7 @@ mouse.addEventListener('input', () => { CFG.mouseScale = 2 ** mouse.value; keep(
 export function setReceiver(rx) { S.rx = rx; keepReceiver(rx); showReceiver(); }
 const showReceiver = choice('setReceiver', () => S.rx, setReceiver);
 keepReceiver(S.rx);
-export function setPitch(on) { S.pitch = on; keepPitch(on); showPitch(); if (S.state === 'running') showToast(`Pitch tone ${on ? 'on: the higher, the stronger' : 'off'}`, true); }
+export function setPitch(on) { S.pitch = on; keepPitch(on); showPitch(); if (S.state === 'running') showToast(on ? tr('Pitch tone on: the higher, the stronger') : tr('Pitch tone off'), true); }
 const showPitch = choice('setPitch', () => S.pitch ? 'on' : 'off', v => setPitch(v === 'on'));
 
 const showKeysSetting = choice('setKeys', () => keysAtStart() ? 'on' : 'off', v => setKeysAtStart(v === 'on'));
