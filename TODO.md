@@ -20,3 +20,17 @@
   right of the trail, below the group of firs). The trees were mended (the far picture comes in behind the
   shape, in quarters of a pixel: `dress()` in `src/gfx/shading.js`); the undergrowth was left because it has no far
   picture to come in behind it.
+- **Switch the visit counting on.** `src/analytics.js` is in place and off: it needs Umami's script address and the
+  website id from the owner, set as `VITE_ANALYTICS_URL` and `VITE_ANALYTICS_ID` for Production in Vercel, and a new
+  deploy. Then check once on the live site, without `mute=1`, that `run-finish` still arrives after a refresh in mid-run.
+- **Shader compiling is the largest wait before the first picture.** It is the bulk of `first frame: drawing` in
+  `ardf.laps` (about 0.35 s on Sprint and 0.5 s on Classic on a fast desktop). One untested lead: ask for the far-tree
+  pictures' shader before the textures are painted, so that it is ready when `takePictures` needs it (it now waits 110
+  to 200 ms there). That changes the order in which programs are made.
+- **The stones behind a drain's mouth look like a stone stair.** Seen from the trail above, they make a stepped apron
+  up to about 3 m long: plainest on course 336359053 Classic near -48, 513 and at the road near 162, 524. The ground's
+  1.25 m cells do not allow a steeper bank; the roof of the drain is built in `src/gfx/crossings.js`.
+- **Pine stands still show bare stems at eye level.** The young pine has 48 triangles and a crown that starts high:
+  see course 336359053 Sprint at 315, -105, worst at `low` and `medium`. About 20 more triangles a pine would give it
+  whorls of dead branches at eye level (`pole` shapes in `src/gfx/plants.js`); the limit so far was no more triangles
+  and no more leaf-card area than before.
