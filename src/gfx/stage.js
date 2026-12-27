@@ -274,9 +274,39 @@ function moveClouds(seconds) {
 }
 
 // ── sky: a gradient from haze at the horizon to blue overhead, the sun, and drifting clouds ──
+// `skyAt`: the colour of the sky in a direction, and how much cloud there is. The sky is drawn with it and so is its mirror image in
+// the water (terrain.js), which leaves out the sun's disc (`disc` 0) and may leave out the clouds (`cloudy` 0). It calls
+// hazeTowards(), which every material with fog has; one without puts HAZE_GLSL in front.
+export const skyUniforms = { zenith: { value: ZENITH }, sunDir: { value: SUN_DIR }, sunColor: { value: SUN_COLOR }, cloudShift };
+export const SKY_GLSL = /* glsl */`
+    uniform vec3 zenith, sunDir, sunColor;
+    uniform vec2 cloudShift;
+    ${CLOUD_GLSL}
+    vec4 skyAt(vec3 d, float disc, float cloudy) {
+      float up = max(d.y, 0.0), s = max(dot(d, sunDir), 0.0);
+      vec3 haze = hazeTowards(d);
+      if (d.y < 0.0) return vec4(haze, 1.0);
+      // overhead the sky is deep blue, paler on the sun's side; the haze colour holds only near the horizon
+      vec3 col = mix(haze, mix(zenith, vec3(0.36, 0.56, 0.86), s * s), pow(up, 0.4));
+      // the sun: its disc, the glare round it, and a warm glow that reaches down into the haze
+      col += sunColor * (pow(s, 1100.0) * 8.0 * disc + pow(s, 70.0) * 0.3 + pow(s, 9.0) * 0.1);
+      col += vec3(1.0, 0.7, 0.4) * pow(s, 3.0) * 0.1 * (1.0 - up) * (1.0 - up);
+      // clouds: noise on a flat layer overhead, thinning into the haze towards the horizon
+      float c = cloudy * smoothstep(0.02, 0.22, d.y);
+      if (c > 0.0) {
+        vec2 uv = d.xz / (d.y + 0.12) * 1.3 + cloudShift;
+        c *= cloudCover(uv);
+        if (c > 0.0) {
+          float lit = 0.7 + 0.3 * smoothstep(0.45, 0.9, fbm(uv + sunDir.xz * 0.08));
+          vec3 cloud = mix(haze, vec3(1.0, 0.97, 0.92), 0.72) * lit + sunColor * pow(s, 5.0) * 0.25;   // brighter and warmer near the sun
+          col = mix(col, cloud, c * 0.85);
+        }
+      }
+      return vec4(col, c);
+    }`;
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { zenith: { value: ZENITH }, sunDir: { value: SUN_DIR }, sunColor: { value: SUN_COLOR }, cloudShift },
+  uniforms: skyUniforms,
   vertexShader: /* glsl */`
     varying vec3 vDir;
     void main() {
@@ -285,28 +315,13 @@ const skyMat = new THREE.ShaderMaterial({
       ${FARTHEST}
     }`,
   fragmentShader: /* glsl */`
-    uniform vec3 zenith, sunDir, sunColor;
-    uniform vec2 cloudShift;
     varying vec3 vDir;
     ${HAZE_GLSL}
-    ${CLOUD_GLSL}
+    ${SKY_GLSL}
     void main() {
       vec3 d = normalize(vDir);
-      float up = max(d.y, 0.0), s = max(dot(d, sunDir), 0.0);
-      vec3 haze = hazeTowards(d);
-      // overhead the sky is deep blue, paler on the sun's side; the haze colour holds only near the horizon
-      vec3 col = mix(haze, mix(zenith, vec3(0.36, 0.56, 0.86), s * s), pow(up, 0.4));
-      // the sun: its disc, the glare round it, and a warm glow that reaches down into the haze
-      col += sunColor * (pow(s, 1100.0) * 8.0 + pow(s, 70.0) * 0.3 + pow(s, 9.0) * 0.1);
-      col += vec3(1.0, 0.7, 0.4) * pow(s, 3.0) * 0.1 * (1.0 - up) * (1.0 - up);
-      // clouds: noise on a flat layer overhead, thinning into the haze towards the horizon
-      vec2 uv = d.xz / (d.y + 0.12) * 1.3 + cloudShift;
-      float c = cloudCover(uv) * smoothstep(0.02, 0.22, d.y);
-      float lit = 0.7 + 0.3 * smoothstep(0.45, 0.9, fbm(uv + sunDir.xz * 0.08));
-      vec3 cloud = mix(haze, vec3(1.0, 0.97, 0.92), 0.72) * lit + sunColor * pow(s, 5.0) * 0.25;   // brighter and warmer near the sun
-      col = mix(col, cloud, c * 0.85);
-      if (d.y < 0.0) col = haze;
-      gl_FragColor = vec4(col, d.y < 0.0 ? 1.0 : c * 0.75);   // alpha: how much stands between you and the open sky
+      vec4 seen = skyAt(d, 1.0, 1.0);
+      gl_FragColor = vec4(seen.rgb, d.y < 0.0 ? 1.0 : seen.a * 0.75);   // alpha: how much stands between you and the open sky
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,

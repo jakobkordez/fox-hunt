@@ -87,7 +87,7 @@ export const gustAt = (x, z, t) => {
   const k = Math.max(0, Math.min(1, (v - 0.15) / 1.15));
   return k * k * (3 - 2 * k);
 };
-const GUST = /* glsl */`
+export const GUST = /* glsl */`
   const vec2 WIND_TO = vec2(0.834, 0.552);
   float gustAt(vec2 p) {
     return smoothstep(0.15, 1.3, sin(dot(p, vec2(0.050, 0.033)) - uWind * 0.50) + 0.7 * sin(dot(p, vec2(0.021, -0.062)) - uWind * 0.31 + 1.3) + 0.25 * sin(dot(p, vec2(0.13, 0.07)) - uWind * 1.3));
