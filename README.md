@@ -10,17 +10,22 @@ Play it: <https://ardf.jkob.cc/>
 
 Status: prototype.
 
-![A path along the edge of a wood above a misty valley in the morning, with the receiver in the hand, the clock, the compass and the map](docs/forest-trail.jpg)
+![A path coming out of a wood onto a meadow against the morning sun, with mist and mountains behind, the receiver in the hand, the clock, the compass and the map](docs/forest-trail.jpg)
 
-*A run in Arcade: fox 2 is on air, and the yellow bar shows how strongly the receiver hears it.*
+*A run in Arcade: fox 3 is on air, and the yellow bar shows how strongly the receiver hears it. The small map has a first bearing each on foxes 1 and 2.*
 
-![The big map: two green bearings cross at fox 3, which is circled, and two red ones cross where fox 1 must be](docs/map.jpg)
+![The big map: two faint purple bearings cross at fox 4, which is circled, two green ones cross where fox 3 must be, and there is one each for foxes 1 and 2](docs/map.jpg)
 
-*The big map. The two green bearings crossed at fox 3, which has been found. The two red ones say where to look for fox 1.*
+*The big map. The two purple bearings crossed at fox 4, which has been found, so they are faint now. The two green ones say where to look for fox 3.
+Foxes 1 and 2 need a second bearing.*
 
-![A view from an open hilltop over wooded valleys with mist in them, and mountains behind](docs/valleys.jpg)
+![A view from a flowering hillside over woods, a barn and a road in the valley, with mist and mountains behind](docs/valleys.jpg)
 
-*The land seen from the highest point of a Classic course.*
+*The land seen from a hillside of a Classic course.*
+
+![A marsh pool among cottongrass, rushes and pines, with the sky and the trees mirrored in it](docs/pool.jpg)
+
+*Streams often end in a marsh, in a pool like this one.*
 
 There are two modes:
 
@@ -31,14 +36,16 @@ There are two modes:
 And two formats, both with five foxes:
 
 - **Sprint**: each fox sends for 12 seconds at a time, on a map 800 m across.
-- **Classic**: each fox sends for 60 seconds at a time, on a map 1600 m across.
+- **Classic**: each fox sends for 60 seconds at a time, on a map 1600 m across. A long tone opens and closes its minute.
 
 ## How to play
 
 Wear headphones: the game is played by ear. It needs a computer with a keyboard and a mouse; a phone or a tablet
 without them gets a screen that says so, with the address to open on a computer, and the game is not started.
+The first lesson, on the start screen, teaches all this step by step with one fox, in about ten minutes.
 
 1. **Listen.** Count the short beeps at the end of each call: one for fox 1, five for fox 5.
+   Each fox also has a pitch of its own, a little off the others.
 2. **Turn until the tone fades.** The receiver turns with you. The tone is loud with the fox to your
    side and nearly gone when it is straight ahead or straight behind. That quiet spot is the null.
 3. **Ahead or behind?** In the null, hold the left mouse button, then the right one. Louder with the
@@ -49,6 +56,9 @@ without them gets a screen that says so, with the address to open on a computer,
    order. Then press B to hear the finish beacon, and follow the tapes from it to the finish. More foxes
    beat a faster time, but a run over the time limit does not count.
 
+The result screen then shows your time to each fox and a map with the way you ran, the quickest way round, and the bearings
+you drew, with how many degrees they were off (the median).
+
 | Key | What it does |
 |---|---|
 | W A S D, Shift | run, sprint |
@@ -56,12 +66,12 @@ without them gets a screen that says so, with the address to open on a computer,
 | Left mouse or F, right mouse or G | sense: loud if the fox is ahead, loud if it is behind |
 | Mouse wheel, Q E | gain: up when the tone is faint, down as you get close |
 | B | listen to the foxes or to the finish beacon |
-| Space, Z | draw a bearing, undo the last one |
+| Space or middle mouse, Z | draw a bearing, undo the last one |
 | Delete or Backspace | rub out any bearing: click it on the big map |
 | 1 to 5 | Simulation: number the line being placed, or the last one, for its fox (again takes it off) |
 | B, right mouse | Simulation, while a line is being placed: B marks it for the beacon, a right-click on a line rubs it out |
 | Tab | big map |
-| Esc | close the map, or pause |
+| Esc | close the map, or pause and resume |
 | H | show or hide the list of keys |
 
 The game itself has the full list of keys, the map symbols and the settings, on its start and pause
@@ -82,9 +92,11 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 |---|---|
 | `npm run build` | writes the game to `dist/`: static files that run from any folder of a static host |
 | `npm run preview` | serves that build at http://127.0.0.1:4173 |
-| `npm test` | checks that a seed still gives the same course (no browser needed) |
+| `npm test` | checks that a seed still gives the same course, and that the course is sound (no browser needed) |
+| `npm run test:update` | takes the courses as they are now for the right ones, after a change that was meant |
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
 | `npm run stamina` | sends a runner round 100 courses a format and prints what the hills cost in stamina and time (a minute or two) |
+| `npm run streams` | counts where the streams of 300 courses a format end, and names any whose water rises on its way down |
 
 ## Address parameters
 
@@ -98,7 +110,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `quality` | `auto` (default), `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly |
 | `rx` | `rod` (default), `loop` | which receiver you carry; they differ in looks only |
 | `mute` | `mute=1` | no sound, for automated checks |
-| `test` | `test=1` | test mode, for developing: endless stamina, a very fast sprint, every fox and the quickest way on the map; the run does not count |
+| `test` | `test=1` | test mode, for developing: endless stamina, a very fast sprint, every fox on the map, and the quickest way from where you are through those still to find; the run does not count |
 
 Graphics, receiver and test mode are also in the settings, which are remembered. The address wins over them.
 
@@ -152,7 +164,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/lesson.js` | the first lesson: one fox, found step by step |
 | `src/analytics.js` | counts visits and a few events with Umami, if built with its two settings |
 | `src/main.js` | input, race flow, frame loop |
-| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner |
+| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner; `npm run streams`: where the streams end |
 | `.github/workflows/ci.yml` | runs both checks and the build on GitHub |
 
 For automated checks, `?mute=1` silences the page and `window.ardf` exposes the game state and a
