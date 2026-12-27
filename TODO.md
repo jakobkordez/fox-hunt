@@ -30,6 +30,16 @@
   front and back versions. The early start of the sky reflection's shaders leans on private parts of three.js's
   `PMREMGenerator` (it warns and waits as before if those change). Whether a race hitches when a new kind of thing
   first comes into view on Sprint was measured on a busy machine and is not settled.
+- **A tree can still dim or brighten as it turns into its far picture.** On average a picture matches its shape now
+  (each shape has its own measured numbers, `src/gfx/plants.js`), but a shape takes its neighbours' shadows and a picture
+  takes none: walking 40 m towards trees facing the sun, a tree changes by 19 levels of green typically and 34 at worst,
+  8 of it at the change-over itself; poles 22 and 74. Shading each picture by its neighbours' crowns was tried and is
+  kept on the local branch `far-pictures-neighbour-shade` (from 96d9e48): trees' whole change 26 to 15, poles 22 to 13,
+  but with the sun behind you 10.6 to 13.1, and it brings the shapes' shadows in earlier, which changes near views.
+  At `medium` and `low` the thinned shapes let more sun in than the pictures, taken with all leaves: birch and hazel
+  are 11 to 17 brighter than their pictures facing the sun. The leafy, larch and birch poles differ between Sprint and
+  Classic of one seed (the leafy pole is 15 off on Sprint).
+
 - **A drain's crossing costs some 1,400 triangles.** The stair of stones is gone: a mouth is a low wall in an earth bank
   now (`src/gfx/crossings.js`). The rounded stones, at up to 80 triangles each, are the first place to save. Where a road
   lies hardly higher than its pipe (Classic 336359053 before the land changed, -393, 277) the earth over it is a
