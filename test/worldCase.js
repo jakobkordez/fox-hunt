@@ -127,6 +127,8 @@ for (const t of world.trees) {
   rule('trees clear', foxes.every(f => dist(f, t) >= 3) && dist(beacon, t) >= 3, `${at} at a flag`);
   if (t.pole === undefined) continue;
   rule('stands clear', !world.poolAt(x, z) && !world.marshAt(x, z) && !world.inBlock(x, z, 0.9) && world.boulders.every(b => dist(b, t) > b.r + 1), `${at} in a marsh, a wall or a boulder`);
+  const rock = world.boulders.find(b => dist(b, t) < b.r + world.branchRoom(t, b.r) - 1e-6);
+  rule('no low branch in a boulder', !rock, `${at} is too close to the boulder at ${rock && place(rock)}`);
   let own = 0;
   world.eachTreeNear(x, z, o => { if (o.x === x && o.z === z) own = o.data; });
   world.eachTreeNear(x, z, o => { if (o.x !== x || o.z !== z) narrowest = Math.min(narrowest, dist(o, t) - own - o.data); });

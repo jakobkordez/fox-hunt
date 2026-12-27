@@ -131,6 +131,8 @@ See README.md for the file map.
   those of `stream.into` (`on`), with the same `bed` and `y`; `stream.keep` is the point of the other no pool may cut off. A stream is dug (`dig()`) after the one it joins, and neither its bed nor its water rises on the way. `npm test` holds every end and every level against this
   ("streams end in water", "water runs down"); `npm run streams [-- <courses a format, 300>]` counts the ends over many courses and names the odd ones (some 2 minutes).
 - Boulders that overlap are moved apart after everything is planted ("Boulders apart" in `src/world.js`); `obstacles` holds the same boulders in the same order.
+- Low branches keep out of boulders by `branchRoom(tree, r)` (`src/world.js`): how far beyond a boulder's `r` a trunk has to stand. A tree of the stands that is nearer is not planted; for a first tree
+  the boulder is moved instead (end of "Boulders apart"), up to 5 m, or stays where there is no place. Its numbers were measured from the shapes in `src/gfx/plants.js`, and its kinds of ground follow `speciesOf`: change them with those.
 - A building is moved off trails last (after the trees), counting a trail's whole width; a dead-end path that still runs into one is cut short.
 - The strip of stream water (`src/gfx/terrain.js`) is drawn narrower than the channel: its edge is measured
   against the ground as drawn (`drawnAt`, whose cells are 1.25 m wide), or the ground would cut it off in a

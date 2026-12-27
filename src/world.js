@@ -862,6 +862,10 @@ export const trees = [];         // { x, z, k (size), cls, rot, hue, sat, lit },
 const treeIndex = new PointIndex(4);
 const atFox = (x, z) => { for (const f of foxes) if ((x - f.x) * (x - f.x) + (z - f.z) * (z - f.z) < 9) return true; return false; };
 const atBoulder = (x, z) => { for (const o of obstacles) if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < (o.r + 1.5) * (o.r + 1.5)) return true; return false; };
+// The trees within some 24 m of a boulder, noted as they are planted: "Boulders apart" asks for them, and to go through all trees again takes long.
+const byBoulders = new PointIndex(12), CELLS = Math.ceil(2 * EXT / 12), aboutBoulders = new Uint8Array(CELLS * CELLS);
+for (const b of boulders) for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) aboutBoulders[(Math.floor((b.x + EXT) / 12) + dx) * CELLS + Math.floor((b.z + EXT) / 12) + dz] = 1;
+const planted = t => { trees.push(t); if (aboutBoulders[Math.floor((t.x + EXT) / 12) * CELLS + Math.floor((t.z + EXT) / 12)]) byBoulders.add(t.x, t.z, t); };
 (() => { for (let i = 0, ext = EXT - 20, n = Math.round(CFG.treeDensity * 4 * ext * ext); i < n; i++) {   // the forest runs on past the map
   const x = (rng() * 2 - 1) * ext, z = (rng() * 2 - 1) * ext, cls = vegClass(x, z), roll = rng();
   if (cls === 0 || (cls === 1 && roll > CFG.forestFill)) continue;
@@ -870,7 +874,7 @@ const atBoulder = (x, z) => { for (const o of obstacles) if ((x - o.x) * (x - o.
   if (trailEdge(x, z) < 1.6 || streamDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || atFox(x, z)) continue;
   if (atBoulder(x, z) || inBlock(x, z, 1.3)) continue;
   const k = cls === 2 ? 0.38 + rng() * 0.34 : 0.75 + rng() * 0.8;
-  trees.push({ x, z, k, cls, rot: rng() * 6.283, hue: rng(), sat: rng(), lit: rng() });
+  planted({ x, z, k, cls, rot: rng() * 6.283, hue: rng(), sat: rng(), lit: rng() });
   if (cls === 1) treeIndex.add(x, z, 0.24 * k + 0.3);                // full-grown trunks block; radius includes you
 } })();
 // Calls fn({ x, z, data: radius }) for every full-grown tree close to (x, z).
@@ -1397,11 +1401,23 @@ lap('world: trail benches');
 // here and there a gap where nothing is added. They come last and draw from a source of their own, so
 // nothing else about a seed's world depends on them.
 const between = (v, from, to) => Math.max(0, Math.min(1, (v - from) / (to - from)));
+// How far beyond a boulder's r a trunk has to stand, for its low branches not to run into the stone. The numbers come from the
+// shapes in src/gfx/plants.js: spruce, fir and larch, willows by the water and the young trees of a thicket have branches down to
+// the height of a boulder; beech, oak, pine and birch of the first planting do not. Which is which goes by the ground, as in speciesOf() there.
+export function branchRoom(t, r) {
+  if (t.pole !== undefined) return 1.5 + 1.5 * t.k * between(r, 0.9, 1.9);          // of the stands: any of them may have low branches, but they pass over a small boulder
+  if (t.cls === 2) return 3 * t.k;
+  if (r < 1.4) return 0;
+  const soil = soilAt(t.x, t.z) + (t.sat - 0.5) * 0.35;
+  return (soil >= 0.44 && soil <= 0.66) || streamDist(t.x, t.z) < 10 || marshAt(t.x, t.z) ? 3 * t.k : 0;
+}
 // How far a place is on the way from a gap (0) by way of high forest to the thick of the poles (1).
 const standWide = steadyNoise(), standFine = steadyNoise();
 export const standAt = (x, z) => standWide(x / 44 + 1300, z / 44 + 1350) * 0.72 + standFine(x / 17 + 1400, z / 17 + 1450) * 0.28;
 (() => {
   const own = mulberry32((seed ^ 0x57a2d5) >>> 0), { cell, poles, few, tall } = CFG.stands, ROOM = 0.4, LAND = HALF + 90;      // past the map only as far as you look into the wood from its edge
+  const rocks = new PointIndex(8);
+  for (const b of boulders) rocks.add(b.x, b.z, b);
   for (let gz = -LAND; gz < LAND; gz += cell) for (let gx = -LAND; gx < LAND; gx += cell) {
     const x = gx + own() * cell, z = gz + own() * cell, roll = own(), size = own(), rot = own() * 6.283, hue = own(), sat = own(), lit = own();
     const stand = standAt(x, z), open = between(stand, 0.3, 0.38), young = few * open + (poles - few) * between(stand, 0.44, 0.62), pole = roll < young;
@@ -1414,7 +1430,10 @@ export const standAt = (x, z) => standWide(x / 44 + 1300, z / 44 + 1350) * 0.72 
     if (!room) continue;
     if (trailEdge(x, z) < 1.6 || laidDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || atFox(x, z)) continue;
     if (atBoulder(x, z) || inBlock(x, z, 1.3)) continue;
-    trees.push({ x, z, k, cls: 1, rot, hue, sat, lit, pole });
+    const tree = { x, z, k, cls: 1, rot, hue, sat, lit, pole };
+    rocks.each(x, z, 1, ({ data: b }) => { if (within(x, z, b, b.r + branchRoom(tree, b.r))) room = false; });
+    if (!room) continue;
+    planted(tree);
     treeIndex.add(x, z, r);
   }
 })();
@@ -1424,14 +1443,15 @@ lap('world: stands');
 // place that would have done for it from the start, clear of the trees and pools that have come since.
 // One with no such place near by is left out. Done last and without a random number, so nothing else about a seed's world depends on it.
 const gone = [];
+const apart = (a, b) => (a.r + b.r) * 1.35 + 0.3;      // a rock is drawn up to 1.35 r wide
+const drawnDry = (q, r) => [0, 1, 2, 3, 4, 5, 6, 7, 8].every(i => { const out = i && r * 1.35, t = i * Math.PI / 4; return poolReach(q.x + Math.cos(t) * out, q.z + Math.sin(t) * out) >= POOL.shore * POOL.shore; });
+const roomFor = (q, b) => boulderFits(q) && Math.max(Math.abs(q.x), Math.abs(q.z)) < HALF - 20 && boulders.every(o => o === b || dist(o, q) >= apart(o, b) - 1e-6) && drawnDry(q, b.r);
 for (const a of boulders) for (const b of boulders) if (a !== b && !gone.includes(a) && !gone.includes(b) && b.r <= a.r && dist(a, b) < a.r + b.r) {
-  const way = Math.atan2(b.z - a.z, b.x - a.x), clear = o => (o.r + b.r) * 1.35 + 0.3;      // a rock is drawn up to 1.35 r wide
-  const fits = q => boulderFits(q) && Math.max(Math.abs(q.x), Math.abs(q.z)) < HALF - 20 && boulders.every(o => o === b || dist(o, q) >= clear(o) - 1e-6)
-    && !trees.some(t => within(q.x, q.z, t, b.r * 0.95 + 1.1))           // room for you between it and any trunk
-    && [0, 1, 2, 3, 4, 5, 6, 7, 8].every(i => { const r = i && b.r * 1.35, t = i * Math.PI / 4; return poolReach(q.x + Math.cos(t) * r, q.z + Math.sin(t) * r) >= POOL.shore * POOL.shore; });
+  const way = Math.atan2(b.z - a.z, b.x - a.x);
+  const fits = q => roomFor(q, b) && !trees.some(t => within(q.x, q.z, t, b.r * 0.95 + 1.1));           // room for you between it and any trunk
   let to = null;
   for (let turn = 0; turn < 13 && !to; turn++) for (let far = 0; far < 5 && !to; far += 0.25) {       // straight away, or up to a right angle to either side
-    const t = way + (turn % 2 ? 1 : -1) * Math.ceil(turn / 2) * Math.PI / 12, q = { x: a.x + Math.cos(t) * (clear(a) + far), z: a.z + Math.sin(t) * (clear(a) + far) };
+    const t = way + (turn % 2 ? 1 : -1) * Math.ceil(turn / 2) * Math.PI / 12, q = { x: a.x + Math.cos(t) * (apart(a, b) + far), z: a.z + Math.sin(t) * (apart(a, b) + far) };
     if (fits(q)) to = q;
   }
   if (!to) { gone.push(b); continue; }
@@ -1439,6 +1459,26 @@ for (const a of boulders) for (const b of boulders) if (a !== b && !gone.include
   o.x = b.x = to.x; o.z = b.z = to.z;
 }
 for (const b of gone) { const i = boulders.indexOf(b); boulders.splice(i, 1); obstacles.splice(i, 1); }      // the ones after it then take each other's shapes (src/gfx/props.js)
+// A first tree cannot give way to a boulder, for all else hangs on it. So a boulder that the low branches of one would run
+// into is moved, to the nearest place that is clear of them and otherwise as good as above; or, where the trees are too close for that, to the clearest within 5 m.
+{
+  boulders.forEach((b, i) => {
+    const near = [];                               // the trees that could matter to it, here or up to 5 m from here
+    byBoulders.each(b.x, b.z, 1, ({ data: t }) => { if (within(t.x, t.z, b, 12)) near.push({ x: t.x, z: t.z, stands: t.pole !== undefined, room: branchRoom(t, b.r) }); });
+    // Metres left over beside the tree that reaches nearest; never too close to one of the stands, which kept clear of boulders themselves.
+    const spare = (q, trunk) => {
+      let least = Infinity;
+      for (const t of near) { const left = dist(q, t) - b.r - Math.max(t.room, trunk); if (left < 0 && t.stands) return -Infinity; if (left < least) least = left; }
+      return least;
+    };
+    let most = spare(b, 0), to = null;
+    for (let far = 0.25; far <= 5 && most < 0; far += 0.25) for (let turn = 0; turn < 16 && most < 0; turn++) {
+      const t = turn * Math.PI / 8, q = { x: b.x + Math.cos(t) * far, z: b.z + Math.sin(t) * far }, left = spare(q, 1.1);      // 1.1: room for you, as above
+      if (left >= Math.min(0, most + 0.1) && roomFor(q, b)) { most = left; to = q; }
+    }
+    if (to) { const o = obstacles[i]; o.x = b.x = to.x; o.z = b.z = to.z; }
+  });
+}
 lap('world: boulders apart');
 // ───────────────────────── Fences at the pools ─────────────────────────
 // The fences were laid before there were pools. One that meets a pool's water ends a metre short of it

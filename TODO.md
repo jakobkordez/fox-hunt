@@ -20,9 +20,6 @@
 - **The README's pictures show the land before the hills were reshaped.** `docs/forest-trail.jpg`, `docs/map.jpg`,
   `docs/valleys.jpg` and `public/share.jpg` were taken on course 336359053 a day earlier; the places still exist but
   look different, and the map in the picture is no longer the course's map.
-- **A branch passes straight through a boulder.** Seen once: course 5 Sprint, the boulder at -297, -1, seen from
-  -292, -1, yaw 1.5. Probably the stands in `src/world.js` leave room for trunks but not for low branches: about
-  1.5 m more round large boulders would do. It moves `trees` in the snapshot.
 - **Loading: what is left after the shaders were unblocked.** The page no longer stands still for the shaders and the
   loading screen counts them; cold, the first picture comes 0.25 to 0.55 s sooner, warm there is no gain. What is left
   is mostly the game's own code: making the world and painting the textures (about 2.7 s of a cold Classic load). The
