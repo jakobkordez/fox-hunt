@@ -78,7 +78,10 @@ export function initAudio(ran = 0) {
   }
   const keyAhead = CFG.longTone ? slotKeyer(ctx, t0, ran, longBufs, foxGains, foxBufs.map((calls, i) => ({ calls, first: calls.duration - sending(FOX_CODES[i]) - LEAD, tail: LEAD }))) : null;
   keyAhead?.();
-  return { ctx, master, rxBus, worldBus, foxGains, beaconGain, noiseGain, windGain, windLp, breathGain, breathBp, noiseBuf, t0, keyAhead };
+  // The pitch tone of 2 m: a plain tone that goes up with the strength of the carrier, whatever its keying.
+  let pitch = null;
+  if (VHF) { const o = ctx.createOscillator(); pitch = { o, gain: mkGain(rxBus) }; o.frequency.value = CFG.vhf.pitchHz[0]; o.connect(pitch.gain); o.start(t0); }
+  return { ctx, master, rxBus, pitch, worldBus, foxGains, beaconGain, noiseGain, windGain, windLp, breathGain, breathBp, noiseBuf, t0, keyAhead };
 }
 
 // The keying of a format with long tones. A slot is a long tone, the fox's loop of calls and a long tone, each started and
@@ -170,9 +173,16 @@ export function beep(freq, dur) {
 export function updateSound(rx, dt) {
   const a = S.audio, now = a.ctx.currentTime;
   const onAir = S.channel === 'foxes' ? activeFox().index : -1;
+  let loud = rx.level;
+  if (a.pitch) {
+    const { pitchHz: [low, high], pitchDb: [from, to], pitchLoud, pitchDuck } = CFG.vhf, up = (20 * Math.log10(Math.max(1e-6, rx.carrier)) - from) / (to - from);
+    if (S.pitch) loud *= pitchDuck;
+    a.pitch.o.frequency.setTargetAtTime(low * (high / low) ** Math.max(0, Math.min(1, up)), now, 0.03);
+    a.pitch.gain.gain.setTargetAtTime(S.pitch && up > 0 ? pitchLoud * Math.min(1, up * 10) : 0, now, 0.03);
+  }
   a.keyAhead?.();
-  a.foxGains.forEach((g, i) => g.gain.setTargetAtTime(i === onAir ? rx.level : 0, now, 0.02));
-  a.beaconGain.gain.setTargetAtTime(S.channel === 'beacon' ? rx.level : 0, now, 0.02);
+  a.foxGains.forEach((g, i) => g.gain.setTargetAtTime(i === onAir ? loud : 0, now, 0.02));
+  a.beaconGain.gain.setTargetAtTime(S.channel === 'beacon' ? loud : 0, now, 0.02);
   a.noiseGain.gain.setTargetAtTime(rx.noise, now, 0.05);
   // gusting wind, the odd bird
   a.windGain.gain.setTargetAtTime(0.10 + 0.14 * noise(now * 0.13, 3.3), now, 0.3);

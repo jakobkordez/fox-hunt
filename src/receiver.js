@@ -44,7 +44,7 @@ function beamLevel() {
   // The carrier is on for a fox's whole turn, so the hiss goes by it and not by the keying. The attenuator sits at the antenna: it takes from
   // the carrier, and so lets the hiss come up, but not from the hiss itself, which the set makes behind it.
   const carrier = G * heardAt(k, player.x, player.z, fx, fz), { hiss, hissHalf } = CFG.vhf;
-  return { level: Math.tanh(carrier), noise: hiss / (1 + (carrier / hissHalf) ** 2), distance: Math.max(1, Math.hypot(src.x - player.x, src.z - player.z)) };
+  return { level: Math.tanh(carrier), carrier, noise: hiss / (1 + (carrier / hissHalf) ** 2), distance: Math.max(1, Math.hypot(src.x - player.x, src.z - player.z)) };
 }
 // The ways by which what is on air reaches you on 2 m, for test mode's map and the console; none on 80 m.
 export const pathsHere = () => VHF ? arrivals(tuned(), player.x, player.z) : [];

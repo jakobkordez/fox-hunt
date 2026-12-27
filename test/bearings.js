@@ -18,7 +18,7 @@ async function oneCourse({ seed, course: format, band, tries, runOnly, tableOnly
   const { CFG, HALF, CYCLE } = await import('../src/config.js');
   Object.assign(CFG.vhf, tries);
   const world = await import('../src/world.js'), { S, player, keys } = await import('../src/state.js');
-  const { receiverLevel, activeFox, pathsHere } = await import('../src/receiver.js'), { moveBody } = await import('../src/body.js');
+  const { receiverLevel, activeFox, pathsHere } = await import('../src/receiver.js'), { moveBody } = await import('../src/body.js'), { distanceFor } = await import('../src/twoMetres.js');
   const { foxes, start, finish, beacon, groundAt, heightRange, course } = world, out = {};
 
   // The receiver swung right round, every 5°, then finer. 2 m: the middle of the loudest lobe, and its width at half the power.
@@ -70,7 +70,7 @@ async function oneCourse({ seed, course: format, band, tries, runOnly, tableOnly
   // taken as "no further than this": a hill can make a fox faint, and nothing makes it loud.
   const RELAX = 0.97;
   function note(k, s) {
-    const m = maps[k], broad = band === '2m' ? s.wide : 60, sigma = (band === '2m' ? 9 : 4) / deg, lies = broad > 100 ? 0.7 : broad > 80 ? 0.45 : band === '2m' ? 0.25 : 0.01, most = CFG.refDistance * (band === '2m' ? 2.3 * 10 ** (CFG.vhf.power / 20) : 1.7) / s.strength;
+    const m = maps[k], broad = band === '2m' ? s.wide : 60, sigma = (band === '2m' ? 9 : 4) / deg, lies = broad > 100 ? 0.7 : broad > 80 ? 0.45 : band === '2m' ? 0.25 : 0.01, most = band === '2m' ? distanceFor(s.strength / 2.3) : CFG.refDistance * 1.7 / s.strength;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const dx = at(i) - player.x, dz = at(j) - player.z, d = Math.hypot(dx, dz), off = wrap(Math.atan2(-dx, -dz) - s.yaw), wide = Math.hypot(sigma, CELL * 0.5 / Math.max(CELL, d));
       m[j * N + i] = m[j * N + i] * RELAX + Math.log((1 - lies) * Math.exp(-off * off / 2 / wide / wide) + lies * 0.3) - (d > most ? Math.min(6, (d / most - 1) * 6) : 0);
@@ -98,7 +98,7 @@ async function oneCourse({ seed, course: format, band, tries, runOnly, tableOnly
     const on = activeFox().index;
     if (stand > 0) { stand -= DT; moveStill(); continue; }
     if (left && found[on] === null && !flag && activeFox().remaining > 2 && (on !== last || Math.hypot(player.x - lastAt[0], player.z - lastAt[1]) > 60)) {
-      const s = swing(); note(on, s); turns++; heard = { ...s, on, near: CFG.refDistance * (band === '2m' ? 10 ** (CFG.vhf.power / 20) : 1) / s.strength }; last = on; lastAt = [player.x, player.z]; plan = 0;
+      const s = swing(); note(on, s); turns++; heard = { ...s, on, near: band === '2m' ? distanceFor(s.strength) : CFG.refDistance / s.strength }; last = on; lastAt = [player.x, player.z]; plan = 0;
       stand = 3; continue;                        // the time it takes to turn round and come back to it
     }
     if (on !== last) last = -1;
@@ -143,7 +143,7 @@ else {
     const rows = done.flatMap(d => d.rows ?? []);
     if (rows.length) {
       const wrong = rows.filter(r => r[0] > 30);
-      for (const [name, of] of [['everywhere', () => true], ['high, in sight', r => r[2] === 1 && r[3] < 8], ['low', r => r[2] === -1], ['in shadow', r => r[3] >= 12], ['within 100 m', r => r[1] < 100], ['narrow lobe', r => r[4] <= 80], ['broad or double', r => r[4] > 80]]) {
+      for (const [name, of] of [['everywhere', () => true], ['high, in sight', r => r[2] === 1 && r[3] < 10], ['low', r => r[2] === -1], ['in shadow', r => r[3] >= 14], ['within 100 m', r => r[1] < 100], ['narrow lobe', r => r[4] <= 80], ['broad or double', r => r[4] > 80]]) {
         const some = rows.filter(of);
         errors[`${course}, ${name}`] = { '% of the places': percent(rows, of), 'under 10°': percent(some, r => r[0] < 10), 'under 15°': percent(some, r => r[0] < 15), 'over 30°': percent(some, r => r[0] > 30), '% of all over 30°': percent(wrong, of), 'heard at 0 dB': percent(some, r => r[5] > 0.01) };
       }
