@@ -57,6 +57,8 @@ without them gets a screen that says so, with the address to open on a computer,
 | Mouse wheel, Q E | gain: up when the tone is faint, down as you get close |
 | B | listen to the foxes or to the finish beacon |
 | Space, Z | draw a bearing, undo the last one |
+| 1 to 5 | Simulation: number the line being placed, or the last one, for its fox (again takes it off) |
+| B, right mouse | Simulation, while a line is being placed: B marks it for the beacon, a right-click on a line rubs it out |
 | Tab | big map |
 | Esc | close the map, or pause |
 | H | show or hide the list of keys |
@@ -95,7 +97,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `quality` | `auto` (default), `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly |
 | `rx` | `rod` (default), `loop` | which receiver you carry; they differ in looks only |
 | `mute` | `mute=1` | no sound, for automated checks |
-| `test` | `test=1` | test mode, for developing: endless stamina, a very fast sprint, every fox on the map; the run does not count |
+| `test` | `test=1` | test mode, for developing: endless stamina, a very fast sprint, every fox and the quickest way on the map; the run does not count |
 
 Graphics, receiver and test mode are also in the settings, which are remembered. The address wins over them.
 
@@ -138,13 +140,14 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/receiver.js` | antenna patterns and signal strength |
 | `src/audio.js` | Morse keying, receiver audio, footsteps, ambience |
 | `src/body.js` | movement, collisions, stamina |
-| `src/map.js` | the orienteering map |
+| `src/map.js` | the orienteering map, and after the finish the way you ran |
+| `src/quickest.js` | the quickest way round a course, for the result's map, test mode and `npm run stamina` |
 | `src/boot.js` | where the page starts: brings the game in part by part and shows how far it is |
 | `src/fail.js` | the screen that says why the game cannot run |
 | `src/menu.js` | start, pause and result screens, how to play, settings |
 | `src/hud.js` | the HUD: clock, compass, receiver readouts, meters, list of keys |
 | `src/state.js` | everything that changes while you play |
-| `src/run.js` | saves the run in progress, and takes it up again after a refresh |
+| `src/run.js` | saves the run in progress, with its route, and takes it up again after a refresh |
 | `src/lesson.js` | the first lesson: one fox, found step by step |
 | `src/analytics.js` | counts visits and a few events with Umami, if built with its two settings |
 | `src/main.js` | input, race flow, frame loop |
