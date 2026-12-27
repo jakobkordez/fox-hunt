@@ -135,7 +135,9 @@ export function updateHud(rx) {
   const beacon = S.channel === 'beacon';
   text('freq', beacon ? FREQ.beacon : FREQ.foxes);
   text('tuned', beacon ? 'finish beacon' : 'foxes');
-  if (changed('sense', S.sense)) $('senseTag').classList.toggle('on', S.sense);
+  const tag = S.sense || (VHF && S.pitch);           // the tag over the panel: on 2 m it says that the pitch tone is on
+  if (changed('sense', tag)) $('senseTag').classList.toggle('on', tag);
+  if (VHF) text('senseTag', 'Pitch tone');
   if (S.sense) text('senseTag', S.senseDir === 1 ? 'Sense · loud if ahead' : 'Sense · loud if behind');
   if (S.mode !== 'arcade') return;                   // the rest is Arcade's, and hidden in Simulation
 

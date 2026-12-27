@@ -71,12 +71,15 @@ without them gets a screen that says so, with the address to open on a computer,
 ### On 2 m
 
 The receiver has a small beam antenna instead of the rod, and is used the other way round: **swing for the loudest
-direction**, and face the middle of it. Its back is nearly deaf, so there are no sense buttons (the mouse buttons, F, G and V
-do nothing). The wheel, Q and E set an attenuator: put more in as you get close, or every direction is as loud.
+direction**, and face the middle of it. Its back is nearly deaf, so there are no sense buttons (the right mouse button, G and V
+do nothing). The wheel, Q and E set an attenuator, 120 dB in steps of 5: put more in as you get close, or every direction is as loud.
+The left mouse button or F switches a second tone on and off, whose pitch rises with the signal; it is off at first, and also in the settings.
 
-On this band the wave goes by line of sight. Hills hide a fox, and steep slopes reflect it, so the loudest direction may be a
-hillside. A maximum that is broad or double, or one that jumps as you walk, is not to be trusted. Climb: from high, open ground
-a bearing is sharp and true. The first lesson is on 80 m.
+On this band the wave goes by line of sight. Hills hide a fox, and things reflect it. The edge of a wood, a building or a fence close by
+makes the loudest direction jump within a few steps: take several bearings as you run, and go by the middle. A steep slope far off is
+harder to tell, as its direction only shifts slowly. In a valley do not trust it: climb, and look again. The first lesson is on 80 m.
+
+What this band is modelled on, source by source, and what is still a guess: [docs/two-metres.md](docs/two-metres.md).
 
 The game itself has the full list of keys, the map symbols and the settings, on its start and pause
 screens. A run in progress survives a refresh of the page: it comes back paused.
@@ -155,7 +158,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/gfx/receiverModel.js` | the receivers at the side of the view: ferrite rod and loop for 80 m (they differ in looks only), a beam for 2 m |
 | `src/gfx/instancing.js` | patches of repeated shapes, hidden when out of range |
 | `src/receiver.js` | antenna patterns and signal strength |
-| `src/twoMetres.js` | 2 m: how a fox reaches you past hills and off slopes, and the beam that hears it |
+| `src/twoMetres.js` | 2 m: how a fox reaches you past hills, off slopes and off what stands close by, and the beam that hears it |
 | `src/audio.js` | Morse keying, receiver audio, footsteps, ambience |
 | `src/body.js` | movement, collisions, stamina |
 | `src/map.js` | the orienteering map, and after the finish the way you ran |

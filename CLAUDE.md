@@ -219,7 +219,7 @@ See README.md for the file map.
   the finish with foxes missing (`tellFinish`, Arcade), and "Click to look around" (`tellLook`, both in `src/main.js`), which stands as long as the mouse is
   not held: under automation that is always. `standToast()` is for such a standing message; any other covers it for its time.
 - Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `auto`, `volume`,
-  `mouse` (times `CFG.mouseSens`), `receiver`, `keys`, `test`, `guide` (`seen` once How to play has been closed
+  `mouse` (times `CFG.mouseSens`), `receiver`, `pitch`, `keys`, `test`, `guide` (`seen` once How to play has been closed
   or a race started; until then it stands open), `run` (below), and `<format>:<seed>:<mode>` for a best run. The browser
   keeps them between test runs: clear what you changed, `foxhunt:test` above all.
 - The run in progress is saved as `foxhunt:run` (`src/run.js`): on a pause, when a fox is found, on `pagehide`, when the
@@ -246,14 +246,18 @@ See README.md for the file map.
 - The band is `bandName` (`80m`, `2m`) and `VHF` in `src/config.js`: `band=2m` in the address, fixed for a page, as the format is. A run saved on
   the page's own course decides it over the address; a saved run without `band` is on 80 m, so `VERSION` stayed 2. Bests on 2 m have `:2m` at the end of their key, those on 80 m the keys
   they always had. The course does not depend on it. Mark what the page shows on one band only `.only80` or `.only2`. The lesson is always on 80 m.
-- 2 m is `src/twoMetres.js`: `arrivals(k, x, z)` gives the paths of transmitter `k` (5 is the beacon) at a place, the direct one and those off up to `mirrors`
-  slopes (`findMirrors`, once a transmitter); `heardAt()` is what the beam makes of them. All of it follows from the place alone. The dear part, what the
+- 2 m was checked against published sources: `docs/two-metres.md` lists them, and says which numbers of `CFG.vhf` come from one and which are guesses. Keep it true.
+- 2 m is `src/twoMetres.js`: `arrivals(k, x, z)` gives the paths of transmitter `k` (5 is the beacon) at a place, the direct one, those off up to `mirrors`
+  slopes (`findMirrors`, once a transmitter) and those off what stands within some tens of metres (`addNear`, kind `near`: edges of woods, buildings, fences; a noise of the place says which shine); `heardAt()` is what the beam makes of them. All of it follows from the place alone. The dear part, what the
   land takes off each path, is worked out at the corners of a 6 m net and read between them. `prepare()` finds the slopes after the first picture.
-  Its numbers are `CFG.vhf`: `hillShadow` and `reflect` say most about how often a bearing lies.
+  Its numbers are `CFG.vhf`: `hillShadow`, `reflect` and `nearEdge` say most about how often a bearing lies. `thins()` is the loss with distance, `distanceFor()` its inverse.
 - `npm run bearings` (`test/bearings.js`, no pass or fail) tables the errors of bearings and sends a runner round by ear on both bands; `-- 20 table hillShadow=1,reflect=0.5` tries other
-  numbers in seconds. Wanted: true within 15° on about two thirds of the land, over 30° off on a sixth, and the runner in time on 8 of 10 Sprint courses. In Classic he needs about twice as long as on 80 m, and is in time on half.
+  numbers in seconds. Wanted (made up: no source says how often a bearing lies): true within 15° on two thirds to three quarters of the land, over 30° off on a sixth, and the runner in time on 8 of 10 Sprint courses. In Classic he needs about twice as long as on 80 m, and is in time on half.
+  He does not know a jumping bearing from a steady one, as a person would.
   Run it after a change to the land too.
-- With test mode on, the map on 2 m shows the paths at your place (`drawPaths` in `src/map.js`), and `ardf.paths()` gives them in either case (none on 80 m).
+- With test mode on, the map on 2 m shows the paths at your place (`drawPaths` in `src/map.js`; white off a slope, orange off something close by), and `ardf.paths()` gives them in either case (none on 80 m).
+- The pitch tone of 2 m (`S.pitch`, `foxhunt:pitch`; F, the left mouse button or the settings; off at first) is one oscillator, `S.audio.pitch`, that follows the carrier after the attenuator: `pitchHz`, `pitchDb`,
+  `pitchLoud`. While it is on the Morse tone goes down to `pitchDuck`; the two peaks must stay under 1 together, the loudest the tone is on 80 m.
 - The sound of 2 m is five more numbers of `CFG.vhf`, to tune by ear. The hiss goes by the carrier after the attenuator (`beamLevel()` in `src/receiver.js`), which is on for a fox's whole turn, so it must
   not move with the Morse, nor in Classic's gap. To measure, keep `?mute=1` and connect `ardf.S.audio.noiseGain`, the fox gains and `rxBus` to an `AudioWorkletNode` without outputs; stand still and set `ardf.S.gainDb`:
   - `hiss`: how loud with no carrier (`gainDb = -300`; to hear it, the attenuator all the way in). 0.22 is -27 dB RMS, 20 dB under a fox at full signal; keep it 12 dB under.
@@ -262,8 +266,8 @@ See README.md for the file map.
   - `harmonics`: second and third of the tone, as parts of the fundamental, built into the buffers when the sound starts (`wave` in `src/audio.js`, the peak kept at 1). Measure at 700, 1400 and 2100 Hz in one key-down.
 - 80 m must stay as it is: to check, import `src/receiver.js` and an older copy of `src` in Node (`location` and `localStorage` as in `test/bearings.js`), give both the same
   `player`, `S.gainDb`, `sense`, `rxAngle`, `channel` and `raceStart`, and compare `receiverLevel()` bit by bit.
-- Only the band's own receivers are built: rod and loop on 80 m, `beam` on 2 m, which has no whip, sense buttons or arrow. `?rx=` and V choose nothing there.
-  `gainMin` is lower on 2 m, and the HUD shows the same `S.gainDb` as an attenuator (`gainMax` is 0 dB).
+- Only the band's own receivers are built: rod and loop on 80 m, `beam` on 2 m, which has no whip, sense buttons or arrow. `?rx=` and V choose nothing there; G and the right mouse button do nothing, F and the left one switch the pitch tone.
+  `S.gainDb` runs from -95 to 25 there in steps of 5, and the HUD shows it as an attenuator of 120 dB (`gainMax` is 0 dB).
 - `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
 - The receiver model (`src/gfx/receiverModel.js`) shows what the player has set (gain, sense, foxes or beacon)
   and nothing of the signal, in either mode: Simulation has only ears. Its bob and lag are for the eye:

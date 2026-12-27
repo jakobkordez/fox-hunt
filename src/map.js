@@ -476,8 +476,8 @@ export function paintSymbols(canvases) {
 
 // Test mode on 2 m: the ways by which the fox on air reaches you (twoMetres.js), as `paths`. A ray from you towards each direction it comes from:
 // in the fox's colour the direct one, which ends at the fox, and white a reflection, with a dot on the slope that throws it back (the ray
-// goes on past one close to you, or you would hide it) and a thin broken line from there to the fox. The stronger, the wider and the fuller; one 20 dB under the strongest is hardly there.
-const MIRROR = '#fff', FAINTEST = 20;
+// goes on past one close to you, or you would hide it) and a thin broken line from there to the fox. Orange is what stands close by: an edge of a wood, a building, a fence. The stronger, the wider and the fuller; one 20 dB under the strongest is hardly there.
+const COLOR = { reflection: '#fff', near: '#ffa630' }, FAINTEST = 20;
 function drawPaths(c, v, paths, source, color) {
   const { u, k } = v, X = x => v.cx + x * k, Y = z => v.cy + z * k, most = Math.max(...paths.map(p => p.power));
   c.save(); inPixels(c); c.lineCap = 'round';
@@ -489,9 +489,10 @@ function drawPaths(c, v, paths, source, color) {
     const on = p.kind === 'direct' ? 1 : Math.max(1, 90 * u / k / Math.hypot(p.x - player.x, p.z - player.z));
     line(player.x, player.z, player.x + (p.x - player.x) * on, player.z + (p.z - player.z) * on);
     c.strokeStyle = '#1c1c1c'; c.lineWidth = wide + 2.4 * u; c.stroke();
-    c.strokeStyle = p.kind === 'direct' ? color : MIRROR; c.lineWidth = wide; c.stroke();
+    c.strokeStyle = COLOR[p.kind] ?? color; c.lineWidth = wide; c.stroke();
     if (p.kind === 'direct') continue;
-    c.beginPath(); c.arc(X(p.x), Y(p.z), 8 * u, 0, 7); c.fillStyle = MIRROR; c.fill(); c.strokeStyle = '#1c1c1c'; c.lineWidth = 2 * u; c.stroke();
+    c.beginPath(); c.arc(X(p.x), Y(p.z), 8 * u, 0, 7); c.fillStyle = COLOR[p.kind]; c.fill(); c.strokeStyle = '#1c1c1c'; c.lineWidth = 2 * u; c.stroke();
+    if (p.kind === 'near') continue;
     line(p.x, p.z, source.x, source.z); c.setLineDash([5 * u, 6 * u]); c.lineWidth = 1.6 * u; c.stroke(); c.setLineDash([]);
   }
   c.restore();

@@ -35,6 +35,10 @@ export const seed = LESSON ? LESSON_SEED : askedSeed;
 export const initialMode = LESSON ? 'arcade' : askedMode;
 export const MUTED = params.has('mute');
 const storedNumber = (name, min, max, otherwise) => { const v = parseFloat(stored(name)); return v >= min && v <= max ? v : otherwise; };
+// The 2 m receiver's second way to be heard, a tone that rises with the signal: off unless switched on once.
+export const keepPitch = on => keep('pitch', on ? 'on' : 'off');
+export const initialPitch = stored('pitch') === 'on';
+
 // Which receiver you carry, which is a look only: ?rx=rod|loop.
 export const keepReceiver = rx => keep('receiver', rx);
 export const initialReceiver = ['rod', 'loop'].includes(params.get('rx')) ? params.get('rx') : stored('receiver') === 'loop' ? 'loop' : 'rod';
@@ -118,25 +122,31 @@ export const CFG = {
   mouseScale: storedNumber('mouse', 0.25, 4, 1),
   punchRadius: 2.5,      // metres
   finishRadius: 4,
-  gainMin: VHF ? -56 : -40, gainMax: 24, gainStep: 2,   // dB. On 2 m a fox is some 10 dB stronger close by, and far more unlike from place to place
+  gainMin: VHF ? -95 : -40, gainMax: VHF ? 25 : 24, gainStep: VHF ? 5 : 2,   // dB. On 2 m an attenuator of 120 dB in steps of 5, as the FoxRex 144 has
   refDistance: 100,      // metres at which 0 dB gain just reaches full volume
   nullFloor: 0.02,       // leakage in the ferrite null (≈ -34 dB)
   senseFloor: 0.12,      // front/back ratio of the sense cardioid (≈ -18 dB)
-  // 2 m (src/twoMetres.js): what makes a bearing lie, and how often. `npm run bearings` shows what a change comes to
+  // 2 m (src/twoMetres.js): what makes a bearing lie, and how often. `npm run bearings` shows what a change comes to. docs/two-metres.md says which
+  // of these numbers come from a source and which are guesses
   vhf: {
-    power: 10,           // dB: how much stronger a transmitter is than on 80 m, at the same distance with nothing in the way
+    power: 20,           // dB: how much stronger a transmitter is than on 80 m, 20 m from it with nothing in the way
+    fall: 10,            // dB weaker for twice the distance, from 20 to 300 m (W0QE); 6, as in free space, nearer and further
     hillShadow: 1.2,       // times the loss over a knife edge, for a hill in the way: 0 lets the wave through, 2 makes every hill a wall
-    forestLoss: 1.6, forestMost: 9,   // dB for every 100 m of forest on the way, and no more than so much in all
+    forestLoss: 5, forestMost: 11,    // dB the first 100 m of forest on the way would take, and what it comes to in the end (ITU-R P.833)
     reflect: 0.85,       // how much of the wave a steep face throws back (1 is a perfect mirror). More: more bearings that lie
     mirrors: 14,         // faces kept for each transmitter, the best lit
     steepFrom: 0.16, steepFull: 0.42,  // the slope from which a hillside begins to reflect, and at which it does so in full
     faceSize: 45,        // metres: how large a face is. A smaller one catches less of the wave
     mirrorTurn: 5,       // how badly a face does that looks the wrong way: more makes each hillside heard from fewer places
     ripple: 5,           // dB up and down over a few metres, where two paths of like strength meet
+    nearEdge: 0.9, nearHouse: 1, nearFence: 0.6,   // how much of the wave the edge of a wood, a building and a fence close by throw back at the most: it comes and goes over a few metres
+    nearWet: 0.4,        // so much more of it in a marsh
     // the sound of the receiver (audio.js): to tune by ear. CLAUDE.md says how to measure each
     hiss: 0.22,          // how loud the set hisses with no carrier. Twice as much is 6 dB louder; 0 is no hiss at all
     hissHalf: 0.3,       // the carrier, after the attenuator, that halves the hiss (at 1 the tone is at three quarters of full volume). Less: a faint fox already quiets it
     hissBand: [1200, 0.6],   // its colour: the middle of the band in Hz, and how narrow (Q). 80 m has 700 and 1.6, a hollow rush round the tone
+    pitchHz: [300, 2000], pitchDb: [-30, 6],   // the pitch tone: from the first to the second, as the carrier goes from the one level to the other (after the attenuator; at 0 the tone is at three quarters of full volume)
+    pitchLoud: 0.22, pitchDuck: 0.7,           // how loud it is, always the same, and what the Morse tone is turned down to beside it: together they stay under 1
     harmonics: [0.15, 0.08],   // the second and the third harmonic of the tone, as parts of the fundamental. 0, 0 is the pure tone of 80 m
   },
   // stamina: effort 0.45 is break-even; above it stamina drains, below it recovers.

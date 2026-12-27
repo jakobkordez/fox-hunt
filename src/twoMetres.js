@@ -5,21 +5,30 @@
 //   direct       as 1 / distance, less what the land in between shadows and the forest on the way takes
 //   reflections  off steep faces of the land, "mirrors": as 1 / the whole way round, less how badly the face is turned
 //                for it, how small it is, and the shadow and the forest on each of its two legs
+//   near         off what stands close to you: the edge of a wood, a building, a fence. They come and go over a few metres
+// What of this comes from a source, and what is a guess: docs/two-metres.md.
 // Everything follows from the seed and the place alone: nothing here is random, nor remembers where you came from.
 // The numbers that tune it are `CFG.vhf` (config.js); `npm run bearings` says what they come to.
 
 import { CFG, HALF, noise } from './config.js';
-import { groundAt, vegClass, foxes, beacon } from './world.js';
+import { groundAt, vegClass, marshAt, foxes, beacon, cabins, outbuildings, fenceLines } from './world.js';
 
 const T = CFG.vhf, WAVE = 2.08;                    // metres: the wavelength at 144 MHz
 const SENDER = 2.5, HAND = 1.5;                    // metres over the ground: a transmitter's antenna, and yours
 const decibels = db => 10 ** (db / 20);
 const clamp01 = v => Math.max(0, Math.min(1, v));
 
+// How the wave thins out with distance: as 1 / distance close by and far off, and faster in between, where the ground takes its part.
+const NEAR = 20, FAR = 300, STEEPER = T.fall / (20 * Math.log10(2));
+const thins = d => d <= NEAR ? 1 / d : d <= FAR ? (NEAR / d) ** STEEPER / NEAR : (NEAR / FAR) ** STEEPER / NEAR * FAR / d;
+export const distanceFor = strength => { let a = 1, b = 1e5; for (let i = 0; i < 40; i++) { const m = Math.sqrt(a * b); if (FULL * thins(m) > strength) a = m; else b = m; } return a; };      // how far off a fox of that strength is, with nothing in the way
+const FULL = CFG.refDistance * decibels(T.power);
+
 // ── one leg of a way ──
 // What the land takes off it, in dB: the loss over a knife edge (ITU-R P.526) at the point of the ground that stands
 // highest against the line, measured in Fresnel zones. Nothing with the line well clear, 6 dB where it grazes, some 15 to 25 behind a hill.
-// And what the forest takes: so much for every 100 m of it the line goes through. It counts as forest where the line is lower than the crowns.
+// And what the forest takes (ITU-R P.833, one end in woodland): much in its first 100 m, then less and less, as the wave finds its way over the crowns.
+// It counts as forest where the line is lower than the crowns.
 const STEP = 12, CROWNS = 16;
 function loss(ax, az, ah, bx, bz, bh) {
   const d = Math.hypot(bx - ax, bz - az), n = Math.max(2, Math.ceil(d / STEP));
@@ -31,7 +40,7 @@ function loss(ax, az, ah, bx, bz, bh) {
     if (over > -CROWNS && vegClass(x, z)) wood++;
   }
   const u = worst - 0.1, hill = worst > -0.78 ? 6.9 + 20 * Math.log10(Math.sqrt(u * u + 1) + u) : 0;
-  return hill * T.hillShadow + Math.min(T.forestMost, wood / n * d / 100 * T.forestLoss);
+  return hill * T.hillShadow + T.forestMost * (1 - Math.exp(-wood / n * d / 100 * T.forestLoss / T.forestMost));
 }
 
 // ── the faces of the land that can be a mirror ──
@@ -79,6 +88,55 @@ const mirrorsOf = k => { if (!mirrors[k]) for (const _ of findMirrors(k)); retur
 // All of them ahead of time, a little at a time (inSlices in quickest.js): or the first turn of each fox would find its own.
 export function* prepare() { findFaces(); yield; for (let k = 0; k < sources.length; k++) { yield* findMirrors(k); yield; } }
 
+// ── what stands close to you ──
+// The edge of a wood is looked for in SIDES_ROUND directions from the corners of the net below; it belongs to the place and not to the
+// transmitter. Buildings and fences (a point every 12 m of them) are a list.
+const SIDES_ROUND = 12, LOOK = [5, 10, 18, 30], EDGE_REACH = 45;
+const things = [
+  ...cabins.map(c => ({ x: c.x, z: c.z, most: T.nearHouse, full: 20, reach: 100 })),
+  ...outbuildings.map(c => ({ x: c.x, z: c.z, most: T.nearHouse * 0.4, full: 8, reach: 50 })),
+  ...fenceLines.flatMap(run => run.filter((_, i) => i % 12 === 6).map(p => ({ x: p.x, z: p.z, most: T.nearFence, full: 5, reach: 40 }))),
+];
+const rounds = new Map();
+function edgesFrom(i, j) {                         // of each direction: how strongly an edge there reflects, and that times how far off it is
+  const key = i * 65536 + j, known = rounds.get(key);
+  if (known) return known;
+  const x = i * CELL, z = j * CELL, here = vegClass(x, z) > 0, wet = marshAt(x, z) ? 1 + T.nearWet : 1, out = new Float32Array(SIDES_ROUND * 2);
+  for (let s = 0; s < SIDES_ROUND; s++) {
+    const a = s / SIDES_ROUND * 2 * Math.PI, ux = Math.cos(a), uz = Math.sin(a), r = LOOK.find(r => vegClass(x + ux * r, z + uz * r) > 0 !== here);
+    if (r) { out[s] = T.nearEdge * wet * (1 - r / EDGE_REACH); out[SIDES_ROUND + s] = out[s] * r; }
+  }
+  if (rounds.size >= 4 * KEEP) rounds.delete(rounds.keys().next().value);
+  rounds.set(key, out);
+  return out;
+}
+// Adds them to `paths`. Each throws back a part of all that reaches this place, less if the way round by it is long against the straight one: beside
+// a fox nothing comes near its own wave. Which of them shine at you is a noise of the place, a few metres from one patch to the next.
+function addNear(paths, k, s, x, z, d, i, j, u, v) {
+  const first = paths.length;
+  let all = 0, near = 0;
+  for (const p of paths) all += p.power;
+  const add = (ox, oz, most, n) => {
+    const shine = clamp01((noise(x / 4.5 + 2300 + n * 13.7, z / 4.5 + 2100 + k * 31.3) - 0.4) / 0.25);
+    if (!shine) return;
+    const r = Math.max(1, Math.hypot(ox - x, oz - z)), amplitude = most * shine * Math.min(1, d / (Math.hypot(s.x - ox, s.z - oz) + r));
+    if (amplitude > 0.03) near += paths[paths.push({ kind: 'near', ux: (ox - x) / r, uz: (oz - z) / r, x: ox, z: oz, loss: 0, power: all * amplitude * amplitude }) - 1].power;
+  };
+  const a = edgesFrom(i, j), b = edgesFrom(i + 1, j), c = edgesFrom(i, j + 1), e = edgesFrom(i + 1, j + 1);
+  const between = n => (a[n] * (1 - u) + b[n] * u) * (1 - v) + (c[n] * (1 - u) + e[n] * u) * v;
+  for (let n = 0; n < SIDES_ROUND; n++) {
+    const most = between(n);
+    if (most < 0.03) continue;
+    const r = between(SIDES_ROUND + n) / most, at = n / SIDES_ROUND * 2 * Math.PI;
+    add(x + Math.cos(at) * r, z + Math.sin(at) * r, most, n);
+  }
+  things.forEach((t, n) => {
+    const r = Math.hypot(t.x - x, t.z - z);
+    if (r < t.reach) add(t.x, t.z, t.most * Math.min(1, t.full / r) * Math.min(1, 2 - 2 * r / t.reach), 20 + n);
+  });
+  if (near > all) for (let n = first; n < paths.length; n++) paths[n].power *= all / near;      // together they cannot throw back more than arrives
+}
+
 // ── what comes in ──
 // What the land and the forest take changes slowly from place to place, and is dear to work out. So it is worked out at the corners of
 // a net CELL metres wide, kept there, and read between them: the same at a place whichever way you came to it, and smooth as you go.
@@ -97,7 +155,7 @@ function corner(k, i, j) {
   return out;
 }
 // The paths of transmitter `k` (0 to 4 a fox, 5 the beacon) at a place. `ux`, `uz`: where it comes from; `power`: 1 is what
-// just reaches full volume at 0 dB of gain; `x`, `z`: the fox, or the place that reflects it.
+// just reaches full volume at 0 dB of gain; `x`, `z`: the fox, or what reflects it.
 let was = null;
 export function arrivals(k, x, z) {
   if (was && was.k === k && was.x === x && was.z === z) return was.paths;
@@ -105,8 +163,7 @@ export function arrivals(k, x, z) {
   const a = corner(k, i, j), b = corner(k, i + 1, j), c = corner(k, i, j + 1), e = corner(k, i + 1, j + 1);
   const taken = n => (a[n] * (1 - u) + b[n] * u) * (1 - v) + (c[n] * (1 - u) + e[n] * u) * v;
   const dx = s.x - x, dz = s.z - z, d = Math.max(1, Math.hypot(dx, dz));
-  const FULL = CFG.refDistance * decibels(T.power);
-  const paths = [{ kind: 'direct', ux: dx / d, uz: dz / d, x: s.x, z: s.z, loss: taken(0), power: (FULL / d) ** 2 * 10 ** (-taken(0) / 10) }];
+  const paths = [{ kind: 'direct', ux: dx / d, uz: dz / d, x: s.x, z: s.z, loss: taken(0), power: (FULL * thins(d)) ** 2 * 10 ** (-taken(0) / 10) }];
   list.forEach((m, n) => {
     const mx = m.x - x, mz = m.z - z, r = Math.max(12, Math.hypot(mx, mz)), ox = -mx / r, oz = -mz / r;      // o: from the face to you
     if (m.nx * ox + m.nz * oz <= 0.05) return;
@@ -114,16 +171,17 @@ export function arrivals(k, x, z) {
     const hx = m.ux + ox, hz = m.uz + oz, size = Math.hypot(hx, hz) || 1, off = 1 - Math.max(0, (hx * m.nx + hz * m.nz) / size);
     // As much of the wave as falls on the face: all of it while the face covers the first Fresnel zone.
     const zone = Math.PI * WAVE * m.d * r / (m.d + r), whole = Math.min(1, T.faceSize ** 2 / zone);
-    const amplitude = T.reflect * m.gain * whole * Math.exp(-off * T.mirrorTurn) * FULL / (m.d + r) * decibels(-taken(n + 1));
+    const amplitude = T.reflect * m.gain * whole * Math.exp(-off * T.mirrorTurn) * FULL * thins(m.d + r) * decibels(-taken(n + 1));
     if (amplitude > 1e-5) paths.push({ kind: 'reflection', ux: -ox, uz: -oz, x: m.x, z: m.z, loss: taken(n + 1), power: amplitude * amplitude });
   });
+  addNear(paths, k, s, x, z, d, i, j, u, v);
   was = { k, x, z, paths };
   return paths;
 }
 
 // ── the antenna: a small beam, three elements held level. `cos` is that of the angle off the way it points ──
-// One broad lobe (some 65° wide at half the power), a back lobe 17 dB down, and sides that are weak but no null to go by.
-const SHARP = 4.2, BACK = 0.14, SIDES = 0.07;
+// One broad lobe (some 65° wide at half the power: the FoxRex 144 gives ±32°), and more than 20 dB less over the whole half behind (PA0NHC's yagi).
+const SHARP = 4.2, BACK = 0.08, SIDES = 0.05;
 export function beamPattern(cos) {
   const ahead = ((1 + cos) / 2) ** SHARP, behind = cos < 0 ? BACK * cos * cos : 0;
   return Math.sqrt(ahead * ahead + behind * behind + SIDES * SIDES) / Math.sqrt(1 + SIDES * SIDES);

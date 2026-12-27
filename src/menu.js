@@ -2,14 +2,14 @@
 // to play, keys, map symbols, settings). The markup and its style are in index.html;
 // #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
 
-import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, LESSON, isHome, seed, formatName, BANDS, bandName, query, stored, keep, keepReceiver, keepTest } from './config.js';
+import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, LESSON, isHome, seed, formatName, BANDS, bandName, query, stored, keep, keepReceiver, keepPitch, keepTest } from './config.js';
 import * as world from './world.js';
 import { S } from './state.js';
 import { clock } from './receiver.js';
 import { saved, GAP } from './run.js';
 import { moveBody, surfaceAt } from './body.js';
 import { quickestWay, inSlices } from './quickest.js';
-import { $, fmt, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
+import { $, fmt, showToast, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
 import { paintSymbols, contourStep, drawRoute, setQuickest } from './map.js';
 
@@ -295,6 +295,8 @@ mouse.addEventListener('input', () => { CFG.mouseScale = 2 ** mouse.value; keep(
 export function setReceiver(rx) { S.rx = rx; keepReceiver(rx); showReceiver(); }
 const showReceiver = choice('setReceiver', () => S.rx, setReceiver);
 keepReceiver(S.rx);
+export function setPitch(on) { S.pitch = on; keepPitch(on); showPitch(); if (S.state === 'running') showToast(`Pitch tone ${on ? 'on: the higher, the stronger' : 'off'}`, true); }
+const showPitch = choice('setPitch', () => S.pitch ? 'on' : 'off', v => setPitch(v === 'on'));
 
 const showKeysSetting = choice('setKeys', () => keysAtStart() ? 'on' : 'off', v => setKeysAtStart(v === 'on'));
 
