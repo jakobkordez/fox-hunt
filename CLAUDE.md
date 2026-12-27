@@ -117,10 +117,14 @@ See README.md for the file map.
 - The strip of stream water (`src/gfx/terrain.js`) is drawn narrower than the channel: its edge is measured
   against the ground as drawn (`drawnAt`, whose cells are 1.25 m wide), or the ground would cut it off in a
   zigzag. Where you get your feet wet (`waterAt`) does not follow from it. The pebbles seen through the water
-  are painted by the water's own shader. Water has no `dress()`: it reads the canopy map itself, above the water
-  and along the mirrored line of sight (woods are mirrored dark). The fourth number of its `water` attribute
+  are painted by the water's own shader, and so is the bed of a pool. Water has no `dress()`: it reads the canopy map itself. The fourth number of its `water` attribute
   (`stillness()`) calms a stream over its last metres before a pool, so that the two meet without a line.
 - Plants of the banks (`src/gfx/banks.js`) grow in clumps, thick inside bends and on flat banks, none on steep ones. They are laid a 60 m square a frame as you come near, like the forest floor.
+- Water mirrors without a second drawing of the scene: `mirrored()` (`src/gfx/terrain.js`) follows the mirrored line of sight over a picture of
+  how high the land and its crowns stand (`skyline`, made at load from `trees` and, near water, the thicket's brush: a new height or crown width in
+  `src/gfx/plants.js` belongs there too), and where nothing is in the way it takes the sky's own colour, `skyAt()` in `SKY_GLSL` (`src/gfx/stage.js`), which
+  the sky is drawn with. A change to the sky so shows in the water by itself. Tufts, rushes, stones and buildings have no mirror image. The numbers are `MIRROR`, `RIPPLES`
+  and `GLITTER` beside it, and `mirror` in `src/gfx/quality.js`. The share of the mirror is worked into the water's alpha: a pool's shore is where `surface` runs out.
 - Marsh pools are hollows in the same pass (`world.pools`: an ellipse and a water `level` each;
   `poolAt(x, z)`). They draw from a random source of their own, so adding or changing them
   moves nothing else a seed gives but what is named at `npm test` above. A stream that ends in a marsh runs into one (`stream.pool`).
