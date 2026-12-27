@@ -14,7 +14,7 @@ See README.md for the file map.
 - `window.ardf` exposes `CFG`, `S` (live state), `world`, `player`, `keys`, `bearings`, `begin(mode)`,
   `update(dt)`, `render()`, `renderStats()` (triangles and draw calls of the last frame), `stage`
   (scene, camera, renderer, sun, clouds), `plants` (`treeCount`, `speciesOf(tree)`, `shapeOf(tree)`),
-  `finish` (`glow`, `grade`: 0 and `render()` shows the view without it), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`,
+  `finish` (`glow`, `grade`, `nooks`: 0 and `render()` shows the view without it), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`,
   `run` (`save()`, `saved()`, `clear()`).
 - `window.ardf.drawMap()` draws the map if anything on it has changed (`render()` does not call it).
   Anything new drawn over its base must also be listed in `mapShows()` in `src/map.js`, or it will not
@@ -23,9 +23,16 @@ See README.md for the file map.
   the first `drawMap()`, and one again when its `size` in `layout()` changes (window or page zoom). `survey()` works out
   the land's outlines and contours once, in metres; `paintLand(c, v, f)` paints any piece of land.
   Symbols are sized in units (`q` metres or `u` pixels each). In Classic the small map leaves out `TOO_SMALL`.
+- A bearing's number is its colour and nothing else (`numberOf()` in `src/map.js`): Arcade sets it, in Simulation the player does (`nameLine()` in `src/main.js`: 1 to 5 for the line being placed or
+  the last one, B only while placing), and the game may never hint at or check it. Lines for a found fox are drawn faint, in both modes. While a line is being placed, a right-click takes away the line that `lineAt()`
+  finds under it (drawn broken) and the map stays; on empty map it cancels. To test: `mousemove` and `mousedown` events on `#map`. The chips beside the clock show in both modes, and only what has been found.
 - The metres between contours (`CONTOUR` in `src/map.js`) are one number for a course: 2.5 in Sprint, 5 in Classic, and twice that where the course is
   steep, that is where the lines would lie closer than `CLOSEST` symbol units over the steeper quarter of its land. When the land's forms change, count again how many
   courses get which (one in three Sprint, one in twenty Classic). Ticks stand only on the innermost line round a top (one) or a hollow (two to four).
+- The route is `S.route`: x, z, t of one point after the other in whole tenths (metres, seconds), a point every 4 m (`record()` in `src/run.js`, called in `update()`),
+  some 10 characters a point in `foxhunt:run` (30 kB for an hour). Only the result screen draws it (`drawRoute()` in `src/map.js`, bases `result` and `resultLarge`; `showRoute()` in `src/menu.js`, which also
+  has Tab and the click for the big one). Points more than 12 m apart are not joined, so jumping the player leaves a gap; move it in small steps, with an `update()` each, for a line.
+  For a made-up route push numbers to `ardf.S.route` (and `{ code, t }` to `ardf.S.punches`) in a running run, then put the player on the finish and call `update()`. The lesson records none.
 - The "Map symbols" pane is painted by the same code: a `<canvas data-symbol=…>` in `index.html` and an
   entry in `SAMPLES` (`src/map.js`) for each. A new or changed symbol needs both.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
@@ -170,6 +177,9 @@ See README.md for the file map.
 - Nooks (less of the sky's light where things meet; never less sun): `nookDepth` in `src/gfx/contact.js` is how much the deepest loses, `ardf.finish.nooks` the same live (0 and `render()` shows the view without). On the ground
   and what is low on it, it comes from a map of what stands within 60 m, painted again every 8 m; anything new that stands on the ground is told to it with `standing(list, how)`. Trunk feet are in `dress()` (`closed` for a shape's own
   nooks, `small` for tufts, which ask both maps at their corners only), stream channels and brush in the ground's `soil.w`, walls and eaves in `shelter()` (`src/gfx/props.js`; a new building needs its line in `ROOFED`), crowns in the shapes' colours (`nestle()`, `src/gfx/plants.js`), so the far pictures have them too.
+- Leaves let the sun through (`through` in `dress()`): seen against the sun they glow, by `leafLight` in `src/gfx/shading.js` (`ardf.plants.leafLight.value = 0` and `render()` shows the
+  view without it), from the light three.js has just worked out, so shadows and clouds hold for it. Each kind has a share; in the tree atlas each tile has one (`TILE_THROUGH`, bark 0): a new tile needs its own.
+  How much is worked out in the vertex shader. The far pictures have shares of their own (`FOREST.through` … in `src/gfx/plants.js`), measured against the shapes in the change-over band: change a crown's look and measure again.
 - A uniform that all materials share goes through `THREE.UniformsUtils.clone`, which `stage.js` wraps:
   three.js would otherwise give each material a copy of its own.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and

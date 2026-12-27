@@ -24,14 +24,15 @@ export const S = {
   assisted: false,       // the assists were on at some point in this run, so it counts as Arcade
   left: false,           // this pause came of leaving the page (the window lost focus, or the tab was hidden)
   punches: [],           // { code, t } in the order you found them
+  route: [],             // the way you ran, for the map after the finish: x, z, t of one point after the other, in whole tenths of a metre and of a second
   // simulation mode: a bearing waiting to be drawn on the map, and where the cursor is
-  placing: null, ghost: null,
+  placing: null, ghost: null,         // { yaw, color } and { x, z }
   // audio graph, created on the first click
   audio: null, nextBird: 3,
 };
 
 export const player = { x: start.x, z: start.z, yaw: startHeading, pitch: 0 };
 export const keys = new Set();
-export const bearings = [];      // { x, z, yaw, color }
+export const bearings = [];      // { x, z, yaw, color }: the colour says whom it is for (a fox, the beacon, or PENCIL: not said). In Simulation the player gives it, and the game never says if it is right
 
 export const forward = () => [-Math.sin(player.yaw), -Math.cos(player.yaw)];
