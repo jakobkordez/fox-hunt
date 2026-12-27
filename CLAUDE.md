@@ -211,7 +211,11 @@ See README.md for the file map.
   crowns in the shapes' colours (`nestle()`, `CROWN_DEEP`, `CROWN_OPEN` in `src/gfx/plants.js`), so the far pictures have them too.
 - Leaves let the sun through (`through` in `dress()`): seen against the sun they glow, by `leafLight` in `src/gfx/shading.js` (`ardf.plants.leafLight.value = 0` and `render()` shows the
   view without it), from the light three.js has just worked out, so shadows and clouds hold for it. Each kind has a share; in the tree atlas each tile has one (`TILE_THROUGH`, bark 0): a new tile needs its own.
-  How much is worked out in the vertex shader. The far pictures have shares of their own (`FOREST.through` … in `src/gfx/plants.js`), measured against the shapes in the change-over band: change a crown's look and measure again.
+  How much is worked out in the vertex shader. The far pictures have shares of their own (next bullet).
+- A far picture is made as bright as its shape by five numbers a shape (`FOREST.like`, `THICKET.like`, `POLES.like` in `src/gfx/plants.js`: red, green, blue, the share of the sun its leaves let through, how far it faces you).
+  They need no shader of their own (colour of the copy, and `lets`). Change a crown, its light or its occlusion, and measure that shape again: stand in the middle of the band from a real tree, `render()` once for its shadows, hold the
+  shadow map (`shadowMap.autoUpdate = false`), hide all else, and draw the tree alone as shape and as picture (`uFade` by hand), over black and over white, which gives its mean colour without the background. Do it facing the sun, across it and away, with some
+  thirty trees a shape: with eight, where they happen to stand is worth 10 levels against the sun. (Towards the sun the shadow map reaches the band: 145 m of ground are 64 m of its square. A shape there takes its neighbours' shadows, a picture takes none, so only the mean agrees: a single tree is some 18 levels off, brighter as a shape if it stands free, darker if others stand sunward of it.) Turning the first four numbers and the fifth a little at a time gives the slopes to solve for; two rounds are enough. Hold the clouds off (`clouds.shade = 0`).
 - A uniform that all materials share goes through `THREE.UniformsUtils.clone`, which `stage.js` wraps:
   three.js would otherwise give each material a copy of its own.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and

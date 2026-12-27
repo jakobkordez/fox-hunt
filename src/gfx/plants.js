@@ -664,7 +664,7 @@ const ROUND = /* glsl */`
   #ifdef USE_INSTANCING
     vec3 toEye = cameraPosition - instanceMatrix[3].xyz;
     vec2 eyeward = normalize(vec2(dot(instanceMatrix[0].xyz, toEye), dot(instanceMatrix[2].xyz, toEye))), across = vec2(eyeward.y, -eyeward.x);
-    vec2 bulge = across * dot(position.xz, across) * ${(0.9 / PICTURE.half).toFixed(4)} + eyeward * 0.25;
+    vec2 bulge = across * dot(position.xz, across) * ${(0.9 / PICTURE.half).toFixed(4)} + eyeward * lets.y;
     objectNormal = normalize(vec3(bulge.x, 0.55, bulge.y));
   #endif`;
 // Each species: its shapes, which of them a tree takes (`edge` is true at the edge of the forest,
@@ -742,9 +742,31 @@ function standPole(t, d, tint) {
 const FAR = 460, FOREST = { size: 100, fade: [145, 30], reach: 'forest', thin: ['trees', it => it.t.pole === false ? 0.7 + 0.3 * own(it.t, 8) : 0.7 * own(it.t, 8)] }, THICKET = { size: 80, fade: [130, 30], reach: 'thicket' };
 const POLES = { size: 40, fade: [64, 20], reach: 'pole', far: 300, thin: ['poles', it => own(it.t, 8)] };        // thin, and many: pictures from much nearer by, and none in the far haze, where the tall trees make the wood
 // `thin` is the order in which the far ones are left out at the lower levels (see instances()): of the tall trees, those of the stands first.
-// How much sun the pictures let through next to the shapes, so that a crown seen against the sun is as bright before the change as after it: a picture
-// has no dark inside, so it needs less. Measured, species by species, with both in view.
-FOREST.through = 0.58; THICKET.through = 0.4; POLES.through = 0.36;
+// What makes a picture as bright as its shape and of the same colour, seen against the sun, across it and with it behind you. A picture is lit as
+// one smooth front, where the shape is a thousand leaves that lie every way, half of them in each other's shade. So each has five numbers:
+// how much red, green and blue it has next to the shape; how much sun its leaves let through, as a share of the shape's; and how far it faces you (ROUND: 0 is
+// not at all, straight up; a crown that light goes through differs little from its bright side to its dark one, and has little or less than none).
+// Measured, thirty trees a shape, with both in the change-over band: change a crown or its light, and measure again. How, is in CLAUDE.md. It is the
+// mean that agrees: a shape seen against the sun may have a neighbour's shadow on it, which its picture does not take.
+FOREST.like = {
+  beech: { broad: [0.93, 0.91, 1.12, 0.47, -0.03], slender: [0.92, 0.9, 1.11, 0.98, 0.06], forked: [0.92, 0.89, 1.11, 0.59, 0] },
+  birch: { single: [0.95, 0.95, 1.1, 0.67, -0.06], twin: [0.93, 0.94, 1.15, 0.6, -0.03] },
+  fir: { full: [1.14, 1.03, 1.16, 0.59, 0.03], forest: [1.13, 1.01, 1.15, 0.53, 0.03] },
+  larch: { full: [0.81, 0.79, 0.93, 0.49, 0.16], open: [0.85, 0.84, 0.97, 0.5, 0.08] },
+  oak: { wide: [0.88, 0.87, 1.04, 0.57, 0.04], tall: [0.89, 0.89, 1.04, 0.61, 0.06] },
+  pine: { flat: [1.16, 1.16, 1.18, 1.07, 0.04], crooked: [1.16, 1.12, 1.16, 1.24, 0.05], umbrella: [1.1, 1.07, 1.1, 0.99, 0.06] },
+  spruce: { old: [0.92, 0.91, 0.95, 0.08, 0.12], forest: [0.94, 0.94, 0.99, 0.17, 0.07], open: [0.97, 0.97, 1.01, 0.27, 0.13] },
+  willow: { weeping: [0.94, 0.93, 1.05, 0.42, 0.07], upright: [0.95, 0.94, 1.06, 0.47, 0.1] },
+};
+THICKET.like = {
+  birch: { single: [1, 0.97, 1.3, 0.63, -0.06], twin: [0.99, 0.96, 1.32, 0.66, -0.09] },
+  hazel: { low: [0.99, 0.9, 1.38, 0.7, -0.08], tall: [1, 0.94, 1.35, 0.69, -0.06] },
+  young: { full: [1.23, 1.08, 1.29, 0.55, 0.16], slim: [1.49, 1.21, 1.61, 0.92, 0.25] },
+};
+POLES.like = {
+  pole: { leafy: [0.93, 0.97, 1.58, 0.66, -0.02], larch: [0.83, 0.86, 1.57, 0.93, 0], birch: [1.07, 1.12, 1.83, 0.74, 0.03], pine: [0.95, 0.99, 1.22, 1.53, 0.05], dark: [0.82, 0.79, 1.09, 0.5, 0.14] },
+};
+const UNMEASURED = [1, 1, 1, 0.6, 0.05];         // for a shape that is not among them yet
 for (const lod of [FOREST, THICKET, POLES]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
 const growing = { volume: true, sway: true, canopy: 'low', leaves: true, part: true, through: 1 };
@@ -839,7 +861,7 @@ for (const t of trees) {
     const spec = SPECIES[kind], key = kind + shape + lod.size;
     ofKind.set(shape, lists = { near: [], far: spec.far ? [] : null });
     nearLists.set(key, { spec, shape, lod, list: lists.near });
-    if (spec.far) farLists.set(key, { spec, shape, lod, list: lists.far });
+    if (spec.far) farLists.set(key, { spec, shape, lod, list: lists.far, like: lod.like[kind]?.[shape] ?? UNMEASURED });
     treeCount[kind + ' ' + shape] ??= 0;
   }
   lists.near.push(t); lists.far?.push(t);
@@ -867,7 +889,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     g.setIndex(cards.index);
     list.forEach((it, n) => part.set(where.get(it.spec.built[it.shape]), n * 4));
     g.setAttribute('picture', new THREE.InstancedBufferAttribute(part, 4));
-    g.setAttribute('lets', new THREE.InstancedBufferAttribute(Float32Array.from(list, it => letsThrough.get(it.spec.built[it.shape])), 1));
+    g.setAttribute('lets', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(it => [letsThrough.get(it.spec.built[it.shape]) * it.like[3], it.like[4]])), 2));
     g.setAttribute('turn', new THREE.InstancedBufferAttribute(new Float32Array(order ?? list.length), 1));
     g.setAttribute('box', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(() => [x0, z0, x1, z1])), 4));
     g.boundingSphere = cards.boundingSphere; g.boundingBox = cards.boundingBox;
@@ -886,7 +908,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     follow(({ thin }) => { const [full, end, least] = thin[lod.thin?.[0]] ?? [Infinity]; if (full < Infinity) uThin.value.set(full, end, least); else uThin.value.set(1e6, 1e6, 0); });
     cards.onBeforeCompile = shader => {
       shader.uniforms.uThin = uThin;
-      shader.vertexShader = 'attribute vec4 picture, box;\nattribute float turn, lets;\nuniform vec3 uThin;\n' + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
+      shader.vertexShader = 'attribute vec4 picture, box;\nattribute vec2 lets;\nattribute float turn;\nuniform vec3 uThin;\n' + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
         .replace('#include <uv_vertex>', '#include <uv_vertex>\n  float second = step(1.5, uv.x);\n  vMapUv = picture.xy + vec2(second * 0.5, 0.0) + (uv - vec2(second * 2.0, 0.0)) * picture.zw;')
         .replace('#include <begin_vertex>', /* glsl */`
           #include <begin_vertex>
@@ -900,10 +922,11 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
         float aside = abs(fract(vMapUv.x * ${(2 * PICTURE.cols).toFixed(1)}) - 0.5) * ${(2 * PICTURE.half).toFixed(1)};       // metres
         diffuseColor.a = mix(min(1.0, diffuseColor.a * 1.8 - 0.1), mix(diffuseColor.a, 1.0 - sqrt(max(0.0, 1.0 - diffuseColor.a)), 0.75), smoothstep(0.1, 0.4, aside));`);
     };
-    lod.simple = dress(cards, { volume: 'card', canopy: 'low', leaves: true, fadeIn: lod.fade, patch: lod.size, reach: lod.reach, through: lod.through, key: 'far' });
-    const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape })));
+    lod.simple = dress(cards, { volume: 'card', canopy: 'low', leaves: true, fadeIn: lod.fade, patch: lod.size, reach: lod.reach, through: 1, key: 'far' });
+    const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape, like: f.like })));
     const shape = lod === POLES ? narrowCards : crossedCards;
-    instances(shape, lod.simple, list, (it, d, tint) => it.spec.stand(it.t, d, tint),
+    const stand = ({ t, spec, like }, d, tint) => { spec.stand(t, d, tint); tint.r *= like[0]; tint.g *= like[1]; tint.b *= like[2]; return true; };
+    instances(shape, lod.simple, list, stand,
       { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, order: lod === POLES ? ORDER.farPoles : ORDER.farTrees, each: ownPicture(shape) });   // always there: it hides itself where the detailed one shows
   }
 }
