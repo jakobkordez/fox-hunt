@@ -1,16 +1,16 @@
 // The first lesson (?lesson=1): a page of its own on a fixed course, where a plate in the HUD says one
 // thing to do at a time and goes on when it has been done. It is no run: nothing of it is saved, there is
 // no time limit, and one fox sends without a pause (`S.onlyFox`, see receiver.js) until it is found; from then
-// on they take turns, as in a run. It only looks at what the player does, and changes nothing in the world.
+// on they take turns, as in a Classic run. The course is a small one of the lesson's own (FORMATS.lesson in config.js). It only looks at what the player does, and changes nothing in the world.
 
-import { CFG, CYCLE, LESSON, FOX_COLORS, COURSE_COLOR } from './config.js';
+import { CFG, LESSON, FOX_COLORS, COURSE_COLOR } from './config.js';
 import { foxes, start, beacon, finish, poolAt, vegClass } from './world.js';
 import { S, player, bearings } from './state.js';
 import { activeFox, clock } from './receiver.js';
 import { $, text } from './hud.js';
 import { mapIsLarge } from './map.js';
 
-// ── which fox: the nearest of those 120 to 220 m from the start with no pool and no thicket on the
+// ── which fox: the nearest of those 160 to 240 m from the start (a run of about a minute) with no pool and no thicket on the
 // straight line to it. If a course has none, the nearest of all will do ──
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function clearLine(a, b) {
@@ -23,7 +23,7 @@ function clearLine(a, b) {
 }
 function pickFox() {
   const near = [...foxes].sort((a, b) => dist(a, start) - dist(b, start));
-  return near.find(f => dist(f, start) >= 120 && dist(f, start) <= 220 && clearLine(start, f)) ?? near[0];
+  return near.find(f => dist(f, start) >= 160 && dist(f, start) <= 240 && clearLine(start, f)) ?? near[0];
 }
 const rad = degrees => degrees * Math.PI / 180;
 const NULL = rad(8), LINE = rad(10), TURNED_OFF = rad(25), CROSSING = rad(22);     // how exact the null has to be; a bearing; when you have left the null; how two bearings have to cross
@@ -31,15 +31,15 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const yawTo = (p, from) => Math.atan2(from.x - p.x, from.z - p.z);
 const offLine = a => Math.min(Math.abs(a), Math.PI - Math.abs(a));                 // from the line, whichever way along it
 
-// The fox to take a bearing on in its turn: the nearest, and so the loudest, seen from the fox just found, of those
-// over 150 m away (its direction is steady), under 500 m (not faint with the gain as it was at the start) and well off
-// the line from the start to the found fox (whoever came along it has to turn to find the null).
-function pickNext() {
-  const others = foxes.filter(f => f !== fox).sort((a, b) => dist(a, fox) - dist(b, fox));
-  const far = others.filter(f => dist(f, fox) > 150);
-  return far.find(f => dist(f, fox) < 500 && offLine(wrap(yawTo(f, fox) - yawTo(fox, start))) > TURNED_OFF) ?? far[0] ?? others.at(-1);
+// The fox to take a bearing on in its turn: the one whose turn comes next, of those not found yet, so that nobody waits longer
+// than the turn of the fox just found. That any of them makes a good bearing from there (over 140 m away, so that its direction is
+// steady, and well off the line from the start to the found fox, so that whoever came along it has to turn) is up to the seed.
+function pickNext(after) {
+  const inTurn = foxes.map((_, i) => (after + 1 + i) % foxes.length);
+  return inTurn.find(i => !foxes[i].found) ?? inTurn[0];
 }
-const fox = LESSON ? pickFox() : null, next = LESSON ? foxes.indexOf(pickNext()) : 0;
+const fox = LESSON ? pickFox() : null;
+let next = LESSON ? pickNext(foxes.indexOf(fox)) : 0;
 let sought = foxes.indexOf(fox);                                                   // the fox the steps are about: that one, then `next`
 if (LESSON) S.onlyFox = sought;
 
@@ -52,13 +52,12 @@ function wayAside() {
 }
 const ASIDE = LESSON ? wayAside() : '';
 
-// The foxes begin to take turns, with the turn of the one just found. The call signs have been running in step with the
-// slots since the start, so moving the cycle by whole slots leaves the sound as it is: this fox goes on to the end of
-// its slot, and the next one starts there on a clean call.
+// The foxes begin to take turns, with the one just found some way into its own: it has LEFT seconds to go, or up to one call
+// more (time to read what is new), and then its closing tone. The cycle begins where the sound says (audio.js).
+const LEFT = 24;
 function takeTurns() {
-  const slot = Math.floor((((clock() - S.raceStart) % CYCLE) + CYCLE) % CYCLE / CFG.slotSeconds);
-  S.raceStart -= (sought - slot + CFG.foxCount) % CFG.foxCount * CFG.slotSeconds;
-  S.onlyFox = null; sought = next;
+  S.raceStart = S.audio.takeTurns(LEFT);
+  S.onlyFox = null; sought = next = pickNext(sought);
 }
 
 // ── what the player is doing ──
@@ -95,22 +94,18 @@ const CLOSE = 'You are getting close, and the tone is too loud for a clear null.
 const TOO_FAINT = 'The tone is too faint. Turn the gain up with the mouse wheel or E.';
 
 // ── the turns ──
-const N = next + 1;
 const sending = () => activeFox().index === next;
 const seconds = () => {                              // how long the turn of `next` goes on, or until it comes
   const on = activeFox();
   return Math.ceil(on.remaining + (on.index === next ? 0 : (next - on.index - 1 + CFG.foxCount) % CFG.foxCount * CFG.slotSeconds));
 };
-const counting = () => sending() ? `Its turn ends in ${seconds()}\u00a0s.` : `Fox ${activeFox().index + 1} is sending. Fox ${N} in ${seconds()}\u00a0s.`;
-// What is wrong with the line drawn last, which may be on another fox, or be put right only in the next turn.
+const counting = () => sending() ? `Its turn ends in ${seconds()}\u00a0s.` : `Fox ${activeFox().index + 1} is sending. Fox ${next + 1} in ${seconds()}\u00a0s.`;
+// What is wrong with the line drawn last, which may be on another fox.
 function wrongTurn() {
   const last = bearings.at(-1), by = last && !now.before.has(last) ? FOX_COLORS.indexOf(last.color) : -1;
   if (by < 0) return null;
-  if (by !== next) return `That was fox ${by + 1}: the line has its colour. Press Z to take it away${sending() ? `. Now fox ${N} is sending: find its null and press Space.` : ` and wait for fox ${N}.`}`;
-  if (sending() || !wrongLine()) return wrongLine();
-  return misses(last) > Math.PI - LINE
-    ? `That line points the wrong way: fox ${N} was behind you. Press Z to take it away, turn half a circle, and check in its next turn.`
-    : `That line misses fox ${N}. Press Z to take it away, and find the null again in its next turn.`;
+  if (by !== next) return `That was fox ${by + 1}: the line has its colour. Press Z to take it away${sending() ? `. Now fox ${next + 1} is sending: find its null and press Space.` : ` and wait for fox ${next + 1}.`}`;
+  return wrongLine();
 }
 
 // Standing in the null, whichever of the two, and not just turning past it.
@@ -180,15 +175,16 @@ const steps = [
     hint: () => `${YOU()} Run to where the lines cross, then look for the flag.`, wait: 60,
     done: () => false },                             // finding the fox goes on from any step, see below
 
-  { say: () => wrongTurn() ?? (now.phase === 'listen' ? `You found the fox. In a real run five foxes take turns: each sends for ${CFG.slotSeconds} seconds, then the next. Listen: they come from different directions.`
-      : tooFaint() ? sending() ? TOO_FAINT : `Next, a bearing on fox ${N}. It is far away and will be faint: turn the gain up with the mouse wheel or E before its turn.`
-      : sending() ? tooLoud() ? TOO_LOUD : `This is fox ${N}. Find its null, check with the sense buttons and press Space.`
-      : now.phase === 'over' ? `The turn of fox ${N} is over. Wait for the next one: turn so that you face where the tone faded, and be ready.`
-      : `Now take a bearing on fox ${N}. Wait for its turn: “On air” at the bottom left shows which fox sends. Then find its null, check with the sense buttons and press Space.`),
+  { say: () => wrongTurn() ?? (now.phase === 'listen' ? `You found the fox. There are ${['', '', 'two', 'three', 'four', 'five'][CFG.foxCount]} on this course, and now they take turns, ${CFG.slotSeconds} seconds each. Listen: a long tone ends this turn, and another opens the next.`
+      : tooFaint() ? sending() ? TOO_FAINT : `Next, a bearing on fox ${next + 1}. It is further away and will be faint: turn the gain up with the mouse wheel or E before its turn.`
+      : sending() ? tooLoud() ? TOO_LOUD
+        : `${now.missed ? `That turn is over. Now fox ${next + 1} is sending: take the bearing on this one instead.` : `This is fox ${next + 1}.`} Find its null, check with the sense buttons and press Space.`
+      : now.phase === 'over' ? `That turn is over, and the fox you have found is sending again. Wait for fox ${next + 1}, and be ready to find its null.`
+      : `Now take a bearing on fox ${next + 1}. Wait for its turn: “On air” at the bottom left shows which fox sends. Then find its null, check with the sense buttons and press Space.`),
     hint: () => now.phase === 'listen' || now.faint ? ''
-      : now.phase === 'on' ? 'There is no hurry. What you do not finish now, you can finish in its next turn.'
-      : now.phase === 'over' ? 'You need not do it all in one turn. Find the null in one and stand still, then check and draw the line in the next.'
-      : `You can hear it too: the number of short beeps at the end of a call is the fox’s number. Listen for ${N}.`, wait: 8,
+      : now.phase === 'on' ? 'There is no hurry: a turn is long. If you do not finish in this one, another fox comes after it.'
+      : now.phase === 'over' ? 'A long tone opens each turn. Begin to turn as soon as you hear it.'
+      : `You can hear it too: the number of short beeps at the end of a call is the fox’s number. Listen for ${next + 1}.`, wait: 8,
     done() {
       const on = sending();
       // First time to read and listen. The task does not come up in the last seconds of the very turn it is about.
@@ -197,11 +193,15 @@ const steps = [
           now.phase = on ? 'on' : 'wait'; now.time = 0;
           for (const b of bearings) if (b.color !== FOX_COLORS[next]) now.before.add(b);      // nobody had asked for these
         }
-      } else if (on !== (now.phase === 'on')) { now.phase = on ? 'on' : 'over'; now.time = 0; }
+      } else if (on && now.phase !== 'on') { now.phase = 'on'; now.time = 0; }
+      else if (!on && now.phase === 'on') {                                        // not done in that turn: go on with the fox whose turn comes now, or next
+        sought = next = pickNext(next); now.missed = sending(); now.phase = now.missed ? 'on' : 'over'; now.time = 0;
+        for (const b of bearings) now.before.add(b);
+      }
       return good().some(b => !now.before.has(b)) && !wrongTurn();
     } },
 
-  { say: () => `That is a bearing on fox ${N}. In a run you would take a second one from elsewhere and go there. Here, only the finish is left: press B to hear the finish beacon.`,
+  { say: () => `That is a bearing on fox ${next + 1}. In a run you would take a second one from elsewhere and go there. Here, only the finish is left: press B to hear the finish beacon.`,
     hint: () => 'B switches the receiver between the foxes and the finish beacon.', done: () => S.channel === 'beacon' },
 
   { say: () => wrongLine() ?? 'The finish beacon is found in the same way. Turn to the null, check with the two sense buttons that the beacon is ahead, and press Space.',
@@ -224,7 +224,7 @@ function go(to) {
   if (now) $('lesson').animate({ boxShadow: ['0 0 0 .25em #eef3e6', '0 0 0 .25em transparent'] }, 1200);
   step = to;
   now = { time: 0, ok: false, before: new Set(bearings), yaw: player.yaw, turned: 0, still: 0, left: 0, right: 0, behind: false, round: false,
-    loud: false, faint: false, aside: false, near: Infinity, far: 0, leaving: false, there: false, phase: 'listen' };
+    loud: false, faint: false, aside: false, near: Infinity, far: 0, leaving: false, there: false, phase: 'listen', missed: false };
 }
 go(0);
 

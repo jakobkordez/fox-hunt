@@ -85,22 +85,23 @@ export function initAudio(ran = 0) {
   for (const [buffer, dest, offset] of [...calls, [beaconBuf, beaconGain, into(beaconBuf)], [noiseBuf, hissBp, 0], [noiseBuf, windLp, 0.9], [noiseBuf, breathBp, 2.1]]) {
     const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true; src.connect(dest); src.start(t0, offset);
   }
-  const keyAhead = CFG.longTone ? slotKeyer(ctx, t0, ran, foxGains, foxBufs.map((calls, i) => ({ long: longBufs[i], calls, first: calls.duration - sending(FOX_CODES[i]) - LEAD, tail: LEAD }))) : null;
-  keyAhead?.();
+  const keyer = CFG.longTone ? slotKeyer(ctx, t0, ran, foxGains, foxBufs.map((calls, i) => ({ long: longBufs[i], calls, first: calls.duration - sending(FOX_CODES[i]) - LEAD, tail: LEAD })), S.onlyFox) : null;
+  keyer?.keyAhead();
   // The pitch tone of 2 m: a plain tone that goes up with the strength of the carrier, whatever its keying.
   let pitch = null;
   if (VHF) { const o = ctx.createOscillator(); pitch = { o, gain: mkGain(rxBus) }; o.frequency.value = CFG.vhf.pitchHz[0]; o.connect(pitch.gain); o.start(t0); }
-  return { ctx, master, rxBus, pitch, worldBus, foxGains, beaconGain, noiseGain, windGain, windLp, breathGain, breathBp, noiseBuf, t0, keyAhead };
+  return { ctx, master, rxBus, pitch, worldBus, foxGains, beaconGain, noiseGain, windGain, windLp, breathGain, breathBp, noiseBuf, t0, keyAhead: keyer?.keyAhead, takeTurns: keyer?.takeTurns };
 }
 
 // The keying of a format with long tones. A slot is a long tone, the fox's loop of calls and a long tone, each started and
 // stopped by the audio clock at times worked out from the start of the run, so nothing adds up and a pause holds it all.
 // Of each fox: `long`, its two long tones; `calls`, its loop; `first`, the seconds from the opening tone to the loop's start;
 // and `tail`, the seconds before the closing tone at which the loop stops.
-// The function returned sees to it that the coming slot is laid out a whole slot ahead: called often, it acts once a slot.
-function slotKeyer(ctx, t0, ran, foxGains, loops) {
-  const slot = CFG.slotSeconds, start = t0 - ran, hush = CFG.longTone[2] ?? 0;     // hush: the silence a slot ends with
-  let next = Math.floor(ran / slot);
+// `keyAhead` sees to it that the coming slot is laid out a whole slot ahead: called often, it acts once a slot.
+// `only` (the first lesson): the one fox that sends for now, call after call without a long tone, until `takeTurns` is called.
+function slotKeyer(ctx, t0, ran, foxGains, loops, only) {
+  const slot = CFG.slotSeconds, hush = CFG.longTone[2] ?? 0;     // hush: the silence a slot ends with
+  let start = t0 - ran, next = Math.floor(ran / slot), alone = null;
   const play = (buffer, dest, from, to, loop, earliest) => {
     const at = Math.max(from, earliest);           // later than `from` if the run is taken up in the middle of it
     if (at >= to) return;
@@ -113,8 +114,24 @@ function slotKeyer(ctx, t0, ran, foxGains, loops) {
   const silence = ctx.createBufferSource();
   silence.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); silence.loop = true;
   foxGains.forEach(g => silence.connect(g)); silence.start(t0);
-  return () => {
-    while (start + next * slot < ctx.currentTime + slot) {
+  if (only !== null) {
+    alone = ctx.createBufferSource();
+    alone.buffer = loops[only].calls; alone.loop = true; alone.connect(foxGains[only]); alone.start(t0);
+  }
+  // From now on they take turns. The one that has been sending alone is in the middle of its turn, with `left` seconds to go, or up to
+  // one call more: its slot is put where its calls are in step with those already running, which go on to the closing tone.
+  // Returns when the first slot of the cycle would have begun: the new start of the run.
+  const takeTurns = left => {
+    const { long: [opening, closing], calls, first, tail } = loops[only], inStep = t0 - first - opening.duration;
+    const from = inStep + Math.ceil((ctx.currentTime + left - slot - inStep) / calls.duration) * calls.duration, end = from + slot - hush;
+    alone.stop(end - closing.duration - tail); alone = null;
+    play(closing, foxGains[only], end - closing.duration, end, false, 0);
+    start = from - only * slot; next = only + 1;
+    keyAhead();
+    return start;
+  };
+  const keyAhead = () => {
+    while (!alone && start + next * slot < ctx.currentTime + slot) {
       const fox = next % loops.length, from = start + next * slot, to = from + slot, earliest = Math.max(t0, ctx.currentTime);
       const { long: [opening, closing], calls, first, tail } = loops[fox];
       const callsTo = to - hush - closing.duration, callsFrom = from + opening.duration;
@@ -124,6 +141,7 @@ function slotKeyer(ctx, t0, ran, foxGains, loops) {
       next++;
     }
   };
+  return { keyAhead, takeTurns };
 }
 
 // ── footsteps: a short burst of filtered noise, shaped per surface ──

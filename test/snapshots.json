@@ -1298,5 +1298,135 @@
    "count": 1,
    "hash": "61d387f99056281e"
   }
+ },
+ "lesson": {
+  "hills": {
+   "count": 8,
+   "hash": "92092fda7f18e57b"
+  },
+  "gullies": {
+   "count": 0,
+   "hash": "4f53cda18c2baa0c"
+  },
+  "heights": {
+   "count": 20450,
+   "hash": "8691264b9e3b11ad"
+  },
+  "ground": {
+   "count": 20449,
+   "hash": "beece45468e8c305"
+  },
+  "ground in marshes": {
+   "count": 3025,
+   "hash": "43571f50a52792b4"
+  },
+  "start": {
+   "count": 2,
+   "hash": "57c2cba9b9ae2b26",
+   "at": "0.0,150.0"
+  },
+  "finish": {
+   "count": 1,
+   "hash": "de4ec9a2e8243285",
+   "at": "-138.6,-148.5"
+  },
+  "beacon": {
+   "count": 1,
+   "hash": "f175e472fda36d9d",
+   "at": "-148.5,-89.3"
+  },
+  "corridors": {
+   "count": 2,
+   "hash": "0f11b68e6da0fb4a"
+  },
+  "foxes": {
+   "count": 3,
+   "hash": "96bc1026384b2c1f",
+   "at": "17.6,-44.6  173.3,157.0  116.3,-169.7"
+  },
+  "course length": {
+   "count": 1,
+   "hash": "7116d1d91d386598"
+  },
+  "trails": {
+   "count": 12,
+   "hash": "4683b6510a07a288"
+  },
+  "streams": {
+   "count": 1,
+   "hash": "d5e86c16e28804e9"
+  },
+  "stream levels": {
+   "count": 1,
+   "hash": "330700fa013d8c27"
+  },
+  "crossings": {
+   "count": 0,
+   "hash": "4f53cda18c2baa0c"
+  },
+  "marshes": {
+   "count": 1,
+   "hash": "800973e40c80b0f8"
+  },
+  "pools": {
+   "count": 1,
+   "hash": "d30b311a02dc397e"
+  },
+  "vegetation": {
+   "count": 20449,
+   "hash": "43f806407425defc"
+  },
+  "trees": {
+   "count": 22404,
+   "hash": "967b3a82f2f751ab"
+  },
+  "ferns": {
+   "count": 20826,
+   "hash": "462f16cfd65dc122"
+  },
+  "reeds": {
+   "count": 339,
+   "hash": "7d80c5b98cf8d40b"
+  },
+  "boulders": {
+   "count": 6,
+   "hash": "2f04786177d919e1"
+  },
+  "cabins": {
+   "count": 2,
+   "hash": "3b1a2873539a86b4"
+  },
+  "outbuildings": {
+   "count": 4,
+   "hash": "627cfe6ec0c0414d"
+  },
+  "footprints": {
+   "count": 9,
+   "hash": "733676a884e532bc"
+  },
+  "stands": {
+   "count": 1,
+   "hash": "f30f030913034c63"
+  },
+  "log stacks": {
+   "count": 2,
+   "hash": "0237c7928d0023b2"
+  },
+  "fence lines": {
+   "count": 6,
+   "hash": "92f3a228b12fca81"
+  },
+  "fence posts": {
+   "count": 78,
+   "hash": "36c5656e8ce08372"
+  },
+  "fence rails": {
+   "count": 72,
+   "hash": "765eda64398ce6cf"
+  },
+  "next rng": {
+   "count": 1,
+   "hash": "2e883a27e45462d9"
+  }
  }
 }

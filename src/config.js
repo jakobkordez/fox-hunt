@@ -25,12 +25,13 @@ function runHere(seed, format) {
 }
 const askedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : waiting?.seed ?? ((Math.random() * 1e9) >>> 0);
 const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
-// ?lesson=1 is the first lesson (src/lesson.js). It has a course of its own, a Sprint in Arcade; the course in the
-// address is then the one the player came from, and goes back to (`HOME`). This seed has a fox 152 m from the start,
-// a little to the right of the way you face and 15 m higher up an even slope, with no pool, thicket, stream or fence on the way there, 90 m to either side, or on from it to the beacon;
-// what else the lesson needs to know it works out from the world. (A change to the land gives the seed another course: look for a new one then.)
+// ?lesson=1 is the first lesson (src/lesson.js). It has a course of its own (FORMATS.lesson below), on 80 m and in Arcade whatever the address says; the course in the
+// address is then the one the player came from, and goes back to (`HOME`). This seed has fox 1 195 m from the start (a run of about a minute), 28° to the left of the way you
+// face and 5 m lower, with no pool, marsh, thicket, stream, fence or building within 6 m of the way there, of the 95 m to either side and on from there to it, or of the 172 m on from it to the beacon,
+// and no slope over 0.3 on any of them (0.01 at the start). From fox 1, fox 2 is 255 m away and 43° off the line you came along, fox 3 159 m and 33°, the beacon 80°.
+// What else the lesson needs to know it works out from the world. (A change to the land or to that format gives the seed another course: look for a new one then.)
 export const LESSON = params.has('lesson');
-const LESSON_SEED = 100;
+const LESSON_SEED = 2382;
 export const seed = LESSON ? LESSON_SEED : askedSeed;
 export const initialMode = LESSON ? 'arcade' : askedMode;
 export const MUTED = params.has('mute');
@@ -64,25 +65,33 @@ export function keepTest(on) {
   try { history.replaceState(null, '', url); } catch { /* file:// */ }
 }
 
-// The two race formats. Both have five foxes taking turns on one frequency. The distances are the
+// The two race formats, and the course of the first lesson. The foxes of a course (`foxes` of them) take turns on one frequency. The distances are the
 // course-setting rules: how far a fox must be from the start, from the other foxes and from the
 // finish beacon. Classic is real ARDF scaled to about two thirds (real: 750 / 400 / 400 m).
 export const FORMATS = {
   sprint: {
-    label: 'Sprint', worldSize: 800, slotSeconds: 12, foxFromStart: 150, foxApart: 130, foxFromBeacon: 130,
+    label: 'Sprint', foxes: 5, worldSize: 800, slotSeconds: 12, foxFromStart: 150, foxApart: 130, foxFromBeacon: 130,
     cabins: 3, boulders: 16, junctions: 8, links: 8, spurs: 6, streams: 3, marshes: 2, fences: 3, hills: 2, gullies: 1, stands: 3, logStacks: 4,
   },
   classic: {
-    label: 'Classic', worldSize: 1600, slotSeconds: 60, foxFromStart: 500, foxApart: 280, foxFromBeacon: 280,
+    label: 'Classic', foxes: 5, worldSize: 1600, slotSeconds: 60, foxFromStart: 500, foxApart: 280, foxFromBeacon: 280,
     // Seconds of steady tone that a fox begins and ends its minute with. The lengths are from the owner's memory of real
     // transmitters, not from any rule: tune them by ear. Without this line (as in Sprint) there are only call signs.
     // The third number is the silence after the closing tone, before the next fox comes on.
     longTone: [1, 1.5, 0.2],
     cabins: 6, boulders: 60, junctions: 30, links: 28, spurs: 22, streams: 9, marshes: 6, fences: 10, hills: 6, gullies: 3, stands: 8, logStacks: 12,
   },
+  // Only the first lesson has this one: Classic's turns of a minute with their long tones, on a piece of the same forest a tenth as large.
+  // Three foxes, for with two there is hardly anything to tell apart, and with five one is silent for four minutes. For two, set `foxes` to 2
+  // (and look for another LESSON_SEED: the third fox gone, all that is placed after it moves).
+  lesson: {
+    label: 'First lesson', foxes: 3, worldSize: 500, slotSeconds: 60, foxFromStart: 150, foxApart: 140, foxFromBeacon: 100,
+    longTone: [1, 1.5, 0.2],
+    cabins: 2, boulders: 6, junctions: 4, links: 3, spurs: 3, streams: 1, marshes: 1, fences: 1, hills: 1, gullies: 0, stands: 1, logStacks: 2,
+  },
 };
 const askedFormat = waiting?.format ?? (params.get('course') === 'classic' ? 'classic' : 'sprint');
-export const formatName = LESSON ? 'sprint' : askedFormat;
+export const formatName = LESSON ? 'lesson' : askedFormat;
 const bandOf = name => name === '2m' ? '2m' : '80m', runOnIt = LESSON ? null : runHere(askedSeed, askedFormat);
 const askedBand = bandOf(runOnIt ? runOnIt.band : params.get('band'));
 export const bandName = LESSON ? '80m' : askedBand;                // the first lesson is about the null, so it stays on 80 m
@@ -105,7 +114,7 @@ export const CFG = {
   terraces: 0.6,         // how level the steps on some of the hillsides are: 0 none, 1 quite level
   hillFolds: 48,         // how far the lines of the separate hills are pushed about, from one side to the other: at 0 they are smooth ovals, from some 55 on they fold over each other
   hillCount: FORMAT.hills, gullyCount: FORMAT.gullies,   // the few steep things set down on it
-  foxCount: 5,
+  foxCount: FORMAT.foxes,
   slotSeconds: FORMAT.slotSeconds,   // each fox's time on air per cycle
   longTone: FORMAT.longTone,         // the steady tones at its start and end, if the format has them
   foxOffTrail: [4, 12],  // metres: a fox stands this far from the edge of the nearest trail
