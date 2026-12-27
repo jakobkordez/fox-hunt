@@ -1,6 +1,6 @@
 // Tunables, constants and the seeded random sources shared by every module.
 
-// ── URL: ?seed=…&mode=arcade|sim&course=sprint|classic, plus ?mute=1 to keep the page silent for automated checks ──
+// ── URL: ?seed=…&mode=arcade|sim&course=sprint|classic&band=80m|2m, plus ?mute=1 to keep the page silent for automated checks ──
 const params = new URLSearchParams(location.search);
 // What the player has chosen is remembered in localStorage, under foxhunt:<name>. Where there is a
 // URL parameter for the same thing, the URL wins.
@@ -17,6 +17,12 @@ function waitingCourse() {
   } catch { return null; }
 }
 const waiting = waitingCourse();
+// The band: 80 m, or 2 m if the address says so. A run that waits on this very course is taken up in its own band, as it is in its own
+// mode, whatever the address says; a run saved before there were two bands was on 80 m.
+export const BANDS = { '80m': '80 m', '2m': '2 m' };
+function runHere(seed, format) {
+  try { const run = JSON.parse(stored('run')); return run.seed === seed && run.format === format ? run : null; } catch { return null; }
+}
 const askedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : waiting?.seed ?? ((Math.random() * 1e9) >>> 0);
 const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 // ?lesson=1 is the first lesson (src/lesson.js). It has a course of its own, a Sprint in Arcade; the course in the
@@ -73,9 +79,13 @@ export const FORMATS = {
 };
 const askedFormat = waiting?.format ?? (params.get('course') === 'classic' ? 'classic' : 'sprint');
 export const formatName = LESSON ? 'sprint' : askedFormat;
+const bandOf = name => name === '2m' ? '2m' : '80m', runOnIt = LESSON ? null : runHere(askedSeed, askedFormat);
+const askedBand = bandOf(runOnIt ? runOnIt.band : params.get('band'));
+export const bandName = LESSON ? '80m' : askedBand;                // the first lesson is about the null, so it stays on 80 m
+export const VHF = bandName === '2m';
 export const FORMAT = FORMATS[formatName];
-export const query = (s, m, c = formatName) => `?seed=${s}&mode=${m}&course=${c}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}`;
-export const HOME = query(askedSeed, askedMode, askedFormat);
+export const query = (s, m, c = formatName, b = bandName) => `?seed=${s}&mode=${m}&course=${c}${b === '2m' ? '&band=2m' : ''}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}`;
+export const HOME = query(askedSeed, askedMode, askedFormat, askedBand);
 export const isHome = run => run?.seed === askedSeed && run.format === askedFormat;      // whether a saved run (run.js) is on that course
 
 export const CFG = {
@@ -108,10 +118,22 @@ export const CFG = {
   mouseScale: storedNumber('mouse', 0.25, 4, 1),
   punchRadius: 2.5,      // metres
   finishRadius: 4,
-  gainMin: -40, gainMax: 24, gainStep: 2,   // dB
+  gainMin: VHF ? -56 : -40, gainMax: 24, gainStep: 2,   // dB. On 2 m a fox is some 10 dB stronger close by, and far more unlike from place to place
   refDistance: 100,      // metres at which 0 dB gain just reaches full volume
   nullFloor: 0.02,       // leakage in the ferrite null (≈ -34 dB)
   senseFloor: 0.12,      // front/back ratio of the sense cardioid (≈ -18 dB)
+  // 2 m (src/twoMetres.js): what makes a bearing lie, and how often. `npm run bearings` shows what a change comes to
+  vhf: {
+    power: 10,           // dB: how much stronger a transmitter is than on 80 m, at the same distance with nothing in the way
+    hillShadow: 1.2,       // times the loss over a knife edge, for a hill in the way: 0 lets the wave through, 2 makes every hill a wall
+    forestLoss: 1.6, forestMost: 9,   // dB for every 100 m of forest on the way, and no more than so much in all
+    reflect: 0.85,       // how much of the wave a steep face throws back (1 is a perfect mirror). More: more bearings that lie
+    mirrors: 14,         // faces kept for each transmitter, the best lit
+    steepFrom: 0.16, steepFull: 0.42,  // the slope from which a hillside begins to reflect, and at which it does so in full
+    faceSize: 45,        // metres: how large a face is. A smaller one catches less of the wave
+    mirrorTurn: 5,       // how badly a face does that looks the wrong way: more makes each hillside heard from fewer places
+    ripple: 5,           // dB up and down over a few metres, where two paths of like strength meet
+  },
   // stamina: effort 0.45 is break-even; above it stamina drains, below it recovers.
   // climbEffort: what a climb adds, times its grade and the pace the hill leaves you (body.js); `npm run stamina` shows what that comes to
   staminaDrain: 0.065, staminaRecover: 0.16, climbEffort: 1.1,
