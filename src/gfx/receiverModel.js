@@ -1,4 +1,4 @@
-// The 80 m receivers, modelled whole and shown at the side of the view (no hand). There are two to
+// The receivers, modelled whole and shown at the side of the view (no hand). On 80 m there are two to
 // carry, and they differ in looks only: the signal, the null and the sense are the same.
 //   rod:  a ferrite rod in its tube along the top of the body. The null is along the rod.
 //   loop: a shielded loop standing on the body. The null is through the loop, so with the null
@@ -7,12 +7,14 @@
 // headphone socket on the rear panel, two sense buttons, and a red arrow on the side that is loud
 // with sense. `turn` is what turns: rotation.y = 0 is the null axis forward, +90° (left sense
 // button) puts the red arrow forward, -90° (right sense button) puts it backward.
+// On 2 m there is one (`beam`): the same small panel and grip under a boom with three elements of steel tape, held level. It has no
+// whip, no sense buttons and no arrow, as it hears best straight ahead, and `turn` stays at 0. Only the band's own are built.
 // They show what the player has set (gain, sense, foxes or beacon) and never anything of the signal:
 // in Simulation the ears are all there is.
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { CFG, GAIT_STRIDE } from '../config.js';
+import { CFG, GAIT_STRIDE, VHF } from '../config.js';
 import { EXT, groundAt, poolAt, waterAt } from '../world.js';
 import { S, player, keys } from '../state.js';
 import { camera, ORDER, place } from './stage.js';
@@ -253,7 +255,7 @@ function screw(k, x, y, z, s = 1) {
 
 // What is on the rear panel, the same on both: the printed plate, the gain knob with its pointer,
 // the fox / finish switch, its lamp, and the socket with the headphone lead plugged in. (x, y, z)
-// is the middle of the panel and `s` its size against the rod receiver's. The front gets a plate too.
+// is the middle of the panel and `s` its size against the rod receiver's. The front gets a plate too, as far the other side of `middle`.
 const spot = (dx, dy) => [0.5 + dx / 0.052, 0.5 - dy / 0.038];
 const KNOB = [-0.011, 0.001], TOGGLE = [0.014, 0.0085], SOCKET = [0.0105, -0.0085], LAMP = [0.0212, 0.0005];
 const PRINT = { sweep: SWEEP, knob: [...spot(...KNOB), 0.0125 / 0.052], toggle: spot(...TOGGLE), socket: spot(...SOCKET), lamp: spot(...LAMP) };
@@ -263,10 +265,10 @@ const dialG = (() => {                             // the flat of the cap, its p
   for (let i = 0; i < uv.count; i++) uv.setXY(i, ...skinAt(SKIN.dial, uv.getX(i), uv.getY(i)));
   return g;
 })();
-function rearPanel(k, make, x, y, z, s) {
+function rearPanel(k, make, x, y, z, s, middle = 0) {
   const W = 0.052 * s, H = 0.038 * s, here = ([dx, dy], dz = 0) => [x + dx * s, y + dy * s, z + dz];
   k.part(box(new THREE.BoxGeometry(W, H, 0.0016), W, H, 0.0016, { rear: SKIN.rear }), skin(0.5, 0.25), x, y, z);
-  k.part(box(new THREE.BoxGeometry(W * 0.92, H * 0.92, 0.0012), W * 0.92, H * 0.92, 0.0012, { front: SKIN.front }), skin(0.5, 0.25), x, y, -z);
+  k.part(box(new THREE.BoxGeometry(W * 0.92, H * 0.92, 0.0012), W * 0.92, H * 0.92, 0.0012, { front: SKIN.front }), skin(0.5, 0.25), x, y, 2 * middle - z);
   z += 0.0008;
   for (const dx of [-0.0232, 0.0232]) for (const dy of [-0.0162, 0.0162]) screw(k, ...here([dx, dy]), 0.72 * s);
   // gain knob: a knurled skirt, a bright cap and a white pointer that turns with the gain
@@ -327,13 +329,13 @@ function receiver(print, build) {
   webbing.part(rounded(0.008, 0.006, 0.0115, 0.0015, {}, 1), rubber, 0, -0.013, 0, 0, 0.75);
   group.add(k.mesh());
   for (const [name, [parts, where]] of Object.entries({ ...moving, strap: [webbing, strap] })) group.add(out[name] = place(parts.mesh(), ...where));
-  out.buttonY = out.buttonL.position.y;
+  out.buttonY = out.buttonL?.position.y;              // the beam has no buttons
   turn.add(group);
   return out;
 }
 
 // ── the ferrite-rod receiver: a graphite body between orange end pieces, the rod in its tube on two clamps ──
-const rod = receiver({ salt: 4137, body: '#2b3035', cap: '#b9581a', bare: '#a39a8c', panel: '#2d3237', ink: '#d9d3c2', label: '#c4611d', print: '#141618', tracer: '#c4611d', name: 'FOX-80', kind: 'FERRITE ROD' }, (k, make) => {
+const rod = () => receiver({ salt: 4137, body: '#2b3035', cap: '#b9581a', bare: '#a39a8c', panel: '#2d3237', ink: '#d9d3c2', label: '#c4611d', print: '#141618', tracer: '#c4611d', name: 'FOX-80', kind: 'FERRITE ROD' }, (k, make) => {
   const orange = surface(0xb9581a, 0.62);
   k.part(rounded(0.06, 0.046, 0.18, 0.004, SKIN), skin(0.58), 0, 0.023, 0);
   for (const z of [-0.0875, 0.0875]) k.part(rounded(0.066, 0.052, 0.021, 0.0055, { right: SKIN.cap, left: SKIN.cap, top: SKIN.cap, rear: SKIN.cap, front: SKIN.cap }), skin(0.66), 0, 0.023, z);
@@ -360,7 +362,7 @@ const rod = receiver({ salt: 4137, body: '#2b3035', cap: '#b9581a', bare: '#a39a
 });
 
 // ── the loop receiver: a hammered-blue box with bright end plates and the loop standing in a foot on top ──
-const loop = receiver({ salt: 7213, body: '#27568c', cap: '#b9bdc1', bare: '#9da3a8', panel: '#bfc3c6', ink: '#1b3a66', label: '#c9ccce', print: '#1b3a66', tracer: '#3a74b8', name: 'LOOP-80', kind: 'SHIELDED LOOP', hammered: true }, (k, make) => {
+const loop = () => receiver({ salt: 7213, body: '#27568c', cap: '#b9bdc1', bare: '#9da3a8', panel: '#bfc3c6', ink: '#1b3a66', label: '#c9ccce', print: '#1b3a66', tracer: '#3a74b8', name: 'LOOP-80', kind: 'SHIELDED LOOP', hammered: true }, (k, make) => {
   const R = 0.1, LOOP_Z = -0.014, cy = 0.058 + R, alloy = surface(0xaeb3b8, 0.38, 1);
   k.part(rounded(0.052, 0.04, 0.16, 0.0032, SKIN), skin(0.44, 0.3), 0, 0.02, 0);
   for (const z of [-0.081, 0.081]) k.part(rounded(0.0555, 0.0435, 0.005, 0.0018, { rear: SKIN.cap, front: SKIN.cap }), skin(0.42, 0.85), 0, 0.02, z);
@@ -383,7 +385,36 @@ const loop = receiver({ salt: 7213, body: '#27568c', cap: '#b9bdc1', bare: '#9da
     shades: { box: [0, 0.02, 0, 0.0245, 0.0185, 0.081], rod: [9, -9, 0], ring: [cy, LOOP_Z, R, 0.0062] } };
 });
 
-const models = { rod, loop };
+// ── the 2 m receiver: an olive box under an alloy boom, with a reflector, a driven element and a director of yellow
+// steel tape across it. In life they are a metre wide and the boom is 0.7 m long: here just over half of that, or they would fence
+// the view off. Its middle (0, 0, 0) is under the middle of the boom, so that the boom can be the `rod` that throws a shadow. ──
+const beam = () => receiver({ salt: 2411, body: '#46503a', cap: '#2a2d2c', bare: '#a7a392', panel: '#2b2f2b', ink: '#ddd8c4', label: '#d2b53a', print: '#17190f', tracer: '#d2b53a', name: 'BEAM-2', kind: '3 ELEMENTS',
+  band: '2 m  144.5 MHz', range: '144.5 – 144.9 MHz', dial: ['ATT', '80', '0', -1], sense: false }, (k, make) => {
+  const alloy = surface(0xaeb3b8, 0.38, 1), tape = surface(0xe0b92a, 0.45), TIP = 0.55, BACK = 0.15, BOOM = 0.062;
+  k.part(rounded(0.056, 0.042, 0.15, 0.0045, SKIN), skin(0.6), 0, 0.021, BACK);
+  for (const z of [-0.073, 0.073]) k.part(rounded(0.061, 0.047, 0.014, 0.0045, { rear: SKIN.cap, front: SKIN.cap, right: SKIN.cap, left: SKIN.cap, top: SKIN.cap }), skin(0.68), 0, 0.021, BACK + z);
+  const moving = rearPanel(k, make, 0, 0.021, BACK + 0.0808, 0.92, BACK);
+  // the boom on two clamps, with a stopper at each end
+  k.part(cyl(0.0075, 0.0075, 0.47, 18), alloy, 0, BOOM, 0, HALF);
+  for (const z of [-0.236, 0.236]) k.part(cyl(0.0084, 0.0084, 0.01, 18), rubber, 0, BOOM, z, HALF);
+  for (const z of [0.1, 0.2]) { k.part(rounded(0.024, 0.022, 0.014, 0.003, {}, 2), rubber, 0, 0.053, z); for (const x of [-0.008, 0.008]) k.part(cyl(0.0019, 0.0021, 0.002, 10), chrome, x, 0.0648, z); }
+  // the elements: tape in two halves, each hanging a little towards its end, its face tipped up to you, in a block on the boom
+  for (const [z, half, split] of [[0.055, 0.27, 0], [-0.075, 0.255, 0.004], [-0.222, 0.235, 0]]) {
+    k.part(rounded(0.05, 0.011, 0.02, 0.003, {}, 2), rubber, 0, BOOM + 0.01, z);
+    for (const side of [-1, 1]) {
+      const long = half - split, drop = -side * 0.035;
+      k.part(plain(new THREE.BoxGeometry(long, 0.0012, 0.0135).rotateX(TIP)), tape, side * (split + long / 2), BOOM + 0.0175 - long / 2 * 0.035, z, 0, 0, drop);
+      k.part(rounded(0.012, 0.0034, 0.0155, 0.0014, {}, 1).rotateX(TIP), red, side * (half - 0.004), BOOM + 0.0175 - long * 0.035, z, 0, 0, drop);
+      k.part(cyl(0.0022, 0.0024, 0.0016, 10), chrome, side * 0.017, BOOM + 0.0178, z);
+    }
+  }
+  // the feed line from the driven element back along the boom to the box
+  k.part(cyl(0.0021, 0.0021, 0.17, 8), dark, 0.0085, BOOM - 0.0025, 0.008, HALF);
+  return { ...moving, strap: grip(k, 0, 0.003, BACK + 0.005, alloy), home: [-0.3, -0.225, -0.74],
+    shades: { box: [0, 0.021, BACK, 0.0265, 0.0195, 0.073], rod: [BOOM, 0.0073, 0.235], ring: [0, 9, 0, -9] } };
+});
+
+const models = VHF ? { beam: beam() } : { rod: rod(), loop: loop() };
 holder.add(turn);
 camera.add(holder);
 
@@ -398,7 +429,7 @@ const spring = (stiff, soft) => ({ x: 0, v: 0, step(target, dt) {
   const n = Math.ceil(dt * 60 - 0.01), h = dt / n;           // a slow frame in small steps, or a stiff spring would run away
   for (let i = 0; i < n; i++) { this.v += ((target - this.x) * stiff * stiff - this.v * 2 * soft * stiff) * h; this.x += this.v * h; }
 } });
-const yawLag = spring(17, 1), pitchLag = spring(17, 1), heave = spring(13, 0.6), swing = spring(7, 0.22), bat = { rod: -0.5, loop: -0.5 };
+const yawLag = spring(17, 1), pitchLag = spring(17, 1), heave = spring(13, 0.6), swing = spring(7, 0.22), bat = { rod: -0.5, loop: -0.5, beam: -0.5 };
 let was = null, foot = 1, stepped = 0, wading = 0;
 const stride = { up: 0, side: 0 };
 export function moveReceiver(dt) {
@@ -430,7 +461,7 @@ export function moveReceiver(dt) {
 // Each frame: which receiver is out, its turn, where the arm holds it, the gain pointer, the fox /
 // finish switch with its lamp, the sense buttons, and the light.
 export function poseReceiver() {
-  const name = S.rx in models ? S.rx : 'rod', m = models[name];
+  const name = VHF ? 'beam' : S.rx in models ? S.rx : 'rod', m = models[name];
   for (const other of Object.values(models)) other.group.visible = other === m;
   turn.rotation.y = S.rxAngle;
   const breath = Math.sin(S.breathPhase * 6.283) * (0.0005 + 0.002 * S.breath);
@@ -440,8 +471,10 @@ export function poseReceiver() {
   m.knob.rotation.z = SWEEP - 2 * SWEEP * (S.gainDb - CFG.gainMin) / (CFG.gainMax - CFG.gainMin);
   m.toggle.rotation.y = bat[name];
   lampMat.color.copy(S.channel === 'beacon' ? FINISH_LAMP : FOX_LAMP);
-  m.buttonL.position.y = m.buttonY - (S.senseDir === 1 ? 0.003 : 0);
-  m.buttonR.position.y = m.buttonY - (S.senseDir === -1 ? 0.003 : 0);
+  if (m.buttonL) {
+    m.buttonL.position.y = m.buttonY - (S.senseDir === 1 ? 0.003 : 0);
+    m.buttonR.position.y = m.buttonY - (S.senseDir === -1 ? 0.003 : 0);
+  }
   const { box: [bx, by, bz, hx, hy, hz], rod: bar, ring } = m.shades;
   own.uBoxAt.value.set(bx, by, bz); own.uBoxHalf.value.set(hx, hy, hz); own.uRod.value.set(...bar); own.uRing.value.set(...ring);
   shadeHere();

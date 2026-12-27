@@ -8,12 +8,13 @@
 // of symbols are in units, `u` pixels each: a 1024th of the big map's width, so a line keeps its
 // weight whatever the size of the map, and about twice that on the small map in the corner.
 
-import { CFG, HALF, COURSE_COLOR, FOX_COLORS, PENCIL, lap } from './config.js';
+import { CFG, HALF, COURSE_COLOR, FOX_COLORS, PENCIL, VHF, lap } from './config.js';
 import {
   GH, GN1, GRID, EXT, vegClass, marshAt, fernNoise, trails, TRAIL_TYPES, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors, crossings, pools,
 } from './world.js';
 import { S, player, bearings } from './state.js';
 import { GAP } from './run.js';
+import { activeFox, pathsHere } from './receiver.js';
 import { restOf } from './quickest.js';
 
 export const mapEl = document.getElementById('map');
@@ -475,13 +476,39 @@ export function paintSymbols(canvases) {
   }
 }
 
+// Test mode on 2 m: the ways by which the fox on air reaches you (twoMetres.js), as `paths`. A ray from you towards each direction it comes from:
+// in the fox's colour the direct one, which ends at the fox, and white a reflection, with a dot on the slope that throws it back (the ray
+// goes on past one close to you, or you would hide it) and a thin broken line from there to the fox. Orange is what stands close by: an edge of a wood, a building, a fence. The stronger, the wider and the fuller; one 20 dB under the strongest is hardly there.
+const COLOR = { reflection: '#fff', near: '#ffa630' }, FAINTEST = 20;
+function drawPaths(c, v, paths, source, color) {
+  const { u, k } = v, X = x => v.cx + x * k, Y = z => v.cy + z * k, most = Math.max(...paths.map(p => p.power));
+  c.save(); inPixels(c); c.lineCap = 'round';
+  for (const p of [...paths].sort((a, b) => a.power - b.power)) {
+    const share = 1 + 10 * Math.log10(p.power / most) / FAINTEST;
+    if (share <= 0) continue;
+    const wide = (1.2 + 6 * share) * u, line = (ax, az, bx, bz) => { c.beginPath(); c.moveTo(X(ax), Y(az)); c.lineTo(X(bx), Y(bz)); };
+    c.globalAlpha = 0.55 + 0.45 * share;
+    const on = p.kind === 'direct' ? 1 : Math.max(1, 90 * u / k / Math.hypot(p.x - player.x, p.z - player.z));
+    line(player.x, player.z, player.x + (p.x - player.x) * on, player.z + (p.z - player.z) * on);
+    c.strokeStyle = '#1c1c1c'; c.lineWidth = wide + 2.4 * u; c.stroke();
+    c.strokeStyle = COLOR[p.kind] ?? color; c.lineWidth = wide; c.stroke();
+    if (p.kind === 'direct') continue;
+    c.beginPath(); c.arc(X(p.x), Y(p.z), 8 * u, 0, 7); c.fillStyle = COLOR[p.kind]; c.fill(); c.strokeStyle = '#1c1c1c'; c.lineWidth = 2 * u; c.stroke();
+    if (p.kind === 'near') continue;
+    line(p.x, p.z, source.x, source.z); c.setLineDash([5 * u, 6 * u]); c.lineWidth = 1.6 * u; c.stroke(); c.setLineDash([]);
+  }
+  c.restore();
+}
+
 // ───────────────────────── Drawing it ─────────────────────────
 // The map is drawn again only when something on it has changed. Whatever drawMap() shows has to be
 // in mapShows() as well, or the map will not follow it. A bearing, a placing and a ghost are each a
 // new object every time; a bearing's colour can change later, and any of them can go.
-const mapShows = v => [v.size, v.small, S.placing, S.ghost, S.mode, S.test, S.test && quickest, foxes.filter(f => f.found).length, ...bearings.flatMap(b => [b, b.color])];
+const mapShows = v => [v.size, v.small, S.placing, S.ghost, S.mode, S.test, S.test && quickest, S.test && VHF && pathsKey(), foxes.filter(f => f.found).length, ...bearings.flatMap(b => [b, b.color])];
 let quickest = null;                   // the quickest way from here, for test mode: null until menu.js has found one. It is drawn from where you are, so it moves with you
 export function setQuickest(way) { quickest = way; }
+const onAir = () => S.channel === 'beacon' ? beacon : foxes[activeFox().index];
+const pathsKey = () => `${Math.round(player.x)}/${Math.round(player.z)}/${S.channel === 'beacon' || activeFox().index}`;      // for Simulation, where the map does not follow you
 let shown = null, at = null;           // what is on the canvas now, and where it has you
 const SEEN = 0.25;                     // you have moved enough to see when the arrow, or its tip as it turns, has gone this far, in pixels
 function mapChanged(v) {
@@ -529,6 +556,7 @@ export function drawMap() {
   // Arcade assists: found foxes and your own position. Test mode shows every fox, in either
   // mode: the ones still to find with a broken circle, and each with its code. (The quickest way it shows lies under all this.)
   if (arcade || S.test) foxes.forEach((f, i) => { if (f.found || S.test) drawFox(mctx, v, f, S.test ? `${i + 1} ${f.code}` : String(i + 1), f.found); });
+  if (S.test && VHF) drawPaths(mctx, v, pathsHere(), onAir(), S.channel === 'beacon' ? COURSE_COLOR : onAir().color);
   if (arcade) drawYou(mctx, v, player);
   mctx.restore();
 }

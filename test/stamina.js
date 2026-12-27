@@ -43,7 +43,7 @@ async function bench() {
   globalThis.location = { search: '?seed=1&course=classic&mute=1' };
   globalThis.localStorage = { getItem: () => null, setItem() {} };
   const land = globalThis.benchLand = { high: () => 0, on: '' };
-  const text = `const l = globalThis.benchLand, no = () => null; export const start = { x: 0, z: 0 }, startHeading = 0, foxes = [], beacon = {}, obstacles = [], blocks = [], groundAt = (x, z) => l.high(x),
+  const text = `const l = globalThis.benchLand, no = () => null; export const start = { x: 0, z: 0 }, startHeading = 0, foxes = [], beacon = {}, cabins = [], outbuildings = [], fenceLines = [], obstacles = [], blocks = [], groundAt = (x, z) => l.high(x),
     vegClass = () => l.on === 'grass' ? 0 : l.on === 'thicket' ? 2 : 1, trailTypeAt = () => l.on === 'road' ? { half: 1.8, speed: 1.25 } : l.on === 'path' ? { half: 0.8, speed: 1.15 } : l.on === 'small path' ? { half: 0.38, speed: 1.07 } : null,
     marshAt = () => l.on === 'marsh', fernAt = () => l.on === 'fern', waterAt = () => l.on === 'ford', poolAt = () => l.on === 'pool', fenceDist = () => 99, eachTreeNear = no;`;
   nodeModule.registerHooks({ resolve: (name, context, next) => /\/world\.js$/.test(name) ? { url: 'data:text/javascript,' + encodeURIComponent(text), shortCircuit: true } : next(name, context) });

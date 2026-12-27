@@ -2,14 +2,14 @@
 // to play, keys, map symbols, settings). The markup and its style are in index.html;
 // #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
 
-import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, LESSON, isHome, seed, formatName, query, stored, keep, keepReceiver, keepTest } from './config.js';
+import { CFG, FORMAT, FORMATS, FOX_CODES, FOX_COLORS, MUTED, LESSON, isHome, seed, formatName, BANDS, bandName, query, stored, keep, keepReceiver, keepPitch, keepTest } from './config.js';
 import * as world from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
 import { saved, GAP } from './run.js';
 import { moveBody, surfaceAt } from './body.js';
 import { quickestWay, restOf, inSlices } from './quickest.js';
-import { $, fmt, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
+import { $, fmt, showToast, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
 import { paintSymbols, contourStep, drawRoute, setQuickest } from './map.js';
 
@@ -17,8 +17,8 @@ const { course } = world;
 const overlay = $('overlay'), all = selector => overlay.querySelectorAll(selector);
 const other = s => location.href = location.pathname + s;          // another course is another page
 
-// ── the best run on this course, for each mode ──
-const bestKey = mode => `${formatName}:${seed}:${mode}`;
+// ── the best run on this course and band, for each mode ──
+const bestKey = mode => `${formatName}:${seed}:${mode}${bandName === '80m' ? '' : ':' + bandName}`;       // 80 m has the keys it had before there was another band
 export const readBest = mode => { try { return JSON.parse(stored(bestKey(mode))); } catch { return null; } };
 export const keepBest = (mode, run) => keep(bestKey(mode), JSON.stringify(run));
 
@@ -54,11 +54,11 @@ function sayWaiting() {
   $('waiting').hidden = !elsewhere;
   if (!elsewhere) return;
   const n = run.punches.length;
-  $('waitingSays').textContent = `A run is waiting on course ${run.seed} (${FORMATS[run.format].label}): ${fmt(run.time)} run, ${n || 'no'} ${n === 1 ? 'fox' : 'foxes'} found. Starting here ends that run.`;
+  $('waitingSays').textContent = `A run is waiting on course ${run.seed} (${FORMATS[run.format].label}, ${BANDS[run.band ?? '80m']}): ${fmt(run.time)} run, ${n || 'no'} ${n === 1 ? 'fox' : 'foxes'} found. Starting here ends that run.`;
 }
 $('waiting').querySelector('button').addEventListener('click', () => {
   const run = saved();                   // it may have ended in another tab since
-  if (run) other(query(run.seed, run.mode, run.format)); else sayWaiting();
+  if (run) other(query(run.seed, run.mode, run.format, run.band ?? '80m')); else sayWaiting();
 });
 addEventListener('pageshow', sayWaiting);        // after "back" the browser may show the page as it was left
 
@@ -77,11 +77,13 @@ function sayRun() {
 }
 
 choice('formats', () => formatName, name => takeCourse(name));
+choice('bands', () => bandName, name => takeCourse(undefined, name));
+document.body.classList.add(bandName === '2m' ? 'on2' : 'on80');         // what belongs to the other band is hidden (.only2, .only80)
 $('slotLabel').textContent = CFG.slotSeconds;
 
 const HEADING = {
   menu: () => LESSON ? ['First lesson', 'Find one fox, step by step'] : ['Fox Hunt', 'Find five hidden transmitters by ear and map'],
-  paused: () => ['Paused', LESSON ? $('lessonStep').textContent || 'First lesson' : `${S.punches.length} of ${CFG.foxCount} foxes found · ${fmt(Math.max(0, clock() - S.raceStart))} of ${course.limitMin}:00\n${FORMAT.label} · course ${seed}`],
+  paused: () => ['Paused', LESSON ? $('lessonStep').textContent || 'First lesson' : `${S.punches.length} of ${CFG.foxCount} foxes found · ${fmt(Math.max(0, clock() - S.raceStart))} of ${course.limitMin}:00\n${FORMAT.label} · ${BANDS[bandName]} · course ${seed}`],
   finished: LESSON ? () => ['Lesson done', 'You found a fox and the finish'] : null,      // of a race, showResult() writes it
 };
 export function showScreen(name) {
@@ -112,16 +114,16 @@ export function hideMenus() {
 const chip = i => `<span class="chip" style="--fox:${FOX_COLORS[i]}">${i + 1}</span>`;
 // `run`: { found, time, over, mode (what it counts as), was (the best before it, or null), better }
 export function showResult({ found, time, over, mode, was, better }) {
-  const named = mode === 'sim' ? 'Simulation' : 'Arcade';
+  const named = mode === 'sim' ? 'Simulation' : 'Arcade', onBand = bandName === '80m' ? '' : ` on ${BANDS[bandName]}`;
   $('title').textContent = over ? 'Over the time limit' : found === CFG.foxCount ? 'All foxes found' : 'Finished';
-  $('sub').textContent = `${FORMAT.label} · ${named}${S.tested ? ' · test run' : ''} · course ${seed}`;
+  $('sub').textContent = `${FORMAT.label} · ${BANDS[bandName]} · ${named}${S.tested ? ' · test run' : ''} · course ${seed}`;
   $('result').innerHTML = `<div><b>${found}<small> / ${CFG.foxCount}</small></b><span class="quiet">foxes found</span></div>`
     + ` <div><b>${fmt(time)}</b><span class="quiet">of ${course.limitMin}:00</span></div>`;
   $('overrun').textContent = over ? 'A run over the time limit does not count.' : '';
   $('counted').textContent = mode === S.mode ? '' : 'Part of this run was in Arcade, so it counts as Arcade.';
-  $('best').textContent = over ? '' : S.tested ? 'Test mode was on during this run, so it does not count.' : !was ? `This is your first ${named} result on this course.`
-    : better ? `New ${named} best on this course. It was ${was.found} of ${CFG.foxCount} in ${fmt(was.time)}.`
-    : `Your ${named} best on this course: ${was.found} of ${CFG.foxCount} in ${fmt(was.time)}.`;
+  $('best').textContent = over ? '' : S.tested ? 'Test mode was on during this run, so it does not count.' : !was ? `This is your first ${named} result on this course${onBand}.`
+    : better ? `New ${named} best on this course${onBand}. It was ${was.found} of ${CFG.foxCount} in ${fmt(was.time)}.`
+    : `Your ${named} best on this course${onBand}: ${was.found} of ${CFG.foxCount} in ${fmt(was.time)}.`;
   let before = 0;
   const leg = t => { const l = t - before; before = t; return `+${fmt(l)}`; };
   const rows = S.punches.map(({ code, t }) => `<tr><td>${chip(FOX_CODES.indexOf(code))}</td><td>${code}</td><td class="quiet">${leg(t)}</td><td>${fmt(t)}</td></tr>`);
@@ -239,28 +241,28 @@ function resetCourse() { seedField.value = seed; $('courseGo').hidden = true; sa
 resetCourse();
 // Drawing the page anew after "back", the browser may put an old number in the field.
 addEventListener('pageshow', resetCourse);
-// What the field asks for: a number and a format, and a mode if a link names one; null if it makes no sense.
+// What the field asks for: a number, a format and a band, and a mode if a link names one; null if it makes no sense.
 function typedCourse() {
   const typed = seedField.value.trim(), inLink = typed.match(/[?&]seed=(\d+)/), number = inLink?.[1] ?? typed.match(/^#?\s*(\d+)$/)?.[1];
   if (!number || Number(number) > 0xffffffff) return null;
   const part = (name, values) => { const v = typed.match(new RegExp(`[?&]${name}=(\\w+)`))?.[1]; return inLink && values.includes(v) ? v : undefined; };
-  return { number: Number(number), format: part('course', ['sprint', 'classic']) ?? formatName, mode: part('mode', ['arcade', 'sim']) };
+  return { number: Number(number), format: part('course', ['sprint', 'classic']) ?? formatName, band: inLink ? part('band', ['80m', '2m']) ?? '80m' : bandName, mode: part('mode', ['arcade', 'sim']) };
 }
 // Says whether the course asked for is the one that is loaded. If it is another, that one's page is opened.
-export function takeCourse(format) {
+export function takeCourse(format, band) {
   const want = typedCourse();
   if (!want) { sayCourse('Type a course number up to 4294967295, or paste a link to a course.'); seedField.focus(); return false; }
-  format ??= want.format;
-  if (want.number === seed && format === formatName) { resetCourse(); return true; }
-  other(query(want.number, chosen, format));
+  format ??= want.format; band ??= want.band;
+  if (want.number === seed && format === formatName && band === bandName) { resetCourse(); return true; }
+  other(query(want.number, chosen, format, band));
   return false;
 }
 seedField.addEventListener('focus', () => seedField.select());
 seedField.addEventListener('input', () => {
-  const want = typedCourse(), same = want?.number === seed && want.format === formatName;
+  const want = typedCourse(), same = want?.number === seed && want.format === formatName && want.band === bandName;
   $('courseGo').hidden = same;
   sayCourse();
-  if (!same) says.textContent = want ? `Not loaded yet: Start or Go opens course ${want.number}${want.format === formatName ? '' : `, ${FORMATS[want.format].label}`}.` : 'Type a course number, or paste a link to a course.';
+  if (!same) says.textContent = want ? `Not loaded yet: Start or Go opens course ${want.number}${want.format === formatName ? '' : `, ${FORMATS[want.format].label}`}${want.band === bandName ? '' : `, on ${BANDS[want.band]}`}.` : 'Type a course number, or paste a link to a course.';
   if (want?.mode && want.mode !== chosen) $('modes').querySelector(`[data-value=${want.mode}]`).click();      // a link's mode is chosen where you can see it
 });
 $('courseForm').addEventListener('submit', e => { e.preventDefault(); takeCourse(); });
@@ -332,6 +334,8 @@ mouse.addEventListener('input', () => { CFG.mouseScale = 2 ** mouse.value; keep(
 export function setReceiver(rx) { S.rx = rx; keepReceiver(rx); showReceiver(); }
 const showReceiver = choice('setReceiver', () => S.rx, setReceiver);
 keepReceiver(S.rx);
+export function setPitch(on) { S.pitch = on; keepPitch(on); showPitch(); if (S.state === 'running') showToast(`Pitch tone ${on ? 'on: the higher, the stronger' : 'off'}`, true); }
+const showPitch = choice('setPitch', () => S.pitch ? 'on' : 'off', v => setPitch(v === 'on'));
 
 const showKeysSetting = choice('setKeys', () => keysAtStart() ? 'on' : 'off', v => setKeysAtStart(v === 'on'));
 

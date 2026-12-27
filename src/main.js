@@ -1,23 +1,25 @@
 // Entry point: input, the race flow (start, pause, finish) and the frame loop.
 
-import { CFG, FOX_COLORS, COURSE_COLOR, PENCIL, LESSON, HOME, seed, formatName, query } from './config.js';
+import { CFG, FOX_COLORS, COURSE_COLOR, PENCIL, LESSON, HOME, seed, formatName, bandName, VHF, query } from './config.js';
 import * as world from './world.js';
 import * as plants from './gfx/plants.js';
 import { FINISH } from './gfx/finish.js';
 import { quality } from './gfx/quality.js';
 import { S, player, keys, bearings } from './state.js';
-import { activeFox, receiverLevel, clock } from './receiver.js';
+import { activeFox, receiverLevel, clock, pathsHere } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
 import { canvas, resize, render, renderStats, reportShaders, arrange, firstShaders, countReady, cardDone, drawReady, stage, life } from './scene.js';
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
 import * as menu from './menu.js';
-import { showScreen, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
+import { showScreen, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setPitch, setTest, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
 import * as run from './run.js';
 import { teach, stepNumber } from './lesson.js';
+import { prepare } from './twoMetres.js';
+import { inSlices } from './quickest.js';
 import { countVisit, track } from './analytics.js';
 
 const { foxes, finish, course } = world;
@@ -95,6 +97,7 @@ addEventListener('keydown', e => {
     // the receiver and the map, which are only on the screen during a race
     case 'KeyQ': if (running) setGain(-CFG.gainStep); break;
     case 'KeyE': if (running) setGain(CFG.gainStep); break;
+    case 'KeyF': if (running && VHF) setPitch(!S.pitch); break;      // on 80 m it is held: a sense button (update)
     case 'KeyB':                                   // while a line is being placed it is that line's B
       if (S.placing && !S.placing.rubs) nameLine(COURSE_COLOR); else if (running) S.channel = S.channel === 'foxes' ? 'beacon' : 'foxes';
       break;
@@ -119,7 +122,9 @@ addEventListener('keydown', e => {
       if (running && !S.test && !S.tested && !sure('KeyX')) break;
       if (running || ['menu', 'paused'].includes(screen()) || !$('settings').hidden) setTest(!S.test);
       break;
-    case 'KeyV': setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Receiver: ferrite rod' : 'Receiver: loop'); break;
+    case 'KeyV':                                   // on 2 m there is one receiver to carry
+      if (VHF) break;
+      setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? 'Receiver: ferrite rod' : 'Receiver: loop'); break;
   }
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -146,7 +151,7 @@ canvas.addEventListener('mousedown', e => {
   if (S.state !== 'running') return;
   if (S.placing) { endPlacing(true); return; }
   if (document.pointerLockElement !== canvas) { lockPointer(); return; }
-  if (e.button === 0) mouseSenseL = true;
+  if (e.button === 0) { mouseSenseL = true; if (VHF) setPitch(!S.pitch); }
   if (e.button === 1) { e.preventDefault(); plotBearing(); }
   if (e.button === 2) mouseSenseR = true;
 });
@@ -232,7 +237,7 @@ function begin(m, takeMouse = true) {
     S.raceStart = S.audio.t0 - ran;
   }
   S.audio.ctx.resume();
-  if (S.state === 'menu') track(LESSON ? 'lesson-start' : 'run-start', LESSON ? undefined : { mode: m, format: formatName });
+  if (S.state === 'menu') track(LESSON ? 'lesson-start' : 'run-start', LESSON ? undefined : { mode: m, format: formatName, band: bandName });
   S.state = 'running'; S.left = false;
   // What a run counts as goes by what was on while it was run. Whatever was only tried in a menu costs nothing.
   if (m === 'arcade') S.assisted = true;
@@ -267,7 +272,7 @@ function finishRace() {
   // not count. With nobody else on the course yet, the result to beat is your own best on it.
   const was = readBest(mode), better = !over && !S.tested && (!was || found > was.found || (found === was.found && time < was.time));
   if (better) keepBest(mode, { found, time });
-  if (!S.tested) track('run-finish', { mode, format: formatName, found, minutes: Math.round(time / 60), over });
+  if (!S.tested) track('run-finish', { mode, format: formatName, band: bandName, found, minutes: Math.round(time / 60), over });
   showResult({ found, time, over, mode, was, better });
   showScreen('finished');
 }
@@ -340,7 +345,7 @@ const onClick = (selector, fn) => { for (const b of document.querySelectorAll(se
 onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) begin(chosenMode()); });     // the mouse and the sound may only be taken inside the click
 onClick('[data-new]', e => { if (sureClick(e.currentTarget)) newCourse(); });
 onClick('[data-lesson]', openLesson);
-onClick('[data-first-run]', () => { location.href = location.pathname + query((Math.random() * 1e9) >>> 0, 'arcade', 'sprint'); });
+onClick('[data-first-run]', () => { location.href = location.pathname + query((Math.random() * 1e9) >>> 0, 'arcade', 'sprint', '80m'); });
 onClick('[data-home]', () => { if (S.state === 'paused') track('lesson-left', { step: stepNumber() }); location.href = location.pathname + HOME; });
 onClick('[data-again]', e => { if (!sureClick(e.currentTarget)) return; endRun(); location.href = location.pathname + query(seed, chosenMode()); });
 onClick('#modes button', () => { if (S.state === 'menu') setMode(chosenMode()); });
@@ -381,7 +386,8 @@ function update(dt) {
   // Two sense buttons. Each switches the whip in and turns the receiver a quarter turn: the left
   // one turns it left, so the loud side (red arrow) faces where you look; the right one turns it
   // right, so the loud side faces behind you. Releasing swings the rod back to forward.
-  S.senseDir = (mouseSenseL || keys.has('KeyF')) ? 1 : (mouseSenseR || keys.has('KeyG')) ? -1 : 0;
+  // The beam of 2 m has none, and always points where you look.
+  S.senseDir = VHF ? 0 : (mouseSenseL || keys.has('KeyF')) ? 1 : (mouseSenseR || keys.has('KeyG')) ? -1 : 0;
   S.sense = S.senseDir !== 0;
   S.rxAngle += (S.senseDir * Math.PI / 2 - S.rxAngle) * Math.min(1, dt * 11);
   moveReceiver(dt);                                // the model in the picture, not the antenna
@@ -443,13 +449,15 @@ function whenBuilt() {
   setTimeout(ready, 1500);
 }
 // The loading screen goes when the graphics card is through with the first picture, not when it has been handed over.
-function whenDrawn() { if (cardDone()) { onScreen = true; lap('first frame: on the screen'); ready(); } else setTimeout(whenDrawn, 5); }
+function whenDrawn() { if (cardDone()) { onScreen = true; lap('first frame: on the screen'); ready(); findSlopes(); } else setTimeout(whenDrawn, 5); }
+// On 2 m the hillsides that reflect each fox are looked for once the first picture is up, a little between one and the next. Whoever needs one sooner finds it at once.
+function findSlopes() { if (VHF) inSlices(prepare()).then(() => lap('2 m: reflecting slopes found')); }
 
 // The start screen, or the pause screen of a run taken up again, comes up with the first picture. A page nobody is looking at has no frames, so there it does not wait for one.
 function ready() { if (['menu', 'paused'].includes(S.state) && screen() === 'loading') showScreen(S.state); }
 
 // Debug handle for the console and automated checks.
-window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, quality, get quickest() { return menu.quickest; }, get ahead() { return menu.ahead; }, run: { save: run.save, saved: run.saved, clear: run.clear }, receiverLevel, activeFox, surfaceAt, drawCompass, drawMap };
+window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, quality, get quickest() { return menu.quickest; }, get ahead() { return menu.ahead; }, run: { save: run.save, saved: run.saved, clear: run.clear }, receiverLevel, activeFox, paths: pathsHere, surfaceAt, drawCompass, drawMap };
 
 import { lap, laps } from './config.js';
 lap('start');

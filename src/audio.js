@@ -1,7 +1,7 @@
 // All sound, synthesised with WebAudio: the receiver (keyed Morse tone plus hiss) and the world
 // around you (footsteps per surface, wind, birds, breathing).
 
-import { CFG, FOX_CODES, MORSE, MUTED, mulberry32, noise, seed } from './config.js';
+import { CFG, FOX_CODES, MORSE, MUTED, VHF, mulberry32, noise, seed } from './config.js';
 import { S } from './state.js';
 import { activeFox } from './receiver.js';
 
@@ -14,6 +14,12 @@ function pitches() {
   return off.map(v => CFG.toneHz * (1 + v * CFG.toneSpread));
 }
 
+// One period of the tone, `a` in radians, never over 1. On 80 m it is a pure sine. A small AM set for 2 m adds a little second harmonic,
+// in the phase in which a detector's bend makes it (one side of the wave taller), and a little third, which flattens both sides.
+const bent = a => Math.sin(a) - CFG.vhf.harmonics[0] * Math.cos(2 * a) + CFG.vhf.harmonics[1] * Math.sin(3 * a);
+const peak = VHF ? Math.max(...Array.from({ length: 720 }, (_, i) => Math.abs(bent(i * Math.PI / 360)))) : 1;
+const wave = VHF ? a => bent(a) / peak : Math.sin;
+
 // `ran`: seconds the run has gone on already, if it was taken up again after a refresh.
 export function initAudio(ran = 0) {
   const ctx = new AudioContext();
@@ -22,7 +28,7 @@ export function initAudio(ran = 0) {
     const w = 2 * Math.PI * hz / sr, i0 = Math.floor(t * sr), i1 = Math.min(data.length, Math.floor((t + len) * sr));
     for (let i = i0; i < i1; i++) {
       const tt = i / sr - t;
-      data[i] = Math.sin(w * i) * Math.min(1, tt / ramp, (len - tt) / ramp);
+      data[i] = wave(w * i) * Math.min(1, tt / ramp, (len - tt) / ramp);
     }
   };
   // One call sign, keyed once. Returns the buffer's length in Morse units, word gap included.
@@ -70,7 +76,7 @@ export function initAudio(ran = 0) {
   };
   const foxGains = foxBufs.map(() => mkGain(rxBus)), beaconGain = mkGain(rxBus), noiseGain = mkGain(rxBus);
   const windGain = mkGain(worldBus), breathGain = mkGain(worldBus);
-  const hissBp = filter('bandpass', CFG.toneHz, 1.6, noiseGain);
+  const hissBp = filter('bandpass', ...(VHF ? CFG.vhf.hissBand : [CFG.toneHz, 1.6]), noiseGain);
   const windLp = filter('lowpass', 350, 0.5, windGain);
   const breathBp = filter('bandpass', 1200, 1.1, breathGain);
   const t0 = ctx.currentTime + 0.05;
@@ -81,7 +87,10 @@ export function initAudio(ran = 0) {
   }
   const keyAhead = CFG.longTone ? slotKeyer(ctx, t0, ran, foxGains, foxBufs.map((calls, i) => ({ long: longBufs[i], calls, first: calls.duration - sending(FOX_CODES[i]) - LEAD, tail: LEAD }))) : null;
   keyAhead?.();
-  return { ctx, master, rxBus, worldBus, foxGains, beaconGain, noiseGain, windGain, windLp, breathGain, breathBp, noiseBuf, t0, keyAhead };
+  // The pitch tone of 2 m: a plain tone that goes up with the strength of the carrier, whatever its keying.
+  let pitch = null;
+  if (VHF) { const o = ctx.createOscillator(); pitch = { o, gain: mkGain(rxBus) }; o.frequency.value = CFG.vhf.pitchHz[0]; o.connect(pitch.gain); o.start(t0); }
+  return { ctx, master, rxBus, pitch, worldBus, foxGains, beaconGain, noiseGain, windGain, windLp, breathGain, breathBp, noiseBuf, t0, keyAhead };
 }
 
 // The keying of a format with long tones. A slot is a long tone, the fox's loop of calls and a long tone, each started and
@@ -175,9 +184,16 @@ export function beep(freq, dur) {
 export function updateSound(rx, dt) {
   const a = S.audio, now = a.ctx.currentTime;
   const onAir = S.channel === 'foxes' ? activeFox().index : -1;
+  let loud = rx.level;
+  if (a.pitch) {
+    const { pitchHz: [low, high], pitchDb: [from, to], pitchLoud, pitchDuck } = CFG.vhf, up = (20 * Math.log10(Math.max(1e-6, rx.carrier)) - from) / (to - from);
+    if (S.pitch) loud *= pitchDuck;
+    a.pitch.o.frequency.setTargetAtTime(low * (high / low) ** Math.max(0, Math.min(1, up)), now, 0.03);
+    a.pitch.gain.gain.setTargetAtTime(S.pitch && up > 0 ? pitchLoud * Math.min(1, up * 10) : 0, now, 0.03);
+  }
   a.keyAhead?.();
-  a.foxGains.forEach((g, i) => g.gain.setTargetAtTime(i === onAir ? rx.level : 0, now, 0.02));
-  a.beaconGain.gain.setTargetAtTime(S.channel === 'beacon' ? rx.level : 0, now, 0.02);
+  a.foxGains.forEach((g, i) => g.gain.setTargetAtTime(i === onAir ? loud : 0, now, 0.02));
+  a.beaconGain.gain.setTargetAtTime(S.channel === 'beacon' ? loud : 0, now, 0.02);
   a.noiseGain.gain.setTargetAtTime(rx.noise, now, 0.05);
   // gusting wind, the odd bird
   a.windGain.gain.setTargetAtTime(0.10 + 0.14 * noise(now * 0.13, 3.3), now, 0.3);
