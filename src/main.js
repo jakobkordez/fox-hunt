@@ -214,6 +214,7 @@ function escape() {
 const racing = () => S.state === 'running' || S.state === 'paused';
 const screen = () => $('overlay').dataset.screen;                 // the menu that is up; during a race, the last one that was
 function setMode(m) {
+  if (LESSON) m = 'arcade';        // whatever asks for another
   if (S.placing) endPlacing(true);
   S.mode = m;
   if (m === 'arcade' && S.state === 'running') S.assisted = true;

@@ -7,10 +7,10 @@ import { streamEnds } from './streams.js';
 import { trailsOffGround } from './trails.js';
 
 // What src/config.js reads from the browser. It has to be there before the module is imported.
-globalThis.location = { search: `?seed=${workerData.seed}&course=${workerData.course}&mode=arcade&mute=1` };
+globalThis.location = { search: workerData.lesson ? '?lesson=1&mute=1' : `?seed=${workerData.seed}&course=${workerData.course}&mode=arcade&mute=1` };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
-const { FORMAT, HALF, rng } = await import('../src/config.js');
+const { CFG, FORMAT, HALF, rng } = await import('../src/config.js');
 const world = await import('../src/world.js');
 const next = rng();                                // first thing, before anything here could draw from it
 
@@ -88,7 +88,7 @@ const { foxes, start, finish, beacon, trailEdge, groundAt } = world;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const onMap = p => Math.abs(p.x) <= HALF && Math.abs(p.z) <= HALF;
 const rule = (name, ok, text) => { if (!ok) problems.push({ rule: name, text }); };
-rule('five foxes', foxes.length === 5, `${foxes.length} foxes`);
+rule('as many foxes as the format has', foxes.length === CFG.foxCount && (workerData.lesson ? foxes.length === 3 : foxes.length === 5), `${foxes.length} foxes`);
 rule('start on map', onMap(start), `start at ${place(start)}`);
 rule('finish on map', onMap(finish), `finish at ${place(finish)}`);
 foxes.forEach((f, i) => {

@@ -63,9 +63,9 @@ See README.md for the file map.
 - Keep numbers that depend on the seed out of shader text (use a uniform): a new course would
   otherwise have to compile its shaders again. The height of the valley floor travels as the fog's
   density for this reason; the real density is `HAZE_DENSITY` in `src/gfx/stage.js`.
-- `npm test` (Node, no browser, a few seconds) makes the world for five seeds in both formats and
+- `npm test` (Node, no browser, a few seconds) makes the world for five seeds in both formats, and the first lesson's course, and
   compares every piece of it (heights, ground, foxes, trails, trees, pools, the next `rng` value …)
-  with `test/snapshots.json`; it names each piece that moved, and checks some rules (five foxes, on
+  with `test/snapshots.json`; it names each piece that moved, and checks some rules (five foxes, three in the lesson, on
   the map, off the trails, apart; nothing in a pool, no trail through a wall, no NaN …). Run it after any change to `src/world.js` or `src/config.js`.
   A difference means seeds now give another course: that has to be intended. If it is, and only the
   pieces you meant to change are listed, `npm run test:update` rewrites the snapshot; commit it with
@@ -336,9 +336,11 @@ See README.md for the file map.
   The graphics card slows its clock when it has little to do, and waits for the processor: times then differ by a factor of two. Before each query draw
   some 18 ms of something fixed and heavy in the same context, time that too, and take only samples in which it took as long as ever: then runs agree within 1 or 2 %.
   If something else uses the card at the same time, whatever disturbs a sample adds to it: take 80 or more in turn, and compare the fastest tenth.
-- The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`: course 100 (`LESSON_SEED`; the reasons for it are beside it: choose anew when the land changes) in Arcade, and
-  one fox on air all the time (`S.onlyFox`, null in a real run) until it is found. Then the foxes take turns for one step, which asks for a
-  bearing on fox `next` (`pickNext()`); the cycle hangs on the audio clock, so move `S.raceStart` by whole slots to test it without waiting. Drive it like a run (`ardf.keys`, key events, `ardf.update`) and read
+- The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`, always on 80 m and in Arcade (`setMode()` lets nothing else through). Its course is `FORMATS.lesson`: 500 m across, three foxes, Classic's turns of a minute with
+  the long tones; no address and no button gives it to a race. `LESSON_SEED` has the reasons for it beside it: choose anew when the land or that format changes. `npm test` holds the course as the case `lesson`.
+  One fox is on air all the time (`S.onlyFox`, null in a real run), call after call, until it is found. Then `S.audio.takeTurns(LEFT)` puts it some `LEFT` seconds before the end of its turn, in step with the calls already running, and returns the
+  new `S.raceStart`: do not set that by hand, the sound would stay behind. The step after it asks for a bearing on fox `next` (`pickNext()`: the next one in turn), and goes on to the one after when a turn passes without a line, so that no wait is longer than a minute.
+  To test without waiting, put a clock of your own in place of the audio's (`Object.defineProperty(ardf.S.audio.ctx, 'currentTime', { get: () => t })`), hold `requestAnimationFrame`, and move `t` on by 1/60 with each `ardf.update(1 / 60)`. Drive it like a run (`ardf.keys`, key events, `ardf.update`) and read
   `#lessonStep`, `#lessonSays`, `#lessonCount`. It must leave `foxhunt:run` and the bests alone; `seed`, `mode` and `course` in its address are the course it goes
   back to. Mark what a menu shows only there `.inLesson`, only elsewhere `.notLesson`.
 - Each fox and the beacon has a pitch of its own, a little off `toneHz`, fixed for a course: `CFG.toneSpread` (0 for none) and `pitches()` in `src/audio.js`.

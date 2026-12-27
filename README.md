@@ -49,7 +49,8 @@ And two bands, on the same courses:
 
 Wear headphones: the game is played by ear. It needs a computer with a keyboard and a mouse; a phone or a tablet
 without them gets a screen that says so, with the address to open on a computer, and the game is not started.
-The first lesson, on the start screen, teaches all this step by step with one fox, in about ten minutes.
+The first lesson, on the start screen, teaches all this step by step with one fox, in about ten minutes. It has a small course of its own (500 m across, three foxes,
+Classic's turns of a minute), always on 80 m and in Arcade.
 
 1. **Listen.** Count the short beeps at the end of each call: one for fox 1, five for fox 5.
    Each fox also has a pitch of its own, a little off the others.

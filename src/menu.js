@@ -127,7 +127,7 @@ export function showResult({ found, time, over, mode, was, better }) {
   let before = 0;
   const leg = t => { const l = t - before; before = t; return `+${fmt(l)}`; };
   const rows = S.punches.map(({ code, t }) => `<tr><td>${chip(FOX_CODES.indexOf(code))}</td><td>${code}</td><td class="quiet">${leg(t)}</td><td>${fmt(t)}</td></tr>`);
-  FOX_CODES.forEach((code, i) => { if (!S.punches.some(p => p.code === code)) rows.push(`<tr class="missed"><td>${chip(i)}</td><td>${code}</td><td></td><td>not found</td></tr>`); });
+  world.foxes.forEach(({ code }, i) => { if (!S.punches.some(p => p.code === code)) rows.push(`<tr class="missed"><td>${chip(i)}</td><td>${code}</td><td></td><td>not found</td></tr>`); });
   $('splits').innerHTML = rows.join('') + `<tr><td colspan="2">Finish</td><td class="quiet">${leg(time)}</td><td>${fmt(time)}</td></tr>`;
 }
 
@@ -139,7 +139,7 @@ const routeIsBig = () => routeBox.classList.contains('big');
 function showRoute() {
   if (!routeShows()) return;
   const says = code => { const i = S.punches.findIndex(p => p.code === code); return i < 0 ? '' : `${ORDER[i]} · ${fmt(S.punches[i].t)}`; };
-  drawRoute($('routeMap'), routeIsBig(), FOX_CODES.map(says), quickestOn && quickest, bearingsOn ? bearings : []);
+  drawRoute($('routeMap'), routeIsBig(), world.foxes.map(f => says(f.code)), quickestOn && quickest, bearingsOn ? bearings : []);
 }
 // The quickest way, looked for a little between one picture and the next, one search at a time (`seeking`). `quickest` is the whole course's, whatever has
 // been found: worked out once, for the result. `ahead` is for the race's map in test mode: from where you are, through the foxes still to find.
