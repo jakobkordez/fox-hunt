@@ -38,3 +38,50 @@
   now (`src/gfx/crossings.js`). The rounded stones, at up to 80 triangles each, are the first place to save. Where a road
   lies hardly higher than its pipe (Classic 336359053 before the land changed, -393, 277) the earth over it is a
   visible hump; in sun the fill can be a little brighter than the damp bank beside it, and nothing grows on it.
+
+## Against the rules
+
+From a review of the game against the IARU Region 1 ARDF Rules, Part B 2026, on 2026-12-27 (courses measured on 60 seeds a
+format). Nothing here is decided: each is to fix, or to keep and say on the pages' "What the game simplifies".
+
+- **The finish beacon can be skipped.** 27.7: the beacon "shall be registered as the last one of the transmitters"; 29.3:
+  in the corridor only from the beacon towards the finish line. The run ends within `finishRadius` of the finish from any
+  side (`update()` in `src/main.js`), and the finish is printed on the map, so nobody has to listen for the beacon. A fix
+  lets the beacon be found like a fox and ends the run only after it: the state, the saved run, the messages, the result
+  table, and the quickest way, which goes straight to the finish now.
+- **Sprint can be played on 2 m.** 14.1 lists sprint for 3.5 MHz only. `bandFor` in `src/config.js` holds only Foxoring to
+  80 m. One condition and the menu's words; Sprint bests and links on 2 m would go. Both static pages offer 2 m for Sprint.
+- **A run with no fox found can become a best.** 30.1: whoever fails "to find any transmitter other than the finish beacon"
+  is not classified. `better` in `finishRace()` does not ask for `found > 0`. A small edit and one message in both languages.
+- **On 2 m some transmitters are not clearly heard from the start.** 27.3: all "shall be clearly audible during the whole
+  competition from the start point". At the start, best direction, attenuator out, on 40 courses: Classic has 13 of 200
+  foxes under the hiss and 27 under 6 dB over it (19 courses with at least one, the beacon on 13); Sprint 2 of 200. A
+  stronger `CFG.vhf.power` or a softer `hillShadow`, then `npm run bearings` again; or places chosen by audibility.
+- **Classic's transmitters stand closer than allowed.** 20.3: "not less than 400 meters apart", the nearest 750 m from the
+  start. The game has 500, 280 and 280 m (two thirds, as the comment in `FORMATS` says; the pages do not). On 60 courses:
+  nearest fox to the start 500 to 555 m (median), closest two 281 to 339 m. Following it needs a larger map; else say it.
+- **The map cannot be studied before the clock starts.** 26.5: receiver and map ten minutes before the start in Classic;
+  S5.2: two minutes in Sprint. The map is part of the race's display and hidden on the start screen. Foxoring is right as
+  it is (F26.5: maps after the start).
+- **The corridors have the wrong map symbol.** 23.3: "the finish corridor by a dashed line". The map draws two solid lines,
+  one along each tape, for both corridors (`paintLand` in `src/map.js`); the sample in "Map symbols" goes with it.
+- **The start corridor binds nobody, and its end is not marked.** 26.7: runners "shall run along the starting corridor";
+  26.9: its end "shall be clearly marked". The tapes can be stepped through, and the only banner is on the start line.
+- **At a transmitter: one registering device, no code number, no sign for the band.** 27.11 wants two or more devices at
+  each flag, 27.12 the code number on the flag or device and a sign for the band, S6.6 a symmetrical ground system in
+  Sprint. The comment in `src/gfx/props.js` leaves the number out because Simulation should not learn which fox it found,
+  but the numbered chip beside the clock lights up in both modes.
+- **A few Classic maps have 10 m contours.** The maps' standard has 5 m; `CONTOUR` in `src/map.js` doubles it on steep
+  courses (one Classic in seventy-five).
+- **Times are compared in fractions of a second.** 29.4: "rounded down to whole seconds". An equal shown time can be a new
+  best, and a run 0.4 s over the limit counts as over while the clock shows the limit. Round down once in `finishRace()`.
+- **Simplified, and said nowhere a player reads.** Classic's long tones are not in the rules (28.2 has only the call
+  signs); Sprint's foxes are as strong as Classic's (S6.1: 0.3 to 1 W against 1 to 5 W), though the pages say they are
+  weaker; MO6 to MO8 in Foxoring are made up; Arcade shows your position on the map (T4.2 allows satellite positioning
+  only without a map); a pause stops the clock. Whatever above is kept belongs on that list too.
+- **Statements on the two static pages.** "Two loops with five foxes each" is what is set out, not what a runner looks for
+  (S6.8); Foxoring's range is said to follow the rules "only roughly", and follows them (F27.3). In the code:
+  `src/config.js` cites "F29" for Foxoring's band (it is 14.1) and calls the circle's 75 m "from memory" (the review found
+  it in the maps' standard: 5.0 mm, a footprint of 75 m; nobody here has seen that text).
+- **Not looked at by the review.** Sprint's expected winning time of 15 minutes (S4.3: a run that knows every place takes
+  5.4 to 9.7); whether the end of the start corridor can be seen from the start; looks and sound, judged from the code.
