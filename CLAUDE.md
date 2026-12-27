@@ -63,7 +63,7 @@ See README.md for the file map.
 - Keep numbers that depend on the seed out of shader text (use a uniform): a new course would
   otherwise have to compile its shaders again. The height of the valley floor travels as the fog's
   density for this reason; the real density is `HAZE_DENSITY` in `src/gfx/stage.js`.
-- `npm test` (Node, no browser, a few seconds) makes the world for five seeds in both formats, and the first lesson's course, and
+- `npm test` (Node, no browser, a few seconds) makes the world for five seeds in Sprint and Classic, two in Foxoring, and the first lesson's course, and
   compares every piece of it (heights, ground, foxes, trails, trees, pools, the next `rng` value …)
   with `test/snapshots.json`; it names each piece that moved, and checks some rules (five foxes, three in the lesson, on
   the map, off the trails, apart; nothing in a pool, no trail through a wall, no NaN …). Run it after any change to `src/world.js` or `src/config.js`.
@@ -347,6 +347,13 @@ See README.md for the file map.
   `#lessonStep`, `#lessonSays`, `#lessonCount`. It must leave `foxhunt:run` and the bests alone; `seed`, `mode` and `course` in its address are the course it goes
   back to. Mark what a menu shows only there `.inLesson`, only elsewhere `.notLesson`.
 - Each fox and the beacon has a pitch of its own, a little off `toneHz`, fixed for a course: `CFG.toneSpread` (0 for none) and `pitches()` in `src/audio.js`.
+- Foxoring is the third format of a race (`course=foxoring`; `RACES` in `src/config.js` lists them, and where this file says "both formats" it means the two others). Its numbers, each with its source or marked as a guess, stand in `FORMATS.foxoring`: 8 foxes,
+  1200 m, `slotSeconds` 0 (nobody takes turns, so `CYCLE` is 0 and unused), always on 80 m (`bandFor()`), `circle`, `weak`, `startGain`, `toneSpread`. Code that differs asks `CFG.weak` or `CFG.circle`, not the name.
+  All foxes send, call after call: `receiverLevel()` gives `levels`, one a fox, which add up to `level` (under 1, as the audio stage saturates on their sum), and `updateSound()` opens every gate by them. `fieldOf(d)` is a fox's strength.
+  `activeFox()` is the nearest one there, with `heard`: strong enough at the gain as it is, whichever way you look. Arcade's on-air line and the colour of a bearing go by it; with none heard Space draws nothing.
+- The circles are `world.circles` (empty in the other formats), in the order of the foxes, from a random source of their own. They are part of the map's base in both modes and give nothing away, so `mapShows()` need not know them; their numbers are left out on the result map, where
+  each fox has its own. Mark what the page shows in Foxoring only `.onlyFoxoring`, elsewhere only `.notFoxoring`. The number keys go to `LAST_KEY` (8 there), written into every `.lastKey`. Colours and call signs beyond five are guesses: see `FOX_COLORS`.
+  To test: walk the player to `ardf.world.circles[i]` in small steps. `npm run stamina -- foxoring` sends a runner from circle to circle who looks for the fox in each: he needs about 56 % of the limit (25 of 45 minutes), 65 % at the most on 30 courses.
 - In Classic a fox begins and ends its minute with a long tone: the two lengths, and the silence before the next fox, are `longTone` in `FORMATS` (`src/config.js`), and `slotKeyer()` in `src/audio.js` lays out
   each minute (tone, whole calls, tone) one ahead, by the audio clock from the start of the run, for the fox whose minute it is: moving `S.raceStart` by hand there leaves the sound behind (in Sprint it does not).
   To check the signal without sound, keep `?mute=1` and connect `ardf.S.audio.foxGains[i]` (before the muted `master`) to an `AudioWorkletNode` without outputs that notes when the tone starts and stops.

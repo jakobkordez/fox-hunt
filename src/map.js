@@ -8,9 +8,9 @@
 // of symbols are in units, `u` pixels each: a 1024th of the big map's width, so a line keeps its
 // weight whatever the size of the map, and about twice that on the small map in the corner.
 
-import { CFG, HALF, COURSE_COLOR, FOX_COLORS, PENCIL, VHF, lap } from './config.js';
+import { CFG, HALF, LAST_KEY, COURSE_COLOR, FOX_COLORS, PENCIL, VHF, lap } from './config.js';
 import {
-  GH, GN1, GRID, EXT, vegClass, marshAt, fernNoise, trails, TRAIL_TYPES, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors, crossings, pools,
+  GH, GN1, GRID, EXT, vegClass, marshAt, fernNoise, trails, TRAIL_TYPES, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors, crossings, pools, circles,
 } from './world.js';
 import { S, player, bearings } from './state.js';
 import { GAP } from './run.js';
@@ -187,7 +187,7 @@ function survey() {
   return {
     open: area(k => (k & 3) === 0), thicket: area(k => (k & 3) === 2), ferns: area(k => (k & FERNS) > 0), marsh: area(k => (k & MARSH) > 0),
     contours: contoursOf(heights, HN, HN, -HALF - GRID, -HALF - GRID, GRID, CONTOUR, 5),
-    trails, streams, pools, crossings, fences: fenceLines, boulders, cabins, outbuildings, stands, logStacks, corridors, start, finish, beacon,
+    trails, streams, pools, crossings, fences: fenceLines, boulders, cabins, outbuildings, stands, logStacks, corridors, start, finish, beacon, circles,
   };
 }
 
@@ -294,11 +294,22 @@ function paintLand(c, v, f) {
   courseMarks(c, v, f);
   c.globalCompositeOperation = 'source-over';
   if (f.beacon) beaconMark(c, v, f);
+  circleNumbers(c, v, f);
+}
+// Foxoring's circles, one for each fox, are printed on every map in both modes: as large as the rules have them, in metres on the ground, and with
+// the fox's number, as an orienteering control has its own, on the side towards the middle of the map.
+function circleMarks(c, v, f) {
+  for (const { x, z, r } of f.circles ?? []) { c.beginPath(); c.arc(x, z, r, 0, 7); c.stroke(); }
+}
+function circleNumbers(c, v, f) {
+  if (v.name?.startsWith('result')) return;            // there each fox has its number beside its place
+  f.circles?.forEach(({ x, z, r, number }, i) => { const d = (r + 13 * v.q) * Math.SQRT1_2; label(c, v, String(number ?? i + 1), x + (x > 0 ? -d : d), z + (z > 0 ? -d : d), 26, COURSE_COLOR); });
 }
 function courseMarks(c, { q }, f) {
   c.strokeStyle = COURSE_COLOR; c.lineWidth = 3.6 * q;
   if (f.start) { const { x, z } = f.start; c.beginPath(); c.moveTo(x, z - 21 * q); c.lineTo(x + 18 * q, z + 10.5 * q); c.lineTo(x - 18 * q, z + 10.5 * q); c.closePath(); c.stroke(); }
   if (f.finish) for (const r of [10, 17]) { c.beginPath(); c.arc(f.finish.x, f.finish.z, r * q, 0, 7); c.stroke(); }
+  circleMarks(c, { q }, f);
 }
 function beaconMark(c, v, f) {
   c.beginPath(); c.arc(f.beacon.x, f.beacon.z, 12 * v.q, 0, 7); c.stroke();
@@ -380,7 +391,7 @@ function drawRing(c, v, f, found, edged) {                            // `edged`
 }
 function drawFox(c, v, f, name, found) {
   drawRing(c, v, f, found);
-  label(c, v, name, f.x + (18 + 7 * name.length) * v.q, f.z - 17 * v.q, 26, COURSE_COLOR);
+  if (name) label(c, v, name, f.x + (18 + 7 * name.length) * v.q, f.z - 17 * v.q, 26, COURSE_COLOR);
 }
 // The way you ran: r as in S.route. Cyan with a dark edge, which nothing else on the map has. It is laid down piece
 // by piece, edge and all, so that where it crosses itself the later way goes over the earlier. The arrows say which way.
@@ -427,7 +438,7 @@ function writeWords(c, v, { words }, taken = 0) {      // in the big map's upper
   const says = words.find(s => c.measureText(s).width + taken < v.W - 4 * v.m);
   if (says) c.fillText(says, 3 * v.m, v.m / 2);
 }
-function marksAgain(c, v) { inMetres(c, v); c.lineJoin = 'round'; courseMarks(c, v, land); beaconMark(c, v, land); }      // over the line, which starts and ends in them
+function marksAgain(c, v) { inMetres(c, v); c.lineJoin = 'round'; courseMarks(c, v, land); beaconMark(c, v, land); circleNumbers(c, v, land); }      // over the line, which starts and ends in them
 function drawYou(c, v, { x, z, yaw }) {
   c.save(); inPixels(c); c.translate(v.cx + x * v.k, v.cy + z * v.k); c.rotate(-yaw); c.scale(v.u, v.u);
   c.fillStyle = BLACK; c.strokeStyle = '#fff'; c.lineWidth = 4; c.lineJoin = 'round';
@@ -459,7 +470,7 @@ const SAMPLES = (() => {
     fence: { fences: [row(-24, 24, 3)] }, building: { cabins: [{ ...mark, kind: 'cabin' }] }, barn: { cabins: [{ ...mark, kind: 'barn' }] },
     stand: { stands: [mark] }, stack: { logStacks: [mark] },
     start: { start: { x: 0, z: 4 }, wide: 66 }, corridor: { corridors: [{ pts: row(-24, 24, 0) }], trails: [{ type: TRAIL_TYPES[1], pts: row(-24, 24, 0) }] },
-    beacon: { beacon: { x: -11, z: 0 }, wide: 66 }, finish: { finish: { x: 0, z: 0 }, wide: 72 },
+    circle: { circles: [{ x: -8, z: -6, r: 12, number: 3 }], wide: 80 }, beacon: { beacon: { x: -11, z: 0 }, wide: 66 }, finish: { finish: { x: 0, z: 0 }, wide: 72 },
     bearing: { over: (c, v) => drawBearing(c, v, -26, 13, -1.2, FOX_COLORS[0]), wide: 66 }, pencil: { over: (c, v) => drawBearing(c, v, -20, 7, -1.2, PENCIL), wide: 66 },
     done: { over: (c, v) => drawBearing(c, v, -26, 13, -1.2, FOX_COLORS[0], 'faint'), wide: 66 },
     found: { over: (c, v) => drawFox(c, v, { x: -8, z: 4 }, '1', true), wide: 80 }, missed: { over: (c, v) => drawFox(c, v, { x: -8, z: 4 }, '2', false), wide: 80 },
@@ -470,6 +481,7 @@ const SAMPLES = (() => {
 export const contourStep = CONTOUR;
 export function paintSymbols(canvases) {
   for (const canvas of canvases) {
+    if (!canvas.clientWidth) continue;                 // one that belongs to another format, and is not shown
     const sample = SAMPLES[canvas.dataset.symbol], c = canvas.getContext('2d');
     const W = canvas.width = Math.round(canvas.clientWidth * devicePixelRatio), H = canvas.height = Math.round(canvas.clientHeight * devicePixelRatio);
     const u = W / (sample.wide ?? 48), v = { k: u, u, q: 1, cx: W / 2, cy: H / 2, small: false };
@@ -537,7 +549,7 @@ export function drawMap() {
     const says = rubs ? [!bearings.length ? tr('No lines left · Esc closes') : going ? tr('Click to rub out the broken line · Esc closes') : tr('Click a line to rub it out · Esc closes')]
       : going ? [tr('Right-click rubs out the broken line · click places yours · Esc cancels'), tr('Right-click rubs out the broken line')]
       : name ? [tr('{who}: click where you are · {name} again takes it off · Esc cancels', { who, name }), tr('{who}: click where you are', { who })]
-      : [tr('Click where you are · 1 to 5 or B: whom the line is for · right-click a line to rub it out · Esc cancels'), tr('Click where you are · 1 to 5 or B: whom it is for · Esc cancels'), tr('Click where you are · Esc cancels')];
+      : [tr('Click where you are · 1 to {n} or B: whom the line is for · right-click a line to rub it out · Esc cancels', { n: LAST_KEY }), tr('Click where you are · 1 to {n} or B: whom it is for · Esc cancels', { n: LAST_KEY }), tr('Click where you are · Esc cancels')];
     mctx.fillText(says.find(s => mctx.measureText(s).width < v.W - v.m) ?? says.at(-1), v.W / 2, v.m / 2, v.W);
   } else if (v.m) {                                  // the big map as Tab opens it: it has no cursor, so it says which key brings one
     let taken = 0;
@@ -557,7 +569,7 @@ export function drawMap() {
   if (S.placing && !S.placing.rubs && S.ghost) drawBearing(mctx, v, S.ghost.x, S.ghost.z, S.placing.yaw, S.placing.color === PENCIL ? 'rgba(0,0,0,.5)' : S.placing.color, 'ghost');
   // Arcade assists: found foxes and your own position. Test mode shows every fox, in either
   // mode: the ones still to find with a broken circle, and each with its code. (The quickest way it shows lies under all this.)
-  if (arcade || S.test) foxes.forEach((f, i) => { if (f.found || S.test) drawFox(mctx, v, f, S.test ? `${i + 1} ${f.code}` : String(i + 1), f.found); });
+  if (arcade || S.test) foxes.forEach((f, i) => { if (f.found || S.test) drawFox(mctx, v, f, S.test ? `${i + 1} ${f.code}` : circles.length ? '' : String(i + 1), f.found); });      // in Foxoring its circle has the number already
   if (S.test && VHF) drawPaths(mctx, v, pathsHere(), onAir(), S.channel === 'beacon' ? COURSE_COLOR : onAir().color);
   if (arcade) drawYou(mctx, v, player);
   mctx.restore();
@@ -589,7 +601,7 @@ export function drawRoute(el, large, says, quickest, lines) {
   marksAgain(c, v);
   // Each fox has its number and its line on whichever side of the ring there is most room.
   const px = p => ({ x: v.cx + p.x * k, y: v.cy + p.z * k }), big = 26 * u, line = Math.max(17 * u, 11 * dpr), high = big + line, ring = 21 * u;
-  const taken = [[start, 24], [finish, 20], [beacon, 32], ...foxes.map(f => [f, 18])].map(([p, r]) => { const { x, y } = px(p); r *= u; return [x - r, y - r, x + r, y + r]; });
+  const taken = [[start, 24], [finish, 20], [beacon, 32], ...foxes.map(f => [f, 18]), ...circles.map(p => [p, p.r / v.q])].map(([p, r]) => { const { x, y } = px(p); r *= u; return [x - r, y - r, x + r, y + r]; });
   c.font = `bold ${line}px system-ui, sans-serif`;
   foxes.forEach((f, i) => {
     const { x, y } = px(f), note = says[i] || tr('not found'), wide = c.measureText(note).width;

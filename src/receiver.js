@@ -9,6 +9,9 @@
 // the wave comes by several ways (twoMetres.js). Its audio stage saturates like this one, but its hiss is
 // steady and sinks under a carrier.
 
+// In Foxoring all foxes send at once, and are so weak that each is heard only from near (`fieldOf`): what
+// comes in is the sum of them, and with none in range there is only the hiss.
+
 import { CFG, CYCLE, VHF } from './config.js';
 import { foxes, beacon } from './world.js';
 import { S, player, forward } from './state.js';
@@ -17,8 +20,19 @@ import { heardAt, arrivals, beamPattern } from './twoMetres.js';
 // The race clock is the audio clock, so the transmitter cycle and the sound never drift apart.
 export const clock = () => S.audio ? S.audio.ctx.currentTime : 0;
 
+// Foxoring: how strong a fox is `d` metres away, as part of the level at 0 dB; and which one is strongest where you stand, by the place alone
+// and not by which way you look. `heard`: whether it can be, turned the right way and with the gain as it is.
+const { near, range, heard } = CFG.weak ?? {};
+export const fieldOf = d => near / d / (1 + (d / range) ** 3);
+const away = f => Math.max(1, Math.hypot(f.x - player.x, f.z - player.z));
+function strongest() {
+  const all = foxes.map(away), least = Math.min(...all);
+  return { index: all.indexOf(least), remaining: Infinity, heard: 10 ** (S.gainDb / 20) * fieldOf(least) >= heard };
+}
+
 // The cycle starts with the race, so it goes by the run's time: after a refresh the same fox is on air.
 export function activeFox() {
+  if (CFG.weak) return strongest();
   if (S.onlyFox !== null) return { index: S.onlyFox, remaining: Infinity };
   const t = (((clock() - S.raceStart) % CYCLE) + CYCLE) % CYCLE;
   const index = Math.min(CFG.foxCount - 1, Math.floor(t / CFG.slotSeconds));
@@ -49,13 +63,23 @@ function beamLevel() {
 // The ways by which what is on air reaches you on 2 m, for test mode's map and the console; none on 80 m.
 export const pathsHere = () => VHF ? arrivals(tuned(), player.x, player.z) : [];
 
+// All foxes at once: `levels` is what each comes to. The audio stage saturates on their sum, which so stays under 1, and shares it out among them.
+function weakLevels() {
+  const [ax, az] = rodAxis(), G = 10 ** (S.gainDb / 20), all = foxes.map(away);
+  const parts = foxes.map((f, i) => G * fieldOf(all[i]) * antennaPattern((ax * (f.z - player.z) - az * (f.x - player.x)) / all[i]));
+  const sum = parts.reduce((a, b) => a + b), level = Math.tanh(sum);
+  return { level, levels: parts.map(p => p / sum * level), noise: hissAt(G), distance: Math.min(...all) };
+}
+const hissAt = G => Math.min(0.2, 0.025 * G);
+
 export function receiverLevel() {
   if (VHF) return beamLevel();
+  if (CFG.weak && S.channel === 'foxes') return weakLevels();
   const src = S.channel === 'beacon' ? beacon : foxes[activeFox().index];
   const dx = src.x - player.x, dz = src.z - player.z;
   const d = Math.max(1, Math.hypot(dx, dz));
   const [ax, az] = rodAxis();
   const s = (ax * dz - az * dx) / d;
   const G = 10 ** (S.gainDb / 20);
-  return { level: Math.tanh(G * antennaPattern(s) * CFG.refDistance / d), noise: Math.min(0.2, 0.025 * G), distance: d };
+  return { level: Math.tanh(G * antennaPattern(s) * CFG.refDistance / d), noise: hissAt(G), distance: d };
 }

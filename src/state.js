@@ -1,6 +1,6 @@
 // Everything that changes while you play. Modules share it through these objects.
 
-import { initialMode, initialReceiver, initialTest, initialPitch } from './config.js';
+import { CFG, initialMode, initialReceiver, initialTest, initialPitch } from './config.js';
 import { start, startHeading } from './world.js';
 
 export const S = {
@@ -8,7 +8,7 @@ export const S = {
   mode: initialMode,     // arcade | sim
   // receiver
   rx: initialReceiver,   // rod | loop: which one you carry on 80 m, a look only
-  gainDb: 0,
+  gainDb: CFG.startGain,
   pitch: initialPitch,   // 2 m: the pitch tone is on
   channel: 'foxes',      // foxes | beacon
   onlyFox: null,         // the first lesson: the one fox that sends, without a pause. null: they take turns

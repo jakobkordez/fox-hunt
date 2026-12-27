@@ -3,7 +3,7 @@
 A first-person 3D game about amateur radio direction finding (ARDF), played in the browser. ARDF is a
 sport: small radio transmitters, the "foxes", are hidden in a forest, and you find them on foot with a
 handheld receiver, a map and a compass. Here there are five foxes, taking turns on one frequency, in the
-80 m band or the 2 m band. You listen, turn until the tone fades, draw bearings on the map, run to each fox, and then
+80 m band or the 2 m band, or, in Foxoring, eight weak ones that send all the time. You listen, turn until the tone fades, draw bearings on the map, run to each fox, and then
 follow the finish beacon home before the time limit.
 
 Play it: <https://ardf.jkob.cc/>
@@ -37,12 +37,13 @@ There are two modes:
 
 Both show your stamina.
 
-And two formats, both with five foxes:
+And three formats, the first two with five foxes:
 
 - **Sprint**: each fox sends for 12 seconds at a time, on a map 800 m across.
 - **Classic**: each fox sends for 60 seconds at a time, on a map 1600 m across. A long tone opens and closes its minute.
+- **Foxoring**: eight weak foxes send all the time, on a map 1200 m across, and each is heard only from some 100 m. A numbered circle on the map says where to look for each. Always on 80 m.
 
-And two bands, on the same courses:
+And two bands, on the same courses (Classic and Sprint):
 
 - **80 m** (3.5 MHz): you turn for the quiet spot, the null, and a bearing is true wherever you take it.
 - **2 m** (144 MHz): see [below](#on-2-m).
@@ -55,6 +56,7 @@ The first lesson, on the start screen, teaches all this step by step with one fo
 Classic's turns of a minute), always on 80 m and in Arcade.
 
 1. **Listen.** Count the short beeps at the end of each call: one for fox 1, five for fox 5.
+   In Foxoring, run to a circle first; the calls of foxes 6, 7 and 8 end in the Morse digit (−····, −−···, −−−··).
    Each fox also has a pitch of its own, a little off the others.
 2. **Turn until the tone fades.** The receiver turns with you. The tone is loud with the fox to your
    side and nearly gone when it is straight ahead or straight behind. That quiet spot is the null.
@@ -78,7 +80,7 @@ you drew, with how many degrees they were off (the median).
 | B | listen to the foxes or to the finish beacon |
 | Space or middle mouse, Z | draw a bearing, undo the last one |
 | Delete or Backspace | rub out any bearing: click it on the big map |
-| 1 to 5 | Simulation: number the line being placed, or the last one, for its fox (again takes it off) |
+| 1 to 5 (Foxoring: 8) | Simulation: number the line being placed, or the last one, for its fox (again takes it off) |
 | B, right mouse | Simulation, while a line is being placed: B marks it for the beacon, a right-click on a line rubs it out |
 | Tab | big map |
 | Esc | close the map, or pause and resume |
@@ -130,9 +132,9 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | Parameter | Values | What it does |
 |---|---|---|
 | `seed` | a whole number, 0 to 4294967295 | which course |
-| `course` | `classic` (default), `sprint` | the format |
+| `course` | `classic` (default), `sprint`, `foxoring` | the format |
 | `mode` | `arcade` (default), `sim` | the mode |
-| `band` | `80m` (default), `2m` | the band |
+| `band` | `80m` (default), `2m` | the band; Foxoring is on 80 m whatever this says |
 | `lang` | `en`, `sl` | the language, English or Slovenian; without it the one chosen in the settings, else the browser's |
 | `quality` | `auto` (default), `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly |
 | `rx` | `rod` (default), `loop` | which receiver you carry on 80 m; they differ in looks only |

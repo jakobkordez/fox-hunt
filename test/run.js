@@ -1,5 +1,5 @@
 // npm test: does a seed still give the same course?
-// Makes the world for a fixed set of seeds in both formats, and the first lesson's course, without a browser, and compares every
+// Makes the world for a fixed set of seeds in Sprint and Classic, for two in Foxoring, and the first lesson's course, without a browser, and compares every
 // piece of it with test/snapshots.json. `npm run test:update` writes that file anew. Before that, test/words.js looks at the dictionaries.
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { checkWords } from './words.js';
 
-const SEEDS = [336359053, 109747996, 1001, 2024, 7], COURSES = ['sprint', 'classic'];
+const SEEDS = [336359053, 109747996, 1001, 2024, 7], COURSES = ['sprint', 'classic'], FOXORING = [336359053, 2024];
 const FILE = new URL('./snapshots.json', import.meta.url);
 const update = process.argv.includes('--update'), began = performance.now();
 
@@ -15,8 +15,9 @@ const update = process.argv.includes('--update'), began = performance.now();
 // None today. Such a rule is listed here, not mended: mending the generator would change the course those seeds give.
 const KNOWN = {};
 
-// Last the course of the first lesson, whose seed is its own.
-const cases = [...SEEDS.flatMap(seed => COURSES.map(course => ({ name: `${seed} ${course}`, seed, course }))), { name: 'lesson', lesson: true }];
+// After them the course of the first lesson, whose seed is its own, and Foxoring's.
+const cases = [...SEEDS.flatMap(seed => COURSES.map(course => ({ name: `${seed} ${course}`, seed, course }))), { name: 'lesson', lesson: true },
+  ...FOXORING.map(seed => ({ name: `${seed} foxoring`, seed, course: 'foxoring' }))];
 const make = c => new Promise((done, fail) => {
   const worker = new Worker(new URL('./worldCase.js', import.meta.url), { workerData: c });
   let result = null;

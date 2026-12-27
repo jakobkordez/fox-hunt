@@ -120,7 +120,7 @@ export function* netOf(world, surfaceAt, strict = false) {
   const M = px.length, high = new Float64Array(M), speed = new Float64Array(M), trail = new Uint8Array(M), shut = new Uint8Array(M);
 
   // What a straight piece may not cross. `close` marks the places near such a thing, which alone need asking.
-  const last = at[6], close = new Uint8Array(M);
+  const last = at[stops.length - 1], close = new Uint8Array(M);
   const inWay = (x, z, toFinish) => !!poolAt(x, z) || inBlock(x, z, 0.4) || within(obstacles, x, z, 0.3)
     || !toFinish && Math.hypot(x - finish.x, z - finish.z) < CFG.finishRadius + 0.3;
   const blocked = (ax, az, bx, bz, toFinish) => {
@@ -152,10 +152,10 @@ export function* netOf(world, surfaceAt, strict = false) {
   }
   return { at, own, px, pz, links, M, high, speed, trail, shut, close, last, blocked, things, setOut, ways: [], legs: new Map() };
 }
-export function* findWay(world, surfaceAt, { strict = false, easy = false, best = 1, here = null, left = [0, 1, 2, 3, 4], net = null } = {}) {
+export function* findWay(world, surfaceAt, { strict = false, easy = false, best = 1, here = null, left = world.foxes.map((f, i) => i), net = null } = {}) {
   const { finish, groundAt, fenceDist } = world;
   const { at, own, px, pz, links, M, high, speed, trail, shut, close, last, blocked, things, setOut, ways, legs } = net ?? (yield* netOf(world, surfaceAt, strict));
-  const want = left.map(i => i + 1), stuck = here && setOut(here);
+  const want = left.map(i => i + 1), END = at.length - 1, stuck = here && setOut(here);
 
   // Dijkstra from one place, times in seconds at a run; off a trail it takes `off` times as long
   const up = heap => { let i = heap.length - 1; const it = heap[i]; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= it[0]) break; heap[i] = heap[p]; i = p; } heap[i] = it; };
@@ -179,17 +179,24 @@ export function* findWay(world, surfaceAt, { strict = false, easy = false, best 
     }
     return { t, to: b => { const line = []; for (let n = b; n >= 0; n = back[n]) line.push([px[n], pz[n]]); return line.reverse(); } };
   }
-  const quick = [], slow = [];              // from 0, where the way begins, and from 1 to 5, the foxes
-  if (here) quick[0] = yield* from(own, 1, [...want, 6].map(k => at[k]));
+  const quick = [], slow = [];              // from 0, where the way begins, and from 1 on, the foxes; END is where it ends
+  if (here) quick[0] = yield* from(own, 1, [...want, END].map(k => at[k]));
   for (const k of here ? want : [0, ...want]) quick[k] = ways[k] ??= yield* from(at[k], 1);
-  if (easy) for (const a of at.slice(0, 6)) slow.push(yield* from(a, 3));
+  if (easy) for (const a of at.slice(0, END)) slow.push(yield* from(a, 3));
   const orders = [];
-  const visit = (order, t) => {
+  let asked = 0, worst = Infinity;          // worst: no better than the `best` found so far. Eight foxes have 40320 orders, most of which are given up half-way
+  function* visit(order, t) {
     const k = order.at(-1);
-    if (order.length > want.length) { orders.push({ t: t + quick[k].t[last], order: [...order, 6] }); return; }
-    for (const j of want) if (!order.includes(j)) visit([...order, j], t + quick[k].t[at[j]]);
-  };
-  visit([0], 0);
+    if (++asked % 512 === 0) yield;
+    if (t > worst) return;
+    if (order.length > want.length) {
+      orders.push({ t: t + quick[k].t[last], order: [...order, END] });
+      if (orders.length >= 120) { orders.sort((a, b) => a.t - b.t).splice(best); worst = orders.at(-1).t; }
+      return;
+    }
+    for (const j of want) if (!order.includes(j)) yield* visit([...order, j], t + quick[k].t[at[j]]);
+  }
+  yield* visit([0], 0);
   orders.sort((a, b) => a.t - b.t);
   if (orders[0].t === Infinity) return null;
 
@@ -227,7 +234,7 @@ export function* findWay(world, surfaceAt, { strict = false, easy = false, best 
       let leg = kept(a).get(a * 10 + b);
       if (!leg) { leg = ways[a].to(at[b]); if (strict) {
         const free = stuck && !a ? leg.splice(0, 1) : [];
-        kept(a).set(a * 10 + b, leg = [...free, ...yield* cutCorners(leg, b === 6)]);
+        kept(a).set(a * 10 + b, leg = [...free, ...yield* cutCorners(leg, b === END)]);
       } }
       all.push(...leg.slice(i > 1 ? 1 : 0)); ends.push(all.length - 1);
     }
