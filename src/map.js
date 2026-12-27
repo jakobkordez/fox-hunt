@@ -16,9 +16,30 @@ import { S, player, bearings } from './state.js';
 export const mapEl = document.getElementById('map');
 const mctx = mapEl.getContext('2d');
 const BIG_LAND = CFG.worldSize > 1000;
-const CONTOUR = BIG_LAND ? 5 : 2.5;                  // metres between contours: the map of the larger land is half the scale. The small map shows every other one
 const NORTH_LINES = 100;                             // metres between north lines
 const BLACK = '#111', BLUE = '#1f7fd6', BROWN = '#b4632a', PAPER = '#fbf9f0', OPEN = '#ffd678', THICKET = '#9dd08a', FERN = '#80c470';
+
+// The ground's heights every GRID metres, over the map and one point beyond it on each side.
+const HN = CFG.worldSize / GRID + 3, heights = new Float32Array(HN * HN);
+for (let iz = 0, off = Math.round((EXT - HALF) / GRID) - 1; iz < HN; iz++) heights.set(GH.subarray((iz + off) * GN1 + off, (iz + off) * GN1 + off + HN), iz * HN);
+
+// Metres between contours, one interval for the whole map: 2.5 (5 on the larger land, whose map is
+// half the scale), or twice that where the course is steep. What decides is how close the lines would
+// lie on the big map: where they are under CLOSEST symbol units apart on more than a quarter of the
+// land (13.5 are 8.6 pixels in a window of 1366 x 768; a contour is 1.6 wide, every fifth 3) the brown
+// takes over. A quarter, because one steep hillside may be dense, as long as the rest is open.
+// The larger land has to be steeper still: 10 m lose its small knolls, which 5 m do not.
+// Of the seeds 1 to 300, 101 Sprint courses get 5 m and 14 Classic ones 10 m.
+const CLOSEST = BIG_LAND ? 12.5 : 13.5;
+const CONTOUR = (() => {
+  const usual = BIG_LAND ? 5 : 2.5, limit = usual / (CLOSEST * CFG.worldSize / 1024), to = HN - 2;     // the slope on which the lines lie just that close
+  let steep = 0;
+  for (let iz = 1; iz < to; iz++) for (let i = iz * HN + 1, end = iz * HN + to; i < end; i++) {
+    const a = heights[i], b = heights[i + 1], c = heights[i + HN], d = heights[i + HN + 1], x = (b - a + d - c) / 2 / GRID, z = (c - a + d - b) / 2 / GRID;
+    if (x * x + z * z > limit * limit) steep++;
+  }
+  return steep > (to - 1) ** 2 / 4 ? usual * 2 : usual;
+})();
 
 export const mapIsLarge = () => mapEl.classList.contains('large');
 export function setMapLarge(on) { mapEl.classList.toggle('large', on); drawMap(); }
@@ -76,10 +97,10 @@ function curve(path, { pts, closed }) {
 }
 
 // The contours of a grid of heights whose first point is at (x0, z0): { level, path, ticks }, the
-// ticks being short strokes [x, z, dx, dz] that point downhill. Every hollow has them, and so has
-// every index contour now and then.
+// ticks being short strokes [x, z, dx, dz] that point downhill. Only the innermost line round
+// a hollow (two to four) and round a top (one) has them: from there the lines tell the rest.
 function contoursOf(heights, nx, nz, x0, z0, step, every, index) {
-  const cells = new Map(), out = [];
+  const cells = new Map(), out = [], rings = [];     // rings: the closed lines, each with ticks it may get
   for (let iz = 0; iz + 1 < nz; iz++) for (let ix = 0; ix + 1 < nx; ix++) {
     const i = iz * nx + ix, a = heights[i], b = heights[i + 1], c = heights[i + nx], d = heights[i + nx + 1];
     for (let l = Math.floor(Math.min(a, b, c, d) / every) + 1, top = Math.floor(Math.max(a, b, c, d) / every); l <= top; l++) {
@@ -100,18 +121,22 @@ function contoursOf(heights, nx, nz, x0, z0, step, every, index) {
       for (let i = closed ? 0 : 1; i < n; i++) { const p = pts[(i + n - 1) % n], q = pts[i]; length += Math.hypot(q.x - p.x, q.z - p.z); area += p.x * q.z - q.x * p.z; }
       if (closed && length < 5 * step) continue;     // a bump of a few steps
       curve(path, line);
-      const hollow = closed && area < 0, gap = hollow ? Math.min(60, length / 2) : l % index === 0 ? 220 : Infinity;
-      if (length < gap) continue;
+      if (!closed) continue;
+      const hollow = area < 0, gap = hollow ? length / Math.max(2, Math.min(4, Math.round(length / 60))) : length, own = [];
       for (let i = 1, need = gap / 2; i < n; i++) {
         const p = pts[i - 1], q = pts[i], s = Math.hypot(q.x - p.x, q.z - p.z);
         if ((need -= s) > 0 || !s) continue;
         need += gap;
         const a = pts[Math.max(0, i - 2)], b = pts[Math.min(n - 1, i + 1)], w = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-        ticks.push([(p.x + q.x) / 2, (p.z + q.z) / 2, (b.z - a.z) / w, (a.x - b.x) / w]);      // downhill is on the left hand
+        own.push([(p.x + q.x) / 2, (p.z + q.z) / 2, (b.z - a.z) / w, (a.x - b.x) / w]);      // downhill is on the left hand
       }
+      const xs = pts.map(p => p.x), zs = pts.map(p => p.z);
+      rings.push({ l, hollow, own, ticks, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
     }
     out.push({ level: l, index: l % index === 0, path, ticks });
   }
+  const holds = (a, b) => b.hollow === a.hollow && b.l === a.l + (a.hollow ? -1 : 1) && b.x0 >= a.x0 && b.x1 <= a.x1 && b.z0 >= a.z0 && b.z1 <= a.z1;
+  for (const a of rings) if (!rings.some(b => holds(a, b))) a.ticks.push(...a.own);
   return out;
 }
 
@@ -140,11 +165,9 @@ function survey() {
     })) curve(path, line);
     return path;
   };
-  const off = Math.round((EXT - HALF) / GRID) - 1, hn = CFG.worldSize / GRID + 3, heights = new Float32Array(hn * hn);
-  for (let iz = 0; iz < hn; iz++) heights.set(GH.subarray((iz + off) * GN1 + off, (iz + off) * GN1 + off + hn), iz * hn);
   return {
     open: area(k => (k & 3) === 0), thicket: area(k => (k & 3) === 2), ferns: area(k => (k & FERNS) > 0), marsh: area(k => (k & MARSH) > 0),
-    contours: contoursOf(heights, hn, hn, -HALF - GRID, -HALF - GRID, GRID, CONTOUR, 5),
+    contours: contoursOf(heights, HN, HN, -HALF - GRID, -HALF - GRID, GRID, CONTOUR, 5),
     trails, streams, pools, crossings, fences: fenceLines, boulders, cabins, outbuildings, stands, logStacks, corridors, start, finish, beacon,
   };
 }
