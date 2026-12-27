@@ -283,7 +283,7 @@ See README.md for the file map.
   each minute (tone, whole calls, tone) one ahead, by the audio clock from the start of the run, for the fox whose minute it is: moving `S.raceStart` by hand there leaves the sound behind (in Sprint it does not).
   To check the signal without sound, keep `?mute=1` and connect `ardf.S.audio.foxGains[i]` (before the muted `master`) to an `AudioWorkletNode` without outputs that notes when the tone starts and stops.
 - `src/analytics.js` adds Umami's script with the first picture, if the build had `VITE_ANALYTICS_URL` and
-  `VITE_ANALYTICS_ID`; `track(name, data)` sends an event, and does nothing without the script. It is off on the dev server, at a
+  `VITE_ANALYTICS_ID` (both are in `.env.production`, which is in the repo: neither is a secret); `track(name, data)` sends an event, and does nothing without the script. It is off on the dev server, at a
   local address, and on a page opened with `?mute=1` or `?test=1`: tests must keep `?mute=1`, on the live site above all, or they count as visits.
 - A phone or a tablet without a mouse gets a screen of its own (`#overlay[data-screen=touch]`, `askForComputer()` in `src/fail.js`) before
   any part of the game runs. `onlyTouch()` in `src/boot.js` decides, by the pointers and the size of the screen. To see it: `resize_window`

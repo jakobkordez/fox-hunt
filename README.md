@@ -6,7 +6,7 @@ handheld receiver, a map and a compass. Here there are five foxes, taking turns 
 80 m band. You listen, turn until the tone fades, draw bearings on the map, run to each fox, and then
 follow the finish beacon home before the time limit.
 
-Play it: <https://fox-hunt-two.vercel.app/>
+Play it: <https://ardf.jkob.cc/>
 
 Status: prototype.
 

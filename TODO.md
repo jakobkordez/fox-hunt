@@ -21,9 +21,6 @@
   right of the trail, below the group of firs). The trees were mended (the far picture comes in behind the
   shape, in quarters of a pixel: `dress()` in `src/gfx/shading.js`); the undergrowth was left because it has no far
   picture to come in behind it.
-- **Switch the visit counting on.** `src/analytics.js` is in place and off: it needs Umami's script address and the
-  website id from the owner, set as `VITE_ANALYTICS_URL` and `VITE_ANALYTICS_ID` for Production in Vercel, and a new
-  deploy. Then check once on the live site, without `mute=1`, that `run-finish` still arrives after a refresh in mid-run.
 - **Shader compiling is the largest wait before the first picture.** It is the bulk of `first frame: drawing` in
   `ardf.laps` (about 0.35 s on Sprint and 0.5 s on Classic on a fast desktop). One untested lead: ask for the far-tree
   pictures' shader before the textures are painted, so that it is ready when `takePictures` needs it (it now waits 110
