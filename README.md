@@ -66,7 +66,7 @@ Classic's turns of a minute), always on 80 m and in Arcade.
    from another place: the fox is where the lines cross. In Simulation you click where you think you are.
 5. **Find the foxes, then the finish.** Run up to a fox and it is found, in any order. In Classic it has an
    orange and white flag, in Sprint a stand with red and white stripes, in Foxoring only a small box with a short
-   antenna and a low stake. Then press B to hear the finish beacon, and follow the tapes from it to the finish. More foxes
+   antenna and a stake with a red registering device; there you have to run right up to it. Then press B to hear the finish beacon, and follow the tapes from it to the finish. More foxes
    beat a faster time, but a run over the time limit does not count.
 
 The result screen then shows your time to each fox and a map with the way you ran, the quickest way round, and the bearings

@@ -98,6 +98,9 @@ export const FORMATS = {
     // 75 m across (5 mm at 1:15000) is from memory, not from a source: one edition of the maps' standard is said to have 90 m. The number beside it is a guess too: the rules only ask for the circle.
     // How far the fox is from its middle: IARU only says "close to" it and that the fox is clearly heard there, as it is at 30 m. So at most 30 m; the least is a guess.
     circle: { radius: 37.5, off: [10, 30] },
+    // How near counts as found. The others have 2.5 m; here that found a fox before it was seen, as there is no flag to run to: so right up to the stake
+    // of the registering device (IARU F27.9: within a metre of the transmitter). The owner's wish; 40 courses have no fox that cannot be come within 0.3 m of.
+    punchRadius: 1.2,
     // How strong a fox is, over the distance d in metres: near / d / (1 + (d / range)³), where a fox of the other formats has `refDistance` / d.
     // IARU F27.3: clearly heard at 30 m, not at all at 250 m (10 mW into 30 cm of wire, where a Classic fox has 1 to 5 W); USA F1.2: just barely at 100 m. 1 / d alone falls too slowly for the first two.
     // These are fitted to that by the numbers: with all the gain the tone sinks into the hiss at some 130 m. `heard`: the level at which Arcade says that a fox is heard (a guess, -34 dB).
@@ -163,7 +166,7 @@ export const CFG = {
   keyTurnRate: 0.45,     // rad/s for arrow keys
   mouseSens: 0.0018,     // rad per pixel, times the player's own setting:
   mouseScale: storedNumber('mouse', 0.25, 4, 1),
-  punchRadius: 2.5,      // metres
+  punchRadius: FORMAT.punchRadius ?? 2.5,      // metres: how near a fox you have to come for it to count as found
   finishRadius: 4,
   gainMin: VHF ? -95 : -40, gainMax: VHF ? 25 : 24, gainStep: VHF ? 5 : 2,   // dB. On 2 m an attenuator of 120 dB in steps of 5, as the FoxRex 144 has
   refDistance: 100,      // metres at which 0 dB gain just reaches full volume

@@ -551,7 +551,7 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
 //   flag   Classic, the lesson and every beacon: the orange-and-white prism on a stake (27.9, S6.5, F27.9).
 //   stand  Sprint's foxes: no flag; the stand of the registering device has red and white stripes (S6.5), within a metre of the antenna (S6.5).
 //   stake  Foxoring's foxes: no flag; a small transmitter with a vertical antenna of some 30 cm (FT2.6), and the registering device within a metre of it (F27.9).
-//          Nothing on it is bright: it is for the receiver to find, not for the eye.
+//          Only the device is bright, red as such devices are, and small: the receiver finds the place, the eye the last metres (seen from some 10 m, not from 30).
 // The antenna of the others is vertical on 80 m, a wire going up into the trees (T2.6; Sprint's rules give no length), and on 2 m horizontally polarised, 2 to 3 m
 // above the ground (T2.8) and as strong to all sides (T2.5): here a turnstile, two crossed dipoles of a metre each, on a thin mast.
 // The rules do not say what a registering device looks like, how high its stand is, nor which antenna it is on 2 m: those are choices. The numbers that belong on the
@@ -564,9 +564,9 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   // stake. All of it dark, so that it is not seen from far off; only the dipoles of 2 m are bare metal, or they would not read at 10 m.
   const olive = new THREE.Color(0x4a5238), strap = new THREE.Color(0x23271c), metal = new THREE.Color(0x3a3a3a), hole = new THREE.Color(0x0c0c0c);
   // The registering device: a flat box on a plate, with the hole the runner's chip goes into. `y` is the top of what it is on.
-  const device = (gear, y) => {
+  const device = (gear, y, body = strap) => {
     gear.put(metal, box(0.09, 0.008, 0.13), 0, y + 0.004, 0);
-    gear.put(strap, box(0.06, 0.026, 0.1), 0, y + 0.021, 0);
+    gear.put(body, box(0.06, 0.026, 0.1), 0, y + 0.021, 0);
     gear.put(hole, new THREE.CylinderGeometry(0.011, 0.011, 0.002, 8), 0, y + 0.035, 0.025);
   };
   const flagStake = gear => gear.put(metal, new THREE.CylinderGeometry(0.012, 0.012, 1.25, 5), 0, 0.525, 0);
@@ -597,12 +597,12 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
     }
     return gear.merged()[0][1];
   };
-  // Foxoring's: a low wooden stake with the device, and apart from it the transmitter, which stands on its own ground.
+  // Foxoring's: a wooden stake 0.7 m high with a red device (a choice: the rules say nothing of either), and apart from it the transmitter, which stands on its own ground.
   const low = () => {
     const gear = kit();
     gear.frame();
-    gear.put(new THREE.Color(0x5b4c38), box(0.032, 0.55, 0.032), 0, 0.075, 0);
-    device(gear, 0.35);
+    gear.put(new THREE.Color(0x5b4c38), box(0.032, 0.9, 0.032), 0, 0.25, 0);
+    device(gear, 0.7, new THREE.Color(0xc22424));
     return gear.merged()[0][1];
   };
   const small = () => {
