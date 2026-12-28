@@ -98,6 +98,13 @@ export const GUST = /* glsl */`
   // own, and without this each would lean a different way.
   vec2 windIn(mat4 m) { return vec2(dot(m[0].xz, WIND_TO), dot(m[2].xz, WIND_TO)) / length(m[0].xyz); }`;
 
+// How far a tree is bent over by the wind `h` metres up it, in its own directions: the whole of it leans and rocks, all the more while a gust passes. Asked for
+// the shapes (`sway`) and for their pictures, so that a tree does not stand up straight as it changes over.
+const LEANING = /* glsl */`
+  vec2 leaning(float h, vec2 root, float gust, mat4 m) {
+    float swayH = max(0.0, h - 1.2), swayT = uWind * 0.8 + root.x * 0.05 + root.y * 0.04;
+    return (vec2(sin(swayT) + 0.5 * sin(swayT * 2.3 + 1.7), 0.6 * cos(swayT * 0.8)) * (0.6 + 1.3 * gust) + windIn(m) * gust * 1.6) * swayH * swayH * 0.0015;
+  }`;
 const COVER = /* glsl */`
   uniform sampler2D uCanopy;
   uniform float uCanopyScale;
@@ -112,7 +119,7 @@ const COVER = /* glsl */`
 //   closed  GLSL for how closed in a point is besides, by its own shape: 0 (open) to 1.
 //   volume  lit as part of a rounded mass: soft light that wraps round, the far side of a leaf
 //           card a little darker instead of lit backwards. 'card' leaves out the darker far
-//           side, for a whole tree drawn on a card, and lets it be half see-through where its leaves are thin.
+//           side, for a whole tree drawn on a card, which is half see-through where its leaves are thin, and bends with the wind by `leaning` in the material's own shader.
 //   leaves  for cut-out leaf cards: their cut edges are smoothed (with the antialiasing the
 //           canvas already has), and a card seen edge-on fades out instead of showing as a line.
 //   part    leaves within arm's reach of the camera thin out and are gone before they are against
@@ -125,7 +132,7 @@ const COVER = /* glsl */`
 //   fadeOut [distance, band]: dissolves away across `band` metres centred on `distance` from the camera, each copy
 //           in a stretch of the band of its own (TURNS), and in steps of the antialiasing's samples: with four of them it
 //           is a quarter fainter at each step, all over, with no pattern of dots. With fewer than four it shrinks to nothing instead.
-//   fadeOut / fadeIn with `patch`: a pair that swaps two versions of a thing unseen (it needs `leaves`). The
+//   fadeOut / fadeIn with `patch`: a pair that swaps two versions of a thing unseen. The
 //           distance is to the middle of the `patch`-metre square the thing stands in (the same squares
 //           instances() draws by). First the one comes in and then the other goes, in the same steps.
 //   patchy  drifts between lush and dry over tens of metres, the same way on everything that has it.
@@ -163,7 +170,7 @@ export function dress(material, o = {}) {
       uniform float uWind;
       ${fade ? 'uniform vec2 uFade;' : ''}
       ${o.patch ? 'uniform float uPatch;' : ''}
-      ${GUST}
+      ${GUST}${o.sway || o.volume === 'card' ? LEANING : ''}
       ${o.through ? /* glsl */`
       uniform float uLeafLight, uThrough${o.volume === 'card' ? ', uShadowHalf;\n      uniform vec3 uShadowCentre, uShadowRight, uShadowUp' : ''};
       const vec3 SUN_AT = vec3(${SUN_DIR.toArray().map(v => v.toFixed(5)).join(', ')});
@@ -178,10 +185,10 @@ export function dress(material, o = {}) {
           vec3 dressRoot = instanceMatrix[3].xyz;
           vFadeD = distance(${o.patch ? '(floor(dressRoot.xz / uPatch) + 0.5) * uPatch' : 'dressRoot.xz'}, cameraPosition.xz);
           ${o.sway ? /* glsl */`
-            // The whole tree leans and rocks, and its leaves shiver: all of it more while a gust passes.
-            float swayH = max(0.0, position.y - 1.2), swayT = uWind * 0.8 + dressRoot.x * 0.05 + dressRoot.z * 0.04, swayG = gustAt(dressRoot.xz);
-            transformed.xz += (vec2(sin(swayT) + 0.5 * sin(swayT * 2.3 + 1.7), 0.6 * cos(swayT * 0.8)) * (0.6 + 1.3 * swayG) + windIn(instanceMatrix) * swayG * 1.6) * swayH * swayH * 0.0015;
-            transformed.xz += (0.0028 + 0.0055 * swayG) * swayH * vec2(sin(uWind * 3.1 + position.x * 2.3 + position.y * 1.7 + dressRoot.x), cos(uWind * 2.7 + position.z * 2.1 + dressRoot.z));` : ''}
+            float swayG = gustAt(dressRoot.xz);
+            transformed.xz += leaning(position.y, dressRoot.xz, swayG, instanceMatrix);
+            transformed.xz += (0.0028 + 0.0055 * swayG) * max(0.0, position.y - 1.2) * vec2(      // and its leaves shiver
+              sin(uWind * 3.1 + position.x * 2.3 + position.y * 1.7 + dressRoot.x), cos(uWind * 2.7 + position.z * 2.1 + dressRoot.z));` : ''}
           ${o.patch ? /* glsl */`
             // How much of a pixel's samples this version fills. The picture comes in first, behind the shape, and only then the
             // shape goes: there is no gap to see through. Each tree has its own stretch of the band for it.

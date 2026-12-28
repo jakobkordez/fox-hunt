@@ -187,7 +187,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/gfx/crossings.js` | stones along the streams and round their springs; where a stream meets a trail, the pipe or stone drain it runs through, or a ford's stepping stones |
 | `src/gfx/finish.js` | the last touches on the finished picture: sun shafts and glare, glow round bright light, colour grading; enlarges a picture of reduced resolution |
 | `src/gfx/contact.js` | less of the sky's light where things meet: a map of what stands round you, and how dark the deepest nook is |
-| `src/gfx/plants.js` | trees (detailed up close; far away, pictures of those same shapes on crossed cards), ferns, sedge, grass |
+| `src/gfx/plants.js` | trees (detailed up close; far away, pictures of those same shapes, from the side you see), ferns, sedge, grass |
 | `src/gfx/brush.js` | how tall the brush of a thicket is, low round a fox, and whether brush hides a flag from afar |
 | `src/gfx/floor.js` | what lies on the forest floor near you: dead branches, leaves and needles, moss, cones, mushrooms |
 | `src/gfx/life.js` | small things that move: falling leaves, midges over the marsh pools, butterflies, a circling bird of prey, passing flocks, splashes and rings on the water, motes in the sunbeams |

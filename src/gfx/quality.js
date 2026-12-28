@@ -23,7 +23,7 @@ import { initialQuality, keepQuality, initialResolution, keepResolution, RESOLUT
 //           where `share` of them are left. `poles` are the thin young trees, `trees` all others outside thickets; of these the ones the
 //           stands added go first (0.7 leaves about as many as there were before). Trees block you: keep `full` at 45 or more
 // leaves    the share of its leaf cards that a tree drawn in full has. What a wood costs is mostly leaves behind leaves: this is the
-//           strongest setting for it, about 3 % of a frame in a wood for every 0.1 at `low`
+//           strongest setting for it, about 3 % of a frame in a wood for every 0.1 at `low`. The far trees' pictures are taken with as many (`takePictures` in plants.js)
 // alike     which of the measured numbers make a far tree's picture as bright as its shape (`like` in plants.js): they go with the leaves and the shadows of a level
 // calm      how soft the cut edges of leaves, grass and ferns may get where they are finer than a pixel (see dress() in shading.js): 0 cuts them sharp, which
 //           is grain all over the picture, the more so the bigger the pixels are. It is the widest an edge gets, in alpha. The higher, the calmer and the
