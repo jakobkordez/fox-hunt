@@ -219,6 +219,8 @@ See README.md for the file map.
 - Each tile of the tree atlas (`src/gfx/textures.js`) but birch bark draws from a random source of
   its own. The `skip()` calls stand for what the old tiles drew from the common one: leave them, or
   every texture painted after the atlas changes.
+- Bark is never cut out, though it shares the atlas and the shader with the leaves (`WHOLE_BARK` in `src/gfx/stage.js`, for the shapes and their pictures): the coarser copies of the atlas used from some 50 m on have the see-through tiles beside it mixed in, and trunks had a gap at
+  every join of their bark. Which tile a triangle has, its corners say (`vTile`), not the place in the texture: a pixel at a triangle's edge may look beyond the tile. All corners of a triangle must lie in one tile, and a new tile of bark belongs in the list there: a tile of leaves in it comes out as solid boxes from 80 m on.
 - Two paintings are read back while loading, `forestSoil` and the leaves in `trailSurface`: `src/gfx/soil.js` paints them in a worker (`soilWorker.js`, inside the one file of the build) while the course is set, and on the page where there is no worker. They may import nothing that touches the page
   (so `mulberry32` is in `src/random.js`). Their canvases are made with `willReadFrequently`, and turning that on or off for any canvas may change its pixels. So does leaving shapes that lie
   off the canvas out of a path they share with others (tried on `forestSoil`): compare hashes of the pixels.
