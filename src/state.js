@@ -1,6 +1,6 @@
 // Everything that changes while you play. Modules share it through these objects.
 
-import { CFG, initialMode, initialReceiver, initialTest, initialPitch } from './config.js';
+import { CFG, initialMode, initialReceiver, initialTest, initialPitch, initialBob } from './config.js';
 import { start, startHeading } from './world.js';
 
 export const S = {
@@ -19,7 +19,8 @@ export const S = {
   stamina: 1, exhausted: false, breath: 0, breathPhase: 0,
   test: initialTest,            // test mode: endless stamina and a much faster sprint
   tested: false,         // it was on at some point in this run, so the result does not count
-  stepDist: 0, bobT: 0, bobAmp: 0,
+  stepDist: 0, bobAmp: 0,
+  bob: initialBob,       // the view goes up and down with the steps (scene.js)
   // race
   raceStart: 0, finalTime: 0,
   assisted: false,       // the assists were on at some point in this run, so it counts as Arcade

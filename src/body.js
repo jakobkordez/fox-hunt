@@ -8,6 +8,16 @@ import { footstep } from './audio.js';
 const BREAK_EVEN = 0.45;       // effort above this drains stamina, below it recovers
 const clamp01 = v => Math.max(0, Math.min(1, v));
 
+// The gait while you move: 1 walk (exhausted), 2 run, 3 sprint. And the metres of a step in it: the sprint of test mode takes longer ones, not more.
+const gaitNow = () => S.exhausted ? 1 : (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 3 : 2;
+const strideOf = gait => GAIT_STRIDE[gait] * (S.test && gait === 3 ? CFG.testSprint / CFG.sprintSpeed : 1);
+// The stride, for what bobs with it (the receiver, the view). `along`: how far through a step you are, 0 as one foot lands to 1 as the other does.
+// `rise`: -1 just after a foot has landed, 1 between two. It goes by the count of metres that sounds the footsteps, so the eye and the ear agree.
+export function strideNow() {
+  const gait = gaitNow(), along = Math.min(1, S.stepDist / strideOf(gait));
+  return { gait, along, rise: -Math.cos((along - 0.12) * 6.283) };
+}
+
 // What is under your feet: how fast it runs, what it costs, and how it sounds.
 export function surfaceAt(x, z) {
   if (waterAt(x, z)) return { name: 'water', speed: 0.7, effort: 0.05 };      // a ford is water too; a drain under a trail is not
@@ -59,7 +69,7 @@ export function moveBody(dt, hold) {
   let gait = 0, grade = 0, slope = 1, ground = null;          // gait: 0 stand, 1 walk (exhausted), 2 run, 3 sprint
   if (moving) {
     mx /= len; mz /= len;
-    gait = S.exhausted ? 1 : (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 3 : 2;
+    gait = gaitNow();
     ground = surfaceAt(player.x, player.z);
     grade = groundAt(player.x + mx, player.z + mz) - groundAt(player.x, player.z);
     // climbs slow you, gentle descents help, steep descents have to be taken carefully
@@ -74,8 +84,8 @@ export function moveBody(dt, hold) {
     eachTreeNear(player.x, player.z, t => pushOut(t.x, t.z, t.data));
     hold?.(player);
     const moved = Math.hypot(player.x - ox, player.z - oz);
-    S.stepDist += moved; S.bobT += moved * 2.7;
-    if (S.stepDist > GAIT_STRIDE[gait] * (S.test && gait === 3 ? CFG.testSprint / CFG.sprintSpeed : 1)) { S.stepDist = 0; footstep(ground.name, gait === 3); }
+    S.stepDist += moved;
+    if (S.stepDist > strideOf(gait)) { S.stepDist = 0; footstep(ground.name, gait === 3); }
   }
   // Effort drives stamina and breathing. A steady run on the flat recovers slowly; sprinting,
   // climbing and rough ground cost; standing, walking and descending recover. A climb is paid for at the

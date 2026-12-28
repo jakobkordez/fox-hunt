@@ -408,6 +408,8 @@ const words = {
   'On': 'Vklop',
   'A second tone beside the Morse: the stronger the signal, the higher it is.':
     'Ton, ki se sliši ob Morsejevih znakih: čim močnejši je signal, tem višji je.',
+  'View bob': 'Zibanje pogleda',
+  'The view goes up and down a little with your steps.': 'Pogled se s koraki rahlo dviga in spušča.',
   'Key list at the start': 'Seznam tipk na začetku',
   'Up for the first 25 seconds of a run. H shows or hides it at any time.': 'Viden je prvih 25 sekund teka. Tipka H ga kadarkoli pokaže ali skrije.',
   'Test mode': 'Preizkusni način',

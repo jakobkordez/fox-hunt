@@ -14,9 +14,10 @@
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { CFG, GAIT_STRIDE, VHF } from '../config.js';
+import { CFG, VHF } from '../config.js';
 import { EXT, groundAt, poolAt, waterAt } from '../world.js';
-import { S, player, keys, tiredness } from '../state.js';
+import { S, player, tiredness } from '../state.js';
+import { strideNow } from '../body.js';
 import { camera, ORDER, place } from './stage.js';
 import { canopyMap } from './shading.js';
 import { receiverSkin, SKIN, skinAt } from './textures.js';
@@ -445,15 +446,13 @@ export function moveReceiver(dt) {
   heave.v -= Math.max(-0.09, Math.min(0.09, (now.climb - was.climb) * 0.09));
   heave.step(0, dt);
   was = now;
-  // the stride: down as a foot lands, up between, and over to the side of that foot. It goes by the
-  // same count of metres that sounds the footsteps, so the eye and the ear agree
+  // the stride: down as a foot lands, up between, and over to the side of that foot
   if (S.stepDist < stepped) foot = -foot;
   stepped = S.stepDist;
-  const gait = S.exhausted ? 1 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 3 : 2;
-  const along = Math.min(1, S.stepDist / (GAIT_STRIDE[gait] * (S.test && gait === 3 ? CFG.testSprint / CFG.sprintSpeed : 1)));
+  const { along, rise } = strideNow();
   wading += ((waterAt(player.x, player.z) || poolAt(player.x, player.z) ? 1 : 0) - wading) * Math.min(1, dt * 5);
   const amount = S.bobAmp * (1 + 0.6 * wading), ease = Math.min(1, dt * 22);
-  stride.up += (-Math.cos((along - 0.12) * 6.283) * amount - stride.up) * ease;
+  stride.up += (rise * amount - stride.up) * ease;
   stride.side += (Math.cos(along * 3.1416) * foot * amount - stride.side) * ease;
   swing.step(-0.35 * yawLag.x + 0.1 * stride.side, dt);
   for (const name in bat) bat[name] += ((S.channel === 'beacon' ? 0.5 : -0.5) - bat[name]) * Math.min(1, dt * 24);

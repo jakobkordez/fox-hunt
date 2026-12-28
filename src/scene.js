@@ -2,7 +2,8 @@
 // runner's eyes are and draws a frame.
 
 import { groundAt } from './world.js';
-import { player } from './state.js';
+import { S, player } from './state.js';
+import { strideNow } from './body.js';
 import { canvas, camera, renderer, scene, sun, shadeLight, clouds, resize, drawFrame, warmUp, warmShadows, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf, look } from './gfx/stage.js';
 import { animateTerrain, drawSides, wireGround } from './gfx/terrain.js';
 import { updateGrass } from './gfx/plants.js';
@@ -29,12 +30,28 @@ lap(`scene: ${renderer.info.programs.length} shaders asked for`);
 
 export { canvas, resize, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf };
 
+// ── the view bob: your eyes go down as a foot lands and up between, with the receiver and the footsteps. Up and down only: a turn, a
+// tilt or a step aside would move what is far away, and a direction is judged by that. It is the same on all ground: the lurch in brush
+// and water is the receiver's alone. Moved on in update(), only read in arrange().
+const EYES = 1.7, BOB = [0, 0.017, 0.0225, 0.026];         // metres above the ground, and metres each way standing, at a walk, a run and a sprint, before the easing: it leaves 1.1, 1.8 and 2.2 cm
+const EASE = 5.5, REST = 22;                       // it follows the steps by the metre, or slow ground would make more of it, and comes to rest by the second
+let bob = 0, stepped = 0, moved = 0;
+export function moveEyes(dt) {
+  if (!(dt > 0)) return;
+  if (S.stepDist >= stepped) moved = S.stepDist - stepped;       // at the end of a step the count starts over: then about as far as the frame before
+  stepped = S.stepDist;
+  const { gait, rise } = strideNow(), goes = moved > 1e-4;       // against a trunk or a tape you stand, whatever is pressed
+  bob += ((goes ? rise * BOB[gait] : 0) - bob) * (1 - Math.exp(goes ? -EASE * moved : -REST * dt));
+  if (!goes && Math.abs(bob) < 1e-5) bob = 0;              // standing, it is EYES to the last digit
+}
+
 // Everything into its place for where you are and look.
 export function arrange(seconds = performance.now() / 1000) {
-  camera.position.set(player.x, groundAt(player.x, player.z) + 1.7, player.z);
+  camera.position.set(player.x, groundAt(player.x, player.z) + EYES, player.z);
+  updateMarks(camera.position);                    // before the bob, or a flag just hidden by brush would come and go with the steps
+  if (S.bob) camera.position.y += bob;
   camera.rotation.set(player.pitch, player.yaw, 0);
   look();
-  updateMarks(camera.position);
   updateFloor(player.x, player.z, updateGrass(player.x, player.z));
   updateBanks(player.x, player.z);
   cull(player.x, player.z);

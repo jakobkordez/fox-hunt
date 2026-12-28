@@ -149,6 +149,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `test` | `test=1` | test mode, for developing: endless stamina, a very fast sprint, every fox on the map, and the quickest way from where you are through those still to find, and on 2 m the ways by which the fox on air reaches you; the run does not count |
 
 Graphics, resolution, receiver and test mode are also in the settings, which are remembered. The address wins over them.
+The view bob (the view goes up and down a little with your steps) is only in the settings; it is off at first where the system asks for reduced motion.
 
 ## How it is made
 
@@ -173,7 +174,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `public/` | also what the site serves beside the game: `robots.txt`, `sitemap.xml`, the icons, `site.webmanifest`, and `share.jpg`, the picture for shared links |
 | `src/config.js`, `src/random.js` | tunables, race formats, seeded random sources |
 | `src/world.js` | terrain, course setting, everything on the map (data only) |
-| `src/scene.js` | places the camera and draws a frame |
+| `src/scene.js` | places the camera, with the view bob, and draws a frame |
 | `src/gfx/stage.js` | renderer, sky, clouds and their shade on the land, sun and shadows, haze and valley mist |
 | `src/gfx/quality.js` | the graphics levels (high, medium, low), the resolution, and the automatic mode that picks them by how fast the game runs |
 | `src/gfx/textures.js` | every texture, painted at load time (no image files) |

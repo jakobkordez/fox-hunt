@@ -380,7 +380,7 @@
   #legend canvas { display: block; width: 3em; height: 1.7em; border-radius: .2em; }
   #legend .last { margin-top: 1.1em; }
 
-  .setting { display: grid; grid-template-columns: 9.5em 1fr; gap: .2em 1.2em; align-items: center; padding: .7em 0; border-top: 1px solid var(--line); }
+  .setting { display: grid; grid-template-columns: 9.5em 1fr; gap: .2em 1.2em; align-items: center; padding: .5em 0; border-top: 1px solid var(--line); }
   .setting > .quiet { grid-column: 2; font-size: .92em; }
   .setting output { min-width: 4em; text-align: right; font-variant-numeric: tabular-nums; }
   .setting .slide { display: flex; align-items: center; gap: .8em; }
@@ -684,6 +684,7 @@
     <div class="setting"><span data-t>Language</span><div class="side" id="setLanguage" data-languages></div><span class="quiet inLesson" data-t>Another language starts the lesson again.</span><span class="quiet onFinished notLesson" data-t>Another language closes this result.</span></div>
     <div class="setting"><label for="setVolume" data-t>Volume</label><div class="slide"><input type="range" id="setVolume" min="0" max="100" step="1"><output id="volumeNow" for="setVolume"></output></div><span class="quiet" id="volumeNote"></span></div>
     <div class="setting"><label for="setMouse" data-t>Mouse sensitivity</label><div class="slide"><input type="range" id="setMouse" min="-2" max="2" step="0.125"><output id="mouseNow" for="setMouse"></output></div></div>
+    <div class="setting"><span data-t>View bob</span><div class="side" id="setBob"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>The view goes up and down a little with your steps.</span></div>
     <div class="setting only80"><span data-t>Receiver</span><div class="side" id="setReceiver"><button data-value="rod" data-t>Ferrite rod</button><button data-value="loop" data-t>Loop</button></div><span class="quiet" data-t>They look different but work the same.</span></div>
     <div class="setting only2"><span data-t>Pitch tone</span><div class="side" id="setPitch"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>A second tone beside the Morse: the stronger the signal, the higher it is.</span></div>
     <div class="setting"><span data-t>Key list at the start</span><div class="side" id="setKeys"><button data-value="on" data-t>Show</button><button data-value="off" data-t>Hide</button></div><span class="quiet" data-t>Up for the first 25 seconds of a run. H shows or hides it at any time.</span></div>

@@ -311,7 +311,7 @@ See README.md for the file map.
   what is asked at the finish (`tellFinish`; that foxes are missing is said in Arcade only), a tape pushed against (`tellHeld`), and "Click to look around" (`tellLook`, both in `src/main.js`), which stands as long as the mouse is
   not held: under automation that is always. `standToast()` is for such a standing message; any other covers it for its time.
 - Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `resolution` (only once chosen), `auto`, `volume`,
-  `mouse` (times `CFG.mouseSens`), `receiver`, `pitch`, `keys`, `test`, `guide` (`seen` once How to play has been closed
+  `mouse` (times `CFG.mouseSens`), `receiver`, `pitch`, `bob` (only once chosen), `keys`, `test`, `guide` (`seen` once How to play has been closed
   or a race started; until then it stands open), `run` (below), and `<format>:<seed>:<mode>` for a best run. The browser
   keeps them between test runs: clear what you changed, `foxhunt:test` above all.
 - The run in progress is saved as `foxhunt:run` (`src/run.js`): on a pause, when a fox is found, on `pagehide`, when the
@@ -376,6 +376,10 @@ See README.md for the file map.
   and nothing of the signal, in either mode: Simulation has only ears. Its bob and lag are for the eye:
   `moveReceiver(dt)`, called in `update()`, reads the state and writes none of it. Keep the sideways turn
   (`LAG.yaw`, 1.5°) small, or it would seem to point where the null is not.
+- The view bob is `moveEyes(dt)` in `src/scene.js`, called in `update()` and only read in `arrange()`: the camera's height, and nothing else of it, goes 1.1 (walk), 1.8 (run) and 2.2 cm (sprint) each way (`BOB`) about 1.7 m, the same on all ground.
+  It and the receiver go by one stride, `strideNow()` in `src/body.js`, from the metres (`S.stepDist`) that sound the footsteps; how long a step is, is `GAIT_STRIDE` in `src/config.js`. It must not take `S.bobAmp`, which has the lurch of rough ground, and must not grow with `tiredness()`.
+  What tips over at a threshold of height must not follow it: `updateMarks()` is asked before it is added. The shadow square may (it goes by whole texels), and so may the rest of what reads `camera.position`: it moves less than running does.
+  Standing, the height is ground + 1.7 to the last digit, some 0.4 s of `update()` after a stop; `ardf.S.bob = false` takes it out at once. On unless the system asks for reduced motion (`initialBob`); a choice in the settings wins.
 - All that is printed, painted or worn on a receiver is one picture, `receiverSkin()` at the end of
   `src/gfx/textures.js`, laid out by `SKIN`. Both use one shader, which also works out the receiver's shadow on
   itself from plain shapes (`shades` in `rod` and `loop`: change them with the body). It is drawn in front of
