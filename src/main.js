@@ -5,10 +5,11 @@ import * as world from './world.js';
 import * as plants from './gfx/plants.js';
 import { FINISH } from './gfx/finish.js';
 import { quality } from './gfx/quality.js';
+import { stillPainting } from './gfx/textures.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock, pathsHere } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
-import { canvas, resize, render, renderStats, reportShaders, arrange, firstShaders, countReady, cardDone, drawReady, stage, life } from './scene.js';
+import { canvas, resize, render, renderStats, reportShaders, arrange, firstShaders, countReady, cardDone, drawReady, drawnOf, stage, life } from './scene.js';
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
@@ -435,6 +436,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const gap = now - last, dt = Math.min(0.05, gap / 1000); last = now;
   if (S.state === 'running') { quality.feed(gap); update(dt); }
+  if (frameCount && !onScreen && S.state !== 'running') return;       // the card is still at the first picture: another one now would only hold up the page
   const drawn = frameCount ? 0 : performance.now();
   if (onScreen) drawReady(1);
   render();
@@ -450,8 +452,9 @@ count.setAttribute('aria-hidden', 'true');           // a screen reader would sa
 arrange();
 const needed = firstShaders();
 function whenBuilt() {
-  const built = countReady(needed), says = tr('{built} of {all}', { built, all: needed.length });
-  if (built < needed.length && S.state !== 'running' && performance.now() - waitedFrom < 30000) {
+  countReady(needed);
+  const built = drawnOf(needed), says = tr('{built} of {all}', { built, all: needed.length });
+  if ((built < needed.length || stillPainting()) && S.state !== 'running' && performance.now() - waitedFrom < 30000) {
     if (!count.isConnected) $('loadStage').replaceChildren(tr('Letting in the light: '), count);
     if (count.textContent !== says) count.textContent = says;
     drawReady(3);

@@ -5,31 +5,27 @@
   a few hollows and round tops with lines 2.5 m apart. On the game's own map they look like real knolls: nothing more need be done.
   Tried, and no help: re-entrants by one more winding noise, more `sway`, `spurs`, `knolls`, `hillFolds` or `crests`; `CFG.nicks` at 0.3 leaves 25 in Classic,
   but more spots steeper than 1.
-- **A few trails are still sharply bent.** The trails hang together, no trail is over 0.45 and no road over 0.3 on 600
-  courses in Sprint and Classic and 300 in Foxoring (counted after the hills were reshaped). Four roads keep a bend whose
-  inner edge is 0.50 to 0.55 (Sprint 546, Classic 493, Foxoring 70 and 120). Paths and small paths have such bends too;
-  they were left, for they are too narrow for it to show much, but nobody has looked. Sixteen Classic and eight Foxoring
-  courses have a small path with a wall over 0.45 between the arms of a bend. None of the relaid roads was looked at.
 - **The shore of a pool that was let down far is angular.** Every stream and pool has room for its water now ("room for the water" in
   `src/world.js`). Where the hollows of two pools overlap the upper one may lie up to some 20 cm lower than before, its bank is steep, and
   the ground's net (1.25 m) cuts its water off along straight edges (Sprint 158, at -66, -55). Pools that keep a cell's width
   between their hollows would not need it.
-- **Loading: what is left after the shaders were unblocked.** The page no longer stands still for the shaders and the
-  loading screen counts them; cold, the first picture comes 0.25 to 0.55 s sooner, warm there is no gain. What is left
-  is mostly the game's own code: making the world and painting the textures (about 2.7 s of a cold Classic load). The
-  ten slowest programs take 0.2 to 0.5 s each cold: four Standard materials, three textured Lambert ones, the water's
-  front and back versions. The early start of the sky reflection's shaders leans on private parts of three.js's
-  `PMREMGenerator` (it warns and waits as before if those change). Whether a race hitches when a new kind of thing
-  first comes into view on Sprint was measured on a busy machine and is not settled.
-- **A tree can still dim or brighten as it turns into its far picture.** On average a picture matches its shape now
-  (each shape has its own measured numbers, `src/gfx/plants.js`), but a shape takes its neighbours' shadows and a picture
-  takes none: walking 40 m towards trees facing the sun, a tree changes by 19 levels of green typically and 34 at worst,
-  8 of it at the change-over itself; poles 22 and 74. Shading each picture by its neighbours' crowns was tried and is
-  kept on the local branch `far-pictures-neighbour-shade` (from 96d9e48): trees' whole change 26 to 15, poles 22 to 13,
-  but with the sun behind you 10.6 to 13.1, and it brings the shapes' shadows in earlier, which changes near views.
-  At `medium` and `low` the thinned shapes let more sun in than the pictures, taken with all leaves: birch and hazel
-  are 11 to 17 brighter than their pictures facing the sun. The leafy, larch and birch poles differ between Sprint and
-  Classic of one seed (the leafy pole is 15 off on Sprint).
+- **Loading: what is left now that the last step is short.** The shaders are asked for before the ground is made and draw
+  for the first time while it is made, so the last step waits for hardly any. What is left of a load is the game's own
+  work, one thing after the other: about 1 s for the world (trails a quarter, stands a fifth), 0.3 s for the textures,
+  1 to 2 s for the ground, trails and streams, and about 0.5 s for the last step, most of it the first picture. Making the
+  world in a worker while the textures are painted would save about the textures' time, but all of `src/world.js` is
+  read as live data by the rest. The start of the sky reflection's shaders leans on private parts of three.js's
+  `PMREMGenerator` (it warns and waits as before if those change). Whether a race hitches when a new kind of thing first
+  comes into view on Sprint was measured on a busy machine and is not settled, and nobody has timed a load on a slow
+  computer or in a browser other than Chromium.
+- **A tree can still dim or brighten a little as it turns into its far picture.** Each picture now has its neighbours'
+  shade, and numbers for each quality level (`src/gfx/plants.js`): facing the sun at `high` a forest tree is typically 3 to 4
+  levels of green off at the change-over (it was 7 to 8) and a pole 6 to 8 (14 to 16); at `medium` and `low` it is 4 to 8 for
+  all (it was 8 to 16, birches at `low` 34). What is left: the worst single trees are still 40 off and poles 70, for
+  the shade is worked out from discs of leaves, not from the real shadows. And on its way through the band facing the sun a
+  tree is for some metres brighter than at either end, by 7 typically and 23 at worst, as its own shadow and those of its
+  patch come in one tree after the other. With each shadow all there by the middle of its tree's turn (`fadingShadow()`) it
+  was 4, but that shifts shadows on the ground as near as 50 m where such a tree stands sunward, so it was left out.
 
 ## Left from the fixes by the rules
 

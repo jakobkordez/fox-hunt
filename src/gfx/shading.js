@@ -133,7 +133,7 @@ const COVER = /* glsl */`
 //           quality levels. instances() draws the patches of such a material by the same distance.
 //   through  sunlight comes through it when it is seen against the sun (`leafLight`): how much, as a share of a beech leaf's.
 //           With `volume` or `part` it goes by the side of the crown, else by the height above the root. What uses the
-//           tree atlas (`part: true`) goes by the tile as well; for a 'card' the material's own shader has it as `lets`,
+//           tree atlas (`part: true`) goes by the tile as well; for a 'card' the material's own shader has it in `uLike`,
 //           copy by copy, and tells leaves from bark (`leafy`).
 // `UNDERSIDE` is a `closed` for rocks and logs: what faces the ground.
 // `key` tells apart materials whose own shader changes differ only in their numbers.
@@ -167,7 +167,7 @@ export function dress(material, o = {}) {
       ${o.through ? /* glsl */`
       uniform float uLeafLight, uThrough${o.volume === 'card' ? ', uShadowHalf;\n      uniform vec3 uShadowCentre, uShadowRight, uShadowUp' : ''};
       const vec3 SUN_AT = vec3(${SUN_DIR.toArray().map(v => v.toFixed(5)).join(', ')});
-      varying float vThrough;` : ''}
+      varying float vThrough${o.volume === 'card' ? ', vSunny' : ''};` : ''}
       varying vec3 vCanopyPos;
       varying float vCanopyH, vFadeD;
       ${o.small ? `varying vec2 vSmall;\n${COVER}${NOOKS}` : ''}
@@ -211,9 +211,12 @@ export function dress(material, o = {}) {
         float against = max(0.0, dot(normalize(vCanopyPos - cameraPosition), SUN_AT));
         vThrough = uLeafLight * uThrough * RECIPROCAL_PI * against * against;
         ${o.volume === 'card' ? /* glsl */`
-        // A picture takes no shadows. Where the shapes have them, and a crown keeps the sun off most of its own leaves, it lets less through.
+        // A picture takes no shadows. Where the shapes have them, a crown keeps the sun off most of its own leaves and lets less through, and those that its
+        // neighbours leave less of the sun than the usual (lets.y and uShaded, from plants.js) are darker, the others brighter.
         vec3 fromMiddle = vCanopyPos - uShadowCentre;
-        vThrough *= lets.x * mix(0.45, 1.0, smoothstep(0.8, 0.98, max(abs(dot(fromMiddle, uShadowRight)), abs(dot(fromMiddle, uShadowUp))) / uShadowHalf));` : o.part === true ? /* glsl */`
+        float shadows = 1.0 - smoothstep(0.8, 0.98, max(abs(dot(fromMiddle, uShadowRight)), abs(dot(fromMiddle, uShadowUp))) / uShadowHalf), sunnier = (lets.y - uShaded.x) * shadows;
+        vSunny = 1.0 + sunnier * uShaded.y;
+        vThrough *= uLike[2 * int(lets.x)].w * mix(1.0, 0.45, shadows) * (1.0 + sunnier * uShaded.z);` : o.part === true ? /* glsl */`
         vec2 leafTile = floor(vMapUv * vec2(4.0, 3.0));      // rows count from the bottom
         vThrough *= (leafTile.y > 1.5 ? ${tileRow(0)} : leafTile.y > 0.5 ? ${tileRow(1)} : ${tileRow(2)})[int(leafTile.x)];` : ''}
         vThrough *= mix(${DEEP_SHARE.toFixed(2)}, 1.0, ${o.volume || o.part ? 'smoothstep(-0.7, 0.5, dot(normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz), SUN_AT))' : 'smoothstep(0.0, 0.3, vCanopyH)'});` : ''}`);
@@ -284,8 +287,9 @@ export function dress(material, o = {}) {
       .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment
         .replace('saturate( dot( geometryNormal, directLight.direction ) )', 'saturate( dot( geometryNormal, directLight.direction ) * 0.62 + 0.38 )'));
     // It is the sun's light as three.js has just left it, with the clouds' shade and the shadows in it, so nothing glows in the shade.
-    if (o.through) fs = 'varying float vThrough;\n' + fs.replace('#include <lights_fragment_begin>', /* glsl */`
+    if (o.through) fs = `varying float vThrough${o.volume === 'card' ? ', vSunny' : ''};\n` + fs.replace('#include <lights_fragment_begin>', /* glsl */`
       #include <lights_fragment_begin>
+      ${o.volume === 'card' ? 'reflectedLight.directDiffuse *= vSunny;' : ''}
       reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * (${o.volume === 'card' ? 'leafy * ' : ''}vThrough * ${LEAF_TINT});`);
     if (o.canopy) fs = fs.replace('#include <aomap_fragment>', /* glsl */`
       #include <aomap_fragment>
