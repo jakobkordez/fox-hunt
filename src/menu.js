@@ -358,9 +358,13 @@ if (suggested) openPane('guide');
 // Each takes effect at once and is remembered. The keys that change the same things come here too.
 const LEVELS = { high: tr('High'), medium: tr('Medium'), low: tr('Low') };
 const showQuality = choice('setQuality', () => quality.mode, mode => quality.set(mode));
-follow(() => {
-  showQuality();
+const showResolution = choice('setResolution', () => quality.resolution, r => { quality.resolution = r; });
+follow(({ reduced }) => {
+  showQuality(); showResolution();
   $('qualityNow').textContent = quality.mode === 'auto' ? tr('Now at {level}. Goes down if the game runs slowly, up if it can.', { level: LEVELS[quality.level] }) : tr('Stays at this level, however slowly the game runs.');
+  const left = quality.mode === 'auto' && !quality.chosen;       // to the automatic mode
+  $('resolutionNow').textContent = reduced ? (left ? tr('Lowered by Auto: the game was slow even at Low. Choose Full to keep it sharp.') : tr('Fewer pixels: faster, but less sharp.'))
+    : left ? tr('All the pixels your screen has. If the game is slow even at Low, Auto reduces them.') : tr('All the pixels your screen has.');
 });
 
 // The slider moves in equal steps of loudness, as the keys do: 1% at one end, 100% at the other.

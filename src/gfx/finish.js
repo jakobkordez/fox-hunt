@@ -14,9 +14,12 @@
 // All of it is put on in one last draw over the whole picture, which also makes it solid again.
 // Costs a copy of the picture, that draw, and seven to ten quarter-size draws a frame. At the lowest
 // quality level none of this is done: the picture is only made solid.
+//
+// With the reduced resolution the world stands in the canvas's lower left corner (`drawn` in stage.js), and the last draw
+// enlarges it to the whole canvas (`LARGER`), at every level.
 
 import * as THREE from 'three';
-import { renderer, camera, SUN_DIR } from './stage.js';
+import { canvas, renderer, camera, drawn, SUN_DIR } from './stage.js';
 import { quality } from './quality.js';
 import { nooks, setNooks } from './contact.js';
 
@@ -72,13 +75,34 @@ const blur = pass({ source, spread }, /* glsl */`
     c += (texture2D(source, vUv + spread * 3.231).rgb + texture2D(source, vUv - spread * 3.231).rgb) * 0.0703;
     gl_FragColor = vec4(c, 1.0);
   }`);
+// The picture enlarged, for the reduced resolution. The browser's own stretching lays a straight line from one pixel to the next, which blurs
+// every edge. Here it is a smooth curve through the four nearest each way (Catmull-Rom's), without the four corners, which hardly count,
+// and then `SHARPEN` of what tells the point from the mean of these twelve pixels is added again. Both run over beside an edge, which would draw a light rim
+// round every trunk against the sky: so nothing gets lighter or darker than the nearest four pixels are.
+// The two steps are one sum over the twelve: the inner four are read one by one, the outer ones two at a time by a reading between them, eight readings in all.
+const SHARPEN = 0.4;                             // at 0 it is still a little soft; from 0.7 on it is further from the full picture than 0
+const LARGER = /* glsl */`
+  uniform sampler2D picture; uniform vec2 texel;
+  vec3 pair(vec2 from, vec2 next, vec2 share) { float both = share.x + share.y; return texture2D(picture, from + next * (share.y / both)).rgb * both; }      // two neighbours in one reading
+  vec3 larger(vec2 uv) {
+    vec2 at = uv / texel - 0.5, f = fract(at), g = 1.0 - f, here = (floor(at) + 0.5) * texel, x = vec2(texel.x, 0.0), y = vec2(0.0, texel.y);
+    vec2 w0 = -0.5 * f * g * g, w3 = -0.5 * f * f * g, w2 = f * f * (3.0 - 2.0 * f) - w0, w1 = 1.0 - w0 - w2 - w3;       // the shares of four pixels in a row
+    float most = ${(1 + SHARPEN).toFixed(3)} / (1.0 - (w0.x + w3.x) * (w0.y + w3.y));
+    const float mean = ${(SHARPEN / 12).toFixed(5)};
+    vec3 a = texture2D(picture, here).rgb, b = texture2D(picture, here + x).rgb, c = texture2D(picture, here + y).rgb, d = texture2D(picture, here + texel).rgb;
+    vec3 sum = a * (most * w1.x * w1.y - mean) + b * (most * w2.x * w1.y - mean) + c * (most * w1.x * w2.y - mean) + d * (most * w2.x * w2.y - mean)
+      + pair(here - y, x, most * w0.y * vec2(w1.x, w2.x) - mean) + pair(here + 2.0 * y, x, most * w3.y * vec2(w1.x, w2.x) - mean)
+      + pair(here - x, y, most * w0.x * vec2(w1.y, w2.y) - mean) + pair(here + 2.0 * x, y, most * w3.x * vec2(w1.y, w2.y) - mean);
+    return clamp(sum, min(min(a, b), min(c, d)), max(max(a, b), max(c, d)));
+  }`;
+
 // The finished picture: the world as drawn, the shafts and the glow added to it, then graded.
 const glow = { value: null }, glowAmount = { value: 0 }, grade = { value: 0 };
-const develop = pass({ picture, light, strength, glow, glowAmount, grade }, /* glsl */`
-  uniform sampler2D picture, light, glow; uniform float strength, glowAmount, grade; varying vec2 vUv;
+const developed = (head, from, uniforms) => pass({ picture, light, strength, glow, glowAmount, grade, ...uniforms }, /* glsl */`
+  ${head} uniform sampler2D light, glow; uniform float strength, glowAmount, grade; varying vec2 vUv;
   const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
   void main() {
-    vec3 c = texture2D(picture, vUv).rgb;
+    vec3 c = ${from};
     c += vec3(1.0, 0.84, 0.6) * texture2D(light, vUv).r * strength;
     c = clamp(c, 0.0, 1.0);
     c += texture2D(glow, vUv).rgb * glowAmount * (1.0 - c);       // added so that it never burns out
@@ -93,23 +117,26 @@ const develop = pass({ picture, light, strength, glow, glowAmount, grade }, /* g
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
     gl_FragColor = vec4(c, 1.0);
   }`);
+const develop = developed('uniform sampler2D picture;', 'texture2D(picture, vUv).rgb'), developLarger = developed(LARGER, 'larger(vUv)', { texel });
+// The same for a level without glow and grading: the picture as it is, but larger.
+const enlarge = pass({ picture, texel }, `${LARGER} varying vec2 vUv; void main() { gl_FragColor = vec4(larger(vUv), 1.0); }`);
 
 // Nothing but the last part of that: leaves the colours alone and makes the picture solid.
 const seal = pass({}, 'void main() { gl_FragColor = vec4(1.0); }', { transparent: true, blending: THREE.CustomBlending,
   blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor });
 
 let frame = null, a = null, b = null, c = null, d = null;
-const size = new THREE.Vector2(), at = new THREE.Vector3(), ahead = new THREE.Vector3();
+const at = new THREE.Vector3(), ahead = new THREE.Vector3();
 function fit() {
-  renderer.getDrawingBufferSize(size);
-  if (frame && frame.image.width === size.x && frame.image.height === size.y) return;
+  const { x: width, y: height } = drawn;
+  if (frame && frame.image.width === width && frame.image.height === height) return;
   for (const old of [frame, a, b, c, d]) old?.dispose();
-  frame = new THREE.FramebufferTexture(size.x, size.y);
+  frame = new THREE.FramebufferTexture(width, height);
   frame.minFilter = frame.magFilter = THREE.LinearFilter;
-  const small = () => new THREE.WebGLRenderTarget(Math.max(2, Math.round(size.x * SCALE)), Math.max(2, Math.round(size.y * SCALE)), { depthBuffer: false });
+  const small = () => new THREE.WebGLRenderTarget(Math.max(2, Math.round(width * SCALE)), Math.max(2, Math.round(height * SCALE)), { depthBuffer: false });
   a = small(); b = small(); c = small(); d = small();
-  texel.value.set(1 / size.x, 1 / size.y);
-  aspect.value = size.x / size.y;
+  texel.value.set(1 / width, 1 / height);
+  aspect.value = width / height;
 }
 function draw(material, target) {
   quad.material = material;
@@ -125,17 +152,16 @@ export function warmFinish() {
   renderer.setRenderTarget(a);
   for (const material of [openSky, smear, bright, blur]) renderer.compile(one(material), flat, stage);
   renderer.setRenderTarget(null);
-  for (const material of [develop, seal]) renderer.compile(one(material), flat, stage);
+  for (const material of [develop, seal, developLarger, enlarge]) renderer.compile(one(material), flat, stage);
   renderer.setRenderTarget(keep);
 }
 
 // Call after the world has been drawn to the screen.
 export function finishFrame() {
-  const { glow: glows, grade: grades } = quality.settings, keep = renderer.autoClear;
+  const { glow: glows, grade: grades, reduced } = quality.settings;
   if (!glows && !grades) {
-    renderer.autoClear = false;
-    draw(seal, null);
-    renderer.autoClear = keep;
+    if (reduced) { fit(); renderer.copyFramebufferToTexture(frame); picture.value = frame; }
+    finish(reduced ? enlarge : seal);
     return;
   }
   fit();
@@ -161,7 +187,13 @@ export function finishFrame() {
     }
   }
   glow.value = c.texture;
+  finish(reduced ? developLarger : develop);
+}
+// The last draw, over the whole canvas.
+function finish(material) {
+  const keep = renderer.autoClear;
+  renderer.setViewport(0, 0, canvas.width, canvas.height);
   renderer.autoClear = false;
-  draw(develop, null);
+  draw(material, null);
   renderer.autoClear = keep;
 }

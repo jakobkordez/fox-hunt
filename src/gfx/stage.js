@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { TEST } from '../config.js';
-import { follow, quality } from './quality.js';
+import { follow, quality, shareOf } from './quality.js';
 
 export const canvas = document.getElementById('view');
 // The picture keeps an alpha channel: the sky is drawn with none, which tells the sun shafts what
@@ -504,17 +504,21 @@ export function reportShaders() {
     console.error('shader did not build:', name || cacheKey.slice(0, 80), gl.getProgramInfoLog(program), '(load with ?test=1 for the whole log)');
 }
 
-// How many device pixels to a CSS pixel: what the screen has, within what the quality level allows.
-function fitPixels() {
-  const [most, millions] = quality.settings.pixels, ratio = Math.min(devicePixelRatio, most, Math.sqrt(millions * 1e6 / (innerWidth * innerHeight)));
-  if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+// The canvas has the screen's own pixels at every setting, one for one, so the browser never stretches it. So three.js counts in device
+// pixels here: its own pixel ratio stays 1. With the reduced resolution the world is drawn into the canvas's lower left corner,
+// `drawn` pixels wide and high, and finish.js enlarges that to the whole of it. Whoever asks how large the picture is, asks `drawn`.
+export const drawn = new THREE.Vector2(1, 1);
+function fitDrawn() {
+  const { width, height } = canvas, share = quality.settings.reduced ? shareOf(width, height) : 1;
+  drawn.set(Math.max(1, Math.round(width * share)), Math.max(1, Math.round(height * share)));
 }
-follow(fitPixels);
+follow(fitDrawn);
 export function resize() {
-  fitPixels();
-  const ratio = renderer.getPixelRatio();          // the same size again would still be a new picture, and the page would wait for the graphics card
-  if (canvas.width !== Math.floor(innerWidth * ratio) || canvas.height !== Math.floor(innerHeight * ratio)) renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight;
+  // Its size on the page, which with a pixel ratio of 1.25 or 1.5 may lie between two whole CSS pixels: innerWidth is only the whole ones.
+  const box = canvas.getBoundingClientRect(), width = Math.max(1, Math.round((box.width || innerWidth) * devicePixelRatio)), height = Math.max(1, Math.round((box.height || innerHeight) * devicePixelRatio));
+  if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false);       // the same size again would still be a new picture, and the page would wait for the graphics card
+  fitDrawn();
+  camera.aspect = width / height;
   camera.updateProjectionMatrix();
 }
 resize();                                          // now, while the card has nothing to do
@@ -527,5 +531,6 @@ export function drawFrame(seconds) {
   aimSun(camera.position);
   moveClouds(seconds);
   for (const fn of beforeDrawing) fn();
+  renderer.setViewport(0, 0, drawn.x, drawn.y);
   renderer.render(scene, camera);
 }
