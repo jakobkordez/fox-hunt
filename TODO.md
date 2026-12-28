@@ -39,10 +39,6 @@
   lies hardly higher than its pipe (Classic 336359053 before the land changed, -393, 277) the earth over it is a
   visible hump; in sun the fill can be a little brighter than the damp bank beside it, and nothing grows on it.
 
-- **In Sprint, foxes 4 and 5 transmit weirdly.** The owner heard it on 2026-12-27 and said no more than that; nobody has
-  looked into it. A guess to start from, not a finding: their calls, MOH and MO5, are the longest, and a turn is only
-  12 s, so see how whole calls are fitted into a turn (`src/audio.js`) and what is left at its end.
-
 ## Against the rules
 
 From a review of the game against the IARU Region 1 ARDF Rules, Part B 2026, on 2026-12-27 (courses measured on 60 seeds a

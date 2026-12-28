@@ -54,7 +54,9 @@ export function initAudio(ran = 0) {
       return keyed(code, (room + sent) / Math.floor((room + sent) / natural), hz[i]);
     }
     if (!CFG.slotSeconds) return keyed(code, natural, hz[i]);      // foxoring: call after call
-    return keyed(code, CFG.slotSeconds / Math.max(1, Math.floor(CFG.slotSeconds / natural)), hz[i]);
+    // Sprint: as many whole calls as have room with a word's gap (7 units) after each, evenly spaced. The LEAD is a part of that gap here and not
+    // on top of it: MO5 fills a third of the 12 s to the unit, so all five foxes send three calls, one every 4 s. (The 1e-6 is for rounding.)
+    return keyed(code, CFG.slotSeconds / Math.max(1, Math.floor(CFG.slotSeconds / (wordUnits(code) * unit) + 1e-6)), hz[i]);
   });
   const longBufs = foxBufs.map((_, i) => (CFG.longTone ?? []).slice(0, 2).map(len => {
     const buf = ctx.createBuffer(1, Math.round(len * sr), sr);
