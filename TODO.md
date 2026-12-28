@@ -35,41 +35,29 @@
 - **A ford's stepping stones** (up to seven) and the stones along the streams still have 80 triangles each
   (`lump` in `src/gfx/crossings.js`); those at the drains have 31 at most (`cobble`).
 
-## Against the rules
+## Left from the fixes by the rules
 
-What is left from a review of the game against the IARU Region 1 ARDF Rules, Part B 2026, on 2026-12-27. The owner asked
-on 2026-12-28 for all of it to be fixed. Three things stay as they are on purpose and only have to be said on the pages:
-Classic's long tones, Arcade showing your position, and a pause stopping the clock.
+The game was reviewed against the IARU Region 1 ARDF Rules, Part B 2026, on 2026-12-27, and everything found was fixed on
+2026-12-28. Three things stay as they are on purpose, and the pages say so: Classic's long tones, Arcade showing your
+position, and a pause stopping the clock. What the fixes left open:
 
-- **Classic's transmitters stand closer than allowed.** 20.3: "not less than 400 meters apart", the nearest 750 m from the
-  start. The game has 500, 280 and 280 m (two thirds, as the comment in `FORMATS` says; the pages do not). On 60 courses:
-  nearest fox to the start 500 to 555 m (median), closest two 281 to 339 m. Following it needs a larger map.
-- **On 2 m some transmitters are not clearly heard from the start.** 27.3: all "shall be clearly audible during the whole
-  competition from the start point". At the start, best direction, attenuator out, on 40 Classic courses: 13 of 200
-  foxes under the hiss and 27 under 6 dB over it (19 courses with at least one, the beacon on 13). A stronger
-  `CFG.vhf.power` or a softer `hillShadow`, then `npm run bearings` again; or places chosen by audibility. To do after
-  Classic's distances, which move every fox.
-- **The two static pages are behind the game** (`public/ardf/index.html`, `public/sl/ardf/index.html`; a new `lastmod` in
-  `sitemap.xml` with them). They still offer 2 m for Sprint (it is 80 m only now, as Foxoring). "Two loops with five foxes
-  each" is what is set out, not what a runner looks for (S6.8); Foxoring's range is said to follow the rules "only
-  roughly", and follows them (F27.3). The map section should say that the corridors are printed as a dashed line and that
-  the map is handed out before the start (ten minutes in Classic, two in Sprint, after the start in Foxoring; the game
-  does the same without a countdown). `public/ardf/map.jpg` shows the old corridor lines. "What the game simplifies"
-  should name Classic's long tones (28.2 has only the call signs), MO6 to MO8 in Foxoring (made up), Arcade's position
-  on the map (T4.2 allows satellite positioning only without a map), the pause that stops the clock, and whatever above
-  is kept. Since the start and the finish follow the rules: you leave the start along a marked corridor, the beacon has
-  to be registered as the last transmitter before the corridor is run to the finish line, and a run without a fox is not
-  classified ("then follow the beacon to the finish" is out of date).
-- **Left from the start's and the finish's fixes.** On Sprint 34 the finish corridor bends so sharply that one piece of
-  tape is left out, a small gap in its side. The lesson was not played to its end again after the finish tapes were moved
-  to begin 3 m past the beacon. Nobody has played a finish by hand with the mouse held, and the beacon's beep is the
-  fox's own: not heard by anyone.
-- **Left from the map's fixes.** In Classic and Foxoring the finish corridor is 60 m, hardly longer than the marks at its
-  ends: two short dashes on the big map and none on the small one. The small map still draws every other contour.
-- **Left from the transmitters' fixes.** Not looked at: whether the number plates shimmer while moving, how they look at
-  `medium` and `low`, the ground wires on other courses. The finish corridor's last stake stands right beside the
-  beacon's flag, so from some sides the tape covers the flag or its MO plate.
-- **Left from Sprint's fixes.** The hiss at the start is 6 dB louder with the higher starting gain: nobody has heard it. A
-  run saved on Sprint before the change goes on with its old gain, 6 dB fainter.
+- **Nobody has heard or played any of it.** On 2 m the receiver is 20 dB more sensitive and a run begins with 10 dB of
+  attenuation (the hiss and the tone stand differently to each other at the start than the owner approved). Sprint's
+  hiss at the start is 6 dB louder with its higher starting gain. The beacon's beep is the fox's own. No finish was
+  played by hand with the mouse held, and the lesson was played only to its second step on its new course.
+- **`public/ardf/map.jpg` is an old picture**: the corridors as two solid lines, on a course that no longer exists. The
+  other two pictures of the pages are older than the reshaped hills too.
+- **The start and the finish.** On Sprint 34 the finish corridor bends so sharply that one piece of tape is left out, a
+  small gap in its side.
+- **The map.** In Classic and Foxoring the finish corridor is 60 m, hardly longer than the marks at its ends: two short
+  dashes on the big map and none on the small one. The small map still draws every other contour. The label of a fox
+  near the east edge is cut off on the race's map.
+- **The transmitters.** Not looked at: whether the number plates shimmer while moving, how they look at `medium` and
+  `low`, the ground wires on other courses.
+- **Sprint.** A run saved before the change would go on 6 dB fainter (all runs and bests saved before the Classic map
+  grew were dropped once, so this is past).
+- **Classic's larger map.** About one course in 140 has a tree branch too close to a boulder, and one in 300 a tree too
+  close to a trail, stream or corridor. Loading with cold shaders and the graphics card's time were not measured again;
+  open views have 8 % more triangles at `high` and 13 % more at `low`.
 - **Not looked at by the review.** Sprint's expected winning time of 15 minutes (S4.3: a run that knows every place takes
-  5.4 to 9.7); whether the end of the start corridor can be seen from the start; looks and sound, judged from the code.
+  5.4 to 9.7); looks and sound, judged from the code.
