@@ -5,10 +5,11 @@
   a few hollows and round tops with lines 2.5 m apart. On the game's own map they look like real knolls: nothing more need be done.
   Tried, and no help: re-entrants by one more winding noise, more `sway`, `spurs`, `knolls`, `hillFolds` or `crests`; `CFG.nicks` at 0.3 leaves 25 in Classic,
   but more spots steeper than 1.
-- **Water at the brim away from the joins.** Near a join every bank is at least 7 cm over the water now ("room for the water at
-  a join" in `src/world.js`). Elsewhere, as the ground is drawn, one place in some 1,200 along the streams (2.1 m out from the middle)
-  lies lower than the water, mostly by centimetres, and the rims of the marsh pools lie about level with their water. The same measuring
-  could be asked of all streams, but that moves nearly every course a little. `npm test` has only two courses with a join.
+- **The shore of a pool that was let down far is angular.** Every stream and pool has room for its water now ("room for the water" in
+  `src/world.js`). Where the hollows of two pools overlap the upper one may lie up to some 20 cm lower than before, its bank is steep, and
+  the ground's net (1.25 m) cuts its water off along straight edges (seen before the hills were
+  reshaped; not looked at since: Sprint 47, at 11, -161, and Sprint 111, at -157, 29, were let down by 20 cm). Pools that keep a cell's width
+  between their hollows would not need it.
 - **Loading: what is left now that the last step is short.** The shaders are asked for before the ground is made and draw
   for the first time while it is made, so the last step waits for hardly any. What is left of a load is the game's own
   work, one thing after the other: about 1 s for the world (trails a quarter, stands a fifth), 0.3 s for the textures,

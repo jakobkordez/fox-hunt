@@ -3,7 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import { parentPort, workerData } from 'node:worker_threads';
-import { streamEnds, banksAtJoins } from './streams.js';
+import { streamEnds, banksAtJoins, lowestBanks } from './streams.js';
 import { trailsOffGround } from './trails.js';
 import { corridorsRun } from './corridors.js';
 
@@ -221,9 +221,10 @@ for (const { pts, type } of world.trails) for (let i = 4; i < pts.length - 4; i+
     was = h;
   }
 }
-// Near a join of two streams the ground beside them, as drawn, is above their water (src/world.js makes room for 8 cm).
-const BANK = 0.05;
+// The ground beside a stream, as drawn, is above its water (src/world.js makes room for 8 cm), near a join of two streams too, and so it is round a pool (room for 6 cm).
+const BANK = 0.05, RIM = 0.03;
 if (lies) for (const { over, at, join } of banksAtJoins(world, lies.groundAsDrawn)) rule('no water over its bank at a join', over >= BANK, `the bank at ${at} is ${over.toFixed(2)} m above the water, near the join at ${join}`);
+if (lies) for (const { over, at, water } of lowestBanks(world, lies.groundAsDrawn)) rule('no water over its bank', over >= (water === 'pool' ? RIM : BANK), `the ground at ${at} is ${over.toFixed(2)} m above the water of a ${water}`);
 // A drain's mouths are clear of earth: there, and a step out from it, the ground as drawn is down on the stream's bed.
 const bedNear = (x, z) => {
   let best = { d: Infinity, bed: 0 };

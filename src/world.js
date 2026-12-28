@@ -1269,6 +1269,8 @@ const poolIndex = new PointIndex(10);
       if (!pts.pool) { undo(); return false; }
       for (const p of pts.splice(j + 1)) { streamIndex.remove(p.x, p.z, p); laidIndex.remove(p.x, p.z, p); }
       for (const p of more) { pts.push(p); streamIndex.add(p.x, p.z, p); laidIndex.add(p.x, p.z, p); }
+      for (const s of streams) if (s.into === pts) while (s.length > s.joint + 1 && !pts.includes(s.at(-1).on)) { const p = s.pop(); streamIndex.remove(p.x, p.z, p); laidIndex.remove(p.x, p.z, p); }      // what is cut off, another may have shared
+      pts.keep = Math.min(pts.keep ?? 0, j);
       return true;
     };
     const room = (e, r, dryLand) => (dryLand || marshAt(e.x, e.z)) && trailEdge(e.x, e.z) > r + 1.5 && !inBlock(e.x, e.z, r) && pools.every(p => dist(p, e) > p.rx * POOL.shore + r);
@@ -1286,14 +1288,17 @@ const poolIndex = new PointIndex(10);
         || heightAt(p.x, p.z) > heightAt(e.x, e.z) + 0.4 || i > 2 && streams.some(s => s.some((o, m) => (s !== pts || m < j - 4) && within(p.x, p.z, o, 4)))
         || dry.some(o => within(p.x, p.z, o, 4)) || treesBy(j).some(o => within(p.x, p.z, o, 2)))) continue;
       if (end(j, more, k, 0.6)) return true;
-    } };
-    const puddle = () => { for (const k of [0.45, 0.3]) for (const j of starts) if (room(pts[j], rx * k * POOL.shore) && end(j, [], k, 0.8)) return true; };
+    } return false; };
+    const puddle = () => { for (const k of [0.45, 0.3]) for (const j of starts) if (room(pts[j], rx * k * POOL.shore) && end(j, [], k, 0.8)) return true; return false; };
     if (bend(26) || puddle()) return;
     const lastStretch = starts;
     starts = pts.map((p, j) => j).filter(j => j > 10 && j > pts.length - 60 && j >= (pts.keep ?? 0) && trailEdge(pts[j].x, pts[j].z) > 1.5).reverse();
     if (bend(26, true) || puddle()) return;
     starts = lastStretch;
-    bend(80, true, true);
+    if (bend(80, true, true) || !pts.keep) return;
+    // Another stream joins it so near its end that this end had to stay, and a trail runs just beyond. Then the other gives up points they share, down to the one where they meet.
+    starts = pts.map((p, j) => j).filter(j => j >= pts.met && j < pts.keep && trailEdge(pts[j].x, pts[j].z) > 1.5).reverse();
+    puddle() || bend(26);
   };
   // Leads a stream into the one it comes to: from its last point, or a little sooner, in a bend to a point of
   // the other that is clear of trails, and on down the other's own line for up to JOINT points, as thin as it is
@@ -1336,6 +1341,7 @@ const poolIndex = new PointIndex(10);
       for (const o of shared) more.push({ x: o.x, z: o.z, on: o });
       for (const p of more) { pts.push(p); streamIndex.add(p.x, p.z, p); laidIndex.add(p.x, p.z, p); }
       pts.into = main;
+      main.met = Math.max(main.met ?? 0, k);       // the last place another meets it
       main.keep = Math.max(main.keep ?? 0, k + pts.length - pts.joint - 1);      // no pool may cut it off above that point
       return true;
     }
@@ -1462,7 +1468,7 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     if (best) best.large = large ? large.out : Infinity;
     return best;
   };
-  const drains = [], dugs = [], most = new Map();   // `most`: how high the water may stand at a point, where a join has set that (see "Room for the water at a join")
+  const drains = [], dugs = [], most = new Map();   // `most`: how high the water may stand at a point, where a low bank has set that (see "room for the water")
   // The heights of a stream's bed and water. Worked out again for a stream whose water has to lie lower.
   const lies = new Map();                          // for each stream: `natural` (how low the land and the trails put its bed), `banks`, `ramps`
   const setLevels = pts => {
@@ -1621,53 +1627,93 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
   // The ground is drawn in cells of a quarter of the grid (src/gfx/terrain.js), so the foot of a trail's bank
   // reaches further out than groundAt() has it. A mouth stands where the ground as drawn is down on the
   // stream's bed, for the width of the opening and a step out from it; the drain is as long as that takes.
-  const CELL = GRID / 4, corner = (i, j) => groundAt(-EXT + i * CELL, -EXT + j * CELL);
-  const asDrawn = (x, z) => {
+  const CELL = GRID / 4, cornerAt = (i, j) => groundAt(-EXT + i * CELL, -EXT + j * CELL);
+  const asDrawn = (x, z, corner = cornerAt) => {
     const gx = (x + EXT) / CELL, gz = (z + EXT) / CELL, i = Math.floor(gx), j = Math.floor(gz), u = gx - i, w = gz - j, b = corner(i, j + 1), d = corner(i + 1, j);
     if (u + w <= 1) { const a = corner(i, j); return a + (d - a) * u + (b - a) * w; }
     const c = corner(i + 1, j + 1);
     return c + (b - c) * (1 - u) + (d - c) * (1 - w);
   };
 
-  // ── room for the water at a join ──
-  // Where two streams meet, the water of the lower one stands in the end of the other, and a pool below them in both: higher than their own banks
-  // would have it. And the ground between the points of its net is lower beside a channel than groundAt() says. So the banks are measured here as
-  // they are drawn, along both streams near each join, and where one is not BRIM above the water, all the water that stands there is let down:
-  // the bed of the stream it is held up by is cut deeper from that point on, or its pool lies lower. A channel gets no wider by it, so
-  // nothing that stands beside one is touched; only a join changes anything.
-  const BRIM = 0.08, NEAR = 18, BESIDE = [CHANNEL.flat + CHANNEL.bank, 2.5, 3];       // metres: how high a bank stands over the water at least, how far from a join, and how far out from the stream's middle
+  // ── room for the water ──
+  // The land beside a stream can lie lower than the two banks its bed was cut by, and a little lower again as it is drawn, between the points of its
+  // net; where two streams meet, the water of the lower one stands in the end of the other, and a pool below them in both, higher than their own banks
+  // would have it; and the land round a pool was only asked at twelve places. So the banks are measured here as they are drawn, along every stream and round
+  // every pool, and where one is not BRIM above the water, all the water that stands there is let down: the bed of the stream it is held up by is cut
+  // deeper from that point on, or its pool lies lower. A channel or a pool gets no wider by it, so nothing that stands beside one is touched.
+  const BRIM = 0.08, POOL_BRIM = 0.06, BESIDE = [CHANNEL.flat + CHANNEL.bank, 2.5, 3], SAG = [0.36, 0.2, 0.07];       // metres: how high the ground stands at least over the water of a stream and of a pool, and how far out from the stream's middle that is asked
   const letDown = (pts, i, to) => {                // the water of a stream at its point i is to be no higher than `to`, so none that it runs into may be either
     if (pts.into && i >= pts.joint) return letDown(pts.into, pts.into.indexOf(pts[i].on), to);
     most.set(pts[i], Math.min(to, most.get(pts[i]) ?? Infinity));
     if (pts.into && pts[pts.joint].y > to) letDown(pts.into, pts.into.indexOf(pts[pts.joint].on), to);
     if (pts.pool) pts.pool.level = Math.min(pts.pool.level, to);
   };
-  const joining = streams.filter(pts => pts.into), beside = [];                      // beside: every place that is measured, { pts, i, x, z }
-  for (const pts of joining) {
-    const at = pts[pts.joint], main = pts.into, k = main.indexOf(at.on), close = streams.flatMap(s => s.slice(1).map((b, i) => [s[i], b])).filter(([a]) => within(a.x, a.z, at, NEAR + 8));
-    const channel = (x, z) => {                    // how far it is to the middle of the nearest stream
-      let least = Infinity;
-      for (const [a, b] of close) { const dx = b.x - a.x, dz = b.z - a.z, f = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))); least = Math.min(least, Math.hypot(x - a.x - dx * f, z - a.z - dz * f)); }
-      return least;
-    };
-    for (const [line, from, way] of [[pts, pts.joint, -1], [main, k, -1], [main, k + 1, 1]]) for (let i = from, far = 0; i > 5 && line[i] && far < NEAR; i += way) {      // not where it rises
-      const p = line[i], a = line[i - 1], b = line[Math.min(line.length - 1, i + 1)], l = dist(a, b) || 1;
-      far += dist(p, line[i + way] ?? p);
-      if (!p.under) for (const out of BESIDE) for (const side of [-out, out]) {
-        const x = p.x - (b.z - a.z) / l * side, z = p.z + (b.x - a.x) / l * side;
-        if (channel(x, z) > out - 0.02 && poolReach(x, z) >= OUT) beside.push({ pts: line, i, x, z });      // not in the channel of the other, or in the hollow of a pool
-      }
+  const midChannel = (x, z) => {                   // how far it is to the middle of the nearest stream, to its line and not only its points
+    let least = streamDist(x, z);
+    if (least > 5) return least;
+    for (const pts of streams) for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], ax = x - a.x, az = z - a.z;
+      if (ax * ax + az * az > 25) continue;
+      const dx = b.x - a.x, dz = b.z - a.z, f = Math.max(0, Math.min(1, (ax * dx + az * dz) / (dx * dx + dz * dz || 1)));
+      least = Math.min(least, Math.hypot(ax - dx * f, az - dz * f));
     }
+    return least;
+  };
+  const cellOf = (x, z) => Math.floor((x + EXT) / GRID) + GN * Math.floor((z + EXT) / GRID), beside = [];      // beside: every place that is measured, { x, z, cell, out, and pts, i or pool }
+  // Most banks are high enough by far, and to ask the ground as drawn is dear. So where there is nothing but the one channel, the land as it lay tells first: as drawn
+  // it can be lower by no more than SAG of the channel's depth, for the corners of its net are up to 1.8 m apart. That stays true when the bed is let down.
+  const joints = streams.filter(pts => pts.into).map(pts => pts[pts.joint]);
+  // Whether another stream, or a stretch of the same one further on, runs close by, whose channel may cut into the bank: asked for four points at a time, and more closely for a tight bend.
+  const besideAnother = pts => {
+    const inReach = (p, r, k, more) => { let n = 0; streamIndex.each(p.x, p.z, 1, q => { if (within(q.x, q.z, p, r)) n++; }); for (let m = Math.max(0, k - more); m <= k + more && m < pts.length; m++) if (within(pts[m].x, pts[m].z, p, r)) n--; return n > 0; };
+    const wide = pts.map((p, i) => i % 4 === 0 && inReach(p, 9.2, i, 9));
+    return i => { if (wide[i - i % 4] || wide[i - i % 4 + 4]) return true; for (let k = 5; k < 10; k++) for (const o of [pts[i - k], pts[i + k]]) if (o && within(o.x, o.z, pts[i], 6.2)) return true; return false; };
+  };
+  for (const pts of streams) { const near = besideAnother(pts); for (let i = 0, n = pts.into ? pts.joint : pts.length; i < n - 0.5; i += 0.5) {      // at every point, and half-way to the next
+    const p = pts[Math.floor(i)], q = pts[Math.ceil(i)], a = pts[Math.max(0, Math.ceil(i) - 1)], b = pts[Math.min(pts.length - 1, Math.floor(i) + 1)], l = dist(a, b) || 1, y = (p.y + q.y) / 2, bed = Math.min(p.bed, q.bed);
+    if (p.under || q.under) continue;
+    const alone = Math.min(p.out, q.out) > 4 && !(pts.pool && p.y < pts.pool.level + 0.01) && !joints.some(o => within(p.x, p.z, o, 20)) && !near(Math.floor(i));
+    BESIDE.forEach((out, k) => { for (const side of [-out, out]) {
+      const x = (p.x + q.x) / 2 - (b.z - a.z) / l * side, z = (p.z + q.z) / 2 + (b.x - a.x) / l * side, land = alone ? baseAt(x, z) : 0;
+      if (!alone || land - SAG[k] * (land - bed) < y + BRIM) beside.push({ x, z, cell: cellOf(x, z), out, pts, i, pool: null });
+    } });
+  } }
+  // Round a pool, in each direction, it is the highest of the ground from the furthest line of its shore to a metre beyond that keeps the water in.
+  for (const pool of pools) for (let s = 0; s < 48; s++) {
+    const ex = Math.cos(s / 48 * 6.283) * pool.rx, ez = Math.sin(s / 48 * 6.283) * pool.rz, l = Math.hypot(ex, ez), over = [0, 0.5, 1].map(further => { const k = POOL.shore + further / l; return { x: pool.x + (ex * pool.cos - ez * pool.sin) * k, z: pool.z + (ex * pool.sin + ez * pool.cos) * k }; });
+    beside.push({ ...over[0], cell: cellOf(over[0].x, over[0].z), out: BESIDE[0], pts: null, i: 0, pool, over });
   }
-  for (let round = 0; round < 12; round++) {       // the ground beside a deeper bed is a little lower again
-    let low = false;
-    for (const { pts, i, x, z } of beside) {
-      const spare = asDrawn(x, z) - pts[i].y - BRIM;
-      if (spare < -0.005) { letDown(pts, i, pts[i].y + spare); low = true; }
+  // Not in another channel, or in that of the stream that runs into the pool, and for a stream not in the hollow of a pool. Asked only where the ground is low.
+  const counts = q => q.counts ??= (q.pool !== null || poolReach(q.x, q.z) >= OUT) && midChannel(q.x, q.z) > q.out - 0.02;
+  const nextTo = q => q.next ??= q.over.map(o => poolReach(o.x, o.z) < OUT && poolHere !== q.pool ? poolHere : null).find(p => p) ?? false;      // another pool, whose hollow begins there: their water may be one, and level
+  let again = beside;
+  for (let round = 0; round < 20 && again.length; round++) {       // the ground beside a deeper bed is a little lower again
+    const seen = new Map(), levels = pools.map(p => p.level), low = [];
+    const ground = (i, j) => { const k = i + 65536 * j; let h = seen.get(k); if (h === undefined) seen.set(k, h = cornerAt(i, j)); return h; };
+    for (const q of again) {
+      if (q.pool) {
+        const spare = Math.max(...q.over.map(o => asDrawn(o.x, o.z, ground))) - q.pool.level - POOL_BRIM;
+        if (spare < -0.005 && counts(q) && !(nextTo(q) && q.next.level >= q.pool.level)) low.push([q, q.next ? Math.max(spare, q.next.level - q.pool.level) : spare]);
+        continue;
+      }
+      const spare = asDrawn(q.x, q.z, ground) - ((q.pts[Math.floor(q.i)].y + q.pts[Math.ceil(q.i)].y) / 2 + BRIM);
+      if (spare < -0.005 && counts(q)) low.push([q, spare]);
     }
-    if (!low) break;
-    const done = new Set(), inTurn = pts => { if (done.has(pts)) return; done.add(pts); if (pts.into) inTurn(pts.into); setLevels(pts); lines.find(l => l.pts === pts).h = pts.map(p => p.bed); };
-    for (const pts of joining) inTurn(pts);
+    if (!low.length) break;
+    for (const [{ pool, pts, i }, spare] of low) if (pool) pool.level = Math.min(pool.level, levels[pools.indexOf(pool)] + spare); else for (const k of new Set([Math.floor(i), Math.ceil(i)])) letDown(pts, k, pts[k].y + spare);
+    const cells = new Set(), stir = (p, r) => { for (const x of [-r, -r / 3, r / 3, r]) for (const z of [-r, -r / 3, r / 3, r]) cells.add(cellOf(p.x + x, p.z + z)); };       // where the ground or the water is another now
+    const done = new Set(), inTurn = pts => {
+      if (done.has(pts)) return;
+      done.add(pts);
+      if (pts.into) inTurn(pts.into);
+      const was = pts.map(p => p.bed + p.y);
+      setLevels(pts);
+      pts.forEach((p, i) => { if (Math.abs(p.bed + p.y - was[i]) > 1e-4) stir(p, 6); });
+      lines.find(l => l.pts === pts).h = pts.map(p => p.bed);
+    };
+    streams.forEach(inTurn);
+    pools.forEach((p, i) => { if (p.level !== levels[i]) stir(p, Math.max(p.rx, p.rz) * POOL.shore + 1.3); });
+    again = beside.filter(q => cells.has(q.cell));
   }
   for (const [c, p] of dugs) c.y = p.bed;
 
