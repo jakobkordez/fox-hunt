@@ -3,30 +3,31 @@
 
 import { groundAt } from './world.js';
 import { player } from './state.js';
-import { canvas, camera, renderer, scene, sun, shadeLight, clouds, resize, drawFrame, warmUp, warmShadows, reportShaders, firstShaders, countReady, cardDone, drawReady, look } from './gfx/stage.js';
-import { animateTerrain, drawSides } from './gfx/terrain.js';
+import { canvas, camera, renderer, scene, sun, shadeLight, clouds, resize, drawFrame, warmUp, warmShadows, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf, look } from './gfx/stage.js';
+import { animateTerrain, drawSides, wireGround } from './gfx/terrain.js';
 import { updateGrass } from './gfx/plants.js';
 import { updateFloor } from './gfx/floor.js';
-import './gfx/props.js';
+import { layGroundWires } from './gfx/props.js';
 import './gfx/horizon.js';
 import './gfx/contact.js';
-import './gfx/crossings.js';
-import { updateBanks } from './gfx/banks.js';
+import { sowed } from './gfx/crossings.js';
+import { updateBanks, sow } from './gfx/banks.js';
 import { updateLife, life } from './gfx/life.js';
 import { poseReceiver } from './gfx/receiverModel.js';
 import { cull } from './gfx/instancing.js';
-import { finishFrame, warmFinish } from './gfx/finish.js';
+import { finishFrame } from './gfx/finish.js';
 import { follow } from './gfx/quality.js';
 import { lap } from './config.js';
 
-// Everything is in the scene now: ask for whatever shaders have not been asked for yet.
+layGroundWires(wireGround);
+sow(sowed);
+// Everything is in the scene now: ask for whatever shaders have not been asked for yet (most are, in gfx/ahead.js).
 warmUp();
 warmShadows();
-warmFinish();
 follow(drawSides);                               // only now: the shaders for both sides have been asked for, whatever the level
 lap(`scene: ${renderer.info.programs.length} shaders asked for`);
 
-export { canvas, resize, reportShaders, firstShaders, countReady, cardDone, drawReady };
+export { canvas, resize, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf };
 
 // Everything into its place for where you are and look.
 export function arrange(seconds = performance.now() / 1000) {

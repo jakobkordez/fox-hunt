@@ -9,13 +9,15 @@
   a join" in `src/world.js`). Elsewhere, as the ground is drawn, one place in some 1,200 along the streams (2.1 m out from the middle)
   lies lower than the water, mostly by centimetres, and the rims of the marsh pools lie about level with their water. The same measuring
   could be asked of all streams, but that moves nearly every course a little. `npm test` has only two courses with a join.
-- **Loading: what is left after the shaders were unblocked.** The page no longer stands still for the shaders and the
-  loading screen counts them; cold, the first picture comes 0.25 to 0.55 s sooner, warm there is no gain. What is left
-  is mostly the game's own code: making the world and painting the textures (about 2.7 s of a cold Classic load). The
-  ten slowest programs take 0.2 to 0.5 s each cold: four Standard materials, three textured Lambert ones, the water's
-  front and back versions. The early start of the sky reflection's shaders leans on private parts of three.js's
-  `PMREMGenerator` (it warns and waits as before if those change). Whether a race hitches when a new kind of thing
-  first comes into view on Sprint was measured on a busy machine and is not settled.
+- **Loading: what is left now that the last step is short.** The shaders are asked for before the ground is made and draw
+  for the first time while it is made, so the last step waits for hardly any. What is left of a load is the game's own
+  work, one thing after the other: about 1 s for the world (trails a quarter, stands a fifth), 0.3 s for the textures,
+  1 to 2 s for the ground, trails and streams, and about 0.5 s for the last step, most of it the first picture. Making the
+  world in a worker while the textures are painted would save about the textures' time, but all of `src/world.js` is
+  read as live data by the rest. The start of the sky reflection's shaders leans on private parts of three.js's
+  `PMREMGenerator` (it warns and waits as before if those change). Whether a race hitches when a new kind of thing first
+  comes into view on Sprint was measured on a busy machine and is not settled, and nobody has timed a load on a slow
+  computer or in a browser other than Chromium.
 - **A tree can still dim or brighten as it turns into its far picture.** On average a picture matches its shape now
   (each shape has its own measured numbers, `src/gfx/plants.js`), but a shape takes its neighbours' shadows and a picture
   takes none: walking 40 m towards trees facing the sun, a tree changes by 19 levels of green typically and 34 at worst,

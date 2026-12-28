@@ -11,8 +11,10 @@
 
 import * as THREE from 'three';
 import { HALF, lap } from '../config.js';
-import { trees, blocks, cabins, outbuildings, stands, logStacks, boulders, fencePosts, ferns, crossings } from '../world.js';
-import { renderer, camera, beforeDrawing } from './stage.js';
+import { heightRange, GH, trees, blocks, cabins, outbuildings, stands, logStacks, boulders, fencePosts, ferns, crossings } from '../world.js';
+import { renderer, camera, beforeDrawing, setLand } from './stage.js';
+
+setLand(heightRange, GH);                        // here, for this is the first module that knows both the stage and the land
 
 // The one knob for all of it: 1 is as made, 0 none, 0.5 half as strong. `ardf.finish.nooks` is the same number, to be turned while the
 // game runs. The crowns have it in their colours and their far pictures: `onNooks` is called to paint those again.
