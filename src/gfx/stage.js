@@ -2,7 +2,6 @@
 
 import * as THREE from 'three';
 import { TEST } from '../config.js';
-import { heightRange, GH } from '../world.js';
 import { follow, quality } from './quality.js';
 
 export const canvas = document.getElementById('view');
@@ -55,7 +54,7 @@ export const HAZE = new THREE.Color(0xbfd0d6);   // the middle of the range: acr
 export const HAZE_MAX = 0.86;
 const HAZE_COOL = new THREE.Color(0xa9c2d8), HAZE_WARM = new THREE.Color(0xf6dfbd), MIST_WHITE = new THREE.Color(0xe9eef0);
 const SUN_BEARING = new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize();
-const MIST = { floor: heightRange.min + (heightRange.max - heightRange.min) * 0.1, fall: 1 / 8, thick: 0.0052 };
+const MIST = { fall: 1 / 8, thick: 0.0052 };
 const HAZE_DENSITY = 0.0041;                     // about a fifth of a tree's colour is left at 300 m
 // The haze colour towards (x, z), which need not be a unit vector. The shaders do the same sum.
 export function hazeTowards(x, z, out = new THREE.Color()) {
@@ -72,7 +71,13 @@ const HAZE_GLSL = /* glsl */`
 // the shaders in the fog's density, which three.js already hands to every material; the real
 // density is written into the shader. The browser keeps built shaders by their text, so with the
 // height written in instead, every new course had to have all of its shaders built afresh.
-scene.fog = new THREE.FogExp2(HAZE, MIST.floor);
+scene.fog = new THREE.FogExp2(HAZE, 0);
+// The stage stands before the land is there, so that its first shaders and the textures are under way while the course is set: how high the land is comes when it is known.
+let lowest = 0;
+export function setLand({ min, max }, heights) {
+  scene.fog.density = min + (max - min) * 0.1;
+  lowest = heights.reduce((a, b) => Math.min(a, b)) - 5;      // metres to spare: for channels and pools. (`min` leaves out the land round the course)
+}
 {
   // Every material's fog becomes this. It needs to know where each point is, not only how deep
   // into the picture, so the vertex shader passes on the way from the camera to the point.
@@ -148,13 +153,13 @@ function aimSun(p) {
 // Whether the shadow of a thing inside `ball` can fall on anything in the picture: the ball, drawn out
 // away from the sun until it is under the lowest ground there is, against the sides of what you see.
 // Most of what stands round you throws its shadow somewhere else, and need not be drawn for it.
-const seen = new THREE.Frustum(), seenMatrix = new THREE.Matrix4(), LOWEST = GH.reduce((a, b) => Math.min(a, b)) - 5, BLUR = 1.5;      // metres to spare: for channels and pools, and for a soft edge. (heightRange leaves out the land round the course)
+const seen = new THREE.Frustum(), seenMatrix = new THREE.Matrix4(), BLUR = 1.5;      // metres to spare for a soft edge. (heightRange leaves out the land round the course)
 export function look() {                         // call once the camera is where it will be for the frame
   camera.updateWorldMatrix(false, false);
   seen.setFromProjectionMatrix(seenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
 }
 export function shadowShows({ center: { x, y, z }, radius }) {
-  const r = radius + BLUR, long = Math.max(0, (y + r - LOWEST) / SUN_DIR.y);
+  const r = radius + BLUR, long = Math.max(0, (y + r - lowest) / SUN_DIR.y);
   for (let i = 0; i < 6; i++) {
     if (i === 4) continue;                       // the far side of the view: the shadows do not reach that far
     const { normal: n, constant } = seen.planes[i], here = n.x * x + n.y * y + n.z * z + constant;
@@ -167,7 +172,7 @@ export function shadowShows({ center: { x, y, z }, radius }) {
 export const STEP = 2, TURN = 0.07;              // metres, radians
 export function needOf(x, y, z, radius) {
   const p = camera.position, dx = x - p.x, dy = y - p.y, dz = z - p.z, r = radius + BLUR + STEP + TURN * Math.sqrt(dx * dx + dy * dy + dz * dz);
-  const long = Math.max(0, (y + r - LOWEST) / SUN_DIR.y), wide = shadowBox.half.value + r;
+  const long = Math.max(0, (y + r - lowest) / SUN_DIR.y), wide = shadowBox.half.value + r;
   let casts = Math.abs(dx * lightRight.x + dy * lightRight.y + dz * lightRight.z) < wide && Math.abs(dx * lightUp.x + dy * lightUp.y + dz * lightUp.z) < wide, shows = true;
   for (let i = 0; i < 6; i++) {
     if (i === 4) continue;
@@ -383,7 +388,7 @@ warmClouds();
 renderer.getContext().flush();
 const asked = new Set(), kinds = [];                // kinds: those not drawn yet, for drawReady()
 export function warmUp(more = []) {
-  drawReady(Infinity);
+  drawReady();
   if (!scene.environment) reflectSky();         // before the first is asked for: whether there is a reflection goes into the shaders
   const examples = [];
   const see = o => {
@@ -397,6 +402,14 @@ export function warmUp(more = []) {
   renderer.compile({ traverse: fn => examples.forEach(fn), traverseVisible() {} }, camera, scene);
   renderer.getContext().flush();                 // hand the work to the driver now, not at the first frame
   kinds.push(...examples);
+}
+// The same for a kind of thing that takes long to make: ask as soon as its material is there, with a triangle that has the same
+// `attributes` in the same order ({ name: [numbers a corner, as bytes from 0 to 1] }), so that warmUp() takes the real one for one it has met.
+export function warmFor(material, attributes) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, [size, bytes]] of Object.entries(attributes)) g.setAttribute(name, new THREE.BufferAttribute(new (bytes ? Uint8Array : Float32Array)(3 * size), size, bytes === 'share'));
+  g.attributes.position.array.set([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  warmUp([new THREE.Mesh(g, material)]);
 }
 
 // The shadows are drawn with shaders of their own, which Three.js makes the first time a thing
@@ -455,7 +468,7 @@ export function cardDone(ask = false) {
 // The browser and the driver do part of their work only at a shader's first draw (some 35 ms each, on a computer that has not met it before), but not on
 // the page's thread: so while the world is still being made, that is done for the shaders there are. What is not in the first
 // picture goes on after it, one a frame, and is done before you come to the thing itself. Nothing is drawn while the card is still at the last ones.
-export function drawReady(most) {
+export function drawReady(most = Infinity) {
   if (!kinds.length || !cardDone()) return;
   countReady(kinds.map(programOf), 30);
   const some = kinds.filter(o => known.has(programOf(o))).slice(0, most);
@@ -463,6 +476,11 @@ export function drawReady(most) {
   for (const o of some) kinds.splice(kinds.indexOf(o), 1);
   drawInCorner(some);
   cardDone(true);
+}
+// How many of these programs are ready and have drawn once, or need not (what they are for is not one of the `kinds`): for the loading screen's count.
+export function drawnOf(programs) {
+  const waiting = new Set(kinds.map(programOf));
+  return programs.filter(program => known.has(program) && !waiting.has(program)).length;
 }
 const DRAWN = 1;                                   // a layer of their own (layer 0 is the game's)
 function drawInCorner(some) {

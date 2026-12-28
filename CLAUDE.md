@@ -65,10 +65,16 @@ See README.md for the file map.
   the page stands still. All but two of what is drawn while loading goes through `drawReady()` (`src/gfx/stage.js`), which takes only what is ready: at each `warmUp()` it draws one of each kind it was given
   into a corner of the hidden picture, on layer 1, for a shader's first draw costs the browser some 35 ms more the first time. The two are the sky's reflection (`reflectSky()`, at the first
   `warmUp()`) and the far trees' pictures (`takePictures`): their shaders are asked for at the start, before the textures are painted. So what is handed to `warmUp()` must be finished, or say `needsUpdate` when it changes.
-- The first frame waits in `whenBuilt()` (`src/main.js`) until the shaders it needs are there (`firstShaders()`: all but those of things out of view), and the loading screen counts them; the start screen comes
+- Two things cost about a second each when the shaders are new to the browser (after every deploy that changes one): building them, and drawing with each for the first time, which the card does one after the other. Both go on beside the page only
+  if the shaders are asked for early. So all that does not need the ground (props, floor, banks, life, the receiver, the finishing passes, the rock of `src/gfx/rocks.js`) is made before it, in `src/gfx/ahead.js`, and the ground takes that second.
+  A module may stand there if it draws nothing from `rng` and imports nothing from `src/gfx/terrain.js`; what it needs of the ground as drawn is handed in by `src/scene.js` (`layGroundWires()`, `sow()`). In `terrain.js` each material is asked for as soon as it is there, with a triangle in place
+  of the mesh (`warmFor()`: the same attributes in the same order as the mesh, and only if the course has such a thing, or it is a program more). A new material belongs in one of these two places: one asked for in the last step holds up the first picture by itself (one plant shader did, for 0.6 s).
+- Whether a shader is ready, or the card is done, the browser says only between two tasks: a loop that asks never hears it. `await breathe()` (`src/breathe.js`) is such a break; `pause()` in `terrain.js` takes one and calls `drawReady()`. (The build has top-level `await` for it.)
+- The first frame waits in `whenBuilt()` (`src/main.js`) until the shaders it needs are there (`firstShaders()`: all but those of things out of view), and the loading screen counts them, each once it is built and has drawn (`drawnOf()`); it waits for the paintings of the worker too (`stillPainting()`). No second frame is drawn before the first is on the screen. The start screen comes
   when the graphics card is through with that frame (lap `first frame: on the screen`). The kinds left over are then drawn one a frame. A script that calls `ardf.begin()` or `ardf.render()` sooner does not wait.
   Anything that makes the page wait for the card on the way there (reading pixels, a new size for the canvas, drawing the 2D map) waits for all that work too.
-- To time loading without the browser's shader cache, wrap `gl.shaderSource` before the modules run and put a number of its own for each load into every `main()`.
+- To time loading without the browser's shader cache, wrap `gl.shaderSource` before the modules run and put a number of its own for each load into every `main()`, in a statement the compiler cannot leave out (`if (gl_FragCoord.x < -N.0) return;`, `if (gl_VertexID == -N) return;`), or the driver's own cache still knows it.
+  Time a build, not the dev server. A hidden Browser pane gives a page no frames and lets its timers go off once a second, which makes a load look 3 to 5 s longer: put a worker's timers in place of `setTimeout` and `requestAnimationFrame` first. A `getShaderParameter()` of your own waits for the card and spoils the measurement.
 - The full log of a shader that does not build is only fetched with `?test=1` (asking for it takes
   some milliseconds a shader); without it, a broken shader is named on the console about 3 s after the
   first frame.
@@ -126,7 +132,8 @@ See README.md for the file map.
   `look()` has taken up where the camera is. Anything new that moves the camera must do so before `look()`.
 - To compare two versions pixel by pixel, hold `performance.now` and `requestAnimationFrame` before the
   modules run, give both the same frames, `render()` and `readPixels` at once. A few pixels may differ
-  where crossing cards are equally far away: which is drawn first goes by which patch was filled first.
+  where crossing cards are equally far away: which is drawn first goes by which patch was filled first,
+  and by the numbers three.js gives materials and meshes as they are made. If those have changed, give both versions a `setOpaqueSort()` and `setTransparentSort()` that go by `renderOrder`, depth and the shape instead: then not one pixel may differ.
 - Streams run in a channel cut by the same code that benches the trails (end of `src/world.js`).
   Each stream point has `bed`, `y` (water level), `under` and `ford`; `world.crossings` lists where
   a stream meets a trail (`pipe` under a road, `slab` drain under a path, `ford` on a small path).
@@ -203,8 +210,8 @@ See README.md for the file map.
 - Each tile of the tree atlas (`src/gfx/textures.js`) but birch bark draws from a random source of
   its own. The `skip()` calls stand for what the old tiles drew from the common one: leave them, or
   every texture painted after the atlas changes.
-- Two paintings are read back while loading, `forestSoil` and the leaves in `trailSurface`: their canvases are made with
-  `willReadFrequently`, and turning that on or off for any canvas may change its pixels. So does leaving shapes that lie
+- Two paintings are read back while loading, `forestSoil` and the leaves in `trailSurface`: `src/gfx/soil.js` paints them in a worker (`soilWorker.js`, inside the one file of the build) while the course is set, and on the page where there is no worker. They may import nothing that touches the page
+  (so `mulberry32` is in `src/random.js`). Their canvases are made with `willReadFrequently`, and turning that on or off for any canvas may change its pixels. So does leaving shapes that lie
   off the canvas out of a path they share with others (tried on `forestSoil`): compare hashes of the pixels.
 - The wind is `gustAt(x, z, t)` in `src/gfx/shading.js`, once in JS and once in GLSL with the same
   numbers: change both (`npm run check:shaders` compares them). In a shader, `windIn(instanceMatrix)` is its direction for a turned copy.
@@ -302,8 +309,9 @@ See README.md for the file map.
   Only where a button was pressed by the keyboard, or after Tab, does Enter press the button with the focus: a second Enter must not confirm. `element.click()` in a script counts as the keyboard. Nothing else hears a key while it is up.
   A pause, the finish, `begin()` and a lost picture take a question away (`dropQuestion()`). Where no run is on, R is immediate; on the screen for a lost picture it reloads the page.
 - The page starts at `src/boot.js`, which imports the game in five parts with a pause after each, so that the
-  loading screen can be drawn. The parts must stay a beginning of the order in which `src/main.js` would
-  run the modules anyway: `rng` is shared, and drawing from it in another order gives other colours.
+  loading screen can be drawn. What draws from `rng` must stay in the order in which `src/main.js` would
+  run it anyway (`world.js`, then `terrain.js`): it is shared, and drawing from it in another order gives other colours. The rest may be moved. The textures and the stage come first, before the world: the card then paints and builds while
+  the course is set. So `src/gfx/stage.js` knows nothing of the land; `setLand()` tells it, from `src/gfx/contact.js`.
   The build is one file all the same (`codeSplitting: false`), and the dev server asks for all modules at once.
 - `src/fail.js` has the screen for a browser without WebGL 2, for an error while loading and for a lost
   picture. To see them: make `getContext` return null before the modules run; throw in a module;

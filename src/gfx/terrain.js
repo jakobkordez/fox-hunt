@@ -3,10 +3,14 @@
 import * as THREE from 'three';
 import { rng, noise, FORMAT, VHF } from '../config.js';
 import { trees, GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, poolAt, POOL, CHANNEL, foxes, beacon } from '../world.js';
-import { scene, camera, SKY_GLSL, skyUniforms } from './stage.js';
+import { scene, camera, SKY_GLSL, skyUniforms, warmFor, drawReady } from './stage.js';
 import { dress, MEADOW, meadowAt, meadowTint, tawnyAt, canopyMap, GUST } from './shading.js';
+import { breathe } from '../breathe.js';
 import { follow } from './quality.js';
 import { groundNormal, turfDetail, forestSoil, waterNormal, trailSurface, trailBumps, foamMap, pebbleMap } from './textures.js';
+
+// The ground takes a second to make. In between, the card is given the shaders that have become ready, to draw with for the first time (drawReady() in stage.js), which costs it as long.
+const pause = async () => { await breathe(); drawReady(); };
 
 const TILE = 5;                                  // metres per repeat of the ground grain
 
@@ -109,6 +113,7 @@ function landBeyond(shader) {
     }`);
 }
 dress(groundMaterial, { canopy: 'full', patchy: true, closed: '1.0 - vSoil.w', key: 'ground' });
+warmFor(groundMaterial, { afar: [4], beyond: [1, 'bytes'], position: [3], normal: [3], color: [3], soil: [4, 'share'], uv: [2] });
 
 // What the trees drop on the ground: copper leaves under beech and oak, rust-red needles under pine,
 // dark brown ones under spruce and fir. Trees of two kinds mingle where their soils meet, and so do these.
@@ -208,6 +213,7 @@ let drawnAt = null;                              // the height of the ground as 
   } })();
   // A vertex inside a finer cell, counted in steps of a FINE-th of a cell. Corners are the grid's own.
   const extra = new Int32Array(FN * FN).fill(-1);
+  const tall = new Float32Array(FN * FN);          // the heights of the finer cells' corners once more, each where it lies: drawnAt() is asked some hundred thousand times
   const fine = (fx, fz) => {
     if (fx % FINE === 0 && fz % FINE === 0) return fx / FINE + GN1 * (fz / FINE);
     const key = fx + FN * fz;
@@ -226,6 +232,7 @@ let drawnAt = null;                              // the height of the ground as 
       }
       tilt(fx, fz, here);
       v = extra[key] = vertex(-EXT + fx * STEP, -EXT + fz * STEP, light, here, tiltX, tiltZ);
+      tall[key] = pos[v * 3 + 1];
     }
     return v;
   };
@@ -242,6 +249,7 @@ let drawnAt = null;                              // the height of the ground as 
     const ya = pos[a * 3 + 1], yb = pos[b * 3 + 1], yd = pos[d * 3 + 1], yc = pos[cc * 3 + 1];
     tile.lo = Math.min(tile.lo, ya, yb, yd, yc); tile.hi = Math.max(tile.hi, ya, yb, yd, yc);
   };
+  await pause();
   (() => { for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) {
     const tile = tiles.get(Math.floor(ix / TILE_CELLS) + 1000 * Math.floor(iz / TILE_CELLS));
     if (!split[ix + GN * iz]) {
@@ -254,6 +262,7 @@ let drawnAt = null;                              // the height of the ground as 
       quad(tile, fine(fx, fz), fine(fx, fz + 1), fine(fx + 1, fz), fine(fx + 1, fz + 1));
     }
   } })();
+  await pause();
   // What the ground looks like from far off (see landAfar). Each corner of the grid takes the mean of the nine
   // round it, so that a wood meets a meadow over some metres; the finer cells' corners lie between those.
   const afar = new Float32Array(count * 4), brush = new THREE.Color(0x35471f), whole = new Float32Array(GN1 * GN1 * 4);
@@ -279,6 +288,8 @@ let drawnAt = null;                              // the height of the ground as 
     position: new THREE.BufferAttribute(pos.slice(0, count * 3), 3), normal: new THREE.BufferAttribute(nrm.slice(0, count * 3), 3),
     color: new THREE.BufferAttribute(colr.slice(0, count * 3), 3), soil: new THREE.BufferAttribute(bed.slice(0, count * 4), 4, true), uv: new THREE.BufferAttribute(uv.slice(0, count * 2), 2),
   };
+  (() => { for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) if (split[ix + GN * iz])
+    for (const i of [ix, ix + 1]) for (const j of [iz, iz + 1]) tall[(i + FN * j) * FINE] = pos[(i + GN1 * j) * 3 + 1]; })();
   drawnAt = (x, z) => {
     const gx = (x + EXT) / GRID, gz = (z + EXT) / GRID, ix = Math.floor(gx), iz = Math.floor(gz), n = isSplit(ix, iz) ? FINE : 1;
     if (n === 1) {                                 // a plain cell: its corners are the grid's own
@@ -288,9 +299,9 @@ let drawnAt = null;                              // the height of the ground as 
       return c + (b - c) * (1 - u) + (d - c) * (1 - w);
     }
     const fx = Math.floor((gx - ix) * n), fz = Math.floor((gz - iz) * n), u = (gx - ix) * n - fx, w = (gz - iz) * n - fz;
-    const at = (i, j) => pos[fine(ix * FINE + fx + i, iz * FINE + fz + j) * 3 + 1], b = at(0, 1), d = at(1, 0);
-    if (u + w <= 1) { const a = at(0, 0); return a + (d - a) * u + (b - a) * w; }
-    const c = at(1, 1);
+    const k = ix * FINE + fx + FN * (iz * FINE + fz), b = tall[k + FN], d = tall[k + 1];
+    if (u + w <= 1) { const a = tall[k]; return a + (d - a) * u + (b - a) * w; }
+    const c = tall[k + FN + 1];
     return c + (b - c) * (1 - u) + (d - c) * (1 - w);
   };
   const side = TILE_CELLS * GRID;
@@ -345,6 +356,7 @@ lap('terrain: ground');
 }
 
 lap('terrain: land beyond');
+await pause();
 const flat = { vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true };
 
 // Water, of the streams and of the marsh pools. From above you see into it, the less the deeper it
@@ -392,6 +404,7 @@ const skyline = (() => {
   return map;
 })();
 lap('terrain: skyline for the water');
+await pause();
 const uSkyline = { value: skyline }, uMirror = { value: new THREE.Vector3() };
 follow(({ mirror }) => { uMirror.value.fromArray(mirror); });
 const MIRRORED = /* glsl */`
@@ -504,6 +517,7 @@ function water(running) {
   return m;
 }
 export const streamMaterial = water(true), waterMaterial = water(false);
+for (const [there, material] of [[streams, streamMaterial], [pools, waterMaterial]]) if (there.length) warmFor(material, { position: [3], color: [4], uv: [2], water: [4], normal: [3] });
 // Every point of a sheet of water has { x, y, z }, its colour and how much of it shows, and its `water`: how deep it is there (0 to 1), how white, how stony its bed,
 // and `still` (streams only): 0 on its way, 1 where it comes into its pool, 2 where only the pool's own water is left.
 const BOTTOM = new THREE.Color(0x4a4a30), DEPTHS = new THREE.Color(0x1d2a20);
@@ -692,8 +706,9 @@ trailMaterial.onBeforeCompile = shader => {
   if (!shader.fragmentShader.includes('vec2 shape') || !shader.fragmentShader.includes('isRoad')) console.warn('trails: the shader has changed, they will look flat');
 };
 dress(trailMaterial, { canopy: 'full', key: 'trail' });
+warmFor(trailMaterial, { position: [3], color: [4], uv: [2], trail: [4], land: [3], normal: [3] });
 
-const trailsNear = (() => {
+const trailsNear = await (async () => {
   // Trails of one kind joined where they run on into each other: at each place where ends meet,
   // the two that bend least, as long as they do not turn sharply.
   const lines = trails.map(({ pts, type }) => ({ pts, half: type.half })), ends = new Map();
@@ -750,7 +765,7 @@ const trailsNear = (() => {
       forest: mix(a.forest, b.forest), worn: mix(a.worn, b.worn), wet: mix(a.wet, b.wet), r: mix(a.r, b.r), g: mix(a.g, b.g), b: mix(a.b, b.b) };
   };
   const pos = [], colr = [], uv = [], trail = [], land = [], idx = [], pieces = [], c = new THREE.Color();
-  drawnLines.forEach(({ pts, half }, id) => {
+  const drape = ({ pts, half }, id) => {
     const n = pts.length, meets = [pts[0], pts[n - 1]].map(p => { lookBeside(p.x, p.z, id); return beside.gap < 0.6; });
     const across = half > 1.2 ? [half + SOFT, half * 0.7, 0, -half * 0.7, -half - SOFT] : [half + SOFT, 0, -half - SOFT], W = across.length;      // the bench is level from side to side, so a narrow trail needs no more
     // what grows round each point, evened out along the line
@@ -820,7 +835,8 @@ const trailsNear = (() => {
       row(i, p.x, p.z, -tz, tx, 0, Math.min(1, meets[0] ? 1 : i / 4, meets[1] ? 1 : (n - 1 - i) / 4));
       if (i === n - 1 && meets[1]) for (const o of [cap / 2, cap]) { run += cap / 2; row(i, p.x + tx * o, p.z + tz * o, -tz, tx, o, 1); }
     });
-  });
+  };
+  for (const [id, line] of drawnLines.entries()) { drape(line, id); if (id % 12 === 11) await pause(); }
   for (const piece of pieces) {                    // a circle round each piece
     const mid = piece.points[piece.points.length >> 1];
     Object.assign(piece, { x: mid.x, z: mid.z, r: Math.max(...piece.points.map(p => Math.hypot(p.x - mid.x, p.z - mid.z))) + 4, points: null });
@@ -902,4 +918,5 @@ export function animateTerrain(seconds) {
 }
 
 import { lap } from '../config.js';
+drawReady();
 lap('terrain');
