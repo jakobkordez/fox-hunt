@@ -4,7 +4,7 @@
 //
 // All numbers here are guesses, set by measuring and by looking at spectrograms, but for the rates (a runner takes some 30 to 45
 // breaths a minute, and 55 to 60 all out). What binds them: the receiver's tone is at 700 Hz, and a faint one must stay audible. So
-// no resonance comes near 600 to 850 Hz, and DIP takes out more of it there.
+// no resonance lies in 600 to 850 Hz, and DIP takes out a little more there.
 
 const LOUD = 0.34, IN_LOUD = 0.72;       // how loud at full effort, and an in-breath's share of that
 const LOUDER = 0.95;                     // with effort, by this power: a steady run on the level is an effort of 0.23, a sprint soon 1
@@ -13,15 +13,16 @@ const RATE = [15, 42, 0.6];              // breaths a minute: standing, what ful
 const REST = 0.34;                       // the rest after an out-breath, as a share of the whole, when calm; none at full effort
 const IN_SHARE = [0.4, 0.46];            // the in-breath's share of the rest of it, calm and at full effort
 const VARY = { long: 0.1, loud: 0.2, colour: 0.05 };      // how far one breath is off the next, either way, as a share
-const ROUGH = 2.2;                       // how much of the rough noise there is in an out-breath at full effort
-const DIP = { hz: 715, q: 1.3, db: -7 };
+const ROUGH = 0.35;                      // how much of the rough noise there is in an out-breath at full effort: at 2.2 it gurgled
+const DIP = { hz: 700, q: 1.6, db: -3 };  // a deeper one sounds hollow
 
-// The resonances, from the throat up. Each glides from its first frequency to its second in the course of a half-breath: the mouth opens
-// wider and rounder for the out-breath ("hah"), and narrows towards the end of the in-breath. `db`: how far it stands out, calm and at full effort.
+// The resonances, from the throat up, of a mouth that is wide open. Each glides a little, from its first frequency to its second, in the course of a
+// half-breath. `db`: how far it stands out, calm and at full effort. They are wide and low, for an open throat hardly rings. The first says how open the mouth
+// is: at 340 Hz, with the others narrow and twice as high, it sounded as if the runner had something in the mouth.
 const THROAT = [
-  { q: 1.0, in: { hz: [440, 470], db: [-8, -4] }, out: { hz: [430, 340], db: [1, 7] } },
-  { q: 2.6, in: { hz: [1600, 1900], db: [9, 13] }, out: { hz: [1260, 1090], db: [10, 16] } },
-  { q: 4.2, in: { hz: [2700, 3000], db: [9, 12] }, out: { hz: [2600, 2400], db: [7, 11] } },
+  { q: 1.6, in: { hz: [1020, 1050], db: [2, 3] }, out: { hz: [980, 940], db: [5, 8] } },
+  { q: 1.8, in: { hz: [1750, 1850], db: [6, 8] }, out: { hz: [1450, 1380], db: [5, 7] } },
+  { q: 2.2, in: { hz: [2900, 3000], db: [5, 7] }, out: { hz: [2700, 2620], db: [4, 6] } },
 ];
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -32,11 +33,11 @@ const either = share => 1 + share * (Math.random() * 2 - 1);
 const flowIn = (x, effort) => Math.sin(Math.PI * x ** mix(1.5, 1.05, effort));
 const flowOut = (x, effort) => mix(1.55, 1.4, effort) * (1 - Math.exp(-9 * x)) * (1 - x) ** mix(1.2, 0.8, effort);
 
-// A loop of soft noise: less of it the higher, as of air in a pipe, dull above `top` Hz, and none of the rumble below 200 Hz.
+// A loop of soft noise: less of it the higher, as of air in a pipe, dull above `top` Hz, and little of the rumble below 300 Hz.
 // Its strength wavers by `waver(v)`, where v is a slow noise (mean 0, spread 1) of up to `hz`. The end runs over into the beginning, or the seam would tick.
 function airLoop(ctx, seconds, top, hz, waver) {
   const sr = ctx.sampleRate, n = Math.floor(seconds * sr), seam = Math.floor(0.05 * sr), all = new Float32Array(n + seam);
-  const pole = f => 1 - Math.exp(-2 * Math.PI * f / sr), slow = pole(hz), deep = pole(200), dull = pole(top), even = Math.sqrt(3 * 4 / slow);
+  const pole = f => 1 - Math.exp(-2 * Math.PI * f / sr), slow = pole(hz), deep = pole(300), dull = pole(top), even = Math.sqrt(3 * 4 / slow);
   let a = 0, b = 0, c = 0, low = 0, air = 0, v1 = 0, v2 = 0;
   for (let i = -sr >> 2; i < all.length; i++) {               // a quarter of a second first, for the filters to settle
     const w = Math.random() * 2 - 1;
@@ -90,8 +91,8 @@ export function makeBreath(ctx, dest, t0 = 0) {
     const air = part ? flowOut(x, effort) : flowIn(x, effort), loud = own.loud[part ? 1 : 0];
     const to = (param, value, slow) => param.setTargetAtTime(value, now, slow);
     to(flow.gain, loudness(effort) * loud * air * (part ? 1 : IN_LOUD), 0.025);
-    // fast air hisses higher than slow air
-    to(soft.frequency, (part ? 1400 : 2100) + (part ? 2800 : 4600) * air * (0.6 + 0.4 * effort), 0.03);
+    // fast air hisses higher than slow air; much lower than this, and it is breath through a cloth
+    to(soft.frequency, (part ? 2400 : 3000) + (part ? 5200 : 6000) * air * (0.6 + 0.4 * effort), 0.03);
     to(rough.gain, part ? ROUGH * effort ** 2.5 * air : 0, 0.03);
     // The throat glides from one shape into the other, and takes that of the coming in-breath in the rest.
     THROAT.forEach((r, i) => {
