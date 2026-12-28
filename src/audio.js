@@ -1,9 +1,10 @@
 // All sound, synthesised with WebAudio: the receiver (keyed Morse tone plus hiss) and the world
-// around you (footsteps per surface, wind, birds, breathing).
+// around you (footsteps per surface, wind, birds; the breath is made in breath.js).
 
 import { CFG, FOX_CODES, MORSE, MUTED, VHF, mulberry32, noise, seed } from './config.js';
 import { S } from './state.js';
 import { activeFox } from './receiver.js';
+import { makeBreath } from './breath.js';
 
 // The pitch of each fox, and last the beacon's, in Hz: no transmitter is exactly on its frequency. They are the course's own, from
 // a random source of their own, and no two are closer than GAP times the spread, so that one can just be told from the next.
@@ -78,14 +79,13 @@ export function initAudio(ran = 0) {
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; f.connect(dest); return f;
   };
   const foxGains = foxBufs.map(() => mkGain(rxBus)), beaconGain = mkGain(rxBus), noiseGain = mkGain(rxBus);
-  const windGain = mkGain(worldBus), breathGain = mkGain(worldBus);
+  const windGain = mkGain(worldBus);
   const hissBp = filter('bandpass', ...(VHF ? CFG.vhf.hissBand : [CFG.toneHz, 1.6]), noiseGain);
   const windLp = filter('lowpass', 350, 0.5, windGain);
-  const breathBp = filter('bandpass', 1200, 1.1, breathGain);
   const t0 = ctx.currentTime + 0.05;
   const into = b => ran % b.duration;              // the call signs go on from where they would be by now
   const calls = CFG.longTone ? [] : foxBufs.map((b, i) => [b, foxGains[i], into(b)]);
-  for (const [buffer, dest, offset] of [...calls, [beaconBuf, beaconGain, into(beaconBuf)], [noiseBuf, hissBp, 0], [noiseBuf, windLp, 0.9], [noiseBuf, breathBp, 2.1]]) {
+  for (const [buffer, dest, offset] of [...calls, [beaconBuf, beaconGain, into(beaconBuf)], [noiseBuf, hissBp, 0], [noiseBuf, windLp, 0.9]]) {
     const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true; src.connect(dest); src.start(t0, offset);
   }
   const keyer = CFG.longTone ? slotKeyer(ctx, t0, ran, foxGains, foxBufs.map((calls, i) => ({ long: longBufs[i], calls, first: calls.duration - sending(FOX_CODES[i]) - LEAD, tail: LEAD })), S.onlyFox) : null;
@@ -93,7 +93,7 @@ export function initAudio(ran = 0) {
   // The pitch tone of 2 m: a plain tone that goes up with the strength of the carrier, whatever its keying.
   let pitch = null;
   if (VHF) { const o = ctx.createOscillator(); pitch = { o, gain: mkGain(rxBus) }; o.frequency.value = CFG.vhf.pitchHz[0]; o.connect(pitch.gain); o.start(t0); }
-  return { ctx, master, rxBus, pitch, worldBus, foxGains, beaconGain, noiseGain, windGain, windLp, breathGain, breathBp, noiseBuf, t0, keyAhead: keyer?.keyAhead, takeTurns: keyer?.takeTurns };
+  return { ctx, master, rxBus, pitch, worldBus, foxGains, beaconGain, noiseGain, windGain, windLp, breathe: makeBreath(ctx, worldBus, t0), noiseBuf, t0, keyAhead: keyer?.keyAhead, takeTurns: keyer?.takeTurns };
 }
 
 // The keying of a format with long tones. A slot is a long tone, the fox's loop of calls and a long tone, each started and
@@ -220,9 +220,5 @@ export function updateSound(rx, dt) {
   a.windGain.gain.setTargetAtTime(0.10 + 0.14 * noise(now * 0.13, 3.3), now, 0.3);
   a.windLp.frequency.setTargetAtTime(220 + 380 * noise(now * 0.09, 8.1), now, 0.3);
   if (now > S.nextBird) { birdsong(); S.nextBird = now + 2 + Math.random() * 8; }
-  // breathing gets louder and faster with effort
-  S.breathPhase = (S.breathPhase + dt * (0.35 + S.breath * 0.95)) % 1;
-  const inhale = S.breathPhase < 0.45, ph = inhale ? S.breathPhase / 0.45 : (S.breathPhase - 0.45) / 0.55;
-  a.breathBp.frequency.setTargetAtTime(inhale ? 1600 : 950, now, 0.03);
-  a.breathGain.gain.setTargetAtTime(S.breath ** 1.5 * 0.85 * Math.sin(Math.PI * ph) * (inhale ? 0.7 : 1), now, 0.03);
+  S.breathPhase = a.breathe(S.breath, dt);        // the receiver in your hand goes up and down with it
 }
