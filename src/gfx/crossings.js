@@ -30,6 +30,20 @@ const swell = (() => {                           // how far out its face is, by 
   };
 })();
 const FLAT = 0.62;
+// In full, 80 faces: the stepping stones of a ford, which you stand on and see from right above.
+const full = (() => {
+  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = swell(x, y, z);
+    p.setXYZ(i, x * k, y * k * FLAT, z * k);
+  }
+  // The faces share no corners, so each would be lit as a flat facet: round the light off over them.
+  g.computeVertexNormals();
+  const n = g.attributes.normal, corner = new Map(), at = i => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`, sum = new THREE.Vector3(), own = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { const k = at(i); corner.set(k, (corner.get(k) ?? new THREE.Vector3()).add(own.fromBufferAttribute(n, i))); }
+  for (let i = 0; i < p.count; i++) { sum.copy(corner.get(at(i))).normalize().multiplyScalar(2.2).add(own.fromBufferAttribute(n, i)).normalize(); n.setXYZ(i, sum.x, sum.y, sum.z); }
+  return g;
+})();
 // Built of few faces: a top, and rings of corners round it from the top down, each corner a [turn, up]: how far round it is (0 to 1) and how
 // high (radians). `grow` makes up for what flat faces cut off a round stone. There is no underside. Its light is that of the swelling itself (`normal`), so it looks as round as one of many faces.
 const stoneOf = (rings, grow = 1) => {
@@ -62,8 +76,8 @@ const stoneOf = (rings, grow = 1) => {
   return g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.flatMap((_, i) => i % 3 ? [] : [pos[i], pos[i + 2]]), 2));
 };
 const ring = (up, n, from = 0) => [...Array(n)].map((_, i) => [(i + from) / n, up]);
-// Along the streams and at the fords, 33 faces. The corners were fitted by trial to the swelling cut into 80 even faces, so that the outline is the same
-// from above and from the side: a stone at a ford is looked at from right above. The lowest ring is in the ground, or under the water.
+// Along the streams, 33 faces. The corners were fitted by trial to the full stone, so that the outline is nearly the same
+// from above and from the side. The lowest ring is in the ground, or under the water.
 const lump = stoneOf([
   [[0.01, 0.93], [0.25, 0.58], [0.44, 0.97], [0.62, 0.95], [0.77, 0.84]],
   [[0.01, -0.1], [0.13, -0.07], [0.27, -0.07], [0.44, -0.55], [0.5, -0.21], [0.63, -0.04], [0.74, 0.04], [0.84, -0.29], [0.92, 0.06]],
@@ -73,7 +87,7 @@ const lump = stoneOf([
 const cobble = stoneOf([ring(0.8, 5), ring(0.12, 8, 0.5), ring(-0.75, 8, 1)]);
 
 const GREY = new THREE.Color(0x9a968c), MOSSY = new THREE.Color(0x6f7f48), WET = new THREE.Color(0x858176);
-const stones = [];                               // `y` is the middle of a stone: half of it is in the ground
+const stones = [], steps = [];                   // along the streams, and in the fords. `y` is the middle of a stone: half of it is in the ground
 // Along a stream: on its bed, where they stand out of the water, and on its banks.
 for (const pts of streams) pts.forEach((p, i) => {
   if (p.under || i < 5 || i > pts.length - 6) return;
@@ -113,15 +127,17 @@ for (const c of crossings) if (c.kind === 'ford') {
     const water = waterLevel(x, z);
     if (groundAt(x, z) > water + 0.05) continue;                    // that one would be on the bank
     const size = 0.26 + r() * 0.07;
-    stones.push({ x, y: water + 0.07 - size * 0.4, z, sx: size, sy: size * 0.82, sz: size * (0.8 + r() * 0.25), turn: r() * 6.283, tip: 0, moss: 0, wet: false });
+    steps.push({ x, y: water + 0.07 - size * 0.4, z, sx: size, sy: size * 0.82, sz: size * (0.8 + r() * 0.25), turn: r() * 6.283, tip: 0, moss: 0, wet: false });
   }
 }
-standing(stones, (s, put) => put(s.x, s.z, 0.6, 0.08 + 0.8 * s.sx, 0.8 * s.sx));
-instances(lump, rock, stones, (s, d, tint) => {
+standing([...stones, ...steps], (s, put) => put(s.x, s.z, 0.6, 0.08 + 0.8 * s.sx, 0.8 * s.sx));
+const lay = (s, d, tint) => {
   d.position.set(s.x, s.y, s.z); d.rotation.set(s.tip, s.turn, s.tip * 0.6); d.scale.set(s.sx, s.sy, s.sz);
   tint.copy(s.wet ? WET : GREY).lerp(MOSSY, s.moss * 0.7).multiplyScalar(0.85 + (s.turn % 1) * 0.3);
   return true;
-}, { far: 90, size: 80, shadow: true });
+};
+instances(lump, rock, stones, lay, { far: 90, size: 80, shadow: true });
+instances(full, rock, steps, lay, { far: 130, size: 80, shadow: true });
 
 // ── drains ──
 // Everything of one material is one mesh, whose index holds the crossings near you (at the end of this file).
