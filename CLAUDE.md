@@ -136,8 +136,11 @@ See README.md for the file map.
   the drain, back to the trail or to where the bank covers it: a mesh with the ground's own material and with the looks of the ground's corners near it (found in the scene by its `soil` and `afar`: a new attribute of the ground has to be
   added to `LOOKS` there). It also hides the stream's water, which is drawn up to the trail's bank. `groundAt` knows nothing of it. Each crossing has a random source of its own.
   As soon as it covers the land it takes the looks of the banks beside it (`covers`), for the ground under it has the pale gravel of a stream's bed up to the trail. What grows on it is `sowed`, which `src/gfx/banks.js` plants.
-- A drain costs some 550 to 870 triangles: 290 to 360 in the seven or so bedded stones of each two mouths (`cobble`: the stream's stone in 31 faces), 140 to 170 in the wall, 120 in a pipe, 100 to 200 in the earth. `bare()` leaves out the faces that lie in the earth, by the mouth's own height of it: a piece
+- A drain costs some 550 to 870 triangles: 290 to 360 in the seven or so bedded stones of each two mouths (`cobble`, 34 faces each before that), 140 to 170 in the wall, 120 in a pipe, 100 to 200 in the earth. `bare()` leaves out the faces that lie in the earth, by the mouth's own height of it: a piece
   moved out of the earth is moved before that. All drains are four meshes, whose index holds those within 200 m (`REACH`, looked at again every 15 m). Where neither the trail nor the banks lie as high as the drain would be, it is built up to a fifth smaller (`low`), or it stands out as a hump.
+- The stones along the streams and at the fords are one shape of 33 faces (`lump` in `src/gfx/crossings.js`), those at the drains another of 34 (`cobble`), both by `stoneOf(rings, grow)`: no underside, and lit as the round form
+  they stand for (`swell`). The corners of `lump` were fitted to an 80-face stone from above and from the side: evenly spaced ones cut notches into its outline, which shows through the water at a ford. A change to `swell` or `grow` needs them fitted again.
+  Their patches of 80 m are drawn while their middle is within 150 m.
 - The foam's amount is the second number of the `water` attribute (`white` in `src/gfx/terrain.js`): steep places, below a step, below a drain.
 - A stream's line is put right only after everything that keeps away from streams has its place ("The streams' lines and ends"
   in `src/world.js`): steps are smoothed and ends cut back from trails. `streamDist` is then the new line and `laidDist` the
