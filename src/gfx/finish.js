@@ -11,6 +11,9 @@
 // Grade: a little more contrast and colour, shade turned slightly cool and sunlight slightly
 // warm, and the corners of the picture a touch darker.
 //
+// Tired: with little stamina left the edges get darker and all colours paler, and the edges swell and ease with
+// your breath. The middle never gets darker, for that is where you look for a fox.
+//
 // All of it is put on in one last draw over the whole picture, which also makes it solid again.
 // Costs a copy of the picture, that draw, and seven to ten quarter-size draws a frame. At the lowest
 // quality level none of this is done: the picture is only made solid.
@@ -22,10 +25,13 @@ import * as THREE from 'three';
 import { canvas, renderer, camera, drawn, SUN_DIR } from './stage.js';
 import { quality } from './quality.js';
 import { nooks, setNooks } from './contact.js';
+import { S, tiredness } from '../state.js';
 
 const SCALE = 0.25, TAPS = 14, REACH = 0.62, STRENGTH = 0.26;
-// How much glow and how much grading, from 0 (none). They can be changed while the game runs.
-export const FINISH = { glow: 0.6, grade: 1, get nooks() { return nooks.value; }, set nooks(v) { setNooks(v); } };      // `nooks`: see contact.js
+// With no stamina left: how much darker the corners are, how much of that comes and goes with the breath, either way, and how much of the colour is gone.
+const EDGES = 0.33, PULSE = 0.18, PALE = 0.2;
+// How much glow, how much grading and how much of what tiredness does, from 0 (none). They can be changed while the game runs.
+export const FINISH = { glow: 0.6, grade: 1, tired: 1, get nooks() { return nooks.value; }, set nooks(v) { setNooks(v); } };      // `nooks`: see contact.js
 
 const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)));
 quad.frustumCulled = false;
@@ -96,10 +102,11 @@ const LARGER = /* glsl */`
     return clamp(sum, min(min(a, b), min(c, d)), max(max(a, b), max(c, d)));
   }`;
 
-// The finished picture: the world as drawn, the shafts and the glow added to it, then graded.
-const glow = { value: null }, glowAmount = { value: 0 }, grade = { value: 0 };
-const developed = (head, from, uniforms) => pass({ picture, light, strength, glow, glowAmount, grade, ...uniforms }, /* glsl */`
-  ${head} uniform sampler2D light, glow; uniform float strength, glowAmount, grade; varying vec2 vUv;
+// The finished picture: the world as drawn, the shafts and the glow added to it, then graded, and seen with tired eyes.
+// Both numbers of `tired` (the edges, the colours) are 0 for as long as you have stamina, and then the two lines with it leave every pixel as it is.
+const glow = { value: null }, glowAmount = { value: 0 }, grade = { value: 0 }, tired = { value: new THREE.Vector2() };
+const developed = (head, from, uniforms) => pass({ picture, light, strength, glow, glowAmount, grade, tired, ...uniforms }, /* glsl */`
+  ${head} uniform sampler2D light, glow; uniform float strength, glowAmount, grade; uniform vec2 tired; varying vec2 vUv;
   const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
   void main() {
     vec3 c = ${from};
@@ -113,6 +120,8 @@ const developed = (head, from, uniforms) => pass({ picture, light, strength, glo
     vec2 corner = (vUv - 0.5) * vec2(1.0, 0.86);
     d *= 1.0 - 0.2 * smoothstep(0.16, 0.5, dot(corner, corner));
     c = mix(c, d, grade);
+    c += (dot(c, LUMA) - c) * tired.y;
+    c *= 1.0 - tired.x * smoothstep(0.12, 0.43, dot(corner, corner));
     // a grain too fine to see, so that the sky's slow gradients do not show as bands
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
     gl_FragColor = vec4(c, 1.0);
@@ -187,6 +196,8 @@ export function finishFrame() {
     }
   }
   glow.value = c.texture;
+  const low = tiredness() * FINISH.tired;
+  tired.value.set(EDGES * low * (1 - PULSE * Math.sin(S.breathPhase * 6.283)), PALE * low);        // lungs full: a little lighter
   finish(reduced ? developLarger : develop);
 }
 // The last draw, over the whole canvas.

@@ -14,7 +14,7 @@ See README.md for the file map.
 - `window.ardf` exposes `CFG`, `S` (live state), `world`, `player`, `keys`, `bearings`, `begin(mode)`,
   `update(dt)`, `render()`, `renderStats()` (triangles and draw calls of the last frame), `stage`
   (scene, camera, renderer, sun, clouds), `plants` (`treeCount`, `speciesOf(tree)`, `shapeOf(tree)`),
-  `finish` (`glow`, `grade`, `nooks`: 0 and `render()` shows the view without it), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`,
+  `finish` (`glow`, `grade`, `tired`, `nooks`: 0 and `render()` shows the view without it), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`,
   `run` (`save()`, `saved()`, `clear()`).
 - `window.ardf.drawMap()` draws the map if anything on it has changed (`render()` does not call it).
   Anything new drawn over its base must also be listed in `mapShows()` in `src/map.js`, or it will not
@@ -273,6 +273,11 @@ See README.md for the file map.
   three.js would otherwise give each material a copy of its own.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
   the canvas keeps an alpha channel that `src/gfx/finish.js` reads and then fills in.
+- Low stamina shows in both modes, and only from `CFG.lowStamina` (0.35) down: all of it follows `tiredness()` (`src/state.js`, 0 to 1, from `S.stamina` alone, so nothing jumps where `S.exhausted` ends). The picture gets darker edges that swell and ease with `S.breathPhase`,
+  and paler colours (`EDGES`, `PULSE`, `PALE` in `src/gfx/finish.js`, in the last draw; none at `low`, which has no grading); the receiver heaves further (`HEAVE` in `src/gfx/receiverModel.js`); the bar is amber, and red while exhausted. The owner wants it mild: no blur, no movement of the camera, no red picture.
+  The middle must not get darker, and a fox's mark 10 m away has to stay as easy to find: a Foxoring stake keeps 0.85 to 0.91 of its contrast against what is behind it (0.94 to 1 in brightness alone), in the middle and at the side. With `PALE` at 0.25 and the edges beginning further in (0.08 for 0.12 in the `smoothstep`) it was down to 0.78 at the side.
+  To look at it: test mode off (it holds the stamina at 1), set `ardf.S.stamina`, `S.breath` and `S.breathPhase` (0.25 lungs full, 0.75 empty) and `render()`; `ardf.finish.tired = 0` is the picture without it.
+  In a pause it stands still. After the finish `rest()` (`src/body.js`, called by `frame()`) gives the stamina back as standing does, so that the picture behind the result is clear again after some 5 s.
 - The HUD (`src/hud.js`, styles in `index.html`) writes to the page only when a value has changed: use
   its `text()` and `style()` helpers. It is sized in em from the window, but stops at 11.5 px (its small writing, `--small`, at 11) down to about 770 x 575. `updateHud` runs in `update()`;
   the compass and map are drawn by `frame()`, so after stepping call `ardf.drawCompass()` and

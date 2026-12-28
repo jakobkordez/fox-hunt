@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CFG, GAIT_STRIDE, VHF } from '../config.js';
 import { EXT, groundAt, poolAt, waterAt } from '../world.js';
-import { S, player, keys } from '../state.js';
+import { S, player, keys, tiredness } from '../state.js';
 import { camera, ORDER, place } from './stage.js';
 import { canopyMap } from './shading.js';
 import { receiverSkin, SKIN, skinAt } from './textures.js';
@@ -423,6 +423,7 @@ camera.add(holder);
 // as if it pointed elsewhere. All that turns it sideways is LAG.yaw, a degree and a half at the most
 // and gone a third of a second after you stop. The rest is a shift, a tilt, or a roll about the rod.
 const LAG = { yaw: 0.026, shift: 0.007, bank: 0.045, lift: 0.005 };       // radians, metres, radians, metres
+const HEAVE = 1.25;           // how much further it goes up and down with your breath when you have no stamina left: 1.25 is 2.25 times as far
 const STEP = { up: 0.0045, side: 0.0035, roll: 0.009, tip: 0.007 };       // each way, at a steady run (sprinting is half as much again)
 // Something carried on a spring: it is drawn to `target`, and `soft` over 1 comes in without swinging past.
 const spring = (stiff, soft) => ({ x: 0, v: 0, step(target, dt) {
@@ -464,7 +465,7 @@ export function poseReceiver() {
   const name = VHF ? 'beam' : S.rx in models ? S.rx : 'rod', m = models[name];
   for (const other of Object.values(models)) other.group.visible = other === m;
   turn.rotation.y = S.rxAngle;
-  const breath = Math.sin(S.breathPhase * 6.283) * (0.0005 + 0.002 * S.breath);
+  const breath = Math.sin(S.breathPhase * 6.283) * (0.0005 + 0.002 * S.breath) * (1 + HEAVE * tiredness());
   holder.position.set(m.home[0] + LAG.shift * yawLag.x + STEP.side * stride.side, m.home[1] - LAG.lift * pitchLag.x + STEP.up * stride.up + heave.x + breath, m.home[2]);
   holder.rotation.set(STEP.tip * stride.up, -LAG.yaw * yawLag.x, LAG.bank * yawLag.x - STEP.roll * stride.side);
   m.strap.rotation.z = swing.x;
