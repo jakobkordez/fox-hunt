@@ -40,7 +40,7 @@ Both show your stamina.
 And three formats, the first two with five foxes:
 
 - **Sprint**: each fox sends for 12 seconds at a time, on a map 800 m across. Its transmitters are weaker than Classic's (a quarter of the power). Always on 80 m.
-- **Classic**: each fox sends for 60 seconds at a time, on a map 1600 m across. A long tone opens and closes its minute.
+- **Classic**: each fox sends for 60 seconds at a time, on a map 1700 m across, with the foxes as far apart and from the start as the rules ask (400 m and 750 m). A long tone opens and closes its minute.
 - **Foxoring**: eight weak foxes send all the time, on a map 1200 m across, and each is heard only from some 100 m. A numbered circle on the map says where to look for each. Always on 80 m.
 
 And two bands. By the sport's rules only Classic is held on both, on the same courses:
@@ -189,6 +189,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/gfx/instancing.js` | patches of repeated shapes, hidden when out of range |
 | `src/receiver.js` | antenna patterns and signal strength |
 | `src/twoMetres.js` | 2 m: how a fox reaches you past hills, off slopes and off what stands close by, and the beam that hears it |
+| `src/vhfPath.js` | what hills, forest and distance take from a 2 m transmitter, and whether one is heard at the start |
 | `src/audio.js` | Morse keying, receiver audio, footsteps, ambience |
 | `src/body.js` | movement, collisions, stamina |
 | `src/corridors.js` | the start and the finish corridor: what the tapes hold, and when a line is crossed |

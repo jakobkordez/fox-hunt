@@ -22,9 +22,10 @@ const other = s => location.href = location.pathname + s;          // another co
 
 // ── the best run on this course and band, for each mode ──
 const bestKey = mode => `${formatName}:${seed}:${mode}${bandName === '80m' ? '' : ':' + bandName}`;       // 80 m has the keys it had before there was another band
+// A best run on what the seed gave before the land or the format was changed (COURSE_MARK, run.js) says nothing about this course: passed over too, and written over by the next.
 // A best from before a run without a fox went unclassified is passed over, and one from before times were whole seconds is rounded as it was shown.
-export const readBest = mode => { try { const was = JSON.parse(stored(bestKey(mode))); return was?.found > 0 ? { ...was, time: Math.floor(was.time) } : null; } catch { return null; } };
-export const keepBest = (mode, run) => keep(bestKey(mode), JSON.stringify(run));
+export const readBest = mode => { try { const was = JSON.parse(stored(bestKey(mode))); return was?.found > 0 && was.mark === COURSE_MARK ? { ...was, time: Math.floor(was.time) } : null; } catch { return null; } };
+export const keepBest = (mode, run) => keep(bestKey(mode), JSON.stringify({ ...run, mark: COURSE_MARK }));
 
 // ── rows of buttons of which one is chosen ──
 function choice(id, now, choose) {

@@ -12,36 +12,12 @@
 
 import { CFG, HALF, noise } from './config.js';
 import { groundAt, vegClass, marshAt, foxes, beacon, cabins, outbuildings, fenceLines } from './world.js';
+import { WAVE, SENDER, HAND, FULL, decibels, thins, losses } from './vhfPath.js';
 
-const T = CFG.vhf, WAVE = 2.08;                    // metres: the wavelength at 144 MHz
-const SENDER = 2.5, HAND = 1.5;                    // metres over the ground: a transmitter's antenna, and yours
-const decibels = db => 10 ** (db / 20);
+const T = CFG.vhf, loss = losses(groundAt, vegClass);
 const clamp01 = v => Math.max(0, Math.min(1, v));
 
-// How the wave thins out with distance: as 1 / distance close by and far off, and faster in between, where the ground takes its part.
-const NEAR = 20, FAR = 300, STEEPER = T.fall / (20 * Math.log10(2));
-const thins = d => d <= NEAR ? 1 / d : d <= FAR ? (NEAR / d) ** STEEPER / NEAR : (NEAR / FAR) ** STEEPER / NEAR * FAR / d;
 export const distanceFor = strength => { let a = 1, b = 1e5; for (let i = 0; i < 40; i++) { const m = Math.sqrt(a * b); if (FULL * thins(m) > strength) a = m; else b = m; } return a; };      // how far off a fox of that strength is, with nothing in the way
-const FULL = CFG.refDistance * decibels(T.power);
-
-// ── one leg of a way ──
-// What the land takes off it, in dB: the loss over a knife edge (ITU-R P.526) at the point of the ground that stands
-// highest against the line, measured in Fresnel zones. Nothing with the line well clear, 6 dB where it grazes, some 15 to 25 behind a hill.
-// And what the forest takes (ITU-R P.833, one end in woodland): much in its first 100 m, then less and less, as the wave finds its way over the crowns.
-// It counts as forest where the line is lower than the crowns.
-const STEP = 12, CROWNS = 16;
-function loss(ax, az, ah, bx, bz, bh) {
-  const d = Math.hypot(bx - ax, bz - az), n = Math.max(2, Math.ceil(d / STEP));
-  let worst = -9, wood = 0;
-  for (let i = 1; i < n; i++) {
-    const f = i / n, x = ax + (bx - ax) * f, z = az + (bz - az) * f, over = groundAt(x, z) - (ah + (bh - ah) * f);
-    const v = over * Math.sqrt(2 / (WAVE * d * f * (1 - f)));
-    if (v > worst) worst = v;
-    if (over > -CROWNS && vegClass(x, z)) wood++;
-  }
-  const u = worst - 0.1, hill = worst > -0.78 ? 6.9 + 20 * Math.log10(Math.sqrt(u * u + 1) + u) : 0;
-  return hill * T.hillShadow + T.forestMost * (1 - Math.exp(-wood / n * d / 100 * T.forestLoss / T.forestMost));
-}
 
 // ── the faces of the land that can be a mirror ──
 // Looked for once a course: on a grid over the map and what lies just beyond it, every place where the ground, taken over

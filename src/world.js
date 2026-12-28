@@ -3,6 +3,7 @@
 
 import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, steadyNoise, lap, seed, mulberry32 } from './config.js';
 import { crosses } from './corridors.js';
+import { heardFrom } from './vhfPath.js';
 
 // ───────────────────────── Terrain ─────────────────────────
 // The land is made of forms of several sizes, one laid on the other (heightAt; how high each is, is in CFG): the lie
@@ -248,7 +249,11 @@ lap('world: helpers');
 // The start and the finish line both stand on a trail. The taped corridors, and the beacon at the
 // mouth of the finish corridor, are laid out along those trails once the trails exist (below).
 export const start = { x: 0, z: HALF - 100 };
-export const finish = pick((p, k) => dist(p, start) > 0.55 * CFG.worldSize * k && slopeAt(p.x, p.z) < 0.22 / k && fallAt(p.x, p.z, 50) < 14 / k && !onHill(p, 1.15));
+// Classic is held on 2 m too, and there every transmitter has to be heard at the start (IARU part B, 27.3; vhfPath.js). A place where it would not be is no place for one, on either band: a seed gives one course.
+// The beacon will stand up to 60 m from the finish, nobody knows where yet, and there are no woods yet either: so all round the finish it has to be heard, and through nothing but forest.
+const beaconHeard = FORMAT.firm && heardFrom(start, baseAt, () => true);
+const heardRound = p => [[0, 0], [45, 0], [32, 32], [0, 45], [-32, 32], [-45, 0], [-32, -32], [0, -45], [32, -32]].every(([x, z]) => beaconHeard(p.x + x, p.z + z));
+export const finish = pick((p, k) => dist(p, start) > 0.55 * CFG.worldSize * k && slopeAt(p.x, p.z) < 0.22 / k && fallAt(p.x, p.z, 50) < 14 / k && !onHill(p, 1.15) && (!beaconHeard || heardRound(p)));
 const courseMarks = [start, finish];             // the beacon joins them when it has a place
 const clearOf = (p, d) => courseMarks.every(m => dist(p, m) > d);
 // Buildings: a log cabin, a hunting lodge with a porch, an open hay barn. `w` runs along the front,
@@ -942,15 +947,18 @@ lap('world: hunting stands and log stacks');
 const REACH = FORMAT.foxOffTrail ? 6 : 2;        // how many cells of 10 m round a place are asked for a trail
 const offTrail = (q, k) => { const d = trailEdge(q.x, q.z, REACH); return d > CFG.foxOffTrail[0] && d < CFG.foxOffTrail[1] / k; };
 export const foxes = [];
+const foxHeard = FORMAT.firm && heardFrom(start, baseAt, (x, z) => vegClass(x, z) > 0);
 const tooClose = p => dist(p, start) <= FORMAT.foxFromStart || dist(p, beacon) <= FORMAT.foxFromBeacon || foxes.some(f => dist(p, f) <= FORMAT.foxApart);
 for (let anew = 0; foxes.length < CFG.foxCount;) {
+  const far = k => FORMAT.firm ? 1 : k;            // Classic's distances never bend, nor that a fox is heard at the start; the rest does where there is no better place
   // course-setting rules: far enough from the start, the beacon, the finish and each other; a few
   // metres off a trail, as they are usually set; not beside a cabin and not standing in water
-  const p = pick((q, k) => !onHill(q) && slopeAt(q.x, q.z) < Math.min(0.38, 0.28 / k) && dist(q, start) > FORMAT.foxFromStart * k && dist(q, beacon) > FORMAT.foxFromBeacon * k
-    && dist(q, finish) > FORMAT.foxFromBeacon * k && foxes.every(f => dist(q, f) > FORMAT.foxApart * k)
+  const fits = (q, k) => dist(q, start) > FORMAT.foxFromStart * far(k) && dist(q, beacon) > FORMAT.foxFromBeacon * far(k) && dist(q, finish) > FORMAT.foxFromBeacon * far(k)
+    && foxes.every(f => dist(q, f) > FORMAT.foxApart * far(k)) && !onHill(q) && slopeAt(q.x, q.z) < Math.min(0.38, 0.28 / k)
     && offTrail(q, k) && cabins.every(c => dist(q, c) > 40 * k) && blocks.every(b => dist(q, b) > b.r + 8)
-    && streamDist(q.x, q.z) > 5 && fenceDist(q.x, q.z) > 5 && !marshAt(q.x, q.z));
-  if (CFG.circle && tooClose(p) && anew++ < 30) { foxes.length = 0; continue; }      // foxoring's eight fill the land: where they leave no room for the last, all of them are placed anew
+    && streamDist(q.x, q.z) > 5 && fenceDist(q.x, q.z) > 5 && !marshAt(q.x, q.z) && (!foxHeard || foxHeard(q.x, q.z)), p = pick(fits);
+  // Foxoring's eight fill the land, and so may Classic's five: where they leave no room for the last, all of them are placed anew.
+  if (CFG.circle ? tooClose(p) && anew++ < 30 : FORMAT.firm && !fits(p, 1) && (anew++ < 30 || tooClose(p) || !foxHeard(p.x, p.z))) { foxes.length = 0; continue; }
   foxes.push({ ...p, found: false, code: FOX_CODES[foxes.length], color: FOX_COLORS[foxes.length] });
 }
 // Foxoring: the circle printed on the map for each fox. Its middle is some way off the fox, from a source of its own, and all of it is on the map.
@@ -1050,7 +1058,7 @@ for (const m of marshes) for (let i = 0, n = Math.round(m.r * m.r * 0.6); i < n;
       };
       drop(pts.splice(Math.max(2, into - 2)), trail);
     }
-    offTrails(true, 3.5) || offTrails(true, 6) || offTrails(false, 3.5);
+    offTrails(true, 3.5) || offTrails(true, 6) || (FORMAT.firm && offTrails(true, 10)) || offTrails(false, 3.5);       // further only in Classic: one Foxoring course in a hundred would have another building place by it
   });
 }
 
@@ -1235,11 +1243,11 @@ const poolIndex = new PointIndex(10);
   // by then (src/gfx/terrain.js fades a stream out at its end). If only a trail lies between them it goes under it.
   const JOINT = 4, CLEAR = BENCH.margin + BENCH.bank;
   const turnAt = (a, b, c) => ((b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z)) / (dist(a, b) * dist(b, c));      // the cosine: 1 is straight on
-  const joinUp = (pts, but = null) => {            // `but`: not into this one
+  const joinUp = (pts, but = null, near = 16) => {            // `but`: not into this one. `near`: how far off the other may be
     const last = pts.length - 1, e = pts[last], ways = [], runsInto = s => { while (s && s !== pts) s = s.into; return s === pts; };
     for (const main of streams) if (main !== but && !runsInto(main)) main.forEach((q, k) => {
       const ahead = main[k + 1];
-      if (!ahead || !within(q.x, q.z, e, 16) || trailEdge(q.x, q.z) < CLEAR) return;
+      if (!ahead || !within(q.x, q.z, e, near) || trailEdge(q.x, q.z) < CLEAR) return;
       for (let j = last; j > 10 && j > last - 9 && j >= (pts.keep ?? 0); j--) {
         const a = pts[j], b = pts[j - 3], far = dist(a, q), l = dist(a, b), m = dist(q, ahead), u = [(a.x - b.x) / l, (a.z - b.z) / l], v = [(ahead.x - q.x) / m, (ahead.z - q.z) / m], w = [(q.x - a.x) / far, (q.z - a.z) / far];
         if (far < 1.5 || trailEdge(a.x, a.z) < CLEAR) continue;
@@ -1283,7 +1291,9 @@ const poolIndex = new PointIndex(10);
     for (const s of [...waiting]) if (waiting.has(s) && s.slice(-9).some(p => within(p.x, p.z, e, 16))) joinInTurn(s, pts);
     if (!joinUp(pts, but) && but) waiting.add(pts);      // where only the one that comes to it is near, it is asked again after that one
   };
+  const comes = [...waiting];
   for (const pts of streams) if (waiting.has(pts)) joinInTurn(pts);
+  for (const pts of comes) if (!pts.into) joinUp(pts, null, 24);     // cut back from a trail that runs along just where they meet, both: one course in three hundred
   for (const pts of streams) if (pts.endsInMarsh) {
     const rx = 3.6 + roll() * 1.2, rz = 2.8 + roll() * 0.8, turn = roll() * 3.14, last = pts.length - 1;
     pts.pool = null;
@@ -1683,7 +1693,7 @@ for (const b of gone) { const i = boulders.indexOf(b); boulders.splice(i, 1); ob
     let most = spare(b, 0), to = null;
     for (let far = 0.25; far <= 5 && most < 0; far += 0.25) for (let turn = 0; turn < 16 && most < 0; turn++) {
       const t = turn * Math.PI / 8, q = { x: b.x + Math.cos(t) * far, z: b.z + Math.sin(t) * far }, left = spare(q, 1.1);      // 1.1: room for you, as above
-      if (left >= Math.min(0, most + 0.1) && roomFor(q, b)) { most = left; to = q; }
+      if (left > -Infinity && left >= Math.min(0, most + 0.1) && roomFor(q, b)) { most = left; to = q; }
     }
     if (to) { const o = obstacles[i]; o.x = b.x = to.x; o.z = b.z = to.z; }
   });

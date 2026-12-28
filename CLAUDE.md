@@ -28,7 +28,7 @@ See README.md for the file map.
   finds under it (drawn broken) and the map stays; on empty map it cancels. Delete or Backspace, in both modes, opens the map only to rub out (`rubOut()`; `S.placing` is then `{ rubs: true }`): left or right click. The big map as Tab opens it has no cursor, and says so in its upper margin while there are lines ("Del or Backspace: rub out a line"). To test: `mousemove` and `mousedown` events on `#map`. The chips beside the clock show in both modes, and only what has been found.
 - The metres between contours (`CONTOUR` in `src/map.js`) are one number for a course: 5 in Classic, Foxoring and the lesson, however steep the land (ISOM 2017-2, 2.10: the interval is 5 m), and in Sprint 2.5, or 5 where the course is
   steep (ISSprOM 2019-2, 3.2), that is where the lines would lie closer than `CLOSEST` symbol units over the steeper quarter of its land. When the land's forms change, count again how many
-  Sprint courses get 5 (one in seven; of the seeds 1 to 300, 45), and look at the steepest Classic maps: seeds 211, 6, 189 and 25 of 1 to 300, whose lines stay apart (on the larger land they get thinner where the big map is under 570 pixels wide: `fine` in `paintLand()`). Ticks stand only on the innermost line round a top (one) or a hollow (two to four).
+  Sprint courses get 5 (one in seven; of the seeds 1 to 300, 45), and look at the steepest Classic maps: seeds 189, 6, 204 and 211 of 1 to 300, whose lines stay apart (on the larger land they get thinner where the big map is under 570 pixels wide: `fine` in `paintLand()`). Ticks stand only on the innermost line round a top (one) or a hollow (two to four).
 - The route is `S.route`: x, z, t of one point after the other in whole tenths (metres, seconds), a point every 4 m (`record()` in `src/run.js`, called in `update()`),
   some 10 characters a point in `foxhunt:run` (30 kB for an hour). Only the result screen draws it (`drawRoute()` in `src/map.js`, bases `result` and `resultLarge`; `showRoute()` in `src/menu.js`, which also
   has Tab and the click for the big one). Points more than 12 m apart are not joined, so jumping the player leaves a gap; move it in small steps, with an `update()` each, for a line.
@@ -44,7 +44,7 @@ See README.md for the file map.
   `tellBearings()` in `src/menu.js` writes the words under the map (`#bearingsButton`, their switch; hidden without lines, and the map is then larger). The median miss counts only lines whose colour names a fox.
 - The quickest way on the result map is `src/quickest.js`, which `npm run stamina` uses too (there by way of the beacon and with nothing kept clear of, as always: its tables must not move by a change made for the map).
   `findWay()` searches a 5 m net and the trails, with `strict` clear of boulders, buildings, pools and tapes, by way of the beacon and down the corridor to the finish line (`homeward()`; with `direct`, once the beacon is registered and no fox is left, only to the line) and with the net's corners cut; `quickestWay()` runs the four best orders
-  with `moveBody` and takes the quickest. They are generators: `inSlices()` drives them 5 ms at a time (1 to 4 s in all; 1.5 ms while a race runs, `IN_RACE`, some 7 s in Classic: with 5 ms frames came late). The whole course's (`seekQuickest()` in `src/menu.js`) is worked out once a page, after a finish that is not the lesson's, or before it in test mode. The run borrows `S`, `player` and `keys` and gives them back at
+  with `moveBody` and takes the quickest. They are generators: `inSlices()` drives them 5 ms at a time (1 to 4 s in all; 1.5 ms while a race runs, `IN_RACE`, up to some 7 s in Classic: with 5 ms frames came late). The whole course's (`seekQuickest()` in `src/menu.js`) is worked out once a page, after a finish that is not the lesson's, or before it in test mode. The run borrows `S`, `player` and `keys` and gives them back at
   every `yield`: a new thing in the state that `moveBody` writes belongs in `names` there. `slopeSpeed` repeats `src/body.js`: change both. `ardf.quickest` is null until found, then has `line`, `order`, `time`, `length`, `ends` (where in the line each stop is).
 - In test mode the race's map has another, `ardf.ahead`: from where you are through the foxes still to find. `leadFromHere()` (`src/menu.js`), called at every step, on a menu and when test mode goes on, begins a new search when the foxes left are
   others, or you are 30 m off the line or 60 m along it (`OFF`, `ALONG`); one search at a time, and one that is out of date when it ends is thrown away. The net, the ways from each fox and the legs between foxes stay in `kept` until the result is up, so a later search
@@ -142,7 +142,7 @@ See README.md for the file map.
 - A stream's line is put right only after everything that keeps away from streams has its place ("The streams' lines and ends"
   in `src/world.js`): steps are smoothed and ends cut back from trails. `streamDist` is then the new line and `laidDist` the
   first one, which later planting must ask, or trees move. One without room for a pool in its marsh is led on to one (`leadOn()`);
-  where the marsh has no level place for it at all (a steep one, or one shut in by a trail and a fence: 2 of 600 Classic courses, 82 and 223) it ends before the last trail it crosses, or runs on out of the marsh to level land.
+  where the marsh has no level place for it at all (a steep one, or one shut in by a trail and a fence: 2 of 600 Classic courses on the 1600 m map) it ends before the last trail it crosses, or runs on out of the marsh to level land.
 - A stream that comes to another is led into it by `joinUp()` (beside `leadOn()`): in a bend to a point clear of trails, then up to four points along the other's own line, where the drawn water fades out.
   It takes the way that shares most of them without turning more than some 40° from one point to the next; fewer are left where the two meet in the other's pool, often head-on (the pool's own water lies under both ends there), or where the other bends sharply. From `stream.joint` on its points are copies of
   those of `stream.into` (`on`), with the same `bed` and `y`; `stream.keep` is the last point of the other that must stay: whatever cuts a stream shorter (a pool, `leadOn()`, `joinUp()` itself) has to ask it, or the points that
@@ -286,7 +286,8 @@ See README.md for the file map.
   finish, with a new course and with "Start this course again" in a pause; an address without a seed opens the
   course of the waiting run (`waitingCourse()` in `src/config.js`), and another course's start screen offers the way back to it (`#waiting`) until a run started there takes its place. What a run gains that the player would miss has to be
   added to `save()`, `sound()` and `restore()`, and `VERSION` counted up. `ardf.run` has `save()`, `saved()` and `clear()` (which
-  also stops the saving until the next `begin()`). Clear `foxhunt:run` after tests, or the next page starts in that run.
+  also stops the saving until the next `begin()`). A run also has `mark` (`COURSE_MARK` in `src/run.js`): a number made from where the foxes, the beacon, the finish and the trails are. Where the seed gives another course now than when the run was saved (the land or the format was changed),
+  it is dropped at load and the page comes up on the start screen; a best run has the mark too, and one with another or none is passed over and written over by the next. So such a change needs no new `VERSION`. Clear `foxhunt:run` after tests, or the next page starts in that run.
 - What would end a run or change what it counts as asks first (`src/ask.js`; its texts are in `QUESTIONS`), and yes is never the same key or click again. In a race (R, T, X) that is a prompt, `#askRace`:
   Enter is yes; Esc is no and does not pause; a key that does something else (`ACTS`) is no and does its own work; moving, turning, listening and volume leave it standing; the same key asks anew; after 8 s (`LAPSE`) it is a no.
   With the mouse held Esc reaches the page as the mouse's release (`pointerlockchange` in `src/main.js`), which drops the question and leaves the mouse free, with "Click to look around".
@@ -305,7 +306,7 @@ See README.md for the file map.
   (from where you are through the foxes still to find) shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
   (that also takes `test=1` out of the address).
 - The band is `bandName` (`80m`, `2m`) and `VHF` in `src/config.js`: `band=2m` in the address, fixed for a page, as the format is. A run saved on
-  the page's own course decides it over the address; a saved run without `band` is on 80 m, so `VERSION` stayed 2 for it (it is 3 since the beacon is in it, and 2 still opens: `OLDER`). Bests on 2 m have `:2m` at the end of their key, those on 80 m the keys
+  the page's own course decides it over the address; a saved run without `band` is on 80 m, so `VERSION` was not counted up for it (it is 4 since the run has the course's mark, and older ones are dropped). Bests on 2 m have `:2m` at the end of their key, those on 80 m the keys
   they always had. The course does not depend on it. Mark what the page shows on one band only `.only80` or `.only2`. The lesson is always on 80 m, and so are Sprint and Foxoring
   (`bandFor()`: IARU part B, 14.1, has only Classic on 2 m too): `band=2m` does nothing there, and the start screen's 2 m button is disabled and says why (`.ifNot`). A run saved on 2 m in Sprint, from before that, is dropped at load (`sound()` in
   `src/run.js`), and a best of that time (`sprint:<seed>:<mode>:2m`) stays in the storage and is never shown.
@@ -314,10 +315,12 @@ See README.md for the file map.
 - 2 m is `src/twoMetres.js`: `arrivals(k, x, z)` gives the paths of transmitter `k` (5 is the beacon) at a place, the direct one, those off up to `mirrors`
   slopes (`findMirrors`, once a transmitter) and those off what stands within some tens of metres (`addNear`, kind `near`: edges of woods, buildings, fences; a noise of the place says which shine); `heardAt()` is what the beam makes of them. All of it follows from the place alone. The dear part, what the
   land takes off each path, is worked out at the corners of a 6 m net and read between them. `prepare()` finds the slopes after the first picture.
+  What hills, forest and distance take is in `src/vhfPath.js`, for `src/world.js` asks it too: in Classic a fox (and the finish, for the beacon) is only put where it is clearly heard at the start on 2 m with the attenuator out (IARU 27.3; `heardFrom()`, `clear`, `spare`), whichever band the page is on.
+  So a change to `power`, `fall`, `hillShadow`, `forestLoss`, `forestMost` or `gain` moves transmitters on some Classic courses, on 80 m too (`npm run test:update`). `npm test` holds the rule ("heard at the start on 2 m").
   Its numbers are `CFG.vhf`: `hillShadow`, `reflect` and `nearEdge` say most about how often a bearing lies. `thins()` is the loss with distance, `distanceFor()` its inverse.
 - `npm run bearings` (`test/bearings.js`, no pass or fail) tables the errors of bearings and sends a runner round by ear: the table is for Classic, the runner goes on both bands in Classic and on 80 m in Sprint, which has no 2 m (as Foxoring, which is not in it); `-- 20 table hillShadow=1,reflect=0.5` tries other
   numbers in seconds. Wanted (made up: no source says how often a bearing lies): true within 15° on two thirds to three quarters of the land, over 30° off on a sixth, and the runner needs about twice as long as on 80 m, and is in time on half.
-  With the drawn-out heights (courses 1 to 20) it is a little easier than that: within 15° on 77 %, over 30° on 15 %, in time on 12 of 20, and 1.8 times as long as on 80 m. In Sprint on 80 m he is in time on 20 of 20.
+  With the drawn-out heights (courses 1 to 20) it is a little easier than that: within 15° on 78 %, over 30° on 14 %, in time on 13 of 20 (27 of the first 40), and 1.8 times as long as on 80 m. In Sprint on 80 m he is in time on 20 of 20.
   He does not know a jumping bearing from a steady one, as a person would.
   Run it after a change to the land too.
 - With test mode on, the map on 2 m shows the paths at your place (`drawPaths` in `src/map.js`; white off a slope, orange off something close by), and `ardf.paths()` gives them in either case (none on 80 m).
@@ -332,7 +335,7 @@ See README.md for the file map.
 - 80 m must stay as it is: to check, import `src/receiver.js` and an older copy of `src` in Node (`location` and `localStorage` as in `test/bearings.js`), give both the same
   `player`, `S.gainDb`, `sense`, `rxAngle`, `channel` and `raceStart`, and compare `receiverLevel()` bit by bit.
 - Only the band's own receivers are built: rod and loop on 80 m, `beam` on 2 m, which has no whip, sense buttons or arrow. `?rx=` and V choose nothing there; F, G and the mouse buttons do nothing.
-  `S.gainDb` runs from -95 to 25 there in steps of 5, and the HUD shows it as an attenuator of 120 dB (`gainMax` is 0 dB).
+  `S.gainDb` runs from -75 to 45 there in steps of 5 (`VHF_GAIN` in `src/config.js`), and the HUD shows it as an attenuator of 120 dB (`gainMax` is 0 dB). A run begins at 35.
 - `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
 - The receiver model (`src/gfx/receiverModel.js`) shows what the player has set (gain, sense, foxes or beacon)
   and nothing of the signal, in either mode: Simulation has only ears. Its bob and lag are for the eye:
@@ -416,19 +419,19 @@ See README.md for the file map.
   - Sprint: meadow 10, 230 · forest (rich soil) -370, -190 · beech wood 200, 340 · pine wood 40, -400 · thicket -130, -130 · pools at a stream's end -366, 267, 259, 226 and 370, -14 ·
     marshes those three, 297, 74 and 56, -155 · highest point 98 m at -370, 90 (in a thicket) · open top -220, -20 · meadow under a high slope 70, 30 · lodge -211, -31 · hills -94, 34 and 157, 84 ·
     drains under a path -128, 188 and 125, -25 · fords 106, -30 and 301, 2. For a pipe under a road take Classic.
-  - Classic: meadow under a high slope -370, 710 · beech wood 560, 360 · pine wood -600, -400 · spruce wood -80, -680 · highest point 108 m at -240, 70 (in the wood, on a hill) ·
-    open slope high up -530, 470 · valley floor 550, 40 · a stream's end in a pool -480, -547 · roads across steep slopes 398, -618 and, very steep, -520, 126 ·
-    drains under a path -501, -503 and -632, 484 · pipe under a road 388, -635 · fords -562, -333 and 399, -652.
+  - Classic: meadow under a high slope -380, 720 · beech wood 600, 360 · pine wood -640, -400 · spruces (two in five) 360, -320 · highest point 110 m at -250, 70 (in the wood, on a hill) ·
+    open slope high up -590, 240 · valley floor -70, -610 · a stream's end in a pool -500, 169 · road across a very steep slope -375, 365 · small path across one 445, 114 ·
+    drains under a path -291, -93 and -655, -246 · pipe under a road -271, 399 · fords -545, 227 and 128, 32.
 - The land's forms are added up in `heightAt()` (`src/world.js`), and how high each is, is a number in `CFG`: `landRise` (the whole map),
   `valleyDepth` (valleys some 400 m apart, along where a slow noise passes its middle, and the broad heights between them), `spurs` and `knolls` (100 m and 50 m across: spurs, re-entrants,
   knolls, saddles), `terraces` (steps on some hillsides, 0 to 1). The two smaller sizes fade out on valley floors, in quiet patches and
   round the start (`forms`, `home`), and lose a quarter on the hills. Slopes are 0.12 in the middle, 0.30 (Sprint) and 0.31 (Classic) at the 90th percentile and at most about 1, over it in spots on one Sprint course in twelve and one Classic course in three; turn a number up and look at trails, buildings and the race's time again.
-- The separate hills (`hills`, 2 on Sprint and 6 on Classic, and 7 beyond the map) are each made of eight `limbs` (straight pieces of ridge, `upHill()`), not of a dome: a crooked main ridge (the first `RIDGE`: a shoulder, the top,
+- The separate hills (`hills`, 2 on Sprint and 7 on Classic, and 7 beyond the map) are each made of eight `limbs` (straight pieces of ridge, `upHill()`), not of a dome: a crooked main ridge (the first `RIDGE`: a shoulder, the top,
   a saddle, a second, lower top, and both ends running out to the foot) and three spurs, with the re-entrants left open between them, so that few level lines close round a hill. The main ridge sets out towards the highest land near by. The numbers of each come from a
   source of their own (`some()`). Wider limbs (`wide`) close to rings again; higher or narrower ones are steeper. Only the spurs are rounded into the ridge: rounding all of them together raised a cone, and so a target, at each corner. `CFG.hillFolds` bends their lines by a slow
   noise, less on small hills (`fold`): over some 55 m they fold and get cliffs. `onHill` and the trails go by a circle round each of the two tops (`tops`), not by the real outline: spurs and the ends of the ridge reach beyond it, and trails may cross them there.
-- "Ring systems" are three or more closed contours in one another, each at least 0.8 round (4 pi area / length²), the outer one 100 m across or more. On the seeds 1 to 300 there are 31 in Sprint (5 on separate hills, 14 on broad heights) and 91 in Classic (56, 29);
-  before the hills had limbs it was 114 and 329. (An older count, stricter in a way that was not written down, gave 62 and 179 for those.) The net of the `spur` noise is turned with the grain, as the valleys' is: askew to it, broad heights came out round half as often again. `crests` at 0.4 instead of 0.3 took a third of those away.
+- "Ring systems" are three or more closed contours in one another, each at least 0.8 round (4 pi area / length²), the outer one 100 m across or more. On the seeds 1 to 300 there are 31 in Sprint (5 on separate hills, 14 on broad heights) and 101 in Classic (50, 40; 91 when its map was 1600 m across);
+  before the hills had limbs it was 114 and 329 (on 1600 m). (An older count, stricter in a way that was not written down, gave 62 and 179 for those.) The net of the `spur` noise is turned with the grain, as the valleys' is: askew to it, broad heights came out round half as often again. `crests` at 0.4 instead of 0.3 took a third of those away.
 - The broad heights are shaped in `broadAt()`: `grain` draws them (and `landRise`) out along a direction each course has of its own, `sway` bends their outlines and the valleys, and `crests` lets them fall off from a winding crest.
   The slow noises also begin somewhere else on each course: a noise is highest and lowest on the corners of its square net, and is round there. Drawing the heights out by making them narrower steepens the trails:
   that took the Classic courses with a trail over 0.45 from 31 to 79 of 300. So `grain` only makes them longer (`VALLEYS` is the distance across it).
@@ -436,6 +439,10 @@ See README.md for the file map.
   run whether it is steep or not; at a walk (exhausted) it costs nothing, so no spell of exhaustion lasts over 16 s on any slope. After a change to the land or to these numbers run
   `npm run stamina` (`test/stamina.js`, no pass or fail): the game's own `moveBody` runs 100 courses a format in Node, by the quickest line, by the trails and straight, and tables
   the time exhausted and the share of the limit. Wanted: `quickest` and `trails` never exhausted on nine courses in ten, and the level-ground table as it was.
+- Classic's distances are the rules' own (IARU part B, 20.3: transmitters and the finish beacon 400 m apart, the nearest 750 m from the start), and `firm` in `FORMATS` says that `pick()` may not bend them: where a fox has no good place left, all five are
+  placed anew (6 of 300 courses, four times at most). They are what the size of the map comes from: with 1600 m one course in twelve was placed anew and the last fox had a seventeenth of the map to be on, with 1700 m it has a ninth. What stands on the land
+  (`cabins`, `junctions` … in `FORMATS`) was raised with its area: do so again if the size changes. The course is 4.0 km in the middle (3.2 to 5.1), the limit 45 to 70 minutes, most often 50 or 55, by `limitPace` as before: the rules leave the limit to the
+  siting referee (21.2). The lesson is a small Classic and does not follow 20.3. `npm test` holds all this for its courses ("750 m from the start", "400 m apart").
 - A trail finds its own way over the land (`easeClimb()` in `src/world.js`, `EASY`): the easiest line within 75 m of where it was laid. Junctions, foxes and
   buildings ask for gentle ground (`slopeAt`, `fallAt`), and which places a path joins counts a metre of height as four along (`wayTo`).
 - Where that line still comes out steeper over 10 m than `GRADE.most` (0.27 on a road, 0.4 on a path, 0.42 on a small path; the baseAt ground), `layAnew()` lays the stretch again, 130 m to either side of it:

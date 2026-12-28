@@ -68,7 +68,7 @@ export function keepTest(on) {
 
 // The three race formats, and the course of the first lesson. The foxes of a course (`foxes` of them) take turns on one frequency, but in Foxoring all send all the time. The distances are the
 // course-setting rules: how far a fox must be from the start, from the other foxes and from the
-// finish beacon. Classic is real ARDF scaled to about two thirds (real: 750 / 400 / 400 m).
+// finish beacon, in metres. The lesson is a small Classic: its distances are its own, far under the rules'.
 export const FORMATS = {
   // Sprint is always on 80 m (IARU part B, 14.1: "sprint (amateur radio band 3,5 MHz)", and no other).
   sprint: {
@@ -81,12 +81,16 @@ export const FORMATS = {
     cabins: 3, boulders: 16, junctions: 8, links: 8, spurs: 6, streams: 3, marshes: 2, fences: 3, hills: 2, gullies: 1, stands: 3, logStacks: 4,
   },
   classic: {
-    foxes: 5, worldSize: 1600, slotSeconds: 60, foxFromStart: 500, foxApart: 280, foxFromBeacon: 280,
+    // IARU part B, 20.3: "Transmitters including the finish beacon shall be located not less than 400 meters apart. The transmitter nearest to the start shall be located not less
+    // than 750 meters from the start." The beacon is a transmitter too, and keeps the 750 m by way of the finish, which is over half the map from the start. `firm`: these are never bent.
+    // worldSize: a choice. The smallest map (in steps of 100 m) on which five foxes hardly ever have to be placed anew (6 of 300 courses; on 1600 m one in twelve) and on which courses still differ: when the
+    // last fox is placed, a ninth of the map is far enough from all else, on 1600 m a seventeenth. What is counted below stands as thick on the land as it did on the 1600 m that Classic once had.
+    foxes: 5, worldSize: 1700, slotSeconds: 60, foxFromStart: 750, foxApart: 400, foxFromBeacon: 400, firm: true,
     // Seconds of steady tone that a fox begins and ends its minute with. The lengths are from the owner's memory of real
     // transmitters, not from any rule: tune them by ear. Without this line (as in Sprint) there are only call signs.
     // The third number is the silence after the closing tone, before the next fox comes on.
     longTone: [1, 1.5, 0.2],
-    cabins: 6, boulders: 60, junctions: 30, links: 28, spurs: 22, streams: 9, marshes: 6, fences: 10, hills: 6, gullies: 3, stands: 8, logStacks: 12,
+    cabins: 7, boulders: 68, junctions: 34, links: 32, spurs: 25, streams: 10, marshes: 7, fences: 11, hills: 7, gullies: 3, stands: 9, logStacks: 14,
   },
   // Foxoring: many weak transmitters that send without a pause, each somewhere in a circle printed on the map. It is always on 80 m.
   // IARU = the rules of IARU Region 1, part B, appendix 6, as of 1 November 2026. USA = the ARRL's rules of 2024, appendix 6. ZRS = the results of the Slovenian foxoring competition of 2026.
@@ -137,6 +141,10 @@ export const query = (s, m, c = formatName, b = bandName) => `?seed=${s}&mode=${
 export const HOME = query(askedSeed, askedMode, askedFormat, askedBand);
 export const isHome = run => run?.seed === askedSeed && run.format === askedFormat;      // whether a saved run (run.js) is on that course
 
+// The 2 m receiver's attenuator, all the way in and all the way out, in dB: how weak a wave it hears at the best is the second. With 45 the straight wave of a transmitter 1500 m off with nothing in the way
+// is 39 dB more than it takes to be clearly heard. A watt (IARU T2.8: 0.25 to 1 W) into a plain AM receiver makes that 36 to 44 dB, a quarter of one 6 dB less (docs/two-metres.md). It was 25, and half the transmitters could not be heard at the start.
+const VHF_GAIN = [-75, 45];
+
 export const CFG = {
   worldSize: FORMAT.worldSize,       // metres, square
   // the forms of the land, each a number of metres from its lowest to its highest (heightAt in world.js): 0 leaves that form out
@@ -154,7 +162,7 @@ export const CFG = {
   slotSeconds: FORMAT.slotSeconds,   // each fox's time on air per cycle
   longTone: FORMAT.longTone,         // the steady tones at its start and end, if the format has them
   weak: FORMAT.weak, circle: FORMAT.circle,       // foxoring only
-  startGain: FORMAT.startGain ?? 0,  // dB
+  startGain: VHF ? 35 : FORMAT.startGain ?? 0,   // dB. On 2 m the attenuator is out but for 10: so four in five transmitters are clearly heard as a run begins, all of them faintly at least, and one in twenty is loud all round
   foxOffTrail: FORMAT.foxOffTrail ?? [4, 12],  // metres: a fox stands this far from the edge of the nearest trail
   startCorridor: 50,     // metres of taped corridor out of the start
   finishCorridor: 60,    // metres of taped corridor from the beacon to the finish line
@@ -172,7 +180,7 @@ export const CFG = {
   mouseSens: 0.0018,     // rad per pixel, times the player's own setting:
   mouseScale: storedNumber('mouse', 0.25, 4, 1),
   punchRadius: FORMAT.punchRadius ?? 2.5,      // metres: how near a fox you have to come for it to count as found
-  gainMin: VHF ? -95 : -40, gainMax: VHF ? 25 : 24, gainStep: VHF ? 5 : 2,   // dB. On 2 m an attenuator of 120 dB in steps of 5, as the FoxRex 144 has
+  gainMin: VHF ? VHF_GAIN[0] : -40, gainMax: VHF ? VHF_GAIN[1] : 24, gainStep: VHF ? 5 : 2,   // dB. On 2 m an attenuator of 120 dB in steps of 5, as the FoxRex 144 has
   refDistance: FORMAT.refDistance ?? 100,      // metres at which 0 dB gain just reaches full volume: how strong a transmitter is
   nullFloor: 0.02,       // leakage in the ferrite null (≈ -34 dB)
   senseFloor: 0.12,      // front/back ratio of the sense cardioid (≈ -18 dB)
@@ -180,6 +188,9 @@ export const CFG = {
   // of these numbers come from a source and which are guesses
   vhf: {
     power: 20,           // dB: how much stronger a transmitter is than on 80 m, 20 m from it with nothing in the way
+    gain: VHF_GAIN,
+    clear: 0.213,        // the carrier, after the attenuator, at which a transmitter is clearly audible: the tone 10 dB over the hiss, as the sensitivity of a receiver is given (10 dB of signal over noise)
+    spare: 3,            // dB more than that by the straight way alone, for a Classic transmitter to be put somewhere (vhfPath.js, world.js): two ways that meet at the start can take some away
     fall: 10,            // dB weaker for twice the distance, from 20 to 300 m (W0QE); 6, as in free space, nearer and further
     hillShadow: 1.2,       // times the loss over a knife edge, for a hill in the way: 0 lets the wave through, 2 makes every hill a wall
     forestLoss: 5, forestMost: 11,    // dB the first 100 m of forest on the way would take, and what it comes to in the end (ITU-R P.833)
