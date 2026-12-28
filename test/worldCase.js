@@ -209,6 +209,18 @@ for (const { kind, off, step, at, rises } of streamEnds(world, HALF)) {
 // The trails as drawn lie on the ground as drawn (see trails.js).
 const FLOATS = 0.08, lies = await trailsOffGround(world);
 if (lies) rule('no trail floats', Math.abs(lies.off) <= FLOATS, `a trail is ${Math.abs(lies.off).toFixed(2)} m ${lies.off < 0 ? 'under' : 'above'} the ground at ${place(lies)}`);
+// Inside a bend the ground goes over from the height of one arm of the trail to that of the other as a bank, not as a step ("inside a bend" in src/world.js):
+// it is measured every 0.1 m across the trail and its banks, where the trail bends tightly, but not in a stream's channel, whose own banks are steeper.
+const CLIFF = 0.4, water = world.streams.flat();
+for (const { pts, type } of world.trails) for (let i = 4; i < pts.length - 4; i++) {
+  const a = pts[i - 1], b = pts[i + 1], p = pts[i], l = dist(a, b) || 1, wide = type.half + 2.4;
+  if (dist(pts[i - 4], pts[i + 4]) > 6.5 || water.some(q => dist(p, q) < wide + 4)) continue;
+  for (let s = -wide, was = NaN; s <= wide; s += 0.1) {
+    const x = p.x - (b.z - a.z) / l * s, z = p.z + (b.x - a.x) / l * s, h = groundAt(x, z);
+    rule('no cliff in a bend', !(Math.abs(h - was) > CLIFF), `the ground beside a ${type.name} steps by ${Math.abs(h - was).toFixed(2)} m at ${place({ x, z })}`);
+    was = h;
+  }
+}
 // Near a join of two streams the ground beside them, as drawn, is above their water (src/world.js makes room for 8 cm).
 const BANK = 0.05;
 if (lies) for (const { over, at, join } of banksAtJoins(world, lies.groundAsDrawn)) rule('no water over its bank at a join', over >= BANK, `the bank at ${at} is ${over.toFixed(2)} m above the water, near the join at ${join}`);

@@ -1483,6 +1483,40 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
   const dug = new Set(), inTurn = pts => { if (dug.has(pts)) return; dug.add(pts); if (pts.into) inTurn(pts.into); dig(pts); };       // a stream after the one it joins, whose level it meets
   streams.forEach(inTurn);
 
+  // ── inside a bend ──
+  // Between the two arms of a bend the nearest point of the trail leaps from one arm to the other, and on a slope the ground would leap with it: a cliff
+  // of a metre and more right beside the trail. So there the ground goes over from the height of one arm to that of the other: it takes the mean
+  // of all points of the trail that are hardly further off than the nearest. How much of that counts, goes by how much nearer another part of the trail is
+  // than it would be if the trail ran straight: nothing at all along a straight one or an easy bend, which stay as they are, and all of it half way between two arms.
+  const BEND = { near: 0.4, more: 0.8, from: 0.25, full: 0.5, apart: [0.3, 1.2], arc: 40, tight: 0.85 };      // how many metres further off than the nearest a point still counts, and how many more for each metre the nearest is off; the share it begins at and is whole at; how far along the trail another part begins; how much of the trail is looked at; and a piece whose ends are nearer than this share of its length is a bend
+  const smooth = f => f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f);
+  for (const line of lines) if (line.kind !== STREAM) {
+    const { pts } = line, n = pts.length, wide = 2 * (line.flat + line.bank) + 1, along = line.along = new Float64Array(n);
+    for (let i = 1; i < n; i++) along[i] = along[i - 1] + dist(pts[i - 1], pts[i]);
+    const bent = line.bent = new Uint8Array(n);    // the points between or beside the arms of a tight bend
+    for (let i = 0; i < n; i++) for (let j = i + 2; j < n && along[j] - along[i] < BEND.arc; j++) {
+      const d = dist(pts[i], pts[j]);
+      if (d < wide && d < BEND.tight * (along[j] - along[i])) for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, j + 2); k++) bent[k] = 1;
+    }
+  }
+  const inBend = ({ pts, h, along }, { d, level, at }, x, z) => {
+    const i = Math.floor(at), here = along[i] + (i + 1 < pts.length ? (along[i + 1] - along[i]) * (at - i) : 0);
+    let share = 0, sum = 0, high = 0;
+    const reach = BEND.near + BEND.more * d;
+    for (const way of [-1, 1]) for (let j = way < 0 ? i : i + 1; j >= 0 && j < pts.length; j += way) {
+      const far = Math.abs(along[j] - here);
+      if (far > BEND.arc) break;
+      const p = pts[j], q = pts[j + 1], dj = Math.hypot(p.x - x, p.z - z), straight = Math.sqrt(d * d + far * far);
+      if (far > BEND.apart[0]) share = Math.max(share, (straight - dj) / (straight - d) * Math.min(1, (far - BEND.apart[0]) / (BEND.apart[1] - BEND.apart[0])));
+      if (q && dj < d + reach + 1.5) for (let k = 0; k < 1; k += 0.25) {      // every quarter of a metre, or the mean would go in steps
+        const w = smooth(1 - (Math.hypot(p.x + (q.x - p.x) * k - x, p.z + (q.z - p.z) * k - z) - d) / reach);
+        sum += w; high += w * (h[j] + (h[j + 1] - h[j]) * k);
+      }
+    }
+    const f = smooth((share - BEND.from) / (BEND.full - BEND.from));
+    return f && sum ? level + (high / sum - level) * f : level;
+  };
+
   const seenT = [], seenI = [], seenD = [], seenW = [], seenH = [];         // the nearest point of each line close by
   const OUT = POOL.shore * POOL.shore;             // poolReach() counts in squares
   bench = (x, z, base) => {
@@ -1504,7 +1538,7 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       let bank = line.bank, w = 0;
       if (line.wide) { const j = Math.min(line.wide.length - 2, Math.floor(at)); bank *= line.wide[j] + (line.wide[j + 1] - line.wide[j]) * (at - j); }
       if (d < line.flat + bank) { const s = d <= line.flat ? 1 : 1 - (d - line.flat) / bank; w = s * s * (3 - 2 * s); }
-      seenW[k] = w; seenH[k] = level;
+      seenW[k] = w; seenH[k] = w && line.bent?.[seenI[k]] ? inBend(line, near, x, z) : level;
       if (line.kind === TRAIL && w > trail) trail = w; else if (line.kind === STREAM && w > stream) stream = w;
     }
     // Where a stream meets a road or a path, the upper half of the trail's bank is the trail's and
