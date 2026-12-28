@@ -34,10 +34,8 @@
   are 11 to 17 brighter than their pictures facing the sun. The leafy, larch and birch poles differ between Sprint and
   Classic of one seed (the leafy pole is 15 off on Sprint).
 
-- **A drain's crossing costs some 1,400 triangles.** The stair of stones is gone: a mouth is a low wall in an earth bank
-  now (`src/gfx/crossings.js`). The rounded stones, at up to 80 triangles each, are the first place to save. Where a road
-  lies hardly higher than its pipe (Classic 336359053 before the land changed, -393, 277) the earth over it is a
-  visible hump; in sun the fill can be a little brighter than the damp bank beside it, and nothing grows on it.
+- **A ford's stepping stones** (up to seven) and the stones along the streams still have 80 triangles each
+  (`lump` in `src/gfx/crossings.js`); those at the drains have 31 at most (`cobble`).
 
 ## Against the rules
 
