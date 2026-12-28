@@ -62,7 +62,7 @@ const sound = r => r?.version === VERSION && within(r.seed, 0, 0xffffffff) && Nu
   && [undefined, '80m', bandFor(r.format, '2m')].includes(r.band)      // a run on 2 m in Sprint, which once had it, cannot go on: it is dropped. No band: saved before there were two bands, and so on 80 m. The page has taken the band of a run on its own course (config.js)
   && ['arcade', 'sim'].includes(r.mode) && within(r.time, 0, 1e7)
   && within(r.player?.x, -1e4, 1e4) && within(r.player.z, -1e4, 1e4) && Number.isFinite(r.player.yaw) && within(r.player.pitch, -1.2, 1.2)
-  && within(r.stamina, 0, 1) && within(r.gain, -95, 25) && ['foxes', 'beacon'].includes(r.channel)
+  && within(r.stamina, 0, 1) && within(r.gain, -95, 45) && ['foxes', 'beacon'].includes(r.channel)
   && [r.exhausted, r.assisted, r.tested].every(v => typeof v === 'boolean')
   && Array.isArray(r.punches) && r.punches.every(p => FOX_CODES.slice(0, FORMATS[r.format].foxes).includes(p?.code) && within(p.t, 0, r.time + 1))
   && new Set(r.punches.map(p => p.code)).size === r.punches.length

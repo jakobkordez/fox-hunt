@@ -1,6 +1,7 @@
 // npm run bearings: how far a bearing on 2 m lies, and what that does to a run. Like `npm run stamina` it judges nothing, it prints tables.
 // Look at it after a change to the land, to src/twoMetres.js or to CFG.vhf.
 //   npm run bearings [-- <courses a format, 20>] [table | runs: only the one or the other] [<numbers to try instead, such as hillShadow=0.8,reflect=0.4>]
+// (A loss in CFG.vhf also decides where Classic's transmitters may stand, src/vhfPath.js: with other numbers for it a few courses have other places.)
 // First table: on a net over each course, for each fox, the receiver is swung right round and the loudest direction held against the true one.
 //   `high`: the higher third of the land with the fox in sight; `low`: the lower third; `shadow`: a hill in the way.
 // Only Classic is held on 2 m, so the first table has nothing for Sprint.
@@ -52,7 +53,7 @@ async function oneCourse({ seed, course: format, band, tries, runOnly, tableOnly
     heights.sort((a, b) => a - b);
     const third = f => heights[Math.floor(f * heights.length)];
     for (let z = -HALF + 20; z < HALF - 10; z += step) for (let x = -HALF + 20; x < HALF - 10; x += step) for (let k = 0; k < 5; k++) {
-      S.onlyFox = k; player.x = x; player.z = z; S.gainDb = 0;
+      S.onlyFox = k; player.x = x; player.z = z; S.gainDb = CFG.startGain;
       const f = foxes[k], d = Math.hypot(f.x - x, f.z - z), loud = Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map(i => level(i * Math.PI / 4))), s = swing(), h = groundAt(x, z), direct = pathsHere()[0].loss;
       rows.push([Math.abs(wrap(s.yaw - Math.atan2(x - f.x, z - f.z))) * deg, d, h > third(2 / 3) ? 1 : h < third(1 / 3) ? -1 : 0, direct, s.wide, loud]);
     }
@@ -148,7 +149,7 @@ else {
       const wrong = rows.filter(r => r[0] > 30);
       for (const [name, of] of [['everywhere', () => true], ['high, in sight', r => r[2] === 1 && r[3] < 10], ['low', r => r[2] === -1], ['in shadow', r => r[3] >= 14], ['within 100 m', r => r[1] < 100], ['narrow lobe', r => r[4] <= 80], ['broad or double', r => r[4] > 80]]) {
         const some = rows.filter(of);
-        errors[`${course}, ${name}`] = { '% of the places': percent(rows, of), 'under 10°': percent(some, r => r[0] < 10), 'under 15°': percent(some, r => r[0] < 15), 'over 30°': percent(some, r => r[0] > 30), '% of all over 30°': percent(wrong, of), 'heard at 0 dB': percent(some, r => r[5] > 0.01) };
+        errors[`${course}, ${name}`] = { '% of the places': percent(rows, of), 'under 10°': percent(some, r => r[0] < 10), 'under 15°': percent(some, r => r[0] < 15), 'over 30°': percent(some, r => r[0] > 30), '% of all over 30°': percent(wrong, of), 'heard as a run begins': percent(some, r => r[5] > 0.01) };
       }
       const never = done.flatMap(d => [0, 1, 2, 3, 4].map(k => d.rows.some((r, i) => i % 5 === k && r[1] > 100 && r[0] < 15))).filter(ok => !ok).length;
       console.log(`${course}: foxes for which no place further than 100 m gives a true bearing: ${never}`);

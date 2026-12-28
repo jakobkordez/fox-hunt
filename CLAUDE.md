@@ -315,10 +315,12 @@ See README.md for the file map.
 - 2 m is `src/twoMetres.js`: `arrivals(k, x, z)` gives the paths of transmitter `k` (5 is the beacon) at a place, the direct one, those off up to `mirrors`
   slopes (`findMirrors`, once a transmitter) and those off what stands within some tens of metres (`addNear`, kind `near`: edges of woods, buildings, fences; a noise of the place says which shine); `heardAt()` is what the beam makes of them. All of it follows from the place alone. The dear part, what the
   land takes off each path, is worked out at the corners of a 6 m net and read between them. `prepare()` finds the slopes after the first picture.
+  What hills, forest and distance take is in `src/vhfPath.js`, for `src/world.js` asks it too: in Classic a fox (and the finish, for the beacon) is only put where it is clearly heard at the start on 2 m with the attenuator out (IARU 27.3; `heardFrom()`, `clear`, `spare`), whichever band the page is on.
+  So a change to `power`, `fall`, `hillShadow`, `forestLoss`, `forestMost` or `gain` moves transmitters on some Classic courses, on 80 m too (`npm run test:update`). `npm test` holds the rule ("heard at the start on 2 m").
   Its numbers are `CFG.vhf`: `hillShadow`, `reflect` and `nearEdge` say most about how often a bearing lies. `thins()` is the loss with distance, `distanceFor()` its inverse.
 - `npm run bearings` (`test/bearings.js`, no pass or fail) tables the errors of bearings and sends a runner round by ear: the table is for Classic, the runner goes on both bands in Classic and on 80 m in Sprint, which has no 2 m (as Foxoring, which is not in it); `-- 20 table hillShadow=1,reflect=0.5` tries other
   numbers in seconds. Wanted (made up: no source says how often a bearing lies): true within 15° on two thirds to three quarters of the land, over 30° off on a sixth, and the runner needs about twice as long as on 80 m, and is in time on half.
-  With the drawn-out heights (courses 1 to 20) it is a little easier than that: within 15° on 77 %, over 30° on 15 %, in time on 12 of 20, and 1.8 times as long as on 80 m. In Sprint on 80 m he is in time on 20 of 20.
+  With the drawn-out heights (courses 1 to 20) it is a little easier than that: within 15° on 78 %, over 30° on 14 %, in time on 13 of 20 (27 of the first 40), and 1.8 times as long as on 80 m. In Sprint on 80 m he is in time on 20 of 20.
   He does not know a jumping bearing from a steady one, as a person would.
   Run it after a change to the land too.
 - With test mode on, the map on 2 m shows the paths at your place (`drawPaths` in `src/map.js`; white off a slope, orange off something close by), and `ardf.paths()` gives them in either case (none on 80 m).
@@ -333,7 +335,7 @@ See README.md for the file map.
 - 80 m must stay as it is: to check, import `src/receiver.js` and an older copy of `src` in Node (`location` and `localStorage` as in `test/bearings.js`), give both the same
   `player`, `S.gainDb`, `sense`, `rxAngle`, `channel` and `raceStart`, and compare `receiverLevel()` bit by bit.
 - Only the band's own receivers are built: rod and loop on 80 m, `beam` on 2 m, which has no whip, sense buttons or arrow. `?rx=` and V choose nothing there; F, G and the mouse buttons do nothing.
-  `S.gainDb` runs from -95 to 25 there in steps of 5, and the HUD shows it as an attenuator of 120 dB (`gainMax` is 0 dB).
+  `S.gainDb` runs from -75 to 45 there in steps of 5 (`VHF_GAIN` in `src/config.js`), and the HUD shows it as an attenuator of 120 dB (`gainMax` is 0 dB). A run begins at 35.
 - `?rx=rod|loop` picks the receiver model (a look only; V swaps it in game, and the choice is remembered).
 - The receiver model (`src/gfx/receiverModel.js`) shows what the player has set (gain, sense, foxes or beacon)
   and nothing of the signal, in either mode: Simulation has only ears. Its bob and lag are for the eye:

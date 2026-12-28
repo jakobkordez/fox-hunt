@@ -13,6 +13,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 
 const { CFG, FORMAT, HALF, rng } = await import('../src/config.js');
 const world = await import('../src/world.js');
+const { heardFrom } = await import('../src/vhfPath.js');
 const next = rng();                                // first thing, before anything here could draw from it
 
 // ── the pieces: everything a seed fixes, each hashed by itself ──
@@ -105,10 +106,12 @@ foxes.forEach((f, i) => {
   }
 });
 // Classic, IARU part B, 20.3: all transmitters, the finish beacon among them, 400 m apart and 750 m from the start. The generator never bends that (`firm`).
+// And 27.3: each is clearly heard at the start on 2 m, by its straight way alone (src/vhfPath.js).
 if (FORMAT.firm) {
-  const all = [...foxes.map(f => [f.code, f]), ['the beacon', beacon]];
+  const all = [...foxes.map(f => [f.code, f]), ['the beacon', beacon]], heard = heardFrom(start, groundAt, (x, z) => world.vegClass(x, z) > 0, 0);
   all.forEach(([name, p], i) => {
     rule('750 m from the start', dist(p, start) >= 750, `${name} is ${dist(p, start).toFixed(1)} m from the start`);
+    rule('heard at the start on 2 m', heard(p.x, p.z), `${name} at ${place(p)} is not clearly heard at the start`);
     for (const [other, q] of all.slice(i + 1)) rule('400 m apart', dist(p, q) >= 400, `${name} and ${other} are ${dist(p, q).toFixed(1)} m apart`);
   });
 }

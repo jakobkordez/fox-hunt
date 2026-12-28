@@ -3,6 +3,7 @@
 
 import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, steadyNoise, lap, seed, mulberry32 } from './config.js';
 import { crosses } from './corridors.js';
+import { heardFrom } from './vhfPath.js';
 
 // ───────────────────────── Terrain ─────────────────────────
 // The land is made of forms of several sizes, one laid on the other (heightAt; how high each is, is in CFG): the lie
@@ -248,7 +249,11 @@ lap('world: helpers');
 // The start and the finish line both stand on a trail. The taped corridors, and the beacon at the
 // mouth of the finish corridor, are laid out along those trails once the trails exist (below).
 export const start = { x: 0, z: HALF - 100 };
-export const finish = pick((p, k) => dist(p, start) > 0.55 * CFG.worldSize * k && slopeAt(p.x, p.z) < 0.22 / k && fallAt(p.x, p.z, 50) < 14 / k && !onHill(p, 1.15));
+// Classic is held on 2 m too, and there every transmitter has to be heard at the start (IARU part B, 27.3; vhfPath.js). A place where it would not be is no place for one, on either band: a seed gives one course.
+// The beacon will stand up to 60 m from the finish, nobody knows where yet, and there are no woods yet either: so all round the finish it has to be heard, and through nothing but forest.
+const beaconHeard = FORMAT.firm && heardFrom(start, baseAt, () => true);
+const heardRound = p => [[0, 0], [45, 0], [32, 32], [0, 45], [-32, 32], [-45, 0], [-32, -32], [0, -45], [32, -32]].every(([x, z]) => beaconHeard(p.x + x, p.z + z));
+export const finish = pick((p, k) => dist(p, start) > 0.55 * CFG.worldSize * k && slopeAt(p.x, p.z) < 0.22 / k && fallAt(p.x, p.z, 50) < 14 / k && !onHill(p, 1.15) && (!beaconHeard || heardRound(p)));
 const courseMarks = [start, finish];             // the beacon joins them when it has a place
 const clearOf = (p, d) => courseMarks.every(m => dist(p, m) > d);
 // Buildings: a log cabin, a hunting lodge with a porch, an open hay barn. `w` runs along the front,
@@ -942,17 +947,18 @@ lap('world: hunting stands and log stacks');
 const REACH = FORMAT.foxOffTrail ? 6 : 2;        // how many cells of 10 m round a place are asked for a trail
 const offTrail = (q, k) => { const d = trailEdge(q.x, q.z, REACH); return d > CFG.foxOffTrail[0] && d < CFG.foxOffTrail[1] / k; };
 export const foxes = [];
+const foxHeard = FORMAT.firm && heardFrom(start, baseAt, (x, z) => vegClass(x, z) > 0);
 const tooClose = p => dist(p, start) <= FORMAT.foxFromStart || dist(p, beacon) <= FORMAT.foxFromBeacon || foxes.some(f => dist(p, f) <= FORMAT.foxApart);
 for (let anew = 0; foxes.length < CFG.foxCount;) {
-  const far = k => FORMAT.firm ? 1 : k;            // Classic's distances never bend, only where there is no better place what comes after them
+  const far = k => FORMAT.firm ? 1 : k;            // Classic's distances never bend, nor that a fox is heard at the start; the rest does where there is no better place
   // course-setting rules: far enough from the start, the beacon, the finish and each other; a few
   // metres off a trail, as they are usually set; not beside a cabin and not standing in water
   const fits = (q, k) => dist(q, start) > FORMAT.foxFromStart * far(k) && dist(q, beacon) > FORMAT.foxFromBeacon * far(k) && dist(q, finish) > FORMAT.foxFromBeacon * far(k)
     && foxes.every(f => dist(q, f) > FORMAT.foxApart * far(k)) && !onHill(q) && slopeAt(q.x, q.z) < Math.min(0.38, 0.28 / k)
     && offTrail(q, k) && cabins.every(c => dist(q, c) > 40 * k) && blocks.every(b => dist(q, b) > b.r + 8)
-    && streamDist(q.x, q.z) > 5 && fenceDist(q.x, q.z) > 5 && !marshAt(q.x, q.z), p = pick(fits);
+    && streamDist(q.x, q.z) > 5 && fenceDist(q.x, q.z) > 5 && !marshAt(q.x, q.z) && (!foxHeard || foxHeard(q.x, q.z)), p = pick(fits);
   // Foxoring's eight fill the land, and so may Classic's five: where they leave no room for the last, all of them are placed anew.
-  if (CFG.circle ? tooClose(p) && anew++ < 30 : FORMAT.firm && !fits(p, 1) && (anew++ < 30 || tooClose(p))) { foxes.length = 0; continue; }
+  if (CFG.circle ? tooClose(p) && anew++ < 30 : FORMAT.firm && !fits(p, 1) && (anew++ < 30 || tooClose(p) || !foxHeard(p.x, p.z))) { foxes.length = 0; continue; }
   foxes.push({ ...p, found: false, code: FOX_CODES[foxes.length], color: FOX_COLORS[foxes.length] });
 }
 // Foxoring: the circle printed on the map for each fox. Its middle is some way off the fox, from a source of its own, and all of it is on the map.

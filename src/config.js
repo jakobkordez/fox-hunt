@@ -141,6 +141,10 @@ export const query = (s, m, c = formatName, b = bandName) => `?seed=${s}&mode=${
 export const HOME = query(askedSeed, askedMode, askedFormat, askedBand);
 export const isHome = run => run?.seed === askedSeed && run.format === askedFormat;      // whether a saved run (run.js) is on that course
 
+// The 2 m receiver's attenuator, all the way in and all the way out, in dB: how weak a wave it hears at the best is the second. With 45 the straight wave of a transmitter 1500 m off with nothing in the way
+// is 39 dB more than it takes to be clearly heard. A watt (IARU T2.8: 0.25 to 1 W) into a plain AM receiver makes that 36 to 44 dB, a quarter of one 6 dB less (docs/two-metres.md). It was 25, and half the transmitters could not be heard at the start.
+const VHF_GAIN = [-75, 45];
+
 export const CFG = {
   worldSize: FORMAT.worldSize,       // metres, square
   // the forms of the land, each a number of metres from its lowest to its highest (heightAt in world.js): 0 leaves that form out
@@ -158,7 +162,7 @@ export const CFG = {
   slotSeconds: FORMAT.slotSeconds,   // each fox's time on air per cycle
   longTone: FORMAT.longTone,         // the steady tones at its start and end, if the format has them
   weak: FORMAT.weak, circle: FORMAT.circle,       // foxoring only
-  startGain: FORMAT.startGain ?? 0,  // dB
+  startGain: VHF ? 35 : FORMAT.startGain ?? 0,   // dB. On 2 m the attenuator is out but for 10: so four in five transmitters are clearly heard as a run begins, all of them faintly at least, and one in twenty is loud all round
   foxOffTrail: FORMAT.foxOffTrail ?? [4, 12],  // metres: a fox stands this far from the edge of the nearest trail
   startCorridor: 50,     // metres of taped corridor out of the start
   finishCorridor: 60,    // metres of taped corridor from the beacon to the finish line
@@ -176,7 +180,7 @@ export const CFG = {
   mouseSens: 0.0018,     // rad per pixel, times the player's own setting:
   mouseScale: storedNumber('mouse', 0.25, 4, 1),
   punchRadius: FORMAT.punchRadius ?? 2.5,      // metres: how near a fox you have to come for it to count as found
-  gainMin: VHF ? -95 : -40, gainMax: VHF ? 25 : 24, gainStep: VHF ? 5 : 2,   // dB. On 2 m an attenuator of 120 dB in steps of 5, as the FoxRex 144 has
+  gainMin: VHF ? VHF_GAIN[0] : -40, gainMax: VHF ? VHF_GAIN[1] : 24, gainStep: VHF ? 5 : 2,   // dB. On 2 m an attenuator of 120 dB in steps of 5, as the FoxRex 144 has
   refDistance: FORMAT.refDistance ?? 100,      // metres at which 0 dB gain just reaches full volume: how strong a transmitter is
   nullFloor: 0.02,       // leakage in the ferrite null (≈ -34 dB)
   senseFloor: 0.12,      // front/back ratio of the sense cardioid (≈ -18 dB)
@@ -184,6 +188,9 @@ export const CFG = {
   // of these numbers come from a source and which are guesses
   vhf: {
     power: 20,           // dB: how much stronger a transmitter is than on 80 m, 20 m from it with nothing in the way
+    gain: VHF_GAIN,
+    clear: 0.213,        // the carrier, after the attenuator, at which a transmitter is clearly audible: the tone 10 dB over the hiss, as the sensitivity of a receiver is given (10 dB of signal over noise)
+    spare: 3,            // dB more than that by the straight way alone, for a Classic transmitter to be put somewhere (vhfPath.js, world.js): two ways that meet at the start can take some away
     fall: 10,            // dB weaker for twice the distance, from 20 to 300 m (W0QE); 6, as in free space, nearer and further
     hillShadow: 1.2,       // times the loss over a knife edge, for a hill in the way: 0 lets the wave through, 2 makes every hill a wall
     forestLoss: 5, forestMost: 11,    // dB the first 100 m of forest on the way would take, and what it comes to in the end (ITU-R P.833)
