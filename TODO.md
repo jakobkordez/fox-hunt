@@ -45,17 +45,6 @@ What is left from a review of the game against the IARU Region 1 ARDF Rules, Par
 on 2026-12-28 for all of it to be fixed. Three things stay as they are on purpose and only have to be said on the pages:
 Classic's long tones, Arcade showing your position, and a pause stopping the clock.
 
-- **The finish beacon can be skipped.** 27.7: the beacon "shall be registered as the last one of the transmitters"; 29.3:
-  in the corridor only from the beacon towards the finish line. The run ends within `finishRadius` of the finish from any
-  side (`update()` in `src/main.js`), and the finish is printed on the map, so nobody has to listen for the beacon. A fix
-  lets the beacon be found like a fox and ends the run only after it: the state, the saved run, the messages, the result
-  table, and the quickest way, which goes straight to the finish now.
-- **A run with no fox found can become a best.** 30.1: whoever fails "to find any transmitter other than the finish beacon"
-  is not classified. `better` in `finishRace()` does not ask for `found > 0`. A small edit and one message in both languages.
-- **The start corridor binds nobody, and its end is not marked.** 26.7: runners "shall run along the starting corridor";
-  26.9: its end "shall be clearly marked". The tapes can be stepped through, and the only banner is on the start line.
-- **Times are compared in fractions of a second.** 29.4: "rounded down to whole seconds". An equal shown time can be a new
-  best, and a run 0.4 s over the limit counts as over while the clock shows the limit. Round down once in `finishRace()`.
 - **Classic's transmitters stand closer than allowed.** 20.3: "not less than 400 meters apart", the nearest 750 m from the
   start. The game has 500, 280 and 280 m (two thirds, as the comment in `FORMATS` says; the pages do not). On 60 courses:
   nearest fox to the start 500 to 555 m (median), closest two 281 to 339 m. Following it needs a larger map.
@@ -72,7 +61,13 @@ Classic's long tones, Arcade showing your position, and a pause stopping the clo
   does the same without a countdown). `public/ardf/map.jpg` shows the old corridor lines. "What the game simplifies"
   should name Classic's long tones (28.2 has only the call signs), MO6 to MO8 in Foxoring (made up), Arcade's position
   on the map (T4.2 allows satellite positioning only without a map), the pause that stops the clock, and whatever above
-  is kept.
+  is kept. Since the start and the finish follow the rules: you leave the start along a marked corridor, the beacon has
+  to be registered as the last transmitter before the corridor is run to the finish line, and a run without a fox is not
+  classified ("then follow the beacon to the finish" is out of date).
+- **Left from the start's and the finish's fixes.** On Sprint 34 the finish corridor bends so sharply that one piece of
+  tape is left out, a small gap in its side. The lesson was not played to its end again after the finish tapes were moved
+  to begin 3 m past the beacon. Nobody has played a finish by hand with the mouse held, and the beacon's beep is the
+  fox's own: not heard by anyone.
 - **Left from the map's fixes.** In Classic and Foxoring the finish corridor is 60 m, hardly longer than the marks at its
   ends: two short dashes on the big map and none on the small one. The small map still draws every other contour.
 - **Left from the transmitters' fixes.** Not looked at: whether the number plates shimmer while moving, how they look at
