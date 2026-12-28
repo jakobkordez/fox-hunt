@@ -21,6 +21,7 @@ import { initialQuality, keepQuality, stored, keep } from '../config.js';
 //           stands added go first (0.7 leaves about as many as there were before). Trees block you: keep `full` at 45 or more
 // leaves    the share of its leaf cards that a tree drawn in full has. What a wood costs is mostly leaves behind leaves: this is the
 //           strongest setting for it, about 3 % of a frame in a wood for every 0.1 at `low`
+// alike     which of the measured numbers make a far tree's picture as bright as its shape (`like` in plants.js): they go with the leaves and the shadows of a level
 // calm      how soft the cut edges of leaves, grass and ferns may get where they are finer than a pixel (see dress() in shading.js): 0 cuts them sharp, which
 //           with few and big pixels is grain all over the picture. It is the widest an edge gets, in alpha. The higher, the calmer and the
 //           dearer, for less of what stands behind is hidden: 0.75 costs some 8 % of a frame and 1 some 12 %, for next to no more calm. A few pixels fewer (`pixels`) pay for most of it
@@ -33,9 +34,9 @@ import { initialQuality, keepQuality, stored, keep } from '../config.js';
 // bothSides water drawn from below as well as from above (see terrain.js; the trails are one-sided at every level)
 const ALL = [Infinity, Infinity, 1];               // none left out
 const LEVELS = {
-  high:   { pixels: [1.5, Infinity], shadow: [85, 2048], grass: { reach: 1, share: 1, wide: 1 }, reach: { forest: 1, thicket: 1, pole: 1, under: 1, fern: 1 }, thin: { trees: ALL, poles: ALL }, leaves: 1, calm: 0, splash: 1, motes: 1, glow: true, grade: true, mirror: [1, 9, 1.62], bothSides: true },
-  medium: { pixels: [1.25, 1.4], shadow: [54, 1280], grass: { reach: 0.76, share: 0.6, wide: 1.2 }, reach: { forest: 0.65, thicket: 0.7, pole: 0.5, under: 0.65, fern: 0.8 }, thin: { trees: [80, 180, 0.6], poles: [60, 110, 0] }, leaves: 0.33, calm: 0.75, splash: 1, motes: 0.6, glow: true, grade: true, mirror: [1, 9, 1.62], bothSides: false },
-  low:    { pixels: [1, 0.72], shadow: [28, 656], grass: { reach: 0.52, share: 0.4, wide: 1.4 }, reach: { forest: 0.55, thicket: 0.5, pole: 0.5, under: 0.4, fern: 0.55 }, thin: { trees: [48, 100, 0.25], poles: [46, 70, 0] }, leaves: 0.25, calm: 0.75, splash: 0.5, motes: 0, glow: false, grade: false, mirror: [0, 5, 2.4], bothSides: false },
+  high:   { pixels: [1.5, Infinity], shadow: [85, 2048], grass: { reach: 1, share: 1, wide: 1 }, reach: { forest: 1, thicket: 1, pole: 1, under: 1, fern: 1 }, thin: { trees: ALL, poles: ALL }, leaves: 1, alike: 'high', calm: 0, splash: 1, motes: 1, glow: true, grade: true, mirror: [1, 9, 1.62], bothSides: true },
+  medium: { pixels: [1.25, 1.4], shadow: [54, 1280], grass: { reach: 0.76, share: 0.6, wide: 1.2 }, reach: { forest: 0.65, thicket: 0.7, pole: 0.5, under: 0.65, fern: 0.8 }, thin: { trees: [80, 180, 0.6], poles: [60, 110, 0] }, leaves: 0.33, alike: 'medium', calm: 0.75, splash: 1, motes: 0.6, glow: true, grade: true, mirror: [1, 9, 1.62], bothSides: false },
+  low:    { pixels: [1, 0.72], shadow: [28, 656], grass: { reach: 0.52, share: 0.4, wide: 1.4 }, reach: { forest: 0.55, thicket: 0.5, pole: 0.5, under: 0.4, fern: 0.55 }, thin: { trees: [48, 100, 0.25], poles: [46, 70, 0] }, leaves: 0.25, alike: 'low', calm: 0.75, splash: 0.5, motes: 0, glow: false, grade: false, mirror: [0, 5, 2.4], bothSides: false },
 };
 const NAMES = Object.keys(LEVELS);               // from the dearest to the cheapest
 export const SHARES = NAMES.map(name => LEVELS[name].grass.share);

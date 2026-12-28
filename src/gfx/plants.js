@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, midstream, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
-import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows, pictureMaterial } from './stage.js';
+import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows, pictureMaterial, SUN_DIR } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
 import { standing, nooks, onNooks } from './contact.js';
@@ -664,7 +664,7 @@ const ROUND = /* glsl */`
   #ifdef USE_INSTANCING
     vec3 toEye = cameraPosition - instanceMatrix[3].xyz;
     vec2 eyeward = normalize(vec2(dot(instanceMatrix[0].xyz, toEye), dot(instanceMatrix[2].xyz, toEye))), across = vec2(eyeward.y, -eyeward.x);
-    vec2 bulge = across * dot(position.xz, across) * ${(0.9 / PICTURE.half).toFixed(4)} + eyeward * lets.y;
+    vec2 bulge = across * dot(position.xz, across) * ${(0.9 / PICTURE.half).toFixed(4)} + eyeward * uLike[2 * int(lets.x) + 1].x;
     objectNormal = normalize(vec3(bulge.x, 0.55, bulge.y));
   #endif`;
 // Each species: its shapes, which of them a tree takes (`edge` is true at the edge of the forest,
@@ -746,26 +746,72 @@ const POLES = { size: 40, fade: [64, 20], reach: 'pole', far: 300, thin: ['poles
 // one smooth front, where the shape is a thousand leaves that lie every way, half of them in each other's shade. So each has five numbers:
 // how much red, green and blue it has next to the shape; how much sun its leaves let through, as a share of the shape's; and how far it faces you (ROUND: 0 is
 // not at all, straight up; a crown that light goes through differs little from its bright side to its dark one, and has little or less than none).
-// Measured, thirty trees a shape, with both in the change-over band: change a crown or its light, and measure again. How, is in CLAUDE.md. It is the
-// mean that agrees: a shape seen against the sun may have a neighbour's shadow on it, which its picture does not take.
+// Measured, thirty trees a shape, with both in the change-over band: change a crown or its light, and measure again. How, is in CLAUDE.md. Each level
+// of quality has its own: at the lower ones a shape has fewer leaves, which let more sun in, and other shadows. A number that lets through less than nothing takes light away:
+// against the sun you see the side of a crown that is in its own shade.
 FOREST.like = {
-  beech: { broad: [0.92, 0.91, 1.14, 0.04, -0.09], slender: [0.97, 0.95, 1.2, 0.21, -0.03], forked: [0.93, 0.91, 1.17, 0.03, -0.1] },
-  birch: { single: [0.94, 0.98, 1.19, 0, -0.16], twin: [0.95, 0.99, 1.18, 0, -0.11] },
-  fir: { full: [1.13, 1.01, 1.14, 0, -0.06], forest: [1.09, 0.98, 1.12, 0, -0.02] },
-  larch: { full: [0.8, 0.8, 1.06, 0, 0.03], open: [0.83, 0.83, 1.04, 0, 0.03] },
-  oak: { wide: [0.92, 0.94, 1.18, 0, -0.08], tall: [0.85, 0.87, 1.1, 0, -0.06] },
-  pine: { flat: [1.13, 1.16, 1.21, 0.12, -0.01], crooked: [1.12, 1.12, 1.16, 0.48, -0.01], umbrella: [1.09, 1.09, 1.11, 0.45, 0.04] },
-  spruce: { old: [0.91, 0.91, 1, 0, 0.03], forest: [0.94, 0.94, 1.02, 0, 0.03], open: [0.92, 0.92, 1, 0, 0.06] },
-  willow: { weeping: [0.94, 0.96, 1.13, 0, -0.15], upright: [0.94, 0.94, 1.09, 0.02, -0.12] },
+  high: {
+    beech: { broad: [0.87, 0.86, 1.16, -0.08, -0.09], forked: [0.85, 0.84, 1.15, -0.02, -0.04], slender: [0.91, 0.89, 1.2, 0.17, -0.03] },
+    birch: { single: [0.91, 0.94, 1.2, -0.08, -0.07], twin: [0.87, 0.9, 1.16, -0.06, -0.06] },
+    fir: { forest: [1.06, 0.98, 1.07, -0.6, -0.09], full: [1.03, 0.93, 1.1, -0.01, 0.02] },
+    larch: { full: [0.78, 0.78, 1.05, -0.31, 0.04], open: [0.77, 0.78, 1.03, -0.2, 0.05] },
+    oak: { tall: [0.86, 0.88, 1.12, -0.23, -0.04], wide: [0.85, 0.88, 1.1, -0.26, -0.06] },
+    pine: { crooked: [1.08, 1.11, 1.16, 0.32, 0.03], flat: [1.05, 1.12, 1.16, 0.19, 0], umbrella: [1.06, 1.06, 1.09, 0.18, 0] },
+    spruce: { forest: [0.92, 0.93, 1.02, -0.6, 0.05], old: [0.89, 0.89, 0.99, -0.6, 0.04], open: [0.89, 0.9, 0.98, -0.6, 0.06] },
+    willow: { upright: [0.86, 0.87, 1.08, 0.02, 0], weeping: [0.92, 0.93, 1.12, -0.23, -0.07] },
+  },
+  medium: {
+    beech: { broad: [0.91, 0.85, 1.23, 0.43, -0.01], forked: [0.91, 0.85, 1.24, 0.48, 0.02], slender: [1.03, 0.94, 1.35, 0.52, -0.02] },
+    birch: { single: [0.96, 0.94, 1.34, 0.79, 0.02], twin: [0.98, 0.96, 1.39, 0.58, -0.01] },
+    fir: { forest: [1.1, 0.98, 1.16, 0.22, 0.02], full: [1.09, 0.98, 1.16, 0.41, 0.06] },
+    larch: { full: [0.95, 0.96, 1.34, 0.05, 0.16], open: [0.97, 0.99, 1.31, 0.11, 0.16] },
+    oak: { tall: [0.82, 0.79, 1.12, 0.3, 0.03], wide: [0.8, 0.78, 1.1, 0.38, 0.01] },
+    pine: { crooked: [1.21, 1.08, 1.11, 0.86, 0.08], flat: [1.2, 1.08, 1.12, 1.08, 0.08], umbrella: [1.18, 1.03, 1.06, 1.1, 0.11] },
+    spruce: { forest: [1.02, 1, 1.13, 0, 0.19], old: [0.98, 0.96, 1.12, -0.13, 0.21], open: [0.96, 0.94, 1.11, 0.21, 0.22] },
+    willow: { upright: [0.89, 0.86, 1.11, 0.65, 0.04], weeping: [0.93, 0.9, 1.15, 0.38, -0.02] },
+  },
+  low: {
+    beech: { broad: [0.95, 0.86, 1.27, 0.79, 0.07], forked: [0.95, 0.85, 1.28, 0.71, 0.1], slender: [1.08, 0.96, 1.4, 0.59, 0.01] },
+    birch: { single: [1.04, 0.99, 1.44, 0.82, 0.02], twin: [1.08, 1.02, 1.5, 0.76, 0.01] },
+    fir: { forest: [1.11, 0.99, 1.18, 0.76, 0.14], full: [1.12, 1, 1.23, 1, 0.13] },
+    larch: { full: [0.99, 0.97, 1.31, 0.79, 0.35], open: [0.98, 0.97, 1.26, 0.83, 0.3] },
+    oak: { tall: [0.83, 0.78, 1.13, 0.78, 0.16], wide: [0.82, 0.76, 1.11, 0.87, 0.13] },
+    pine: { crooked: [1.31, 1.13, 1.14, 0.88, 0.11], flat: [1.32, 1.12, 1.13, 1.18, 0.14], umbrella: [1.27, 1.03, 1.06, 1.26, 0.19] },
+    spruce: { forest: [1.05, 1.02, 1.16, 0.65, 0.31], old: [0.97, 0.95, 1.12, 0.69, 0.4], open: [0.98, 0.96, 1.12, 0.59, 0.25] },
+    willow: { upright: [0.92, 0.87, 1.12, 0.87, 0.08], weeping: [0.94, 0.89, 1.13, 0.86, 0.07] },
+  },
 };
 THICKET.like = {
-  birch: { single: [0.95, 0.95, 1.17, 0.28, -0.08], twin: [0.94, 0.93, 1.26, 0.2, -0.1] },
-  hazel: { low: [0.97, 0.91, 1.39, 0.29, -0.1], tall: [0.97, 0.92, 1.3, 0.19, -0.08] },
-  young: { full: [1.22, 1.1, 1.25, 0.21, 0.21], slim: [1.39, 1.17, 1.47, 0.4, 0.21] },
+  high: {
+    birch: { single: [0.92, 0.93, 1.16, 0.12, -0.09], twin: [0.91, 0.92, 1.22, 0.1, -0.09] },
+    hazel: { low: [0.9, 0.86, 1.33, 0.28, -0.08], tall: [0.88, 0.85, 1.22, 0.16, -0.06] },
+    young: { full: [1.05, 0.98, 1.13, 0.37, 0.26], slim: [1.13, 1.01, 1.22, 0.56, 0.24] },
+  },
+  medium: {
+    birch: { single: [1.03, 1.01, 1.29, 0.76, -0.02], twin: [1.05, 1.02, 1.41, 0.85, -0.02] },
+    hazel: { low: [0.97, 0.89, 1.47, 0.93, 0.01], tall: [1, 0.92, 1.35, 0.59, -0.02] },
+    young: { full: [1.19, 1.11, 1.3, 0.64, 0.32], slim: [1.27, 1.15, 1.41, 1.16, 0.4] },
+  },
+  low: {
+    birch: { single: [1.09, 1.04, 1.4, 0.74, -0.01], twin: [1.11, 1.05, 1.53, 0.89, 0.01] },
+    hazel: { low: [1.01, 0.9, 1.48, 1.02, 0.04], tall: [1.01, 0.9, 1.37, 0.6, -0.02] },
+    young: { full: [1.19, 1.1, 1.3, 1.09, 0.41], slim: [1.24, 1.12, 1.38, 1.59, 0.53] },
+  },
 };
 POLES.like = {
-  pole: { leafy: [0.74, 0.81, 1.46, 0.44, 0], larch: [0.82, 0.88, 1.51, 0.6, -0.03], birch: [1.11, 1.15, 1.75, 0.86, 0.04], pine: [1.06, 1.08, 1.25, 0.94, 0.03], dark: [0.91, 0.84, 1.2, 0.38, 0.14] },
+  high: {
+    pole: { birch: [0.99, 1.03, 1.74, 0.65, 0.03], dark: [0.85, 0.81, 1.13, 0.5, 0.18], larch: [0.78, 0.83, 1.51, 1.05, 0.06], leafy: [0.79, 0.84, 1.37, 1.07, 0.07], pine: [1, 1.03, 1.23, 1.07, 0.03] },
+  },
+  medium: {
+    pole: { birch: [1.2, 1.18, 2.07, 0.97, 0.01], dark: [1.02, 0.9, 1.25, 0.48, 0.16], larch: [0.87, 0.85, 1.43, 0.88, 0.04], leafy: [0.87, 0.9, 1.39, 1.31, 0.08], pine: [1.17, 1.04, 1.2, 1.45, 0.1] },
+  },
+  low: {
+    pole: { birch: [1.48, 1.46, 2.24, 0.53, -0.09], dark: [1.16, 1.02, 1.33, 0.18, 0.11], larch: [1.06, 1.02, 1.53, 0.46, -0.03], leafy: [1.02, 1.05, 1.49, 1.03, 0.02], pine: [1.3, 1.16, 1.29, 1.5, 0.09] },
+  },
 };
+// The shade of its neighbours comes on top (sunOn(), below): how much sun they leave a tree of the kind on the whole, 0 to 1, and how much it counts that a tree has more or less than that,
+// for the light on it and for what comes through its leaves.
+FOREST.shaded = [0.74, 0.45, 0.5]; THICKET.shaded = [0.84, 0.55, 0.4]; POLES.shaded = [0.65, 0.45, 1.5];
 const UNMEASURED = [1, 1, 1, 0.6, 0.05];         // for a shape that is not among them yet
 for (const lod of [FOREST, THICKET, POLES]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
@@ -861,7 +907,7 @@ for (const t of trees) {
     const spec = SPECIES[kind], key = kind + shape + lod.size;
     ofKind.set(shape, lists = { near: [], far: spec.far ? [] : null });
     nearLists.set(key, { spec, shape, lod, list: lists.near });
-    if (spec.far) farLists.set(key, { spec, shape, lod, list: lists.far, like: lod.like[kind]?.[shape] ?? UNMEASURED });
+    if (spec.far) farLists.set(key, { spec, shape, lod, list: lists.far, like: Object.fromEntries(Object.entries(lod.like).map(([level, by]) => [level, by[kind]?.[shape] ?? UNMEASURED])) });
     treeCount[kind + ' ' + shape] ??= 0;
   }
   lists.near.push(t); lists.far?.push(t);
@@ -883,13 +929,76 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     const uv = geo.attributes.uv, leaves = [...geo.index.array].map(i => TILE_THROUGH[Math.floor(uv.getX(i) * 4) + 4 * (2 - Math.floor(uv.getY(i) * 3))]).filter(v => v > 0);
     return [geo, leaves.reduce((sum, v) => sum + v, 0) / Math.max(1, leaves.length)];
   }));
-  const ownPicture = cards => (mesh, list, { order, x0, x1, z0, z1 }) => {
+  // What its neighbours leave of the sun for each tree, 0 to 1. A picture takes no shadows, but the shape it stands for has them: so a picture in the shade of others has
+  // to be darker than one that stands free, or each tree would dim or brighten as it changes over. It is worked out once a tree.
+  // A crown is a pile of discs, LAYER metres thick, as wide and as full of leaves as the shape is there; a ray goes from the middle of each to the sun, through the discs
+  // of the tall trees in its way (DENSE: how much of the light a layer of leaves takes). Poles throw little shade, and only near you: they are left out.
+  const LAYER = 1.5, DENSE = 0.2, CELL = 10, LONG = 28, WIDE = 6, flat = Math.hypot(SUN_DIR.x, SUN_DIR.z), sunX = SUN_DIR.x / flat, sunZ = SUN_DIR.z / flat, climb = SUN_DIR.y / flat;
+  const discs = new Map(shapes.map(geo => {
+    const p = geo.attributes.position, uv = geo.attributes.uv, index = geo.index.array, area = new Float64Array(8), out = new Float64Array(8);
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [index[i], index[i + 1], index[i + 2]], mid = (of, get) => (of[get](a) + of[get](b) + of[get](c)) / 3;
+      if (!TILE_THROUGH[Math.floor(mid(uv, 'getX') * 4) + 4 * (2 - Math.floor(mid(uv, 'getY') * 3))]) continue;       // bark
+      const [ax, ay, az] = [p.getX(a), p.getY(a), p.getZ(a)], [bx, by, bz] = [p.getX(b) - ax, p.getY(b) - ay, p.getZ(b) - az], [cx, cy, cz] = [p.getX(c) - ax, p.getY(c) - ay, p.getZ(c) - az];
+      const size = Math.hypot(by * cz - bz * cy, bz * cx - bx * cz, bx * cy - by * cx) / 2, n = Math.max(0, Math.min(7, Math.floor(mid(p, 'getY') / LAYER)));
+      area[n] += size; out[n] += size * Math.hypot(mid(p, 'getX'), mid(p, 'getZ'));
+    }
+    const all = area.reduce((sum, v) => sum + v, 0), r = out.map((v, n) => Math.max(0.3, 1.5 * v / (area[n] || 1)));
+    return [geo, { share: area.map(v => v / all), r, takes: area.map((v, n) => DENSE * v / (2 * r[n] * LAYER)) }];
+  }));
+  const tall = new Map(), place = new THREE.Object3D(), cast = new THREE.Color();       // the tall trees, by squares of CELL metres
+  for (const { spec, shape, lod, list } of farLists.values()) if (lod !== POLES) for (const t of list) {
+    const key = Math.floor(t.x / CELL) * 65536 + Math.floor(t.z / CELL), it = { t, spec, crown: discs.get(spec.built[shape]), y: NaN, wide: 1, high: 1 }, cell = tall.get(key);
+    if (cell) cell.push(it); else tall.set(key, [it]);
+  }
+  const measured = it => { it.spec.stand(it.t, place, cast); it.y = place.position.y; it.wide = (place.scale.x + place.scale.z) / 2; it.high = place.scale.y; return it; };
+  const inWay = [], me = { t: null, spec: null, y: 0, wide: 1, high: 1 };
+  const sunOn = ({ t, spec, shape }) => {
+    me.t = t; me.spec = spec; measured(me); inWay.length = 0;
+    const { share } = discs.get(spec.built[shape]);
+    for (let i = Math.floor((t.x - WIDE) / CELL), to = Math.floor((t.x + sunX * LONG + WIDE) / CELL); i <= to; i++) for (let k = Math.floor((t.z - WIDE) / CELL), end = Math.floor((t.z + sunZ * LONG + WIDE) / CELL); k <= end; k++) {
+      const cell = tall.get(i * 65536 + k);
+      if (cell) for (const o of cell) {
+        const dx = o.t.x - t.x, dz = o.t.z - t.z, off = dx * sunX + dz * sunZ, aside = Math.abs(dz * sunX - dx * sunZ);
+        if (off > 0.5 && off < LONG && aside < WIDE) { if (o.y !== o.y) measured(o); inWay.push(o, me.y + off * climb - o.y, aside / o.wide); }
+      }
+    }
+    let sum = 0;
+    for (let n = 0; n < 8; n++) if (share[n]) {
+      let taken = 0;
+      for (let j = 0; j < inWay.length; j += 3) {
+        const { crown: { r, takes }, high } = inWay[j], at = Math.floor((inWay[j + 1] + (n + 0.5) * LAYER * me.high) / (LAYER * high));
+        if (at >= 0 && at < 8 && inWay[j + 2] < r[at]) taken += takes[at] * Math.sqrt(1 - (inWay[j + 2] / r[at]) ** 2);
+      }
+      sum += share[n] * Math.exp(-taken);
+    }
+    return sum;
+  };
+  // Only where the shapes' shadows reach is it asked for: a patch of pictures gets it when you come within SHADED metres, for a millisecond or so a frame. Until then its trees have as much sun as the usual.
+  const SHADED = 215, waiting = new Set();
+  let frame = -1, lookX = NaN, lookZ = NaN, more = true;
+  const shadeNear = (renderer, _scene, { position: { x, z } }) => {
+    if (frame === renderer.info.render.frame) return;                      // each patch that is drawn asks, one a frame is enough
+    frame = renderer.info.render.frame;
+    if (!more && Math.abs(x - lookX) + Math.abs(z - lookZ) < 5) return;
+    lookX = x; lookZ = z; more = false;
+    const since = performance.now();
+    for (const p of waiting) {
+      if (Math.hypot(Math.max(p.x0 - x, x - p.x1, 0), Math.max(p.z0 - z, z - p.z1, 0)) > SHADED) continue;
+      if (performance.now() - since > 1) { more = true; return; }
+      p.list.forEach((it, n) => p.lets.setY(n, sunOn(it)));
+      p.lets.needsUpdate = true; waiting.delete(p);
+    }
+  };
+  const ownPicture = (cards, [usual]) => (mesh, list, { order, x0, x1, z0, z1 }) => {
     const g = new THREE.BufferGeometry(), part = new Float32Array(list.length * 4);
     for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, cards.attributes[name]);
     g.setIndex(cards.index);
     list.forEach((it, n) => part.set(where.get(it.spec.built[it.shape]), n * 4));
     g.setAttribute('picture', new THREE.InstancedBufferAttribute(part, 4));
-    g.setAttribute('lets', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(it => [letsThrough.get(it.spec.built[it.shape]) * it.like[3], it.like[4]])), 2));
+    const lets = new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(it => [shapes.indexOf(it.spec.built[it.shape]), usual])), 2);
+    g.setAttribute('lets', lets);
+    waiting.add({ list, lets, x0, x1, z0, z1 }); mesh.onBeforeRender = shadeNear;
     g.setAttribute('turn', new THREE.InstancedBufferAttribute(new Float32Array(order ?? list.length), 1));
     g.setAttribute('box', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(() => [x0, z0, x1, z1])), 4));
     g.boundingSphere = cards.boundingSphere; g.boundingBox = cards.boundingBox;
@@ -906,9 +1015,14 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     // goes by its `turn`, and gone GROW metres on. The distance is to the box round its patch, as for the count of what is drawn.
     const uThin = { value: new THREE.Vector3() };
     follow(({ thin }) => { const [full, end, least] = thin[lod.thin?.[0]] ?? [Infinity]; if (full < Infinity) uThin.value.set(full, end, least); else uThin.value.set(1e6, 1e6, 0); });
+    // The five numbers of every shape at this level, two to a shape: its colours and what its leaves let through, how far it faces you.
+    const uLike = { value: shapes.flatMap(() => [new THREE.Vector4(1, 1, 1, 0), new THREE.Vector4()]) }, uShaded = { value: new THREE.Vector3(...lod.shaded) };
+    lod.alike = level => { for (const f of farLists.values()) if (f.lod === lod) { const geo = f.spec.built[f.shape], n = 2 * shapes.indexOf(geo), [red, green, blue, through, faces] = f.like[level]; uLike.value[n].set(red, green, blue, through * letsThrough.get(geo)); uLike.value[n + 1].x = faces; } };
+    follow(({ alike }) => lod.alike(alike));
     cards.onBeforeCompile = shader => {
-      shader.uniforms.uThin = uThin;
-      shader.vertexShader = 'attribute vec4 picture, box;\nattribute vec2 lets;\nattribute float turn;\nuniform vec3 uThin;\n' + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
+      Object.assign(shader.uniforms, { uThin, uLike, uShaded });
+      shader.vertexShader = `attribute vec4 picture, box;\nattribute vec2 lets;\nattribute float turn;\nuniform vec3 uThin, uShaded;\nuniform vec4 uLike[${2 * shapes.length}];\n` + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
+        .replace('#include <color_vertex>', '#include <color_vertex>\n  vColor.rgb *= uLike[2 * int(lets.x)].rgb;')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\n  float second = step(1.5, uv.x);\n  vMapUv = picture.xy + vec2(second * 0.5, 0.0) + (uv - vec2(second * 2.0, 0.0)) * picture.zw;')
         .replace('#include <begin_vertex>', /* glsl */`
           #include <begin_vertex>
@@ -923,11 +1037,11 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
         diffuseColor.a = mix(min(1.0, diffuseColor.a * 1.8 - 0.1), mix(diffuseColor.a, 1.0 - sqrt(max(0.0, 1.0 - diffuseColor.a)), 0.75), smoothstep(0.1, 0.4, aside));`);
     };
     lod.simple = dress(cards, { volume: 'card', canopy: 'low', leaves: true, fadeIn: lod.fade, patch: lod.size, reach: lod.reach, through: 1, key: 'far' });
-    const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape, like: f.like })));
+    const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape })));
     const shape = lod === POLES ? narrowCards : crossedCards;
-    const stand = ({ t, spec, like }, d, tint) => { spec.stand(t, d, tint); tint.r *= like[0]; tint.g *= like[1]; tint.b *= like[2]; return true; };
+    const stand = ({ t, spec }, d, tint) => spec.stand(t, d, tint);
     instances(shape, lod.simple, list, stand,
-      { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, order: lod === POLES ? ORDER.farPoles : ORDER.farTrees, each: ownPicture(shape) });   // always there: it hides itself where the detailed one shows
+      { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, order: lod === POLES ? ORDER.farPoles : ORDER.farTrees, each: ownPicture(shape, lod.shaded) });   // always there: it hides itself where the detailed one shows
   }
 }
 
