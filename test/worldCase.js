@@ -104,6 +104,14 @@ foxes.forEach((f, i) => {
     rule('foxes apart', d > FORMAT.foxApart, `${f.code} and ${g.code} are ${d.toFixed(1)} m apart, less than ${FORMAT.foxApart} m`);
   }
 });
+// Classic, IARU part B, 20.3: all transmitters, the finish beacon among them, 400 m apart and 750 m from the start. The generator never bends that (`firm`).
+if (FORMAT.firm) {
+  const all = [...foxes.map(f => [f.code, f]), ['the beacon', beacon]];
+  all.forEach(([name, p], i) => {
+    rule('750 m from the start', dist(p, start) >= 750, `${name} is ${dist(p, start).toFixed(1)} m from the start`);
+    for (const [other, q] of all.slice(i + 1)) rule('400 m apart', dist(p, q) >= 400, `${name} and ${other} are ${dist(p, q).toFixed(1)} m apart`);
+  });
+}
 // Foxoring: a circle on the map for each fox, which is in it but never in its middle, and is heard there (CFG.weak); 250 m apart and from the start, as in the rules.
 rule('a circle for each fox', world.circles.length === (workerData.course === 'foxoring' ? foxes.length : 0), `${world.circles.length} circles`);
 world.circles.forEach((c, i) => {

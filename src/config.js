@@ -68,7 +68,7 @@ export function keepTest(on) {
 
 // The three race formats, and the course of the first lesson. The foxes of a course (`foxes` of them) take turns on one frequency, but in Foxoring all send all the time. The distances are the
 // course-setting rules: how far a fox must be from the start, from the other foxes and from the
-// finish beacon. Classic is real ARDF scaled to about two thirds (real: 750 / 400 / 400 m).
+// finish beacon, in metres. The lesson is a small Classic: its distances are its own, far under the rules'.
 export const FORMATS = {
   // Sprint is always on 80 m (IARU part B, 14.1: "sprint (amateur radio band 3,5 MHz)", and no other).
   sprint: {
@@ -81,12 +81,16 @@ export const FORMATS = {
     cabins: 3, boulders: 16, junctions: 8, links: 8, spurs: 6, streams: 3, marshes: 2, fences: 3, hills: 2, gullies: 1, stands: 3, logStacks: 4,
   },
   classic: {
-    foxes: 5, worldSize: 1600, slotSeconds: 60, foxFromStart: 500, foxApart: 280, foxFromBeacon: 280,
+    // IARU part B, 20.3: "Transmitters including the finish beacon shall be located not less than 400 meters apart. The transmitter nearest to the start shall be located not less
+    // than 750 meters from the start." The beacon is a transmitter too, and keeps the 750 m by way of the finish, which is over half the map from the start. `firm`: these are never bent.
+    // worldSize: a choice. The smallest map (in steps of 100 m) on which five foxes hardly ever have to be placed anew (6 of 300 courses; on 1600 m one in twelve) and on which courses still differ: when the
+    // last fox is placed, a ninth of the map is far enough from all else, on 1600 m a seventeenth. What is counted below stands as thick on the land as it did on the 1600 m that Classic once had.
+    foxes: 5, worldSize: 1700, slotSeconds: 60, foxFromStart: 750, foxApart: 400, foxFromBeacon: 400, firm: true,
     // Seconds of steady tone that a fox begins and ends its minute with. The lengths are from the owner's memory of real
     // transmitters, not from any rule: tune them by ear. Without this line (as in Sprint) there are only call signs.
     // The third number is the silence after the closing tone, before the next fox comes on.
     longTone: [1, 1.5, 0.2],
-    cabins: 6, boulders: 60, junctions: 30, links: 28, spurs: 22, streams: 9, marshes: 6, fences: 10, hills: 6, gullies: 3, stands: 8, logStacks: 12,
+    cabins: 7, boulders: 68, junctions: 34, links: 32, spurs: 25, streams: 10, marshes: 7, fences: 11, hills: 7, gullies: 3, stands: 9, logStacks: 14,
   },
   // Foxoring: many weak transmitters that send without a pause, each somewhere in a circle printed on the map. It is always on 80 m.
   // IARU = the rules of IARU Region 1, part B, appendix 6, as of 1 November 2026. USA = the ARRL's rules of 2024, appendix 6. ZRS = the results of the Slovenian foxoring competition of 2026.

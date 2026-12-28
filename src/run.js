@@ -2,13 +2,17 @@
 // does not end it. Only one is kept, and the first lesson neither makes, takes up nor clears one. What is only for the eye or the ear (bob, breath) is not in it.
 
 import { CFG, HALF, LESSON, RACES, FORMATS, FOX_CODES, FOX_COLORS, COURSE_COLOR, PENCIL, seed, formatName, bandName, bandFor, stored, keep, forget } from './config.js';
-import { foxes } from './world.js';
+import { foxes, beacon, finish, corridors, trails } from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
 
-const VERSION = 3;              // count up when the shape below changes: older ones are then thrown away, but for those in OLDER
-const OLDER = [2];              // 2 had no `beacon`: it counts as not registered
+const VERSION = 4;              // count up when the shape below changes: older ones are then thrown away
 const EVERY = 5;                // seconds between two saves while running
+
+// What course the seed gives today, in one number: a change to the land or to the format gives the same seed another one. A run (or a best, menu.js) from
+// before such a change has another number, or none, and is dropped: it would go on in a wood that is no longer there.
+export const COURSE_MARK = [...foxes, beacon, finish, ...corridors.map(c => c.pts.at(-1)), ...trails.map(t => t.pts[t.pts.length >> 1])]
+  .flatMap(p => [Math.round(p.x * 10), Math.round(p.z * 10)]).reduce((h, v) => Math.imul(h ^ v, 16777619) >>> 0, 2166136261);
 
 let on = false;                 // whether there is a run here to keep. Once it has ended, leaving the page must not save it again
 let last = 0;                   // the run time at the last save
@@ -40,7 +44,7 @@ export function save() {
   if (!on || (S.state !== 'running' && S.state !== 'paused')) return false;
   last = runTime();
   const text = JSON.stringify({
-    version: VERSION, seed, format: formatName, band: bandName, mode: S.mode, time: last,
+    version: VERSION, seed, mark: COURSE_MARK, format: formatName, band: bandName, mode: S.mode, time: last,
     player: { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch },
     stamina: S.stamina, exhausted: S.exhausted, gain: S.gainDb, channel: S.channel,
     assisted: S.assisted, tested: S.tested, punches: S.punches, beacon: S.beacon, bearings, route: packed(S.route),
@@ -54,7 +58,7 @@ export function saveNowAndThen() { if (Math.abs(runTime() - last) >= EVERY) save
 // A fox may be found up to a second after the time saved: the first Resume on a fresh page sets the clock back a
 // few hundredths, so a run saved right after a find, in that moment, can be younger than the find.
 const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
-const sound = r => (r?.version === VERSION || OLDER.includes(r?.version)) && within(r.seed, 0, 0xffffffff) && RACES.includes(r.format)
+const sound = r => r?.version === VERSION && within(r.seed, 0, 0xffffffff) && Number.isInteger(r.mark) && RACES.includes(r.format)
   && [undefined, '80m', bandFor(r.format, '2m')].includes(r.band)      // a run on 2 m in Sprint, which once had it, cannot go on: it is dropped. No band: saved before there were two bands, and so on 80 m. The page has taken the band of a run on its own course (config.js)
   && ['arcade', 'sim'].includes(r.mode) && within(r.time, 0, 1e7)
   && within(r.player?.x, -1e4, 1e4) && within(r.player.z, -1e4, 1e4) && Number.isFinite(r.player.yaw) && within(r.player.pitch, -1.2, 1.2)
@@ -75,6 +79,7 @@ export function restore() {
   const r = saved();
   if (!r) { forget('run'); return false; }
   if (r.seed !== seed || r.format !== formatName) return false;      // it waits for its own course
+  if (r.mark !== COURSE_MARK) { forget('run'); return false; }        // which is no longer the one it was run on
   const at = v => Math.max(-HALF, Math.min(HALF, v));
   Object.assign(player, { x: at(r.player.x), z: at(r.player.z), yaw: r.player.yaw, pitch: r.player.pitch });
   Object.assign(S, { state: 'paused', mode: r.mode, stamina: r.stamina, exhausted: r.exhausted, gainDb: r.gain, channel: r.channel,

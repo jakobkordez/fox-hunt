@@ -175,7 +175,7 @@ const words = {
   '12 s a fox, 800 m map': '12 s oddaje, karta 800 m',
   '8 weak foxes, 1200 m map': '8 šibkih lisic, karta 1200 m',
   'By the rules, only Classic is held on 2 m': 'Po pravilih je na 2 m samo Klasika',
-  '60 s a fox, 1600 m map': '60 s oddaje, karta 1600 m',
+  '60 s a fox, 1700 m map': '60 s oddaje, karta 1700 m',
   'Band': 'Frekvenčno območje',
   'Turn for the quiet spot': 'Išči najtišjo smer',
   'Swing for the loudest': 'Išči najglasnejšo smer',
