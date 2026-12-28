@@ -14,7 +14,7 @@ import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './m
 import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
 import { asking, askInRace, askOnMenu, answerKey, dropQuestion } from './ask.js';
 import * as menu from './menu.js';
-import { showScreen, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
+import { showScreen, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, wantedQuery, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
 import { moveBody, surfaceAt } from './body.js';
 import { holdBody, past, crossesForward, crossesBack } from './corridors.js';
@@ -283,9 +283,9 @@ function finishRace() {
 }
 // A run that ends here is not to come back. One saved on another course is left alone.
 function endRun() { if (racing()) run.clear(); }
-function newCourse() {
+function newCourse() {               // in the format and the band chosen by now
   endRun();
-  location.href = location.pathname + query((Math.random() * 1e9) >>> 0, chosenMode());
+  location.href = location.pathname + wantedQuery((Math.random() * 1e9) >>> 0);
 }
 // With the picture lost the page asks for a reload, and R is what one would press for it.
 function askNewCourse() {
@@ -298,9 +298,9 @@ function endingRun(name, then, byKeyboard) {
 }
 const byKeyboard = click => click.detail === 0;       // a click that no mouse made
 // The lesson is another page. A run in progress has been saved by the pause and waits, unless the browser keeps
-// nothing (storage off or full): then it would be lost.
+// nothing (storage off or full): then it would be lost. From the start screen, the way back leads to the course chosen there.
 function openLesson(e) {
-  const go = () => { location.href = `${location.pathname}${query(seed, chosenMode())}&lesson=1`; };
+  const go = () => { location.href = `${location.pathname}${wantedQuery()}&lesson=1`; };
   if (racing() && !run.save()) endingRun('lesson', go, byKeyboard(e)); else go();
 }
 const onClick = (selector, fn) => { for (const b of document.querySelectorAll(selector)) b.addEventListener('click', fn); };
