@@ -4,8 +4,9 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors } from '../world.js';
+import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors, trees, trailEdge } from '../world.js';
 import { scene, place } from './stage.js';
+import { wireGround } from './terrain.js';
 import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, tapeMap, treeAtlas, atlasTile, flagMap } from './textures.js';
 import { instances } from './instancing.js';
 import { dress, UNDERSIDE } from './shading.js';
@@ -548,14 +549,19 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
 }
 
 // ── controls: how the foxes and the beacon are marked, and their transmitters with the antennas. By the rules of IARU Region 1, part B, of 2026:
-//   flag   Classic, the lesson and every beacon: the orange-and-white prism on a stake (27.9, S6.5, F27.9).
-//   stand  Sprint's foxes: no flag; the stand of the registering device has red and white stripes (S6.5), within a metre of the antenna (S6.5).
-//   stake  Foxoring's foxes: no flag; a small transmitter with a vertical antenna of some 30 cm (FT2.6), and the registering device within a metre of it (F27.9).
-//          Only the device is bright, red as such devices are, and small: the receiver finds the place, the eye the last metres (seen from some 10 m, not from 30).
+//   flag   Classic, the lesson and every beacon: the orange-and-white prism on a stake (27.9, S6.5, F27.9), and beside it a stand with the registering devices.
+//   stand  Sprint's foxes: no flag; the stand of the registering devices has red and white stripes (S6.5), within a metre of the antenna (S6.5).
+//   stake  Foxoring's foxes: no flag; a small transmitter with a vertical antenna of some 30 cm (FT2.6), and the registering devices within a metre of it (F27.9).
+//          Only one device is bright, red as such devices are, and small: the receiver finds the place, the eye the last metres (seen from some 10 m, not from 30).
+// Registering devices: two at every fox (27.11: "at least two"). The appendices for Sprint and Foxoring do not replace that point, and S6.5 gives no number for the foxes.
+// The beacon has two in Sprint (S6.5) and in Foxoring (27.11), and one in Classic, where the beacons of both bands share one (27.8).
+// Numbers: each transmitter shows its code number, and by itself a sign for the band (27.12), on all four sides of its stake. They are there in Simulation too: whoever is near
+// enough to read one is about to find that fox, and then the numbered box beside the clock lights up for it in both modes. The beacon's says MO, which is what it sends.
 // The antenna of the others is vertical on 80 m, a wire going up into the trees (T2.6; Sprint's rules give no length), and on 2 m horizontally polarised, 2 to 3 m
-// above the ground (T2.8) and as strong to all sides (T2.5): here a turnstile, two crossed dipoles of a metre each, on a thin mast.
-// The rules do not say what a registering device looks like, how high its stand is, nor which antenna it is on 2 m: those are choices. The numbers that belong on the
-// device (27.12) are left out, as Simulation does not tell which fox was found; so are Sprint's ground wires (S6.6). ──
+// above the ground (T2.8) and as strong to all sides (T2.5): here a turnstile, two crossed dipoles of a metre each, on a thin mast. In Sprint four ground wires lie
+// evenly round the foot of the vertical one (S6.6).
+// The rules do not say what a registering device looks like, how high its stand is, which antenna it is on 2 m, what the signs look like or how the band is written ("80 m"
+// or "3.5 MHz"), nor how many ground wires there are and how long: those are choices. Left out: the beacons of the other band (27.8), and the ground wires of Classic's foxes, of which the rules say nothing. ──
 {
   const flag = flagMap.clone(); flag.wrapS = THREE.RepeatWrapping; flag.repeat.set(3, 1); flag.needsUpdate = true;
   const prismG = new THREE.CylinderGeometry(0.2, 0.2, 0.3, 3, 1, true), wireG = new THREE.CylinderGeometry(0.006, 0.006, 7, 4);
@@ -563,17 +569,26 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   // The transmitter: a case with a lid, two straps and a carrying handle, its antenna lead, and the
   // stake. All of it dark, so that it is not seen from far off; only the dipoles of 2 m are bare metal, or they would not read at 10 m.
   const olive = new THREE.Color(0x4a5238), strap = new THREE.Color(0x23271c), metal = new THREE.Color(0x3a3a3a), hole = new THREE.Color(0x0c0c0c);
-  // The registering device: a flat box on a plate, with the hole the runner's chip goes into. `y` is the top of what it is on.
-  const device = (gear, y, body = strap) => {
-    gear.put(metal, box(0.09, 0.008, 0.13), 0, y + 0.004, 0);
-    gear.put(body, box(0.06, 0.026, 0.1), 0, y + 0.021, 0);
-    gear.put(hole, new THREE.CylinderGeometry(0.011, 0.011, 0.002, 8), 0, y + 0.035, 0.025);
+  // The registering device: a flat box on a plate, with the hole the runner's chip goes into. `y` is the top of what it is on, `x` how far beside its middle.
+  const device = (gear, y, body = strap, x = 0) => {
+    gear.put(metal, box(0.09, 0.008, 0.13), x, y + 0.004, 0);
+    gear.put(body, box(0.06, 0.026, 0.1), x, y + 0.021, 0);
+    gear.put(hole, new THREE.CylinderGeometry(0.011, 0.011, 0.002, 8), x, y + 0.035, 0.025);
   };
+  const pair = (gear, y, x = 0.046, first = strap, second = strap) => { device(gear, y, first, -x); device(gear, y, second, x); };
   const flagStake = gear => gear.put(metal, new THREE.CylinderGeometry(0.012, 0.012, 1.25, 5), 0, 0.525, 0);
   const stripes = [new THREE.Color(0xc22424), new THREE.Color(0xe6e6e6)], STRIPE = 0.12;
   const stand = gear => {                          // 0.96 m high, and on into the ground, as it may stand on a slope
     for (let i = 0; i < 9; i++) gear.put(stripes[i % 2], new THREE.CylinderGeometry(0.025, 0.025, STRIPE, 8), 0, 0.96 - STRIPE * (i + 0.5), 0);
-    device(gear, 0.96);
+    pair(gear, 0.96);
+  };
+  const wood = new THREE.Color(0x5b4c38);
+  const desk = two => {                            // a flag's devices, on a stake of their own
+    const gear = kit();
+    gear.frame();
+    gear.put(wood, box(0.035, 1.05, 0.035), 0, 0.175, 0);
+    (two ? pair : device)(gear, 0.7);               // low enough to read the number over it
+    return gear.merged()[0][1];
   };
   const transmitter = foot => {
     const gear = kit();
@@ -601,8 +616,8 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   const low = () => {
     const gear = kit();
     gear.frame();
-    gear.put(new THREE.Color(0x5b4c38), box(0.032, 0.9, 0.032), 0, 0.25, 0);
-    device(gear, 0.7, new THREE.Color(0xc22424));
+    gear.put(wood, box(0.024, 0.9, 0.024), 0, 0.25, 0);               // thin: that makes up for what the second device and the sleeves add to be seen from afar
+    pair(gear, 0.7, 0.036, new THREE.Color(0xc22424), olive);      // only one of them red: two would be seen from farther off
     return gear.merged()[0][1];
   };
   const small = () => {
@@ -613,19 +628,73 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
     gear.put(metal, new THREE.CylinderGeometry(0.0015, 0.0025, 0.3, 4), 0.04, 0.23, 0);
     return gear.merged()[0][1];
   };
-  const flagged = transmitter(flagStake), marker = FORMAT.marker ?? 'flag';
+  const flagged = transmitter(flagStake), marker = FORMAT.marker ?? 'flag', hidden = marker === 'stake';
+  // The signs: one picture for all, in squares of 128: 1 to 8, then MO, the band (two squares wide) and an empty one. It has one ground colour throughout, so that from far off, where
+  // it is drawn very small, no sign takes on a neighbour's. Black on white; in Foxoring pale on the brown of the stake, for there nothing may catch the eye from afar.
+  const c = document.createElement('canvas'), ctx = c.getContext('2d'), CELL = 128; c.width = 8 * CELL; c.height = 2 * CELL;
+  ctx.fillStyle = hidden ? '#5b4c38' : '#eeeeea'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = hidden ? '#c9c2ae' : '#111'; ctx.textAlign = 'center';
+  const write = (text, size, col, row, wide) => { ctx.font = `bold ${size}px system-ui, sans-serif`; ctx.fillText(text, (col + wide / 2) * CELL, (row + 0.5) * CELL + size * 0.36, wide * CELL - 14); };
+  for (let i = 0; i < 8; i++) write(i + 1, 140, i, 0, 1);
+  write('MO', 100, 0, 1, 1); write(VHF ? '2 m' : '80 m', 116, 1, 1, 2);
+  const picture = new THREE.CanvasTexture(c); picture.colorSpace = THREE.SRGBColorSpace; picture.anisotropy = 8;
+  const signs = matte(0xffffff, { map: picture });
+  // Two sleeves of four sides round a stake, the number (`which`: 8 for MO) and under it the band. `w` is how wide, `y` where the upper one ends.
+  const sleeve = (w, h, y, col, row, wide) => {
+    const g = new THREE.BoxGeometry(w, h, w).translate(0, y - h / 2, 0), { uv } = g.attributes;
+    for (let i = 0; i < uv.count; i++) {
+      const lid = i >= 8 && i < 16;                // top and bottom: the empty square
+      uv.setXY(i, (lid ? 5.5 : col + uv.getX(i) * wide) / 8, lid ? 0.25 : (1 - row + uv.getY(i)) / 2);
+    }
+    return g;
+  };
+  const plates = (which, w, y) => mergeGeometries([sleeve(w, w, y, which % 8, which >> 3, 1), sleeve(w, w / 2, y - w - 0.012, 1, 1, 2)]);
+  // Sprint's ground wires: four, a quarter turn apart round the foot of the antenna at x, z, lying on the ground as it is drawn. They are three metres long, all four shorter
+  // where one would come onto a trail, and turned together to where they have most room for that and keep clearest of trunks and boulders.
+  const radials = (p, turn, x, z) => {
+    const c = Math.cos(turn), s = Math.sin(turn), ax = p.x + x * c + z * s, az = p.z - x * s + z * c, y = groundAt(p.x, p.z), LONG = 3, STEP = 0.25;
+    const near = [...trees.map(t => ({ x: t.x, z: t.z, r: 0.25 })), ...boulders, { x: p.x, z: p.z, r: 0.03 }].filter(o => Math.hypot(o.x - ax, o.z - az) < LONG + 1 + o.r);
+    let first = 0, long = 0, most = -Infinity;
+    for (let a = 0; a < Math.PI / 2; a += Math.PI / 36) {
+      const ways = [0, 1, 2, 3].map(k => [Math.cos(a + k * Math.PI / 2), Math.sin(a + k * Math.PI / 2)]);
+      let reach = 0.5, room = 0.5;
+      while (reach < LONG && ways.every(([dx, dz]) => trailEdge(ax + dx * (reach + STEP), az + dz * (reach + STEP)) > 0.1)) reach += STEP;
+      for (const [dx, dz] of ways) for (const o of near) {
+        const along = Math.max(0, Math.min(reach, (o.x - ax) * dx + (o.z - az) * dz));
+        room = Math.min(room, Math.hypot(ax + dx * along - o.x, az + dz * along - o.z) - o.r);
+      }
+      if (reach + 2 * room > most) { most = reach + 2 * room; first = a; long = reach; }
+    }
+    const gear = kit(), lie = wireGround.get(p);
+    gear.frame();
+    for (let k = 0; k < 4; k++) {
+      const a = first + turn + k * Math.PI / 2;    // in the group's own frame, which is turned
+      let last = null;
+      for (let d = 0; d <= long; d += STEP) {
+        const lx = x + Math.cos(a) * d, lz = z + Math.sin(a) * d, point = [lx, lie(p.x + lx * c + lz * s, p.z - lx * s + lz * c) - y + 0.012, lz];
+        if (last) gear.beam(metal, last, point, 0.008);
+        last = point;
+      }
+    }
+    return gear.merged()[0][1];
+  };
   const foxG = marker === 'stand' ? transmitter(stand) : marker === 'stake' ? low() : flagged, smallG = marker === 'stake' && small();
-  for (const p of [...foxes, beacon]) {
-    const g = new THREE.Group(), mark = p === beacon ? 'flag' : marker, y = groundAt(p.x, p.z), turn = p.x;
+  const desks = { true: desk(true), false: desk(false) };
+  [...foxes, beacon].forEach((p, i) => {
+    const g = new THREE.Group(), mark = p === beacon ? 'flag' : marker, y = groundAt(p.x, p.z), turn = p.x, c = Math.cos(turn), s = Math.sin(turn);
+    const level = (x, z) => groundAt(p.x + x * c + z * s, p.z - x * s + z * c) - y;
     if (mark === 'flag') add(g, prismG, cloth, 0, 1.0, 0);
     add(g, mark === 'flag' ? flagged : foxG, painted, 0, 0, 0);
+    add(g, plates(p === beacon ? 8 : i, mark === 'stake' ? 0.06 : 0.11, mark === 'stake' ? 0.66 : mark === 'stand' ? 0.86 : 0.74), signs, 0, 0, 0);
+    if (mark === 'flag') add(g, desks[p !== beacon || !!FORMAT.marker], painted, -0.45, level(-0.45, 0.1), 0.1);      // one device only at Classic's beacon and the lesson's, the two formats without a `marker`
+    if (marker === 'stand' && !VHF) add(g, radials(p, turn, 0.3, 0.1), painted, 0, 0, 0).castShadow = false;
     if (mark === 'stake') {
-      const x = 0.55, z = 0.2, c = Math.cos(turn), s = Math.sin(turn);
-      add(g, smallG, painted, x, groundAt(p.x + x * c + z * s, p.z - x * s + z * c) - y, z);
+      const x = 0.55, z = 0.2;
+      add(g, smallG, painted, x, level(x, z), z);
     } else if (!VHF) add(g, wireG, steel, 0.3, 3.6, 0.1).castShadow = false;
     g.position.set(p.x, y, p.z); g.rotation.y = turn;
     scene.add(g);
-  }
+  });
 }
 
 // ── gates: a banner between two posts across each corridor, at the start line and the finish line ──
