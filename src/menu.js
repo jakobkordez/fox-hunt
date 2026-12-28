@@ -6,7 +6,7 @@ import { CFG, FORMATS, FOX_CODES, FOX_COLORS, COURSE_COLOR, LAST_KEY, MUTED, LES
 import * as world from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
-import { saved, GAP } from './run.js';
+import { saved, GAP, COURSE_MARK } from './run.js';
 import { moveBody, surfaceAt } from './body.js';
 import { holdBody } from './corridors.js';
 import { quickestWay, restOf, inSlices } from './quickest.js';
