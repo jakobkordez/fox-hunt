@@ -7,7 +7,8 @@
   but more spots steeper than 1.
 - **The shore of a pool that was let down far is angular.** Every stream and pool has room for its water now ("room for the water" in
   `src/world.js`). Where the hollows of two pools overlap the upper one may lie up to some 20 cm lower than before, its bank is steep, and
-  the ground's net (1.25 m) cuts its water off along straight edges (Sprint 158, at -66, -55). Pools that keep a cell's width
+  the ground's net (1.25 m) cuts its water off along straight edges (seen before the hills were
+  reshaped; not looked at since: Sprint 47, at 11, -161, and Sprint 111, at -157, 29, were let down by 20 cm). Pools that keep a cell's width
   between their hollows would not need it.
 - **Loading: what is left now that the last step is short.** The shaders are asked for before the ground is made and draw
   for the first time while it is made, so the last step waits for hardly any. What is left of a load is the game's own
