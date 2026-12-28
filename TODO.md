@@ -1,11 +1,10 @@
 # To do
 
-- **Ring systems that are left on maps.** The separate hills are crooked ridges with spurs and re-entrants now, not domes
-  (`limbs` in `src/world.js`). Counted on 300 courses a format (what counts is in `CLAUDE.md`): Sprint 114 before and 31
-  now, Classic 329 and 91. Left are mostly the topmost lines of hills, some 110 m across (56 in Classic), and round
-  broad heights between valleys (29 in Classic, 14 in Sprint); cutting re-entrants into those by one more winding noise
-  made more rings, not fewer. Sprint also has 9 round hollows,
-  and Foxoring went from 221 ring systems to 58. The new hills were looked at in the game on one Classic course only.
+- **Ring systems that are left on maps.** Counted on the seeds 1 to 300 (what counts is in `CLAUDE.md`): Sprint 16, Classic 35, Foxoring 24, where it was
+  31, 101 and 58. Left are mostly tops of separate hills some 110 m across, drawn in on one or two sides, and in Sprint
+  a few hollows and round tops with lines 2.5 m apart. On the game's own map they look like real knolls: nothing more need be done.
+  Tried, and no help: re-entrants by one more winding noise, more `sway`, `spurs`, `knolls`, `hillFolds` or `crests`; `CFG.nicks` at 0.3 leaves 25 in Classic,
+  but more spots steeper than 1.
 - **A few trails are still sharply bent.** The trails hang together, no trail is over 0.45 and no road over 0.3 on 600
   courses in Sprint and Classic and 300 in Foxoring (counted after the hills were reshaped). Four roads keep a bend whose
   inner edge is 0.50 to 0.55 (Sprint 546, Classic 493, Foxoring 70 and 120). Paths and small paths have such bends too;
@@ -31,9 +30,6 @@
   At `medium` and `low` the thinned shapes let more sun in than the pictures, taken with all leaves: birch and hazel
   are 11 to 17 brighter than their pictures facing the sun. The leafy, larch and birch poles differ between Sprint and
   Classic of one seed (the leafy pole is 15 off on Sprint).
-
-- **A ford's stepping stones** (up to seven) and the stones along the streams still have 80 triangles each
-  (`lump` in `src/gfx/crossings.js`); those at the drains have 31 at most (`cobble`).
 
 ## Left from the fixes by the rules
 

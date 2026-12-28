@@ -14,7 +14,7 @@ import { heardFrom } from './vhfPath.js';
 // do): each a crooked ridge with a second, lower top, and spurs to its sides with re-entrants between them; gullies are cut into it. Bigger hills stand beyond the map as a backdrop.
 const smooth = t => t * t * (3 - 2 * t), clamp01 = v => Math.max(0, Math.min(1, v));
 const VALLEYS = 385, RISE = 660, STEP = 9;   // metres: about how far apart the valleys are across the grain, how far it is there from the land's bottom to its top, and how high a hillside's steps
-export const hills = [];         // { x, z, r, h, long, turn, limbs, far }: a hill whose highest top is at x, z and h metres high; r metres is about how far its flanks run out, and how long its ridges are goes by r and `long`. `limbs` and `far`: see below
+export const hills = [];         // { x, z, r, h, long, turn, limbs, nicks, far }: a hill whose highest top is at x, z and h metres high; r metres is about how far its flanks run out, and how long its ridges are goes by r and `long`. `limbs`, `nicks` and `far`: see below
 export const gullies = [];       // { ax, az, bx, bz, w, depth }: a trench from a to b, w metres from its bed to its rim
 {
   const hill = (x, z, r, turn = rng() * Math.PI) => ({ x, z, r, h: r * (0.19 + rng() * 0.1), long: 1.1 + rng() * 0.25, turn });
@@ -56,6 +56,8 @@ function broadAt(x, z, bx, bz) {
 // to the foot, a ridge the other way, and spurs to the sides, no two alike. The main ridge sets out towards the highest land near by, so that a hill is
 // tied to it by a saddle where there is any. A limb is a straight piece from a to b: [ax, az, bx - ax, bz - az, 1 / its length squared, how high its crest is at a (1 is the
 // hill's top), how much higher at b, how wide it is at a, how much wider at b, `lean`: how much wider its flank is on the one side than on the other].
+// `nicks`: re-entrants that reach right up to a top, so that the level lines round it are drawn in and do not lie in one another like a target: { x, z: the top; cx, cz: the way
+// down; w: half its width; full: how far down it is as deep as it gets; deep: how deep, as a share of the height there }. Two at each top, in the widest gaps between its limbs.
 // `far`: beyond this there is nothing of the hill, squared.
 const tops = [];                 // a circle round each top, for what keeps off the hills
 {
@@ -78,6 +80,14 @@ const tops = [];                 // a circle round each top, for what keeps off 
     const arm = (from, a, high, long) => limb(from, at(from, a, long), high, 0, some(0.57, 0.71), 0.38);
     arm(top, way + hand * some(1.35, 1.9), some(0.7, 0.85), some(1.17, 1.53)); arm(top, way - hand * some(1.2, 2), some(0.65, 0.85), some(1.08, 1.44));
     arm(second, way + (own() < 0.5 ? -1 : 1) * some(1, 1.7), low * some(0.7, 0.85), some(0.8, 1.17));
+    const nicks = k.nicks = [], TURN = 2 * Math.PI;
+    for (const p of [top, second]) {
+      const ways = [];
+      for (const [ax, az, dx, dz] of limbs) if (Math.hypot(ax - p.x, az - p.z) < 1) ways.push(Math.atan2(dz, dx)); else if (Math.hypot(ax + dx - p.x, az + dz - p.z) < 1) ways.push(Math.atan2(-dz, -dx));
+      ways.sort((a, b) => a - b);
+      const gaps = ways.map((a, i) => ({ a, wide: (ways[i + 1] ?? ways[0] + TURN) - a })).sort((a, b) => b.wide - a.wide);
+      for (const g of gaps.slice(0, 2)) { const a = g.a + g.wide * some(0.4, 0.6); nicks.push({ x: p.x, z: p.z, cx: Math.cos(a), cz: Math.sin(a), w: r * some(0.255, 0.345), full: r * 0.25, deep: CFG.nicks * some(0.85, 1.15) }); }
+    }
     let far = 0;
     for (const [ax, az, dx, dz, , , , wa, wb, tilt] of limbs) far = Math.max(far, Math.max(Math.hypot(ax, az), Math.hypot(ax + dx, az + dz)) + Math.max(wa, wa + wb) * (1 + Math.abs(tilt)));
     k.fold = Math.min(1, r / 90);
@@ -99,12 +109,21 @@ function upHill(k, px, pz) {
     const t = q * q * (l[5] + l[6] * smooth(s));
     if (i < RIDGE) ridge = Math.max(ridge, t); else sum += t * t * t * t;
   }
-  return sum > 0 ? Math.sqrt(Math.sqrt(sum + ridge * ridge * ridge * ridge)) : ridge;
+  let up = sum > 0 ? Math.sqrt(Math.sqrt(sum + ridge * ridge * ridge * ridge)) : ridge;
+  if (up > 0) for (let i = 0; i < k.nicks.length; i++) {
+    const n = k.nicks[i], x = px - n.x, z = pz - n.z, s = x * n.cx + z * n.cz, o = (x * n.cz - z * n.cx) / n.w;
+    if (s > 0 && o * o < 1) up *= 1 - n.deep * (1 - o * o) * (1 - o * o) * smooth(Math.min(1, s / n.full));
+  }
+  return up;
 }
 // Is this point on a hill, on either of its tops? `margin` widens (or narrows) the hills.
 export const onHill = (p, margin = 1) => tops.some(k => Math.hypot(p.x - k.x, p.z - k.z) < k.r * margin);
 // The start lies about as high as the land there does, but neither on a valley's floor nor on a height.
 const upAtStart = Math.max(0.25, Math.min(0.75, broadAt(0, HALF - 100, 0, 0)));
+// Re-entrants up to the round tops of the broad heights, and ways out of round hollows (cutDraws(), below): { x, z, cx, cz: from where, and which way; w: half its width; full, len: metres to
+// where it is deepest and to its end; deep }. `drawsBy` has those that reach into each square of CELL metres.
+const draws = [], drawsBy = new Map(), CELL = 128;
+let lastCell = NaN, drawsHere = null;   // the square last asked about: mostly the next question is about the same one
 export function heightAt(x, z) {
   const bx = (bendX(x / 130 + 20, z / 130 + 60) - 0.5) * 56, bz = (bendZ(x / 130 + 25, z / 130 + 65) - 0.5) * 56;      // no valley's side is straight
   // Round the start, which has its place whatever the land is like, the ground is gentle: out to some 160 m, more one way and less another.
@@ -138,8 +157,46 @@ export function heightAt(x, z) {
     const t = Math.hypot(ox, oz) / (g.w * (0.85 + 0.3 * noise(x / 50 + g.ax, z / 50 + g.az)));
     if (t < 1) h -= g.depth * (1 - t * t) * (1 - t * t) * Math.sin(Math.PI * Math.min(1, 0.08 + f * 0.92));   // shallow where it begins and ends
   }
+  if (draws.length) {
+    const cell = Math.floor(x / CELL) * 1000 + Math.floor(z / CELL);
+    if (cell !== lastCell) { lastCell = cell; drawsHere = drawsBy.get(cell); }
+    if (drawsHere) for (let i = 0; i < drawsHere.length; i++) {
+      const c = drawsHere[i], dx = x - c.x, dz = z - c.z, s = dx * c.cx + dz * c.cz, o = (dx * c.cz - dz * c.cx) / c.w;
+      if (s > 0 && s < c.len && o * o < 1) h -= c.deep * home * (1 - o * o) * (1 - o * o) * smooth(Math.min(1, s / c.full)) * smooth(Math.min(1, (c.len - s) / (c.len - c.full)));
+    }
+  }
   return h;
 }
+// Where the land made so far has a round top or a hollow away from the hills: on a net of 25 m, a place with none higher (or lower) within 75 m, and all round it, 80 m away, a real fall (or rise).
+// A top gets two re-entrants where it falls the most, which draws the lines round it in at the waist; a hollow gets a way out over the lowest place of its rim.
+(function cutDraws() {
+  const STEP = 25, AWAY = 80, WAYS = 16, n = 2 * Math.floor(HALF / STEP) + 1, from = -(n - 1) / 2 * STEP, H = new Float32Array(n * n);
+  for (let i = 0; i < n * n; i++) H[i] = heightAt(from + i % n * STEP, from + Math.floor(i / n) * STEP);
+  const outmost = (ix, iz, sign) => {
+    for (let a = Math.max(0, iz - 3); a <= Math.min(n - 1, iz + 3); a++) for (let b = Math.max(0, ix - 3); b <= Math.min(n - 1, ix + 3); b++) if (H[a * n + b] * sign > H[iz * n + ix] * sign) return false;
+    return true;
+  };
+  const found = [];
+  for (let iz = 2; iz < n - 2; iz++) for (let ix = 2; ix < n - 2; ix++) for (const sign of [1, -1]) {
+    const x = from + ix * STEP, z = from + iz * STEP;
+    if (!outmost(ix, iz, sign) || onHill({ x, z })) continue;
+    const falls = Array.from({ length: WAYS }, (_, i) => sign * (H[iz * n + ix] - heightAt(x + Math.cos(i / WAYS * 6.2832) * AWAY, z + Math.sin(i / WAYS * 6.2832) * AWAY))), least = Math.min(...falls);
+    if (least < 1.5) continue;
+    const cut = (i, w, full, len, deep) => found.push({ x, z, cx: Math.cos(i / WAYS * 6.2832), cz: Math.sin(i / WAYS * 6.2832), w, full, len, deep });
+    if (sign < 0) { cut(falls.indexOf(least), 40, AWAY, 176, Math.min(6, CFG.outlets * least)); continue; }
+    const one = falls.indexOf(Math.max(...falls)); let two = -1;
+    for (let i = 0; i < WAYS; i++) if (Math.min((i - one + WAYS) % WAYS, (one - i + WAYS) % WAYS) >= 5 && (two < 0 || falls[i] > falls[two])) two = i;
+    for (const i of [one, two]) cut(i, 38, 55, 200, Math.min(4, CFG.draws * falls[i]));
+  }
+  for (const c of found) {
+    const ex = c.x + c.cx * c.len, ez = c.z + c.cz * c.len;
+    for (let a = Math.floor((Math.min(c.x, ex) - c.w) / CELL); a <= Math.floor((Math.max(c.x, ex) + c.w) / CELL); a++) for (let b = Math.floor((Math.min(c.z, ez) - c.w) / CELL); b <= Math.floor((Math.max(c.z, ez) + c.w) / CELL); b++) {
+      const k = a * 1000 + b; if (!drawsBy.has(k)) drawsBy.set(k, []);
+      drawsBy.get(k).push(c);
+    }
+  }
+  draws.push(...found);
+})();
 export const slopeAt = (x, z) =>
   Math.hypot(heightAt(x + 3, z) - heightAt(x - 3, z), heightAt(x, z + 3) - heightAt(x, z - 3)) / 6;
 // How much the ground falls from side to side of a circle: what a building has to stand on.
