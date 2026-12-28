@@ -9,7 +9,7 @@ import { stillPainting } from './gfx/textures.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock, pathsHere } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
-import { canvas, resize, render, renderStats, reportShaders, arrange, firstShaders, countReady, cardDone, drawReady, drawnOf, stage, life } from './scene.js';
+import { canvas, resize, render, renderStats, reportShaders, arrange, moveEyes, firstShaders, countReady, cardDone, drawReady, drawnOf, stage, life } from './scene.js';
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
@@ -401,6 +401,7 @@ function update(dt) {
   S.sense = S.senseDir !== 0;
   S.rxAngle += (S.senseDir * Math.PI / 2 - S.rxAngle) * Math.min(1, dt * 11);
   moveReceiver(dt);                                // the model in the picture, not the antenna
+  moveEyes(dt);
 
   // punch
   foxes.forEach((f, i) => {

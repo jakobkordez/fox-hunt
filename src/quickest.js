@@ -39,7 +39,7 @@ const slopeSpeed = g => g < -0.3 ? Math.max(0.6, 1.12 + (g + 0.3) * 2) : Math.ma
 const DT = 1 / 60;
 export function* runAlong(moveBody, line, { held = ['KeyW'], fresh = true, near = 1.5, corner = 2, until = 6000, each } = {}) {
   const swap = (() => {
-    const names = ['stamina', 'exhausted', 'test', 'stepDist', 'bobT', 'bobAmp', 'breath'];
+    const names = ['stamina', 'exhausted', 'test', 'stepDist', 'bobAmp', 'breath'];
     let other = { S: Object.fromEntries(names.map(n => [n, S[n]])), player: { ...player }, keys: held };
     if (fresh) { other.S.stamina = 1; other.S.exhausted = false; }
     other.S.test = false;                             // or it would run without tiring

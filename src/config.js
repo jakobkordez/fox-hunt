@@ -42,6 +42,9 @@ const storedNumber = (name, min, max, otherwise) => { const v = parseFloat(store
 // The 2 m receiver's second way to be heard, a tone that rises with the signal: off unless switched on once.
 export const keepPitch = on => keep('pitch', on ? 'on' : 'off');
 export const initialPitch = stored('pitch') === 'on';
+// The view bob: on, unless the system asks for less motion. Kept only once the player has chosen, and then the choice wins. (The tests in Node have no matchMedia.)
+export const keepBob = on => keep('bob', on ? 'on' : 'off');
+export const initialBob = stored('bob') === 'on' || stored('bob') !== 'off' && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // Which receiver you carry, which is a look only: ?rx=rod|loop.
 export const keepReceiver = rx => keep('receiver', rx);
@@ -234,7 +237,7 @@ export const CFG = {
 
 export const GAIT_SPEED  = [0, CFG.walkSpeed, CFG.runSpeed, CFG.sprintSpeed];   // stand, walk, run, sprint
 export const GAIT_EFFORT = [0, 0.25, 0.42, 1.0];
-export const GAIT_STRIDE = [1, 0.75, 1.15, 1.5];                                // metres per footstep
+export const GAIT_STRIDE = [1, 0.9, 1.35, 1.8];                                 // metres per footstep: on the flat some 130, 165 and 180 steps a minute
 
 // The rules have call signs for five. The other three are a guess that goes on in the same way: MO and the Morse digit.
 export const FOX_CODES  = ['MOE', 'MOI', 'MOS', 'MOH', 'MO5', 'MO6', 'MO7', 'MO8'];

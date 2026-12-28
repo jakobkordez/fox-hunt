@@ -2,7 +2,7 @@
 // to play, keys, map symbols, settings). The markup and its style are in index.html;
 // #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
 
-import { CFG, FORMATS, FOX_CODES, FOX_COLORS, COURSE_COLOR, LAST_KEY, MUTED, LESSON, RACES, isHome, seed, formatName, BANDS, bandName, bandFor, query, stored, keep, keepReceiver, keepPitch, keepTest } from './config.js';
+import { CFG, FORMATS, FOX_CODES, FOX_COLORS, COURSE_COLOR, LAST_KEY, MUTED, LESSON, RACES, isHome, seed, formatName, BANDS, bandName, bandFor, query, stored, keep, keepReceiver, keepPitch, keepBob, keepTest } from './config.js';
 import * as world from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
@@ -396,6 +396,7 @@ const showReceiver = choice('setReceiver', () => S.rx, setReceiver);
 keepReceiver(S.rx);
 export function setPitch(on) { S.pitch = on; keepPitch(on); showPitch(); if (S.state === 'running') showToast(on ? tr('Pitch tone on: the higher, the stronger') : tr('Pitch tone off'), true); }
 const showPitch = choice('setPitch', () => S.pitch ? 'on' : 'off', v => setPitch(v === 'on'));
+choice('setBob', () => S.bob ? 'on' : 'off', v => { S.bob = v === 'on'; keepBob(S.bob); });
 
 const showKeysSetting = choice('setKeys', () => keysAtStart() ? 'on' : 'off', v => setKeysAtStart(v === 'on'));
 
