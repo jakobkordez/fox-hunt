@@ -5,11 +5,6 @@
   a few hollows and round tops with lines 2.5 m apart. On the game's own map they look like real knolls: nothing more need be done.
   Tried, and no help: re-entrants by one more winding noise, more `sway`, `spurs`, `knolls`, `hillFolds` or `crests`; `CFG.nicks` at 0.3 leaves 25 in Classic,
   but more spots steeper than 1.
-- **A few trails are still sharply bent.** The trails hang together, no trail is over 0.45 and no road over 0.3 on 600
-  courses in Sprint and Classic and 300 in Foxoring (counted after the hills were reshaped). Four roads keep a bend whose
-  inner edge is 0.50 to 0.55 (Sprint 546, Classic 493, Foxoring 70 and 120). Paths and small paths have such bends too;
-  they were left, for they are too narrow for it to show much, but nobody has looked. Sixteen Classic and eight Foxoring
-  courses have a small path with a wall over 0.45 between the arms of a bend. None of the relaid roads was looked at.
 - **Water at the brim away from the joins.** Near a join every bank is at least 7 cm over the water now ("room for the water at
   a join" in `src/world.js`). Elsewhere, as the ground is drawn, one place in some 1,200 along the streams (2.1 m out from the middle)
   lies lower than the water, mostly by centimetres, and the rims of the marsh pools lie about level with their water. The same measuring
