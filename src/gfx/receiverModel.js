@@ -424,7 +424,7 @@ camera.add(holder);
 // as if it pointed elsewhere. All that turns it sideways is LAG.yaw, a degree and a half at the most
 // and gone a third of a second after you stop. The rest is a shift, a tilt, or a roll about the rod.
 const LAG = { yaw: 0.026, shift: 0.007, bank: 0.045, lift: 0.005 };       // radians, metres, radians, metres
-const HEAVE = 1.25;           // how much further it goes up and down with your breath when you have no stamina left: 1.25 is 2.25 times as far
+const HEAVE = 2;              // how much further it goes up and down with your breath when you have no stamina left: 2 is three times as far
 const STEP = { up: 0.0045, side: 0.0035, roll: 0.009, tip: 0.007 };       // each way, at a steady run (sprinting is half as much again)
 // Something carried on a spring: it is drawn to `target`, and `soft` over 1 comes in without swinging past.
 const spring = (stiff, soft) => ({ x: 0, v: 0, step(target, dt) {

@@ -12,11 +12,11 @@
 // warm, and the corners of the picture a touch darker.
 //
 // Tired: with little stamina left the edges get darker and all colours paler, and the edges swell and ease with
-// your breath. The middle never gets darker, for that is where you look for a fox.
+// your breath. The middle never gets darker, for that is where you look for a fox. At the lowest quality level the edges only.
 //
 // All of it is put on in one last draw over the whole picture, which also makes it solid again.
 // Costs a copy of the picture, that draw, and seven to ten quarter-size draws a frame. At the lowest
-// quality level none of this is done: the picture is only made solid.
+// quality level only the tired edges are done, by the draw that makes the picture solid, without a copy.
 //
 // With the reduced resolution the world stands in the canvas's lower left corner (`drawn` in stage.js), and the last draw
 // enlarges it to the whole canvas (`LARGER`), at every level.
@@ -29,7 +29,7 @@ import { S, tiredness } from '../state.js';
 
 const SCALE = 0.25, TAPS = 14, REACH = 0.62, STRENGTH = 0.26;
 // With no stamina left: how much darker the corners are, how much of that comes and goes with the breath, either way, and how much of the colour is gone.
-const EDGES = 0.33, PULSE = 0.18, PALE = 0.2;
+const EDGES = 0.55, PULSE = 0.3, PALE = 0.4;
 // How much glow, how much grading and how much of what tiredness does, from 0 (none). They can be changed while the game runs.
 export const FINISH = { glow: 0.6, grade: 1, tired: 1, get nooks() { return nooks.value; }, set nooks(v) { setNooks(v); } };      // `nooks`: see contact.js
 
@@ -102,12 +102,19 @@ const LARGER = /* glsl */`
     return clamp(sum, min(min(a, b), min(c, d)), max(max(a, b), max(c, d)));
   }`;
 
-// The finished picture: the world as drawn, the shafts and the glow added to it, then graded, and seen with tired eyes.
-// Both numbers of `tired` (the edges, the colours) are 0 for as long as you have stamina, and then the two lines with it leave every pixel as it is.
-const glow = { value: null }, glowAmount = { value: 0 }, grade = { value: 0 }, tired = { value: new THREE.Vector2() };
-const developed = (head, from, uniforms) => pass({ picture, light, strength, glow, glowAmount, grade, tired, ...uniforms }, /* glsl */`
-  ${head} uniform sampler2D light, glow; uniform float strength, glowAmount, grade; uniform vec2 tired; varying vec2 vUv;
+// Seen with tired eyes. Both numbers of `tired` (the edges, the colours) are 0 for as long as you have stamina, and then every pixel stays as it is.
+// The dark begins a little over a fifth of the width from the middle and takes in the sides, not the corners alone: the plates of the HUD lie over those.
+const tired = { value: new THREE.Vector2() };
+const TIRED = /* glsl */`
+  uniform vec2 tired; varying vec2 vUv;
   const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+  float darker() { vec2 off = (vUv - 0.5) * vec2(1.0, 0.86); return tired.x * smoothstep(0.05, 0.34, dot(off, off)); }
+  vec3 wearied(vec3 c) { return (c + (dot(c, LUMA) - c) * tired.y) * (1.0 - darker()); }`;
+
+// The finished picture: the world as drawn, the shafts and the glow added to it, then graded, and seen with tired eyes.
+const glow = { value: null }, glowAmount = { value: 0 }, grade = { value: 0 };
+const developed = (head, from, uniforms) => pass({ picture, light, strength, glow, glowAmount, grade, tired, ...uniforms }, /* glsl */`
+  ${head} uniform sampler2D light, glow; uniform float strength, glowAmount, grade; ${TIRED}
   void main() {
     vec3 c = ${from};
     c += vec3(1.0, 0.84, 0.6) * texture2D(light, vUv).r * strength;
@@ -119,20 +126,18 @@ const developed = (head, from, uniforms) => pass({ picture, light, strength, glo
     d *= mix(vec3(0.965, 1.0, 1.05), vec3(1.035, 1.0, 0.95), smoothstep(0.12, 0.8, lum));     // cool shade, warm light
     vec2 corner = (vUv - 0.5) * vec2(1.0, 0.86);
     d *= 1.0 - 0.2 * smoothstep(0.16, 0.5, dot(corner, corner));
-    c = mix(c, d, grade);
-    c += (dot(c, LUMA) - c) * tired.y;
-    c *= 1.0 - tired.x * smoothstep(0.12, 0.43, dot(corner, corner));
+    c = wearied(mix(c, d, grade));
     // a grain too fine to see, so that the sky's slow gradients do not show as bands
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
     gl_FragColor = vec4(c, 1.0);
   }`);
 const develop = developed('uniform sampler2D picture;', 'texture2D(picture, vUv).rgb'), developLarger = developed(LARGER, 'larger(vUv)', { texel });
-// The same for a level without glow and grading: the picture as it is, but larger.
-const enlarge = pass({ picture, texel }, `${LARGER} varying vec2 vUv; void main() { gl_FragColor = vec4(larger(vUv), 1.0); }`);
+// The same for a level without glow and grading: the picture as it is, but larger (and with the tired edges, as that level has them without this).
+const enlarge = pass({ picture, texel, tired }, `${LARGER} ${TIRED} void main() { gl_FragColor = vec4(larger(vUv) * (1.0 - darker()), 1.0); }`);
 
-// Nothing but the last part of that: leaves the colours alone and makes the picture solid.
-const seal = pass({}, 'void main() { gl_FragColor = vec4(1.0); }', { transparent: true, blending: THREE.CustomBlending,
-  blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor });
+// Nothing but the last part of that: makes the picture solid, and takes the tired edges off what is there. Without a copy of the picture it cannot make colours paler.
+const seal = pass({ tired }, `${TIRED} void main() { gl_FragColor = vec4(vec3(darker()), 1.0); }`, { transparent: true, blending: THREE.CustomBlending,
+  blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcColorFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor });
 
 let frame = null, a = null, b = null, c = null, d = null;
 const at = new THREE.Vector3(), ahead = new THREE.Vector3();
@@ -168,6 +173,8 @@ export function warmFinish() {
 // Call after the world has been drawn to the screen.
 export function finishFrame() {
   const { glow: glows, grade: grades, reduced } = quality.settings;
+  const low = tiredness() * FINISH.tired;
+  tired.value.set(EDGES * low * (1 - PULSE * Math.sin(S.breathPhase * 6.283)), PALE * low);        // lungs full: a little lighter
   if (!glows && !grades) {
     if (reduced) { fit(); renderer.copyFramebufferToTexture(frame); picture.value = frame; }
     finish(reduced ? enlarge : seal);
@@ -196,8 +203,6 @@ export function finishFrame() {
     }
   }
   glow.value = c.texture;
-  const low = tiredness() * FINISH.tired;
-  tired.value.set(EDGES * low * (1 - PULSE * Math.sin(S.breathPhase * 6.283)), PALE * low);        // lungs full: a little lighter
   finish(reduced ? developLarger : develop);
 }
 // The last draw, over the whole canvas.
