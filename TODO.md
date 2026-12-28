@@ -1,12 +1,13 @@
 # To do
 
-- **Ring systems that are left on maps.** The broad heights between valleys are drawn out along a grain now and carry a
-  crest (`grain`, `sway`, `crests` in `CFG`), and the start no longer stands on a pedestal. Counted on 300 courses a
-  format (three or more closed contours inside each other, each at least 0.8 round, the outer one 100 m across or more):
-  Sprint 101 before and 62 now, Classic 263 and 179. Most of what is left is on the separate hills (30 Sprint, 145
-  Classic), which were not changed, and bending them more (`hillFolds` 56) did not help; Sprint's broad heights barely
-  improved (30 to 25). The land also came out gentler than meant: Sprint's median slope 0.139 to 0.117, its 90th
-  percentile 0.32 to 0.28; steeper versions gave more steep trails.
+- **Ring systems that are left on maps.** The separate hills are crooked ridges with spurs and re-entrants now, not domes
+  (`limbs` in `src/world.js`). Counted on 300 courses a format (what counts is in `CLAUDE.md`): Sprint 114 before and 31
+  now, Classic 329 and 91. Left are mostly the topmost lines of hills, some 110 m across (56 in Classic), and round
+  broad heights between valleys (29 in Classic, 14 in Sprint); cutting re-entrants into those by one more winding noise
+  made more rings, not fewer. Sprint also has 9 round hollows. On the seeds 301 to 600 two courses have a trail over
+  0.45 (327 Sprint 0.49, 458 Classic 0.55), where `layAnew()` takes no line; neither is on a hill.
+  The new land also meets rare cases of the streams' code (3 of 600 Classic courses, none before): courses 82 and 223
+  have a stream that ends nowhere in its marsh, and on course 402 three points of a joining stream have no level (NaN).
 - **Some dead-end spurs start a few metres off the trail they should join.** Trails that do not all hang together
   show on 5 of 300 Sprint and 27 of 300 Classic courses (course 119 Classic: a gap of 4.5 m); probably `skirtHills()`,
   which also pushes a trail's first point off a hill. Since steep stretches are laid again (`layAnew()`, `hairpins()`)

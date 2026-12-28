@@ -28,7 +28,7 @@ See README.md for the file map.
   finds under it (drawn broken) and the map stays; on empty map it cancels. Delete or Backspace, in both modes, opens the map only to rub out (`rubOut()`; `S.placing` is then `{ rubs: true }`): left or right click. The big map as Tab opens it has no cursor, and says so in its upper margin while there are lines ("Del or Backspace: rub out a line"). To test: `mousemove` and `mousedown` events on `#map`. The chips beside the clock show in both modes, and only what has been found.
 - The metres between contours (`CONTOUR` in `src/map.js`) are one number for a course: 5 in Classic, Foxoring and the lesson, however steep the land (ISOM 2017-2, 2.10: the interval is 5 m), and in Sprint 2.5, or 5 where the course is
   steep (ISSprOM 2019-2, 3.2), that is where the lines would lie closer than `CLOSEST` symbol units over the steeper quarter of its land. When the land's forms change, count again how many
-  Sprint courses get 5 (one in nine; of the seeds 1 to 300, 35), and look at the steepest Classic maps: seeds 211, 189, 204 and 37 of 1 to 300, whose lines stay apart (on the larger land they get thinner where the big map is under 570 pixels wide: `fine` in `paintLand()`). Ticks stand only on the innermost line round a top (one) or a hollow (two to four).
+  Sprint courses get 5 (one in seven; of the seeds 1 to 300, 45), and look at the steepest Classic maps: seeds 211, 6, 189 and 25 of 1 to 300, whose lines stay apart (on the larger land they get thinner where the big map is under 570 pixels wide: `fine` in `paintLand()`). Ticks stand only on the innermost line round a top (one) or a hollow (two to four).
 - The route is `S.route`: x, z, t of one point after the other in whole tenths (metres, seconds), a point every 4 m (`record()` in `src/run.js`, called in `update()`),
   some 10 characters a point in `foxhunt:run` (30 kB for an hour). Only the result screen draws it (`drawRoute()` in `src/map.js`, bases `result` and `resultLarge`; `showRoute()` in `src/menu.js`, which also
   has Tab and the click for the big one). Points more than 12 m apart are not joined, so jumping the player leaves a gap; move it in small steps, with an `update()` each, for a line.
@@ -396,19 +396,22 @@ See README.md for the file map.
   (`foxhunt:anyway` in sessionStorage: remove it to be asked again). Only on that screen is Umami's script added without a picture.
 - A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`. Places on it (x, z, worked out from the
   world's data; they move when the terrain or the trails do):
-  - Sprint: meadow 130, 80 · forest (rich soil) -270, 90 · beech wood 280, 0 · pine wood 80, -280 · thicket -360, 60 · pools at a stream's end -62, 120 and -367, 265 ·
-    marshes those two, 283, -321 and 274, 131 · highest point 89 m at -190, 10 (in the wood) · open top -60, 180 · meadow under a high slope 50, 50 · lodge 59, -229.
-    No stream meets a trail there now, and no road crosses a steep slope: for drains, pipes and fords take Classic.
-  - Classic: meadow under a high slope -480, 730 · beech wood 560, 320 · pine wood -680, -400 · spruce wood 600, 640 · highest point 108 m at -230, 60 (in the wood, on a hill) ·
-    open slope high up -510, 470 · valley floor 570, 40 · a stream's end in a pool 529, -450 · road across a steep slope 398, -613 · small path across a very steep one -513, 132 ·
-    drains under a path -297, 617 and -396, -341 · pipe under a road -385, -322 · fords -306, 653 and 558, -478.
+  - Sprint: meadow 10, 230 · forest (rich soil) -370, -190 · beech wood 200, 340 · pine wood 40, -400 · thicket -130, -130 · pools at a stream's end -366, 267, 259, 226 and 370, -14 ·
+    marshes those three, 297, 74 and 56, -155 · highest point 98 m at -370, 90 (in a thicket) · open top -220, -20 · meadow under a high slope 70, 30 · lodge -211, -31 · hills -94, 34 and 157, 84 ·
+    drains under a path -128, 188 and 125, -25 · fords 106, -30 and 301, 2. For a pipe under a road take Classic.
+  - Classic: meadow under a high slope -370, 710 · beech wood 560, 360 · pine wood -600, -400 · spruce wood -80, -680 · highest point 108 m at -240, 70 (in the wood, on a hill) ·
+    open slope high up -530, 470 · valley floor 550, 40 · a stream's end in a pool -480, -547 · roads across steep slopes 398, -618 and, very steep, -520, 126 ·
+    drains under a path -501, -503 and -632, 484 · pipe under a road 388, -635 · fords -562, -333 and 399, -652.
 - The land's forms are added up in `heightAt()` (`src/world.js`), and how high each is, is a number in `CFG`: `landRise` (the whole map),
   `valleyDepth` (valleys some 400 m apart, along where a slow noise passes its middle, and the broad heights between them), `spurs` and `knolls` (100 m and 50 m across: spurs, re-entrants,
   knolls, saddles), `terraces` (steps on some hillsides, 0 to 1). The two smaller sizes fade out on valley floors, in quiet patches and
-  round the start (`forms`, `home`), and lose a quarter on the hills. Slopes are 0.12 in the middle, 0.29 at the 90th percentile and at most about 1; turn a number up and look at trails, buildings and the race's time again.
-- The separate hills (`hills`, 2 on Sprint and 6 on Classic, and 7 beyond the map) are each a ridge with a long flank and a short one and a second, lower top; the numbers of each come from a
-  source of their own (`gentle`, `off`, `aside`, `low`, `small`). `CFG.hillFolds` bends their lines by a slow noise: over some 55 m they fold and get cliffs. `onHill` and the trails go by a circle
-  round each top (`tops`), not by the real outline. Broad high land that is no hill is the land between valleys (next).
+  round the start (`forms`, `home`), and lose a quarter on the hills. Slopes are 0.12 in the middle, 0.30 (Sprint) and 0.31 (Classic) at the 90th percentile and at most about 1, over it in spots on one Sprint course in twelve and one Classic course in three; turn a number up and look at trails, buildings and the race's time again.
+- The separate hills (`hills`, 2 on Sprint and 6 on Classic, and 7 beyond the map) are each made of eight `limbs` (straight pieces of ridge, `upHill()`), not of a dome: a crooked main ridge (the first `RIDGE`: a shoulder, the top,
+  a saddle, a second, lower top, and both ends running out to the foot) and three spurs, with the re-entrants left open between them, so that few level lines close round a hill. The main ridge sets out towards the highest land near by. The numbers of each come from a
+  source of their own (`some()`). Wider limbs (`wide`) close to rings again; higher or narrower ones are steeper. Only the spurs are rounded into the ridge: rounding all of them together raised a cone, and so a target, at each corner. `CFG.hillFolds` bends their lines by a slow
+  noise, less on small hills (`fold`): over some 55 m they fold and get cliffs. `onHill` and the trails go by a circle round each of the two tops (`tops`), not by the real outline: spurs and the ends of the ridge reach beyond it, and trails may cross them there.
+- "Ring systems" are three or more closed contours in one another, each at least 0.8 round (4 pi area / length²), the outer one 100 m across or more. On the seeds 1 to 300 there are 31 in Sprint (5 on separate hills, 14 on broad heights) and 91 in Classic (56, 29);
+  before the hills had limbs it was 114 and 329. (An older count, stricter in a way that was not written down, gave 62 and 179 for those.) The net of the `spur` noise is turned with the grain, as the valleys' is: askew to it, broad heights came out round half as often again. `crests` at 0.4 instead of 0.3 took a third of those away.
 - The broad heights are shaped in `broadAt()`: `grain` draws them (and `landRise`) out along a direction each course has of its own, `sway` bends their outlines and the valleys, and `crests` lets them fall off from a winding crest.
   The slow noises also begin somewhere else on each course: a noise is highest and lowest on the corners of its square net, and is round there. Drawing the heights out by making them narrower steepens the trails:
   that took the Classic courses with a trail over 0.45 from 31 to 79 of 300. So `grain` only makes them longer (`VALLEYS` is the distance across it).
@@ -421,7 +424,7 @@ See README.md for the file map.
 - Where that line still comes out steeper over 10 m than `GRADE.most` (0.27 on a road, 0.4 on a path, 0.42 on a small path; the baseAt ground), `layAnew()` lays the stretch again, 130 m to either side of it:
   `hairpins()` looks among all ways over a 7 m net and knows its heading, so it can go aslant, turn back on itself or go round the back of a hill, which `easeClimb()`, always going on towards its end, cannot.
   A sharp turn costs more the steeper the ground, and a line whose arms make a wall between them (`pinch()`, over `GRADE.wall`) or that meets itself is not taken: the old one then stays, steep as it is.
-  It draws nothing from `rng`, but a trail it moves moves the spurs that start there and what is planted beside it. On 300 courses a format no trail is over 0.45 (39 courses had one before) and the steepest road is 0.41.
+  It draws nothing from `rng`, but a trail it moves moves the spurs that start there and what is planted beside it. On the seeds 1 to 300 no trail is over 0.45 and no road over 0.32; on 301 to 600 one Sprint and one Classic course have a trail over it (0.49 and 0.55), where the line laid anew was not taken.
 
 ## Conventions
 

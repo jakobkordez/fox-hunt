@@ -33,7 +33,7 @@ for (let iz = 0, off = Math.round((EXT - HALF) / GRID) - 1; iz < HN; iz++) heigh
 // whatever the land is like, and that is what every map has here but Sprint's. Sprint's follow the one for sprint maps (ISSprOM 2019-2, 3.2):
 // 2.5 m, and 5 m where the land is steep. What decides is how close the lines would lie on the big map: where they are under CLOSEST symbol
 // units apart (13.5 are 8.6 pixels in a window of 1366 x 768) on more than a quarter of the land. A quarter, because one steep hillside may be dense, as long as the rest is open.
-// Of the seeds 1 to 300, 35 Sprint courses get 5 m.
+// Of the seeds 1 to 300, 45 Sprint courses get 5 m.
 const CLOSEST = 13.5;
 const CONTOUR = (() => {
   if (formatName !== 'sprint') return 5;
