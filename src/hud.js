@@ -143,7 +143,7 @@ export function updateHud(rx) {
   if (VHF) text('senseTag', tr('Pitch tone'));
   if (S.sense) text('senseTag', S.senseDir === 1 ? tr('Sense · loud if ahead') : tr('Sense · loud if behind'));
   style('stamina', 'transform', `scaleX(${Math.round(S.stamina * 200) / 200})`);
-  style('stamina', 'background', S.exhausted ? '#e0573d' : '#7fd67f');
+  style('stamina', 'background', S.exhausted ? '#e0573d' : S.stamina < CFG.lowStamina ? '#f0a92e' : '#7fd67f');
   if (S.mode !== 'arcade') return;                   // the rest is Arcade's, and hidden in Simulation
 
   const on = activeFox();

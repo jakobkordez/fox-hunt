@@ -43,6 +43,9 @@ function pushOutBox(b) {
   player.x = b.x + lx * b.cos + lz * b.sin; player.z = b.z - lx * b.sin + lz * b.cos;
 }
 
+// After the finish nobody moves on: you stand there and get your strength back, or the picture behind the result would stay as pale as you came in.
+export const rest = dt => { S.stamina = clamp01(S.stamina + BREAK_EVEN * CFG.staminaRecover * dt); };
+
 // `hold` has the last word on where the step ends: in a race the tapes of the corridors (corridors.js).
 export function moveBody(dt, hold) {
   const [fx, fz] = forward();

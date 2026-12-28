@@ -17,7 +17,7 @@ import { asking, askInRace, askOnMenu, answerKey, dropQuestion } from './ask.js'
 import * as menu from './menu.js';
 import { showScreen, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, wantedQuery, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
-import { moveBody, surfaceAt } from './body.js';
+import { moveBody, rest, surfaceAt } from './body.js';
 import { holdBody, past, crossesForward, crossesBack } from './corridors.js';
 import * as run from './run.js';
 import { teach, stepNumber, wantsBeacon } from './lesson.js';
@@ -435,7 +435,7 @@ let last = performance.now(), frameCount = 0, onScreen = false;                /
 function frame(now) {
   requestAnimationFrame(frame);
   const gap = now - last, dt = Math.min(0.05, gap / 1000); last = now;
-  if (S.state === 'running') { quality.feed(gap); update(dt); }
+  if (S.state === 'running') { quality.feed(gap); update(dt); } else if (S.state === 'finished') rest(dt);
   if (frameCount && !onScreen && S.state !== 'running') return;       // the card is still at the first picture: another one now would only hold up the page
   const drawn = frameCount ? 0 : performance.now();
   if (onScreen) drawReady(1);
