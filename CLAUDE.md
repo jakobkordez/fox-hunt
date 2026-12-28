@@ -261,8 +261,12 @@ See README.md for the file map.
   While a menu is up the HUD is hidden, all but its messages; one that is only about the running race
   (`showToast(text, true)`) goes too. `ardf.begin(mode)` starts or resumes a race
   without clicking (on the result screen it loads a new course instead); by hand it is `[data-start]`, `[data-new]`, `[data-again]`. On the start screen
-  `[data-start]` first looks at the course field (`takeCourse()`): with another course typed there it opens that
-  one's start screen, with nonsense it says so, and neither starts a race. `begin()` does not look at the field.
+  `[data-start]` first looks at what is asked for (`takeCourse()`): another course opens that
+  one's start screen, with nonsense in the field it says so, and neither starts a race. `begin()` does not look, and drops the choice.
+- A click on a format or a band loads nothing: it only sets `pick` (`src/menu.js`), and `sayChoice()` puts all on the start screen and in the panes that goes by it right, from `FORMATS` alone, with no world
+  (the classes on `body` behind `.only2`, `.onlyFoxoring` … too: so on the start screen they follow the choice, not the page). `wanted()` is the course asked for (field, format, band), `isLoaded()` whether it is this page's. While it is not, the big button says "Load Sprint course, 80 m",
+  the line under the field that the course is made when it is loaded, the Map button is off and Tab opens no map. One press loads it, once; New course, the first lesson and another language take the choice along (`wantedQuery()`). Whatever new the start screen shows of a format belongs in
+  `sayChoice()`, and what it says of the loaded course must go while another is chosen. A line that shows in one format only must take no row of its own, or the buttons jump. To see where a button leads without loading: `navigation.addEventListener('navigate', e => e.preventDefault())`.
 - Leaving the page pauses a running race: on `blur` of the window, and when the tab turns hidden. Only the
   event counts, not how the page is when it loads, so a pane that is hidden or unfocused all along runs on. A pane
   that had the focus (a `computer` click gives it) or was on screen can lose it half-way: then

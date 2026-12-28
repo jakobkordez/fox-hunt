@@ -23,11 +23,14 @@ export const num = value => number(value, language);              // 2.5 is 2,5 
 // an English one has Y), it goes by what is printed on it.
 export const codeOf = e => language.keys?.[e.key?.toLowerCase()] ?? e.code;
 
+// Where the page loads itself again: menu.js knows of a course that has been chosen and not loaded yet.
+export const reload = { address: () => location.href };
 function choose(to) {
   if (to === lang) return;
   try { localStorage.setItem('foxhunt:lang', to); } catch { /* storage off: then only the address can say it */ }
-  const url = new URL(location.href);
-  if (url.searchParams.has('lang')) { url.searchParams.set('lang', to); history.replaceState(null, '', url); }
+  const url = new URL(reload.address(), location.href);
+  if (url.searchParams.has('lang')) url.searchParams.set('lang', to);
+  if (url.href !== location.href) history.replaceState(null, '', url);
   location.reload();                                               // a run in progress is saved as the page goes, and comes back paused
 }
 
