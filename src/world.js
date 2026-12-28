@@ -1542,7 +1542,7 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
   // The land beside a stream can lie lower than the two banks its bed was cut by, and a little lower again as it is drawn, between the points of its
   // net; where two streams meet, the water of the lower one stands in the end of the other, and a pool below them in both, higher than their own banks
   // would have it; and the land round a pool was only asked at twelve places. So the banks are measured here as they are drawn, along every stream and round
-  // every pool, and where one is not `brim` above the water, all the water that stands there is let down: the bed of the stream it is held up by is cut
+  // every pool, and where one is not BRIM above the water, all the water that stands there is let down: the bed of the stream it is held up by is cut
   // deeper from that point on, or its pool lies lower. A channel or a pool gets no wider by it, so nothing that stands beside one is touched.
   const BRIM = 0.08, POOL_BRIM = 0.06, BESIDE = [CHANNEL.flat + CHANNEL.bank, 2.5, 3], SAG = [0.36, 0.2, 0.07];       // metres: how high the ground stands at least over the water of a stream and of a pool, and how far out from the stream's middle that is asked
   const letDown = (pts, i, to) => {                // the water of a stream at its point i is to be no higher than `to`, so none that it runs into may be either
