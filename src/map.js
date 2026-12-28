@@ -8,7 +8,7 @@
 // of symbols are in units, `u` pixels each: a 1024th of the big map's width, so a line keeps its
 // weight whatever the size of the map, and about twice that on the small map in the corner.
 
-import { CFG, HALF, LAST_KEY, COURSE_COLOR, FOX_COLORS, PENCIL, VHF, lap } from './config.js';
+import { CFG, HALF, LAST_KEY, COURSE_COLOR, FOX_COLORS, PENCIL, VHF, formatName, lap } from './config.js';
 import {
   GH, GN1, GRID, EXT, vegClass, marshAt, fernNoise, trails, TRAIL_TYPES, streams, fenceLines, boulders, cabins, outbuildings, stands, logStacks, BUILDINGS, foxes, start, finish, beacon, corridors, crossings, pools, circles,
 } from './world.js';
@@ -29,22 +29,21 @@ const BLACK = '#111', BLUE = '#1f7fd6', BROWN = '#b4632a', PAPER = '#fbf9f0', OP
 const HN = CFG.worldSize / GRID + 3, heights = new Float32Array(HN * HN);
 for (let iz = 0, off = Math.round((EXT - HALF) / GRID) - 1; iz < HN; iz++) heights.set(GH.subarray((iz + off) * GN1 + off, (iz + off) * GN1 + off + HN), iz * HN);
 
-// Metres between contours, one interval for the whole map: 2.5 (5 on the larger land, whose map is
-// half the scale), or twice that where the course is steep. What decides is how close the lines would
-// lie on the big map: where they are under CLOSEST symbol units apart on more than a quarter of the
-// land (13.5 are 8.6 pixels in a window of 1366 x 768; a contour is 1.6 wide, every fifth 3) the brown
-// takes over. A quarter, because one steep hillside may be dense, as long as the rest is open.
-// The larger land has to be steeper still: 10 m lose its small knolls, which 5 m do not.
-// Of the seeds 1 to 300, 35 Sprint courses get 5 m and 4 Classic ones 10 m.
-const CLOSEST = BIG_LAND ? 12.5 : 13.5;
+// Metres between contours, one interval for the whole map. The orienteering maps' specification (IARU 23.1; ISOM 2017-2, 2.10) has 5 m,
+// whatever the land is like, and that is what every map has here but Sprint's. Sprint's follow the one for sprint maps (ISSprOM 2019-2, 3.2):
+// 2.5 m, and 5 m where the land is steep. What decides is how close the lines would lie on the big map: where they are under CLOSEST symbol
+// units apart (13.5 are 8.6 pixels in a window of 1366 x 768) on more than a quarter of the land. A quarter, because one steep hillside may be dense, as long as the rest is open.
+// Of the seeds 1 to 300, 35 Sprint courses get 5 m.
+const CLOSEST = 13.5;
 const CONTOUR = (() => {
-  const usual = BIG_LAND ? 5 : 2.5, limit = usual / (CLOSEST * CFG.worldSize / 1024), to = HN - 2;     // the slope on which the lines lie just that close
+  if (formatName !== 'sprint') return 5;
+  const limit = 2.5 / (CLOSEST * CFG.worldSize / 1024), to = HN - 2;     // the slope on which the lines lie just that close
   let steep = 0;
   for (let iz = 1; iz < to; iz++) for (let i = iz * HN + 1, end = iz * HN + to; i < end; i++) {
     const a = heights[i], b = heights[i + 1], c = heights[i + HN], d = heights[i + HN + 1], x = (b - a + d - c) / 2 / GRID, z = (c - a + d - b) / 2 / GRID;
     if (x * x + z * z > limit * limit) steep++;
   }
-  return steep > (to - 1) ** 2 / 4 ? usual * 2 : usual;
+  return steep > (to - 1) ** 2 / 4 ? 5 : 2.5;
 })();
 
 export const mapIsLarge = () => mapEl.classList.contains('large');
@@ -209,9 +208,12 @@ function paintLand(c, v, f) {
   if (f.thicket) { c.fillStyle = THICKET; c.fill(f.thicket); }
   if (f.ferns) hatched(f.ferns, FERN, 2, 8, true);
   if (f.marsh) hatched(f.marsh, BLUE, 1.9, 6.5, false);
+  // A symbol does not get smaller below a certain size of the map (layout()), but the space between contours does: on the larger land they then get
+  // thinner with it, or a steep hillside would be one brown patch.
+  const fine = small || !BIG_LAND || !v.W ? 1 : Math.min(1, (v.W - 2 * v.m) / (1024 * v.u));
   for (const { level, index, path, ticks } of f.contours ?? []) {
     if (small && level % 2) continue;
-    stroke(BROWN, index && !small ? 3 : 1.6);
+    stroke(BROWN, (index && !small ? 3 : 1.6) * fine);
     c.stroke(path);
     if (small) continue;
     c.lineWidth = 1.8 * q; c.beginPath();
@@ -281,16 +283,25 @@ function paintLand(c, v, f) {
   stroke(BLACK, 2.8);
   for (const { x, z } of f.stands ?? []) { const r = 6.5 * q; c.beginPath(); c.moveTo(x - r, z - r); c.lineTo(x + r, z - r); c.moveTo(x, z - r); c.lineTo(x, z + r); c.stroke(); }        // hunting stand: a T
   for (const { x, z } of f.logStacks ?? []) { const r = 4.6 * q; c.beginPath(); c.moveTo(x - r, z - r); c.lineTo(x + r, z + r); c.moveTo(x + r, z - r); c.lineTo(x - r, z + r); c.stroke(); }     // log stack: a cross
-  // The course is printed over the map in see-through ink: start triangle, the tapes on both sides
-  // of the two corridors, the beacon and the finish double circle.
+  // The course is printed over the map (IARU 23.3): the start's triangle, the finish corridor as one dashed line, the beacon's circle and
+  // the finish's two. The start corridor has no symbol in 23.3; it is a taped way that has to be followed too, which is what the orienteering
+  // maps' "marked route" means (705 in 23.3, 707 in ISOM 2017-2), so it has the same line. That goes over the trail it follows, as ISOM prints it, a
+  // little wider than the trail is drawn, which shows in the gaps; the other marks are see-through. It runs from mark to mark, in two dashes at least. Where the finish's outer circle leaves no
+  // room for them (on the larger land) it goes on to the inner one, and on that land's small map, where the marks touch, there is no line.
+  const near = (p, m, r) => m && Math.hypot(p.x - m.x, p.z - m.z) < r * q;
+  const inStart = p => f.start && Math.max(p.z - f.start.z, Math.abs(p.x - f.start.x) * 0.866 - (p.z - f.start.z) / 2) < 12.5 * q;       // in the triangle, or close to it
+  for (const { pts } of f.corridors ?? []) {
+    let free, length;
+    for (const ring of [19, 12]) {
+      free = pts.filter(p => !inStart(p) && !near(p, f.beacon, 14) && !near(p, f.finish, ring)); length = 0;
+      for (let i = 1; i < free.length; i++) length += Math.hypot(free[i].x - free[i - 1].x, free[i].z - free[i - 1].z);
+      if (length > 14 * q) break;
+    }
+    if (length < 6 * q) continue;
+    const gap = Math.min(5.5 * q, length / 4), n = Math.max(2, Math.round((length + gap) / (11 * q + gap)));
+    stroke(COURSE_COLOR, 4.8); c.setLineDash([(length + gap) / n - gap, gap]); line(free); c.setLineDash([]);
+  }
   c.globalCompositeOperation = 'darken';
-  stroke(COURSE_COLOR, 2.4);
-  const marks = [[f.start, 19], [f.beacon, 12], [f.finish, 17]].filter(([p]) => p);      // the tapes end where these begin
-  const inMark = p => marks.some(([m, r]) => Math.hypot(p.x - m.x, p.z - m.z) < r * q);
-  for (const { pts } of f.corridors ?? []) for (const side of [-6 * q, 6 * q]) line(pts.map((p, i) => {
-    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], w = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-    return inMark(p) ? null : { x: p.x - (b.z - a.z) / w * side, z: p.z + (b.x - a.x) / w * side };
-  }).filter(p => p));
   courseMarks(c, v, f);
   c.globalCompositeOperation = 'source-over';
   if (f.beacon) beaconMark(c, v, f);
@@ -347,12 +358,13 @@ function paintMargin(c, v) {
 // drawn, just after the first frame is on the screen, and again when the window or the page's zoom has given them another size or margin.
 const TOO_SMALL = { boulders: [], stands: [], logStacks: [], fences: [] };       // on the small map of the larger land these are specks that hide the paths
 const bases = {};
+const theLand = () => land ??= { ...survey(), north: true };
 function baseFor(v) {
   const { name } = v;
   if (bases[name]?.painted === v.size) return bases[name];
-  const first = !land, base = bases[name] = document.createElement('canvas');      // a new one each time: the browser warns when one canvas is read (below) twice
+  const first = !('small' in bases || 'large' in bases), base = bases[name] = document.createElement('canvas');      // a new one each time: the browser warns when one canvas is read (below) twice
   base.addEventListener('contextrestored', repaint);
-  land ??= { ...survey(), north: true };
+  theLand();
   base.width = base.height = v.W;
   const c = base.getContext('2d');
   paintLand(c, v, v.small && BIG_LAND ? { ...land, ...TOO_SMALL } : land);
@@ -573,6 +585,20 @@ export function drawMap() {
   if (S.test && VHF) drawPaths(mctx, v, pathsHere(), onAir(), S.channel === 'beacon' ? COURSE_COLOR : onAir().color);
   if (arcade) drawYou(mctx, v, player);
   mctx.restore();
+}
+
+// ───────────────────────── Before the start ─────────────────────────
+// The map as it is handed out in the pre-start area (IARU 26.5, S5.2): the course's map and nothing else, the same in both modes. The canvas
+// keeps what was painted on it, so it needs no base; it is painted when it is first asked for (some 0.1 s), so that the start screen does not wait for it.
+export function drawHandout(el) {
+  const v = layout(el, 'handout'), c = el.getContext('2d'), hint = tr('Click, Tab or Esc closes the map');
+  if (el.painted === v.size) return;
+  el.width = el.height = v.W;
+  paintLand(c, v, theLand());
+  paintMargin(c, v);
+  c.fillStyle = '#222'; c.font = `600 ${v.m * 0.62}px system-ui, sans-serif`; c.textAlign = 'right';
+  c.fillText(hint, v.W - v.m, v.m / 2);
+  el.painted = v.size;
 }
 
 // ───────────────────────── After the finish ─────────────────────────

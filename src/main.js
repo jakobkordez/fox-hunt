@@ -107,7 +107,7 @@ addEventListener('keydown', e => {
     case 'KeyZ': if (running) bearings.pop(); break;
     case 'Delete': case 'Backspace': rubOut(); break;      // a small keyboard may have only one of them
     case 'Tab':                                    // open and close the big map
-      if (!running) { if (routeKey()) e.preventDefault(); break; }
+      if (!running) { if (routeKey(e.shiftKey)) e.preventDefault(); break; }
       if (S.placing) endPlacing(true); else setMapLarge(!mapIsLarge());
       break;
     case 'KeyH': if (running) toggleKeys(); break;
