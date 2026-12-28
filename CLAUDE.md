@@ -207,6 +207,9 @@ See README.md for the file map.
   of the eye and has it gone by 0.5 m, in pieces a few pixels wide at any distance (`part: true` for tree
   leaves, sparing bark; `part: 'all'`, from 0.95 m to 0.45 m, for the thicket brush).
   Grass and other tufts follow the slope at their foot (up to a slope of 1.2), the brush only up to `BRUSH_SLOPE`: on steeper ground a bush stands deeper instead.
+- A fox may stand in a thicket, whose brush is taller than its flag (`src/gfx/brush.js`): none grows within 3 m (`BARE`), and it is kept below the line of sight up to 10 m and as tall as ever from 14 m on (5 and 8 m in Foxoring, where the ear has to find the place).
+  Only the look changes: it is a thicket to your feet all the same. Brush is drawn within some 45 m only, so a flag further off would show through a thicket and be covered as you came closer: `updateMarks()` in `src/gfx/props.js` does not draw it (nor the case and the signs; the antenna stays)
+  while `behindBrush()` finds 4 m of undrawn brush in the line from your eyes. Ask `brushHeight()` for how tall brush is. To test: seed 728571600, Classic, fox 2 at 270, -593.
 - Each tile of the tree atlas (`src/gfx/textures.js`) but birch bark draws from a random source of
   its own. The `skip()` calls stand for what the old tiles drew from the common one: leave them, or
   every texture painted after the atlas changes.

@@ -7,6 +7,7 @@ import { scene, camera, SKY_GLSL, skyUniforms, warmFor, drawReady } from './stag
 import { dress, MEADOW, meadowAt, meadowTint, tawnyAt, canopyMap, GUST } from './shading.js';
 import { breathe } from '../breathe.js';
 import { follow } from './quality.js';
+import { brushHeight } from './brush.js';
 import { groundNormal, turfDetail, forestSoil, waterNormal, trailSurface, trailBumps, foamMap, pebbleMap } from './textures.js';
 
 // The ground takes a second to make. In between, the card is given the shaders that have become ready, to draw with for the first time (drawReady() in stage.js), which costs it as long.
@@ -377,7 +378,7 @@ const skyline = (() => {
   const N = 512, CELL = 2 * EXT / N, tops = new Float32Array(N * N), wood = new Float32Array(N * N), at = i => (i + 0.5) * CELL - EXT;
   for (let z = 0, i = 0; z < N; z++) for (let x = 0; x < N; x++, i++) tops[i] = groundAt(at(x), at(z));
   const ground = tops.slice();
-  // The brush of a thicket near the water: about as tall as brushAt() in plants.js makes it
+  // The brush of a thicket near the water
   const near = new Uint8Array(N * N), mark = (p, r) => {
     const x1 = Math.min(N - 1, Math.floor((p.x + r + EXT) / CELL)), z1 = Math.min(N - 1, Math.floor((p.z + r + EXT) / CELL)), x0 = Math.max(0, Math.floor((p.x - r + EXT) / CELL));
     for (let z = Math.max(0, Math.floor((p.z - r + EXT) / CELL)); z <= z1; z++) near.fill(1, z * N + x0, z * N + x1 + 1);
@@ -385,7 +386,7 @@ const skyline = (() => {
   for (const p of pools) mark(p, 24);
   for (const pts of streams) for (let i = 0; i < pts.length; i += 6) mark(pts[i], 12);
   for (let z = 0, i = 0; z < N; z++) for (let x = 0; x < N; x++, i++) if (near[i] && vegClass(at(x), at(z)) === 2 && !(streamDist(at(x), at(z)) < 2.2) && !poolAt(at(x), at(z))) {
-    tops[i] += 0.85 + 2.1 * THREE.MathUtils.smoothstep(noise(at(x) / 4.5 + 210, at(z) / 4.5 + 270), 0.3, 0.72); wood[i] = 1;
+    tops[i] += brushHeight(at(x), at(z)) - 0.1; wood[i] = 1;
   }
   for (const t of trees) {
     const r = Math.max(CELL / 2, (t.cls === 2 ? 4.4 : t.pole ? 1.3 : 3.3) * t.k), high = 10.5 * t.k * (0.88 + t.sat * 0.28);
