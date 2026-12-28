@@ -30,7 +30,8 @@ const swell = (() => {                           // how far out its face is, by 
   };
 })();
 const FLAT = 0.62;
-const lump = (() => {
+// In full, 80 faces: the stepping stones of a ford, which you stand on and see from right above.
+const full = (() => {
   const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = swell(x, y, z);
@@ -43,19 +44,17 @@ const lump = (() => {
   for (let i = 0; i < p.count; i++) { sum.copy(corner.get(at(i))).normalize().multiplyScalar(2.2).add(own.fromBufferAttribute(n, i)).normalize(); n.setXYZ(i, sum.x, sum.y, sum.z); }
   return g;
 })();
-
-// The same stone in 31 faces instead of 80, and without its underside, for those that lie bedded in the earth of a drain's mouth. Its light
-// is that of the full one's face (`normal`), so it looks as round.
-const cobble = (() => {
-  const RINGS = [[0.8, 5], [0.12, 8], [-0.75, 8]], pos = [], nor = [], v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), own = new THREE.Vector3(), way = new THREE.Vector3();
-  const face = to => { const k = swell(to.x, to.y, to.z); return new THREE.Vector3(to.x * k, to.y * k * FLAT, to.z * k); };
+// Built of few faces: a top, and rings of corners round it from the top down, each corner a [turn, up]: how far round it is (0 to 1) and how
+// high (radians). `grow` makes up for what flat faces cut off a round stone. There is no underside. Its light is that of the swelling itself (`normal`), so it looks as round as one of many faces.
+const stoneOf = (rings, grow = 1) => {
+  const pos = [], nor = [], v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), own = new THREE.Vector3(), way = new THREE.Vector3();
+  const face = to => { const k = swell(to.x, to.y, to.z) * grow; return new THREE.Vector3(to.x * k, to.y * k * FLAT, to.z * k); };
   const normal = to => {                         // from its face a little to all sides, which rounds off the edges of what is worn flat
     a.set(-to.z, 0, to.x); if (a.lengthSq() < 0.01) a.set(1, 0, 0);
     b.crossVectors(a.normalize(), to).normalize();
     const at = (u, w) => face(v.copy(to).addScaledVector(a, u).addScaledVector(b, w).normalize()), du = at(0.3, 0).sub(at(-0.3, 0)), dw = at(0, 0.3).sub(at(0, -0.3)), n = du.cross(dw).normalize();
     return n.dot(to) < 0 ? n.negate() : n;
   };
-  const rings = RINGS.map(([up, n], j) => [...Array(n)].map((_, i) => { const t = (i + j * 0.5) / n * 6.283185; return new THREE.Vector3(Math.cos(t) * Math.cos(up), Math.sin(up), Math.sin(t) * Math.cos(up)); }));
   const tri = (...to) => {
     const [p, q, r] = to.map(face);
     own.crossVectors(q.clone().sub(p), r.clone().sub(p)).normalize();
@@ -63,21 +62,32 @@ const cobble = (() => {
     for (const d of to) { pos.push(...face(d)); nor.push(...normal(d).multiplyScalar(2.2).add(own).normalize()); }
   };
   const top = new THREE.Vector3(0.05, 1, 0.03).normalize();
-  rings[0].forEach((d, i) => tri(top, d, rings[0][(i + 1) % 5]));
+  const corners = rings.map(ring => ring.map(([turn, up]) => { const t = turn * 6.283185; return new THREE.Vector3(Math.cos(t) * Math.cos(up), Math.sin(up), Math.sin(t) * Math.cos(up)); }));
+  corners[0].forEach((d, i) => tri(top, d, corners[0][(i + 1) % corners[0].length]));
   for (let j = 1; j < rings.length; j++) {       // between two rings: on from corner to corner, always on the ring that is behind
-    const A = rings[j - 1], B = rings[j], turn = (n, i, j) => (i + j * 0.5) / n;
+    const A = corners[j - 1], B = corners[j], turn = (ring, i) => ring[i % ring.length][0] + Math.floor(i / ring.length);
     for (let i = 0, k = 0; i < A.length || k < B.length;) {
-      if (k >= B.length || (i < A.length && turn(A.length, i + 1, j - 1) <= turn(B.length, k + 1, j))) { tri(A[i % A.length], A[(i + 1) % A.length], B[k % B.length]); i++; }
+      if (k >= B.length || (i < A.length && turn(rings[j - 1], i + 1) <= turn(rings[j], k + 1) + 1e-9)) { tri(A[i % A.length], A[(i + 1) % A.length], B[k % B.length]); i++; }
       else { tri(B[k % B.length], B[(k + 1) % B.length], A[i % A.length]); k++; }
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   return g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.flatMap((_, i) => i % 3 ? [] : [pos[i], pos[i + 2]]), 2));
-})();
+};
+const ring = (up, n, from = 0) => [...Array(n)].map((_, i) => [(i + from) / n, up]);
+// Along the streams, 33 faces. The corners were fitted by trial to the full stone, so that the outline is nearly the same
+// from above and from the side. The lowest ring is in the ground, or under the water.
+const lump = stoneOf([
+  [[0.01, 0.93], [0.25, 0.58], [0.44, 0.97], [0.62, 0.95], [0.77, 0.84]],
+  [[0.01, -0.1], [0.13, -0.07], [0.27, -0.07], [0.44, -0.55], [0.5, -0.21], [0.63, -0.04], [0.74, 0.04], [0.84, -0.29], [0.92, 0.06]],
+  ring(-0.9, 5),
+], 1.03);
+// For those that lie bedded in the earth of a drain's mouth, 34 faces, of which the earth hides some more.
+const cobble = stoneOf([ring(0.8, 5), ring(0.12, 8, 0.5), ring(-0.75, 8, 1)]);
 
 const GREY = new THREE.Color(0x9a968c), MOSSY = new THREE.Color(0x6f7f48), WET = new THREE.Color(0x858176);
-const stones = [];                               // `y` is the middle of a stone: half of it is in the ground
+const stones = [], steps = [];                   // along the streams, and in the fords. `y` is the middle of a stone: half of it is in the ground
 // Along a stream: on its bed, where they stand out of the water, and on its banks.
 for (const pts of streams) pts.forEach((p, i) => {
   if (p.under || i < 5 || i > pts.length - 6) return;
@@ -117,15 +127,17 @@ for (const c of crossings) if (c.kind === 'ford') {
     const water = waterLevel(x, z);
     if (groundAt(x, z) > water + 0.05) continue;                    // that one would be on the bank
     const size = 0.26 + r() * 0.07;
-    stones.push({ x, y: water + 0.07 - size * 0.4, z, sx: size, sy: size * 0.82, sz: size * (0.8 + r() * 0.25), turn: r() * 6.283, tip: 0, moss: 0, wet: false });
+    steps.push({ x, y: water + 0.07 - size * 0.4, z, sx: size, sy: size * 0.82, sz: size * (0.8 + r() * 0.25), turn: r() * 6.283, tip: 0, moss: 0, wet: false });
   }
 }
-standing(stones, (s, put) => put(s.x, s.z, 0.6, 0.08 + 0.8 * s.sx, 0.8 * s.sx));
-instances(lump, rock, stones, (s, d, tint) => {
+standing([...stones, ...steps], (s, put) => put(s.x, s.z, 0.6, 0.08 + 0.8 * s.sx, 0.8 * s.sx));
+const lay = (s, d, tint) => {
   d.position.set(s.x, s.y, s.z); d.rotation.set(s.tip, s.turn, s.tip * 0.6); d.scale.set(s.sx, s.sy, s.sz);
   tint.copy(s.wet ? WET : GREY).lerp(MOSSY, s.moss * 0.7).multiplyScalar(0.85 + (s.turn % 1) * 0.3);
   return true;
-}, { far: 130, size: 80, shadow: true });
+};
+instances(lump, rock, stones, lay, { far: 90, size: 80, shadow: true });
+instances(full, rock, steps, lay, { far: 130, size: 80, shadow: true });
 
 // ── drains ──
 // Everything of one material is one mesh, whose index holds the crossings near you (at the end of this file).

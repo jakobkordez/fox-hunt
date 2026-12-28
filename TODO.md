@@ -32,9 +32,6 @@
   are 11 to 17 brighter than their pictures facing the sun. The leafy, larch and birch poles differ between Sprint and
   Classic of one seed (the leafy pole is 15 off on Sprint).
 
-- **A ford's stepping stones** (up to seven) and the stones along the streams still have 80 triangles each
-  (`lump` in `src/gfx/crossings.js`); those at the drains have 31 at most (`cobble`).
-
 ## Left from the fixes by the rules
 
 The game was reviewed against the IARU Region 1 ARDF Rules, Part B 2026, on 2026-12-27, and everything found was fixed on
