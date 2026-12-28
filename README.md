@@ -12,20 +12,20 @@ What the sport is, how bearings are taken on both bands, and what the game simpl
 
 Status: prototype.
 
-![A path coming out of a wood onto a meadow against the morning sun, with mist and mountains behind, the receiver in the hand, the clock, the compass and the map](docs/forest-trail.jpg)
+![A path down through a wood against the morning sun, with mountains behind, the receiver in the hand, the clock, the compass and the map](docs/forest-trail.jpg)
 
-*A run in Arcade: fox 3 is on air, and the yellow bar shows how strongly the receiver hears it. The small map has a first bearing each on foxes 1 and 2.*
+*A run in Arcade: fox 1 is on air, and the yellow bar shows how strongly the receiver hears it. Fox 4 has been found, and the small map has two bearings on fox 1.*
 
-![The big map: two faint purple bearings cross at fox 4, which is circled, two green ones cross where fox 3 must be, and there is one each for foxes 1 and 2](docs/map.jpg)
+![The big map: two faint purple bearings cross at fox 4, which is circled, two orange ones cross where fox 5 must be, and there is one each for foxes 1 and 2](docs/map.jpg)
 
-*The big map. The two purple bearings crossed at fox 4, which has been found, so they are faint now. The two green ones say where to look for fox 3.
-Foxes 1 and 2 need a second bearing.*
+*The big map. The two purple bearings crossed at fox 4, which has been found, so they are faint now. The two orange ones say where to look for fox 5.
+Foxes 1 and 2 need a second bearing, and fox 3 has none yet.*
 
-![A view from a flowering hillside over woods, a barn and a road in the valley, with mist and mountains behind](docs/valleys.jpg)
+![A view from a flowering hillside over woods and meadows in the valley to a ridged hill, with mist and mountains behind](docs/valleys.jpg)
 
 *The land seen from a hillside of a Classic course.*
 
-![A marsh pool among cottongrass, rushes and pines, with the sky and the trees mirrored in it](docs/pool.jpg)
+![A marsh pool among rushes, tall grass and pines, with the sun, the sky and the trees mirrored in it](docs/pool.jpg)
 
 *Streams often end in a marsh, in a pool like this one.*
 

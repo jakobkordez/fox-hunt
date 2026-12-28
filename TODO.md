@@ -38,8 +38,6 @@ position, and a pause stopping the clock. What the fixes left open:
   attenuation (the hiss and the tone stand differently to each other at the start than the owner approved). Sprint's
   hiss at the start is 6 dB louder with its higher starting gain. The beacon's beep is the fox's own. No finish was
   played by hand with the mouse held, and the lesson was played only to its second step on its new course.
-- **`public/ardf/map.jpg` is an old picture**: the corridors as two solid lines, on a course that no longer exists. The
-  other two pictures of the pages are older than the reshaped hills too.
 - **The start and the finish.** On Sprint 34 the finish corridor bends so sharply that one piece of tape is left out, a
   small gap in its side.
 - **The map.** In Classic and Foxoring the finish corridor is 60 m, hardly longer than the marks at its ends: two short
