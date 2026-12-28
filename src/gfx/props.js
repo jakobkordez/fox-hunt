@@ -10,12 +10,25 @@ import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, o
 import { instances } from './instancing.js';
 import { dress, UNDERSIDE } from './shading.js';
 import { nooks, DIM } from './contact.js';
+import { behindBrush } from './brush.js';
 import { FORMAT, VHF, mulberry32, lap } from '../config.js';
 import { tr } from '../i18n.js';
 
 // They lie on the ground as it is drawn, which is only made after this file has run (see ahead.js): scene.js then lays them.
 const wires = [];
 export function layGroundWires(wireGround) { for (const lay of wires.splice(0)) lay(wireGround); }
+
+// A flag, a stand or a stake is not drawn while brush that is too far off to be drawn would hide it. The antenna stays: it reaches up out of the thicket.
+const marks = [], SEEN = 400, AGAIN = 2;         // metres: beyond SEEN a flag is less than a pixel; asked again every AGAIN metres you go
+let lastX = Infinity, lastZ = Infinity;
+export function updateMarks(eye) {
+  if (Math.hypot(eye.x - lastX, eye.z - lastZ) < AGAIN) return;
+  lastX = eye.x; lastZ = eye.z;
+  for (const { p, parts } of marks) {
+    const shows = Math.hypot(p.x - eye.x, p.z - eye.z) > SEEN || !behindBrush(eye, p, 1);
+    for (const part of parts) part.visible = shows;
+  }
+}
 
 const matte = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 const add = (group, geo, mat, x, y, z) => {
@@ -683,6 +696,7 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
       const x = 0.55, z = 0.2;
       add(g, smallG, painted, x, level(x, z), z);
     } else if (!VHF) add(g, wireG, steel, 0.3, 3.6, 0.1).castShadow = false;
+    marks.push({ p, parts: g.children.filter(part => part.geometry !== wireG) });
     g.position.set(p.x, y, p.z); g.rotation.y = turn;
     scene.add(g);
   });

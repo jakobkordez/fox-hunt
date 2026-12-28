@@ -187,6 +187,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/gfx/finish.js` | the last touches on the finished picture: sun shafts and glare, glow round bright light, colour grading |
 | `src/gfx/contact.js` | less of the sky's light where things meet: a map of what stands round you, and how dark the deepest nook is |
 | `src/gfx/plants.js` | trees (detailed up close; far away, pictures of those same shapes on crossed cards), ferns, sedge, grass |
+| `src/gfx/brush.js` | how tall the brush of a thicket is, low round a fox, and whether brush hides a flag from afar |
 | `src/gfx/floor.js` | what lies on the forest floor near you: dead branches, leaves and needles, moss, cones, mushrooms |
 | `src/gfx/life.js` | small things that move: falling leaves, midges over the marsh pools, butterflies, a circling bird of prey, passing flocks, splashes and rings on the water, motes in the sunbeams |
 | `src/gfx/props.js` | buildings and outbuildings, hunting stands, log stacks, boulders, fences, tapes, gates, the transmitters with their flags or stands and antennas |

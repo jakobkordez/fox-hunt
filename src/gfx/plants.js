@@ -11,6 +11,7 @@ import { instances, GROW } from './instancing.js';
 import { standing, nooks, onNooks } from './contact.js';
 import { dress, leafLight, TILE_THROUGH, fadingShadow, MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
 import { follow, quality, SHARES } from './quality.js';
+import { BRUSH_FADE, BARE, toFox, clumpHeight, brushHeight } from './brush.js';
 
 let rnd = mulberry32(4711);                      // shapes only; nothing here affects the course
 // A shape drawn from a random source of its own, so that changing it leaves the others alone. `took` is how
@@ -1198,12 +1199,12 @@ const brushGeo = (() => {
   return g;
 })();
 // How tall, how wide and of what green the bush at a place is. Bushes go by clumps a few metres across, from
-// waist-high scrub to young trees twice your height; a few shoot up out of their clump. (`size`, `hue`: its own numbers.)
+// waist-high scrub to young trees twice your height; a few shoot up out of their clump. Round a fox they are low (brush.js). (`size`, `hue`: its own numbers.)
 function brushAt({ px, pz, size, hue }, tint) {
-  const clump = noise(px / 4.5 + 210, pz / 4.5 + 270), own = (size * 7.31 + hue * 3.17) % 1, kind = noise(px / 13 + 330, pz / 13 + 390);
-  const h = 0.95 + 2.1 * THREE.MathUtils.smoothstep(clump, 0.3, 0.72) + (hue - 0.5) * 0.7 + (own > 0.88 ? 0.9 : 0);
+  const own = (size * 7.31 + hue * 3.17) % 1, kind = noise(px / 13 + 330, pz / 13 + 390);
+  const more = (hue - 0.5) * 0.7 + (own > 0.88 ? 0.9 : 0), h = brushHeight(px, pz, more), grown = clumpHeight(px, pz) + more;      // one kept low spreads as wide as if it had grown
   tint.setHSL(0.155 + kind * 0.1 + size * 0.03, 0.24, 0.78 + own * 0.2);
-  return { w: Math.min(0.95 + size * 0.65 + h * 0.4, 2 * (trailEdge(px, pz) + 0.35) / BRUSH_FOOT), h,       // its foot stays off the trails
+  return { w: Math.min(0.95 + size * 0.65 + grown * 0.4, 2 * (trailEdge(px, pz) + 0.35) / BRUSH_FOOT), h,       // its foot stays off the trails
     lean: 0.05 + own * 0.3 };
 }
 // A leafy plant of the forest floor is no tuft: three sprays of leaves that slope down and outwards
@@ -1291,7 +1292,6 @@ instances(tuftGeo, tuftMaterial(sedgeTuft, 150, 170), reeds.filter(r => !midstre
 // thicket slow: head-high and too close together to run between, it has to be pushed through.
 const SQUARE = 24, REACH = 50, STEP = 0.38, UNDER_TREES = 0.68;   // a planting point every STEP metres; under trees only this share of them is used
 const BRUSH_SLOPE = 0.25;        // how far a bush is slanted to follow the ground
-const BRUSH_FADE = [45, 11];     // the distance at which brush dissolves, and the width of the band it does so in
 const grassMaterial = tuftMaterial(grassTuft, 13, 50, true), meadowMaterial = tuftMaterial(meadowPlants, 13, 50, true, undefined, false, undefined, MEADOW_GRID);      // under trees; on open land and in marshes
 const herbMaterial = tuftMaterial(herbTop, 26, 50, false, undefined, true), brushMaterial = tuftMaterial(brushTuft, 0, 0, false, BRUSH_FADE, false, 'all'), brushShadow = fadingShadow(brushTuft, 0.5, BRUSH_FADE);
 // At the lower quality levels these three reach less far and stand thinner, each tuft a little wider.
@@ -1357,7 +1357,7 @@ function* plantSquare(cx, cz) {
     const cls = vegClass(px, pz);
     if (cls !== 0 && keep > UNDER_TREES) continue;
     if (cls === 2) {
-      if (roll < BRUSH && trailEdge(px, pz) > 0.9 && streamDist(px, pz) > 2.2 && !inBlock(px, pz, 0.8)) brush.push({ px, pz, size, hue });
+      if (roll < BRUSH && trailEdge(px, pz) > 0.9 && streamDist(px, pz) > 2.2 && !inBlock(px, pz, 0.8) && toFox(px, pz) > BARE) brush.push({ px, pz, size, hue });
       continue;
     }
     let herb = false;
