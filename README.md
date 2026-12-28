@@ -3,7 +3,7 @@
 A first-person 3D game about amateur radio direction finding (ARDF), played in the browser. ARDF is a
 sport: small radio transmitters, the "foxes", are hidden in a forest, and you find them on foot with a
 handheld receiver, a map and a compass. Here there are five foxes, taking turns on one frequency, in the
-80 m band or the 2 m band, or, in Foxoring, eight weak ones that send all the time. You listen, turn until the tone fades, draw bearings on the map, run to each fox, and then
+80 m band or, in Classic, the 2 m band, or, in Foxoring, eight weak ones that send all the time. You listen, turn until the tone fades, draw bearings on the map, run to each fox, and then
 follow the finish beacon home before the time limit.
 
 Play it: <https://ardf.jkob.cc/>
@@ -39,11 +39,11 @@ Both show your stamina.
 
 And three formats, the first two with five foxes:
 
-- **Sprint**: each fox sends for 12 seconds at a time, on a map 800 m across.
+- **Sprint**: each fox sends for 12 seconds at a time, on a map 800 m across. Its transmitters are weaker than Classic's (a quarter of the power). Always on 80 m.
 - **Classic**: each fox sends for 60 seconds at a time, on a map 1600 m across. A long tone opens and closes its minute.
 - **Foxoring**: eight weak foxes send all the time, on a map 1200 m across, and each is heard only from some 100 m. A numbered circle on the map says where to look for each. Always on 80 m.
 
-And two bands, on the same courses (Classic and Sprint):
+And two bands. By the sport's rules only Classic is held on both, on the same courses:
 
 - **80 m** (3.5 MHz): you turn for the quiet spot, the null, and a bearing is true wherever you take it.
 - **2 m** (144 MHz): see [below](#on-2-m).
@@ -90,7 +90,7 @@ you drew, with how many degrees they were off (the median).
 
 ### On 2 m
 
-The receiver has a small beam antenna instead of the rod, and is used the other way round: **swing for the loudest
+Only in Classic. The receiver has a small beam antenna instead of the rod, and is used the other way round: **swing for the loudest
 direction**, and face the middle of it. Its back is nearly deaf, so there are no sense buttons (the right mouse button, G and V
 do nothing). The wheel, Q and E set an attenuator, 120 dB in steps of 5: put more in as you get close, or every direction is as loud.
 The settings can add a second tone, whose pitch rises with the signal; it is off at first.
@@ -122,7 +122,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `npm test` | checks that a seed still gives the same course, that the course is sound, and that every text has its translation (no browser needed) |
 | `npm run test:update` | takes the courses as they are now for the right ones, after a change that was meant |
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
-| `npm run bearings` | says how far bearings on 2 m lie over 20 courses a format, and sends a runner round them by ear on both bands (about a minute) |
+| `npm run bearings` | says how far bearings on 2 m lie over 20 Classic courses, and sends a runner round by ear: Classic on both bands, Sprint on 80 m (about a minute) |
 | `npm run stamina` | sends a runner round 100 courses a format and prints what the hills cost in stamina and time (a minute or two) |
 | `npm run streams` | counts where the streams of 300 courses a format end, and names any whose water rises on its way down |
 
@@ -135,7 +135,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `seed` | a whole number, 0 to 4294967295 | which course |
 | `course` | `classic` (default), `sprint`, `foxoring` | the format |
 | `mode` | `arcade` (default), `sim` | the mode |
-| `band` | `80m` (default), `2m` | the band; Foxoring is on 80 m whatever this says |
+| `band` | `80m` (default), `2m` | the band; only Classic has 2 m, Sprint and Foxoring are on 80 m whatever this says |
 | `lang` | `en`, `sl` | the language, English or Slovenian; without it the one chosen in the settings, else the browser's |
 | `quality` | `auto` (default), `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly |
 | `rx` | `rod` (default), `loop` | which receiver you carry on 80 m; they differ in looks only |

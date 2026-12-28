@@ -3,7 +3,8 @@
 //   npm run bearings [-- <courses a format, 20>] [table | runs: only the one or the other] [<numbers to try instead, such as hillShadow=0.8,reflect=0.4>]
 // First table: on a net over each course, for each fox, the receiver is swung right round and the loudest direction held against the true one.
 //   `high`: the higher third of the land with the fox in sight; `low`: the lower third; `shadow`: a hill in the way.
-// Second: a runner who knows only what the receiver gives, on both bands. He turns round once when a fox comes on and again
+// Only Classic is held on 2 m, so the first table has nothing for Sprint.
+// Second: a runner who knows only what the receiver gives, in Classic on both bands and in Sprint on 80 m. He turns round once when a fox comes on and again
 // every 60 m, notes the direction, how broad it is and how loud, holds all he has noted against each other, and runs with the game's
 // own src/body.js to where the nearest fox seems to be. He sees a flag from 15 m. Between turns he runs on; he never uses the map's paths.
 
@@ -137,7 +138,9 @@ else {
   const make = data => new Promise((done, fail) => { const w = new Worker(new URL(import.meta.url), { workerData: data }); w.on('message', done); w.on('error', fail); });
   const percent = (rows, ok) => rows.length ? Math.round(rows.filter(ok).length / rows.length * 100) : '-';
   const errors = {}, runs = {};
-  for (const course of ['sprint', 'classic']) for (const band of tableOnly ? ['2m'] : ['2m', '80m']) {
+  if (!runOnly) console.log('sprint: always on 80 m, so there is no table of bearings on 2 m');
+  for (const [course, band] of [['sprint', '80m'], ['classic', '2m'], ['classic', '80m']]) {
+    if (tableOnly && band !== '2m') continue;
     const queue = Array.from({ length: count }, (_, i) => i + 1), done = [];
     await Promise.all(Array.from({ length: Math.min(count, availableParallelism()) }, async () => { for (let seed; (seed = queue.shift());) done.push(await make({ seed, course, band, tries, runOnly, tableOnly })); }));
     const rows = done.flatMap(d => d.rows ?? []);

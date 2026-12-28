@@ -70,7 +70,12 @@ export function keepTest(on) {
 // course-setting rules: how far a fox must be from the start, from the other foxes and from the
 // finish beacon. Classic is real ARDF scaled to about two thirds (real: 750 / 400 / 400 m).
 export const FORMATS = {
+  // Sprint is always on 80 m (IARU part B, 14.1: "sprint (amateur radio band 3,5 MHz)", and no other).
   sprint: {
+    // The field of a transmitter at 100 m, where Classic's 100 stands for its 1 to 5 W (IARU T2.6). S6.1: "Transmitters with a lower output power (0.3...1W) shall be used in the sprint
+    // competitions", the beacon among them. A choice within the two ranges: the middle of each by ratio, 2.2 W and 0.55 W. That is a quarter of the power, 6 dB less, and so half the field.
+    refDistance: 50,
+    startGain: 6,                      // dB: those 6 dB, so that a run begins as loud as it would with Classic's transmitters
     foxes: 5, worldSize: 800, slotSeconds: 12, foxFromStart: 150, foxApart: 130, foxFromBeacon: 130,
     marker: 'stand',                   // how a fox is marked (gfx/props.js): no flag, a stand in red and white stripes (IARU S6.5). Without this line it has a flag, as the beacon has everywhere
     cabins: 3, boulders: 16, junctions: 8, links: 8, spurs: 6, streams: 3, marshes: 2, fences: 3, hills: 2, gullies: 1, stands: 3, logStacks: 4,
@@ -95,7 +100,7 @@ export const FORMATS = {
     marker: 'stake',
     foxes: 8, worldSize: 1200, slotSeconds: 0, foxFromStart: 250, foxApart: 250, foxFromBeacon: 250, foxOffTrail: [6, 45],
     // The circle on the map, in metres on the ground. IARU F23.3 asks for the orienteering maps' own circle and gives no size.
-    // 75 m across (5 mm at 1:15000) is from memory, not from a source: one edition of the maps' standard is said to have 90 m. The number beside it is a guess too: the rules only ask for the circle.
+    // 75 m across is the footprint of symbol 703 in ISOM 2017-2, as a search quotes the O-Map Wiki (omapwiki.orienteering.sport); the review of the game says 5.0 mm at 1:15000, which comes to the same. Neither the standard nor that page was read here. The number beside it is a guess too: the rules only ask for the circle.
     // How far the fox is from its middle: IARU only says "close to" it and that the fox is clearly heard there, as it is at 30 m. So at most 30 m; the least is a guess.
     circle: { radius: 37.5, off: [10, 30] },
     // How near counts as found. The others have 2.5 m; here that found a fox before it was seen, as there is no flag to run to: so right up to the stake
@@ -121,7 +126,7 @@ export const FORMATS = {
 const askedFormat = waiting?.format ?? (RACES.includes(params.get('course')) ? params.get('course') : 'classic');      // Classic unless the address asks for another
 export const formatName = LESSON ? 'lesson' : askedFormat;
 const bandOf = name => name === '2m' ? '2m' : '80m', runOnIt = LESSON ? null : runHere(askedSeed, askedFormat);
-export const bandFor = (format, band) => format === 'foxoring' ? '80m' : band;       // Foxoring is on 80 m only (IARU part B, 14.1 and F29)
+export const bandFor = (format, band) => format === 'classic' ? band : '80m';       // only Classic is held on 2 m too (IARU part B, 14.1)
 const askedBand = bandFor(askedFormat, bandOf(runOnIt ? runOnIt.band : params.get('band')));
 export const bandName = LESSON ? '80m' : askedBand;                // the first lesson is about the null, so it stays on 80 m
 export const VHF = bandName === '2m';
@@ -169,7 +174,7 @@ export const CFG = {
   punchRadius: FORMAT.punchRadius ?? 2.5,      // metres: how near a fox you have to come for it to count as found
   finishRadius: 4,
   gainMin: VHF ? -95 : -40, gainMax: VHF ? 25 : 24, gainStep: VHF ? 5 : 2,   // dB. On 2 m an attenuator of 120 dB in steps of 5, as the FoxRex 144 has
-  refDistance: 100,      // metres at which 0 dB gain just reaches full volume
+  refDistance: FORMAT.refDistance ?? 100,      // metres at which 0 dB gain just reaches full volume: how strong a transmitter is
   nullFloor: 0.02,       // leakage in the ferrite null (≈ -34 dB)
   senseFloor: 0.12,      // front/back ratio of the sense cardioid (≈ -18 dB)
   // 2 m (src/twoMetres.js): what makes a bearing lie, and how often. `npm run bearings` shows what a change comes to. docs/two-metres.md says which
