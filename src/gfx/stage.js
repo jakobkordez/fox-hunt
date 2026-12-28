@@ -366,14 +366,32 @@ function reflectSky() {
 
 // What the far trees' pictures are taken with (takePictures in plants.js, which puts the real atlas in). It is here so that its
 // shader, too, is built while the textures are painted; the pictures cannot be taken before it is there.
+// Bark has no holes, but it is in one atlas with the leaves (textures.js: tiles [2], [3], [4] and [10]). From afar the coarser copies of that are used, which have the see-through tiles
+// beside it mixed into its edges, and a pixel at the edge of a triangle may even look a little beyond the tile: cut as leaves are, a trunk had a gap at every join of its bark.
+// So bark is always whole, and has its colour from within its own tile. Which tile it is, each corner says (`vTile`: column, row from the bottom, 1 for bark): it is the same at all three.
+export const WHOLE_BARK = {
+  vertex: text => 'varying vec3 vTile;\n' + text.replace('#include <uv_vertex>', /* glsl */`#include <uv_vertex>
+    vTile.xy = floor(vMapUv * vec2(4.0, 3.0));
+    vTile.z = float(vTile.y > 1.5 ? vTile.x > 1.5 : vTile.y > 0.5 ? vTile.x < 0.5 : vTile.x > 1.5 && vTile.x < 2.5);`),
+  // `seen`: what the texture has at this point
+  fragment: seen => /* glsl */`
+    bool isBark = vTile.z > 0.5;
+    vec2 alongX = dFdx(vMapUv), alongY = dFdy(vMapUv);
+    if (isBark && ${seen}.a < 0.99) {
+      ${seen} = textureGrad(map, (clamp(vMapUv * vec2(4.0, 3.0), floor(vTile.xy + 0.5) + 0.03, floor(vTile.xy + 0.5) + 0.97)) / vec2(4.0, 3.0), alongX, alongY);
+      ${seen} = vec4(${seen}.rgb / max(${seen}.a, 0.1), 1.0);
+    }`,
+};
 // `cutAfar`: how the leaves are cut out, as on a tree so far off that `x` times (as a power of two) coarser copies of their texture are used: less is left of thin ones there.
 export const cutAfar = { value: new THREE.Vector3() };
 export const pictureMaterial = new THREE.MeshBasicMaterial({ map: new THREE.DataTexture(new Uint8Array(4), 1, 1), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
 pictureMaterial.onBeforeCompile = shader => {        // as on the tree itself (`volume` and `leaves` in shading.js) the far side of a leaf card is darker, and one seen edge-on is gone
-  shader.vertexShader = 'varying vec3 vAt;\n' + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vAt = mvPosition.xyz;');
+  shader.vertexShader = 'varying vec3 vAt;\n' + WHOLE_BARK.vertex(shader.vertexShader).replace('#include <project_vertex>', '#include <project_vertex>\n  vAt = mvPosition.xyz;');
   shader.uniforms.cutAfar = cutAfar;
-  shader.fragmentShader = 'varying vec3 vAt;\nuniform vec3 cutAfar;\n' + shader.fragmentShader
-    .replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, vMapUv, cutAfar.x);')
+  shader.fragmentShader = 'varying vec3 vAt, vTile;\nuniform vec3 cutAfar;\n' + shader.fragmentShader
+    .replace('#include <map_fragment>', `
+  vec4 seen = texture2D(map, vMapUv, cutAfar.x);${WHOLE_BARK.fragment('seen')}
+  diffuseColor *= seen;`)
     .replace('#include <color_fragment>', `#include <color_fragment>
   if (!gl_FrontFacing) diffuseColor.rgb *= 0.74;
   diffuseColor.a *= smoothstep(0.08, 0.42, abs(normalize(cross(dFdx(vAt), dFdy(vAt))).z));`)

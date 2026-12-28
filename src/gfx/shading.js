@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { noise } from '../config.js';
 import { EXT, trees } from '../world.js';
-import { clock, shadowBox, shadeLight, SAMPLES, SUN_DIR } from './stage.js';
+import { clock, shadowBox, shadeLight, SAMPLES, SUN_DIR, WHOLE_BARK } from './stage.js';
 import { follow } from './quality.js';
 import { NOOKS, DIM, nookUniforms } from './contact.js';
 
@@ -259,16 +259,19 @@ export function dress(material, o = {}) {
         diffuseColor.a *= smoothstep(0.08, 0.42, abs(dot(flatNormal, normalize(vViewPosition))));
       }
       #include <alphatest_fragment>`);
+    if (o.part === true) {                         // the trees' leaves and bark
+      shader.vertexShader = WHOLE_BARK.vertex(shader.vertexShader);
+      fs = 'varying vec3 vTile;\n' + fs.replace('#include <map_fragment>', /* glsl */`
+        vec4 sampledDiffuseColor = texture2D(map, vMapUv);${WHOLE_BARK.fragment('sampledDiffuseColor')}
+        diffuseColor *= sampledDiffuseColor;`);
+    }
     if (o.part) fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
       {
         // Which pieces go is a pattern painted on the leaf, so it stays put on it; but its grain is doubled as
         // the leaf comes nearer, to stay a few pixels wide: at one size on the leaf it would be flakes across the picture.
         float reachD = length(vViewPosition);
         vec2 grainX = dFdx(vMapUv), grainY = dFdy(vMapUv);
-        ${o.part === 'all' ? 'bool parts = reachD < 0.95;' : /* glsl */`
-        vec2 atlasAt = floor(vMapUv * vec2(4.0, 3.0));       // rows count from the bottom: bark is [2] and [3], [4], and [10]
-        bool isBark = atlasAt.y > 1.5 ? atlasAt.x > 1.5 : atlasAt.y > 0.5 ? atlasAt.x < 0.5 : atlasAt.x > 1.5;
-        bool parts = reachD < 1.6 && !isBark;`}
+        ${o.part === 'all' ? 'bool parts = reachD < 0.95;' : 'bool parts = reachD < 1.6 && !isBark;'}
         if (parts) {
           float grain = exp2(floor(log2(0.35 / sqrt(max(1e-12, abs(grainX.x * grainY.y - grainX.y * grainY.x))))));
           float gone = ${o.part === 'all' ? '(0.95 - reachD) / 0.5' : '(1.6 - reachD) / 1.1'};
