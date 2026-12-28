@@ -1,8 +1,8 @@
 // The ground itself, and what lies flat on it: trails, streams and marsh pools.
 
 import * as THREE from 'three';
-import { rng, noise } from '../config.js';
-import { trees, GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, poolAt, POOL, CHANNEL } from '../world.js';
+import { rng, noise, FORMAT, VHF } from '../config.js';
+import { trees, GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, poolAt, POOL, CHANNEL, foxes, beacon } from '../world.js';
 import { scene, camera, SKY_GLSL, skyUniforms } from './stage.js';
 import { dress, MEADOW, meadowAt, meadowTint, tawnyAt, canopyMap, GUST } from './shading.js';
 import { follow } from './quality.js';
@@ -868,6 +868,15 @@ if (pools.length) {
   }
   sheetOf(pos, colr, uv, body, idx, waterMaterial, 1);
 }
+// What is kept of it: the four metres round each of Sprint's vertical antennas, whose ground wires lie there (props.js).
+export const wireGround = FORMAT.marker !== 'stand' || VHF ? null : new Map([...foxes, beacon].map(p => {
+  const STEP = 0.25, N = 33, h = new Float32Array(N * N), x0 = p.x - 4, z0 = p.z - 4;
+  for (let i = 0; i < N * N; i++) h[i] = drawnAt(x0 + (i % N) * STEP, z0 + Math.floor(i / N) * STEP);
+  return [p, (x, z) => {
+    const gx = (x - x0) / STEP, gz = (z - z0) / STEP, ix = Math.floor(gx), iz = Math.floor(gz), u = gx - ix, w = gz - iz, i = ix + N * iz;
+    return (h[i] * (1 - u) + h[i + 1] * u) * (1 - w) + (h[i + N] * (1 - u) + h[i + N + 1] * u) * w;
+  }];
+}));
 drawnAt = null;                                  // it holds on to the whole ground
 
 // Being see-through and two-sided, streams and pools are drawn whole and twice a frame, back and

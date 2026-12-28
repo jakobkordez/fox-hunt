@@ -95,7 +95,7 @@ export const FORMATS = {
   //  - worldSize: a guess. The smallest land on which 8 foxes that far apart have room: the shortest way round comes to some 3 km, as in ZRS (over 3.3 km for 10 foxes, straight from one to the next).
   //    IARU's 7 to 9 km for M21 are a longer way, measured otherwise, and too long to play.
   //  - foxOffTrail: a guess. Further from the trails than in the other formats, or running along them would do.
-  //  - marker: no flag, only a small transmitter and a registering device on a low stake (IARU F27.9, FT2.6). The rules do not say how well it is hidden, nor how the device looks: guesses.
+  //  - marker: no flag, only a small transmitter and two registering devices on a low stake (IARU F27.9, 27.11, FT2.6). The rules do not say how well it is hidden, nor how the devices look: guesses.
   foxoring: {
     marker: 'stake',
     foxes: 8, worldSize: 1200, slotSeconds: 0, foxFromStart: 250, foxApart: 250, foxFromBeacon: 250, foxOffTrail: [6, 45],
