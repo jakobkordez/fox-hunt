@@ -1269,6 +1269,8 @@ const poolIndex = new PointIndex(10);
       if (!pts.pool) { undo(); return false; }
       for (const p of pts.splice(j + 1)) { streamIndex.remove(p.x, p.z, p); laidIndex.remove(p.x, p.z, p); }
       for (const p of more) { pts.push(p); streamIndex.add(p.x, p.z, p); laidIndex.add(p.x, p.z, p); }
+      for (const s of streams) if (s.into === pts) while (s.length > s.joint + 1 && !pts.includes(s.at(-1).on)) { const p = s.pop(); streamIndex.remove(p.x, p.z, p); laidIndex.remove(p.x, p.z, p); }      // what is cut off, another may have shared
+      pts.keep = Math.min(pts.keep ?? 0, j);
       return true;
     };
     const room = (e, r, dryLand) => (dryLand || marshAt(e.x, e.z)) && trailEdge(e.x, e.z) > r + 1.5 && !inBlock(e.x, e.z, r) && pools.every(p => dist(p, e) > p.rx * POOL.shore + r);
@@ -1286,14 +1288,17 @@ const poolIndex = new PointIndex(10);
         || heightAt(p.x, p.z) > heightAt(e.x, e.z) + 0.4 || i > 2 && streams.some(s => s.some((o, m) => (s !== pts || m < j - 4) && within(p.x, p.z, o, 4)))
         || dry.some(o => within(p.x, p.z, o, 4)) || treesBy(j).some(o => within(p.x, p.z, o, 2)))) continue;
       if (end(j, more, k, 0.6)) return true;
-    } };
-    const puddle = () => { for (const k of [0.45, 0.3]) for (const j of starts) if (room(pts[j], rx * k * POOL.shore) && end(j, [], k, 0.8)) return true; };
+    } return false; };
+    const puddle = () => { for (const k of [0.45, 0.3]) for (const j of starts) if (room(pts[j], rx * k * POOL.shore) && end(j, [], k, 0.8)) return true; return false; };
     if (bend(26) || puddle()) return;
     const lastStretch = starts;
     starts = pts.map((p, j) => j).filter(j => j > 10 && j > pts.length - 60 && j >= (pts.keep ?? 0) && trailEdge(pts[j].x, pts[j].z) > 1.5).reverse();
     if (bend(26, true) || puddle()) return;
     starts = lastStretch;
-    bend(80, true, true);
+    if (bend(80, true, true) || !pts.keep) return;
+    // Another stream joins it so near its end that this end had to stay, and a trail runs just beyond. Then the other gives up points they share, down to the one where they meet.
+    starts = pts.map((p, j) => j).filter(j => j >= pts.met && j < pts.keep && trailEdge(pts[j].x, pts[j].z) > 1.5).reverse();
+    puddle() || bend(26);
   };
   // Leads a stream into the one it comes to: from its last point, or a little sooner, in a bend to a point of
   // the other that is clear of trails, and on down the other's own line for up to JOINT points, as thin as it is
@@ -1336,6 +1341,7 @@ const poolIndex = new PointIndex(10);
       for (const o of shared) more.push({ x: o.x, z: o.z, on: o });
       for (const p of more) { pts.push(p); streamIndex.add(p.x, p.z, p); laidIndex.add(p.x, p.z, p); }
       pts.into = main;
+      main.met = Math.max(main.met ?? 0, k);       // the last place another meets it
       main.keep = Math.max(main.keep ?? 0, k + pts.length - pts.joint - 1);      // no pool may cut it off above that point
       return true;
     }
