@@ -7,11 +7,11 @@
   Classic), which were not changed, and bending them more (`hillFolds` 56) did not help; Sprint's broad heights barely
   improved (30 to 25). The land also came out gentler than meant: Sprint's median slope 0.139 to 0.117, its 90th
   percentile 0.32 to 0.28; steeper versions gave more steep trails.
-- **Some dead-end spurs start a few metres off the trail they should join.** Trails that do not all hang together
-  show on 5 of 300 Sprint and 27 of 300 Classic courses (course 119 Classic: a gap of 4.5 m); probably `skirtHills()`,
-  which also pushes a trail's first point off a hill. Since steep stretches are laid again (`layAnew()`, `hairpins()`)
-  no trail is over 0.45, but two Classic courses keep a road over 0.3: course 95 (0.41, near -45, 319: the new line met
-  itself) and course 27 (0.32); seven Classic courses have a tight road bend with a steep inner edge.
+- **A few trails are still steep or sharply bent.** The trails hang together now, and no road is over 0.3 on 300 courses a
+  format but one in Foxoring (course 153, 0.303, near -252, -382: no easier way was found). Two Classic roads keep a bend
+  whose inner edge is just over 0.5 (courses 9 and 195). Paths and small paths have such bends too (Classic: 84 paths and
+  44 small ones); they were left, for they are too narrow for it to show much, but nobody has looked. Ten Classic and
+  nine Foxoring courses have a small path with a wall over 0.45 between the arms of a bend.
 - **Where two streams join, the backed-up water can stand above the lower bank.** Every stream ends in a stream, a
   pool or off the map now (`joinUp()`, `npm run streams`), and no water rises on its way down. Measured 2.1 m out from the
   stream's middle, the water at a join stands 0.25 m over the bank on course 28 Classic, 0.11 m on course 180 Classic

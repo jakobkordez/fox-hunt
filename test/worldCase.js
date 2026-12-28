@@ -172,6 +172,26 @@ for (const { kind, off, step, at, rises } of streamEnds(world, HALF)) {
   if (kind === 'join') rule('streams end in water', off < 0.3 && Math.abs(step) < 0.01, `a stream ends ${off.toFixed(2)} m from the line of the one it joins and ${step.toFixed(2)} m above its water at ${at}`);
   for (const r of rises) rule('water runs down', false, `the water of a stream rises by ${r.by.toFixed(3)} m at ${r.at}`);
 }
+// The trails are one net. Each begins, and ends unless it is a dead end, at a place others meet it: a junction, or for a spur the line of the trail it
+// branches off. And whoever goes along them comes to all of them.
+{
+  const toLine = (p, pts) => {
+    let best = Infinity;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dz = b.z - a.z, f = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      best = Math.min(best, Math.hypot(a.x + dx * f - p.x, a.z + dz * f - p.z));
+    }
+    return best;
+  };
+  const NEAR = 0.02, { trails } = world, reached = new Set([trails[0]]);
+  for (const t of trails) for (const [p, to] of [[t.pts[0], t.from], [t.pts.at(-1), t.to]]) if (to) {
+    const off = to.pts ? toLine(p, to.pts) : dist(p, to);
+    rule('trails hang together', off < NEAR, `an end of a ${t.type.name} at ${place(p)} is ${off.toFixed(2)} m off the ${to.pts ? 'trail it branches off' : 'junction it should be at'}`);
+  }
+  const touch = (a, b) => [a.pts[0], a.pts.at(-1)].some(p => toLine(p, b.pts) < NEAR);
+  for (const t of reached) for (const o of trails) if (!reached.has(o) && (touch(t, o) || touch(o, t))) reached.add(o);
+  for (const t of trails) rule('trails hang together', reached.has(t), `no trail leads to the ${t.type.name} that starts at ${place(t.pts[0])}`);
+}
 // The trails as drawn lie on the ground as drawn (see trails.js).
 const FLOATS = 0.08, lies = await trailsOffGround(world);
 if (lies) rule('no trail floats', Math.abs(lies.off) <= FLOATS, `a trail is ${Math.abs(lies.off).toFixed(2)} m ${lies.off < 0 ? 'under' : 'above'} the ground at ${place(lies)}`);

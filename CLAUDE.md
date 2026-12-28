@@ -421,7 +421,10 @@ See README.md for the file map.
 - Where that line still comes out steeper over 10 m than `GRADE.most` (0.27 on a road, 0.4 on a path, 0.42 on a small path; the baseAt ground), `layAnew()` lays the stretch again, 130 m to either side of it:
   `hairpins()` looks among all ways over a 7 m net and knows its heading, so it can go aslant, turn back on itself or go round the back of a hill, which `easeClimb()`, always going on towards its end, cannot.
   A sharp turn costs more the steeper the ground, and a line whose arms make a wall between them (`pinch()`, over `GRADE.wall`) or that meets itself is not taken: the old one then stays, steep as it is.
-  It draws nothing from `rng`, but a trail it moves moves the spurs that start there and what is planted beside it. On 300 courses a format no trail is over 0.45 (39 courses had one before) and the steepest road is 0.41.
+  It draws nothing from `rng`, but a trail it moves moves the spurs that start there and what is planted beside it. Where a trail is still over `most` by more than `spare` after that, a longer stretch and more land are tried once (`further`). A road's bend whose inner edge is steeper than `inner` (0.5 over 5 m: the inner edge
+  is shorter than the middle but climbs as much) is eased a little (`openBends()`), which may make the road up to 0.3 there. On 300 courses a format no trail is over 0.45 and no road over 0.303.
+- The trails are one net. Each has `from` and `to`, the places its first and last points lie at; a dead-end spur has no `to`, and its `from` is the trail it branches off, laid for good before it. Nothing may move a first point
+  afterwards, nor the last of one with a `to`: `skirtHills()` therefore takes a hill no wider than to the path's own end. A spur whose start is cut away with its trail at a building goes too. `npm test` holds this ("trails hang together").
 
 ## Conventions
 

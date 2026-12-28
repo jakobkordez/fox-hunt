@@ -396,12 +396,14 @@ function wobblyPath(a, b, id) {                  // points every metre, bending 
 }
 // A path that would cross a hill bends round its foot instead, on the side it was already nearer,
 // and one that would pass through a building and its outbuildings goes round those. Then the
-// corners are eased and the points spaced a metre apart again.
+// corners are eased and the points spaced a metre apart again. Its first point stays where it is, and so does its last unless
+// it is a dead end (`open`): others meet it there. A path that starts on a hill, as a spur of a trail that crosses one may,
+// so keeps only as far out from the hill's middle as its end is.
 const HOMESTEAD = 13;            // metres round a building that passing trails keep out of
-function skirtHills(pts) {
+function skirtHills(pts, open) {
   const a = pts[0], b = pts[pts.length - 1], len = dist(a, b) || 1, ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
   let bent = false;
-  const round = [...hills.map(k => ({ x: k.x, z: k.z, R: k.r * 0.92 })),
+  const round = [...hills.map(k => ({ x: k.x, z: k.z, R: Math.min(k.r * 0.92, dist(a, k) - 0.01, open ? Infinity : dist(b, k) - 0.01) })),
     ...cabins.map(c => {       // its own path starts at the door, so it only has to clear the walls
       const own = Math.min(dist(a, c), dist(b, c));
       return { x: c.x, z: c.z, R: own > HOMESTEAD + 1 ? HOMESTEAD : own - 0.6, small: true };
@@ -516,7 +518,8 @@ function easeClimb(pts, type, open) {                // `open`: a dead end, whic
 // long legs aslant the slope, with a hairpin where one is needed, wherever that leads. The line easeClimb() finds can
 // only go on towards its end, and the corners of a quick zigzag are eased away again; this one is looked for among all
 // ways over a net of places, and knows which way it is heading.
-const GRADE = { most: [0.27, 0.4, 0.42], over: 10, wall: 0.45, reach: 130, room: 90, cell: 7 };    // the steepest a road, a path and a small path may be over so many metres; how steep the ground between the arms of a bend (pinch()); metres of trail laid anew to either side of a steep stretch, and of land looked at round it
+const GRADE = { most: [0.27, 0.4, 0.42], over: 10, wall: 0.45, reach: 130, room: 90, cell: 7, spare: 0.03, further: [[130, 130], [200, 130]], inner: 0.5 };    // the steepest a road, a path and a small path may be over so many metres; how steep the ground between the arms of a bend (pinch()); metres of trail laid anew to either side of a steep stretch, and of land looked at round it
+// `further`: longer stretches and more land, to try once more where a trail is then still steeper than `most` by more than `spare`; `inner`: the steepest the inner edge of a road's bend may be over 5 m
 const HEADINGS = [[1, 0], [2, 1], [1, 1], [1, 2], [0, 1], [-1, 2], [-1, 1], [-2, 1], [-1, 0], [-2, -1], [-1, -1], [-1, -2], [0, -1], [1, -2], [1, -1], [2, -1]];
 const TURNS = [[0, 0], [1, 1], [-1, 1], [2, 5], [-2, 5], [3, 16], [-3, 16], [6, 34], [-6, 34], [7, 38], [-7, 38]];       // by how many headings a trail may turn at a place, and what that costs in metres: the last four are hairpins
 function steepest(pts) {                           // the steepest `over` metres of a line: { g, i, j }
@@ -546,26 +549,66 @@ function pinch(pts, half) {
 }
 function layAnew(pts, type) {
   let worst = steepest(pts);
-  for (let pass = 0; pass < 4 && worst.g > GRADE.most[type]; pass++) {
-    const from = Math.max(0, worst.i - GRADE.reach), to = Math.min(pts.length - 1, worst.j + GRADE.reach), way = hairpins(pts, from, to, type);
-    if (!way) break;
+  const again = (reach, room) => {                 // one more try at the stretch round its steepest place: the better line { line, now }, or null
+    const from = Math.max(0, worst.i - reach), to = Math.min(pts.length - 1, worst.j + reach), way = hairpins(pts, from, to, type, room);
     let best = null;
-    for (const wide of [6, 4, 2]) {
+    if (way) for (const wide of [6, 4, 2]) {
       const line = evenOut([...pts.slice(0, from), ...way, ...pts.slice(to + 1)].map(p => ({ x: p.x, z: p.z })), wide), now = steepest(line);
       if (pinch(line, TRAIL_TYPES[type].half) > Math.max(GRADE.wall, pinch(pts, TRAIL_TYPES[type].half)) || meetsItself(line, 2 * TRAIL_TYPES[type].half + 4)) continue;
       if (!best || now.g < best.now.g - 0.01) best = { line, now };
       if (now.g <= GRADE.most[type]) break;
     }
-    if (!best || best.now.g > worst.g - 0.005) break;
+    return best && best.now.g <= worst.g - 0.005 ? best : null;
+  };
+  for (let pass = 0; pass < 4 && worst.g > GRADE.most[type]; pass++) {
+    const best = again(GRADE.reach, GRADE.room);
+    if (!best) break;
+    pts = best.line; worst = best.now;
+  }
+  if (worst.g > GRADE.most[type] + GRADE.spare) {
+    const best = GRADE.further.map(([reach, room]) => again(reach, room)).filter(Boolean).sort((a, b) => a.now.g - b.now.g)[0];
+    if (best) pts = best.line;
+  }
+  return type ? pts : openBends(pts);              // only a road is so wide that it matters
+}
+// The inner edge of a bend is shorter than its middle, but climbs as much. Its steepest 5 m: { g, i }.
+function innerEdge(pts, half) {
+  const n = pts.length, h = pts.map(p => baseAt(p.x, p.z)), worst = { g: 0, i: 0 };
+  for (const side of [half, -half]) {
+    const edge = pts.map((p, i) => { const a = pts[Math.max(0, i - 2)], b = pts[Math.min(n - 1, i + 2)], l = dist(a, b) || 1; return { x: p.x - (b.z - a.z) / l * side, z: p.z + (b.x - a.x) / l * side }; });
+    for (let i = 0; i + 5 < n; i++) {
+      let long = 0;
+      for (let k = i; k < i + 5; k++) long += dist(edge[k], edge[k + 1]);
+      const g = Math.abs(h[i + 5] - h[i]) / Math.max(1, long);
+      if (g > worst.g) { worst.g = g; worst.i = i + 2; }
+    }
+  }
+  return worst;
+}
+// A road's bend whose inner edge is too steep is opened: the line is eased over a stretch round it, as little as does it. That makes
+// the road shorter and so a little steeper there, which it may be by `spare`.
+function openBends(pts) {
+  const { half } = TRAIL_TYPES[0], most = Math.max(GRADE.most[0] + GRADE.spare, steepest(pts).g), keepOff = cabins.map(c => Math.min(HOMESTEAD, ...pts.map(p => dist(p, c))));
+  let worst = innerEdge(pts, half);
+  for (let pass = 0; pass < 6 && worst.g > GRADE.inner; pass++) {
+    let best = null;
+    for (const [reach, wide] of [[12, 3], [12, 4], [16, 5], [16, 7], [24, 7], [24, 11], [36, 16]]) {
+      const from = Math.max(0, worst.i - reach), to = Math.min(pts.length, worst.i + reach + 1), line = evenOut([...pts.slice(0, from), ...evenOut(pts.slice(from, to).map(p => ({ x: p.x, z: p.z })), wide), ...pts.slice(to)], 0);
+      if (steepest(line).g > most || pinch(line, half) > GRADE.wall || line.some(p => cabins.some((c, i) => dist(p, c) < keepOff[i] - 0.01))) continue;
+      const now = innerEdge(line, half);
+      if (now.g < (best?.now ?? worst).g - 0.01) best = { line, now };
+      if (now.g <= GRADE.inner) break;
+    }
+    if (!best) break;
     pts = best.line; worst = best.now;
   }
   return pts;
 }
-function hairpins(pts, from, to, type) {
+function hairpins(pts, from, to, type, room) {
   const a = pts[from], b = pts[to], len = dist(a, b);
   if (len < 3 * GRADE.cell) return null;
   // The net lies along the line from a to b, so that both are places of it.
-  const du = len / Math.round(len / GRADE.cell), ux = (b.x - a.x) / len * du, uz = (b.z - a.z) / len * du, out = Math.ceil(GRADE.room / du), nu = Math.round(len / du) + 2 * out + 1, nv = 2 * out + 1;
+  const du = len / Math.round(len / GRADE.cell), ux = (b.x - a.x) / len * du, uz = (b.z - a.z) / len * du, out = Math.ceil(room / du), nu = Math.round(len / du) + 2 * out + 1, nv = 2 * out + 1;
   const px = (u, v) => a.x + ux * (u - out) - uz * (v - out), pz = (u, v) => a.z + uz * (u - out) + ux * (v - out), high = new Float64Array(nu * nv).fill(NaN), dear = new Float64Array(nu * nv), slope = new Float64Array(nu * nv);
   const near = cabins.map(c => { const own = Math.min(dist(a, c), dist(b, c)); return { x: c.x, z: c.z, r: own > HOMESTEAD + 1 ? HOMESTEAD : own - 0.6 }; });
   const look = (u, v) => {                         // the height of a place, and what a metre there costs besides
@@ -622,22 +665,23 @@ function hairpins(pts, from, to, type) {
   }
   return fine;
 }
-const layPath = (a, b, id, type, open = false) => easeClimb(skirtHills(wobblyPath(a, b, id)), type, open);
-export const trails = trailEdges.map((e, id) => ({ type: TRAIL_TYPES[e.type], pts: layPath(trailNodes[e.a], trailNodes[e.b], id, e.type) }));
+const layPath = (a, b, id, type, open = false) => easeClimb(skirtHills(wobblyPath(a, b, id), open), type, open);
+// Each: { type, pts, from, to }. Its first point is `from`, and its last `to`; a dead end has no `to`, and its `from` is the trail it branches off (`npm test` asks).
+export const trails = trailEdges.map((e, id) => ({ type: TRAIL_TYPES[e.type], pts: layPath(trailNodes[e.a], trailNodes[e.b], id, e.type), from: trailNodes[e.a], to: trailNodes[e.b] }));
 for (let i = 0; i < CFG.spurCount; i++) {        // dead-end small paths branching off the network
-  let a;
+  let a, from;
   for (let tries = 0; tries < 20; tries++) {     // not from a building's doorstep
-    const from = trails[Math.floor(rng() * trails.length)].pts;
-    a = from[Math.floor(rng() * from.length)];
+    from = trails[Math.floor(rng() * trails.length)];
+    a = from.pts[Math.floor(rng() * from.pts.length)];
     if (cabins.every(c => dist(a, c) > 25)) break;
   }
   const ang = rng() * Math.PI * 2, len = 50 + rng() * 110;
-  trails.push({ type: TRAIL_TYPES[2], pts: layPath(a, { x: inside(a.x + Math.cos(ang) * len), z: inside(a.z + Math.sin(ang) * len) }, 100 + i, 2, true) });
+  trails.push({ type: TRAIL_TYPES[2], pts: layPath(a, { x: inside(a.x + Math.cos(ang) * len), z: inside(a.z + Math.sin(ang) * len) }, 100 + i, 2, true), from });
 }
 for (const c of cabins) {                        // and the few steps from where the trails meet to the door
   const f = BUILDINGS[c.kind].front, pts = [];
   for (let s = 4.5; s >= 0.5; s -= 1) pts.push(local(c, 0, f + s));
-  trails.push({ type: TRAIL_TYPES[2], pts });
+  trails.push({ type: TRAIL_TYPES[2], pts, from: c.door });
 }
 const trailIndex = new PointIndex(10);
 for (const { pts, type } of trails) for (const p of pts) trailIndex.add(p.x, p.z, type);
@@ -933,11 +977,16 @@ for (const m of marshes) for (let i = 0, n = Math.round(m.r * m.r * 0.6); i < n;
       return false;
     };
     if (offTrails(true, 3.5)) return;
-    // No room: it may be a dead-end path that happened to end against the building. Such a path stops short of the walls.
-    for (const { type, pts } of trails.slice(trailEdges.length, trailEdges.length + CFG.spurCount)) {
+    // No room: it may be a dead-end path that happened to end against the building. Such a path stops short of the walls, and one that branched off what is cut away goes with it.
+    for (const trail of trails.filter(t => t.from.pts)) {
+      const { type, pts } = trail;
       if (!pts.some(p => own.some(b => wall(b, p) < 0))) continue;
       const into = pts.findIndex(p => own.some(b => wall(b, p) < 0.3));
-      for (const p of pts.splice(Math.max(2, into - 2))) trailIndex.remove(p.x, p.z, type);
+      const drop = (gone, of) => {
+        for (const p of gone) trailIndex.remove(p.x, p.z, of.type);
+        for (const t of trails.filter(t => t.from === of && gone.some(p => p.x === t.pts[0].x && p.z === t.pts[0].z))) { trails.splice(trails.indexOf(t), 1); drop(t.pts, t); }
+      };
+      drop(pts.splice(Math.max(2, into - 2)), trail);
     }
     offTrails(true, 3.5) || offTrails(true, 6) || offTrails(false, 3.5);
   });
