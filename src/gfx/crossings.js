@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seed, mulberry32, lap } from '../config.js';
 import { groundAt, streams, crossings, trailEdge, inBlock, CHANNEL, GRID, EXT } from '../world.js';
-import { scene } from './stage.js';
+import { scene, camera, beforeDrawing, shadowShows } from './stage.js';
 import { rockMap } from './textures.js';
 import { dress, UNDERSIDE } from './shading.js';
 import { weather } from './props.js';
@@ -18,17 +18,23 @@ const r = mulberry32((seed ^ 0x57ea3b0d) >>> 0);
 const rock = dress(weather(new THREE.MeshStandardMaterial({ map: rockMap, color: 0xc8c4b8, roughness: 0.95 }), 0.04, 3), { canopy: 'full', closed: UNDERSIDE, key: 'boulder' });       // the boulders' rock and their shader, with finer markings, and damp at the foot. (`weather` does not lay on the `map` by itself: it is named so that the stones' shadows use a shader there is.)
 
 // ── stones: a lump a metre across before it is scaled, flatter than it is wide, with a few faces worn flat ──
-const lump = (() => {
-  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, bump = mulberry32(77);
+const swell = (() => {                           // how far out its face is, by the way you look from its middle
+  const bump = mulberry32(77);
   const knobs = [...Array(7)].map(() => { const a = bump() * 6.283, u = bump() * 2 - 1, s = Math.sqrt(1 - u * u); return [Math.cos(a) * s, u, Math.sin(a) * s, 0.12 + bump() * 0.2]; });
   const flats = [[0.1, 0.98, 0.17, 0.72], [0.8, 0.35, 0.49, 0.74], [-0.62, 0.42, 0.66, 0.7], [-0.72, 0.3, -0.62, 0.78], [0.45, 0.5, -0.74, 0.7]];
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+  return (x, y, z) => {
     let k = 0.82, cut = 9;
     for (const [kx, ky, kz, size] of knobs) k += size * Math.max(0, x * kx + y * ky + z * kz) ** 3;
     for (const [kx, ky, kz, far] of flats) { const d = x * kx + y * ky + z * kz; if (d > 0.1) cut = Math.min(cut, far / d); }
-    k = Math.min(k, cut);
-    p.setXYZ(i, x * k, y * k * 0.62, z * k);
+    return Math.min(k, cut);
+  };
+})();
+const FLAT = 0.62;
+const lump = (() => {
+  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = swell(x, y, z);
+    p.setXYZ(i, x * k, y * k * FLAT, z * k);
   }
   // The faces share no corners, so each would be lit as a flat facet: round the light off over them.
   g.computeVertexNormals();
@@ -36,6 +42,38 @@ const lump = (() => {
   for (let i = 0; i < p.count; i++) { const k = at(i); corner.set(k, (corner.get(k) ?? new THREE.Vector3()).add(own.fromBufferAttribute(n, i))); }
   for (let i = 0; i < p.count; i++) { sum.copy(corner.get(at(i))).normalize().multiplyScalar(2.2).add(own.fromBufferAttribute(n, i)).normalize(); n.setXYZ(i, sum.x, sum.y, sum.z); }
   return g;
+})();
+
+// The same stone in 31 faces instead of 80, and without its underside, for those that lie bedded in the earth of a drain's mouth. Its light
+// is that of the full one's face (`normal`), so it looks as round.
+const cobble = (() => {
+  const RINGS = [[0.8, 5], [0.12, 8], [-0.75, 8]], pos = [], nor = [], v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), own = new THREE.Vector3(), way = new THREE.Vector3();
+  const face = to => { const k = swell(to.x, to.y, to.z); return new THREE.Vector3(to.x * k, to.y * k * FLAT, to.z * k); };
+  const normal = to => {                         // from its face a little to all sides, which rounds off the edges of what is worn flat
+    a.set(-to.z, 0, to.x); if (a.lengthSq() < 0.01) a.set(1, 0, 0);
+    b.crossVectors(a.normalize(), to).normalize();
+    const at = (u, w) => face(v.copy(to).addScaledVector(a, u).addScaledVector(b, w).normalize()), du = at(0.3, 0).sub(at(-0.3, 0)), dw = at(0, 0.3).sub(at(0, -0.3)), n = du.cross(dw).normalize();
+    return n.dot(to) < 0 ? n.negate() : n;
+  };
+  const rings = RINGS.map(([up, n], j) => [...Array(n)].map((_, i) => { const t = (i + j * 0.5) / n * 6.283185; return new THREE.Vector3(Math.cos(t) * Math.cos(up), Math.sin(up), Math.sin(t) * Math.cos(up)); }));
+  const tri = (...to) => {
+    const [p, q, r] = to.map(face);
+    own.crossVectors(q.clone().sub(p), r.clone().sub(p)).normalize();
+    if (own.dot(way.copy(p).add(q).add(r)) < 0) { own.negate(); to.reverse(); }
+    for (const d of to) { pos.push(...face(d)); nor.push(...normal(d).multiplyScalar(2.2).add(own).normalize()); }
+  };
+  const top = new THREE.Vector3(0.05, 1, 0.03).normalize();
+  rings[0].forEach((d, i) => tri(top, d, rings[0][(i + 1) % 5]));
+  for (let j = 1; j < rings.length; j++) {       // between two rings: on from corner to corner, always on the ring that is behind
+    const A = rings[j - 1], B = rings[j], turn = (n, i, j) => (i + j * 0.5) / n;
+    for (let i = 0, k = 0; i < A.length || k < B.length;) {
+      if (k >= B.length || (i < A.length && turn(A.length, i + 1, j - 1) <= turn(B.length, k + 1, j))) { tri(A[i % A.length], A[(i + 1) % A.length], B[k % B.length]); i++; }
+      else { tri(B[k % B.length], B[(k + 1) % B.length], A[i % A.length]); k++; }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.flatMap((_, i) => i % 3 ? [] : [pos[i], pos[i + 2]]), 2));
 })();
 
 const GREY = new THREE.Color(0x9a968c), MOSSY = new THREE.Color(0x6f7f48), WET = new THREE.Color(0x858176);
@@ -90,16 +128,19 @@ instances(lump, rock, stones, (s, d, tint) => {
 }, { far: 130, size: 80, shadow: true });
 
 // ── drains ──
-// Everything of one material is one mesh: there are only a handful of crossings on a map.
+// Everything of one material is one mesh, whose index holds the crossings near you (at the end of this file).
 const concrete = dress(new THREE.MeshStandardMaterial({ map: rockMap, color: 0xcfcabd, roughness: 1, side: THREE.DoubleSide }), { canopy: 'full', key: 'concrete' });
 const dark = new THREE.MeshBasicMaterial({ color: 0x07090a, side: THREE.DoubleSide });
 const built = dress(weather(new THREE.MeshStandardMaterial({ color: 0x7e7d77, roughness: 0.95 })), { canopy: 'full', closed: UNDERSIDE, key: 'boulder' });       // the boulders' rock, with their moss and grain, and their shader
 const parts = { rock: [], concrete: [], dark: [], earth: [] };
+const drains = [], ends = { rock: [], concrete: [], dark: [], earth: [] };      // `ends`: how much of each list there is once each of `drains` is built, in corners of triangles
+const sizeOf = list => list.reduce((n, g) => n + (g.index ? g.index.count : g.attributes.position.count), 0);
+export const sowed = [];                         // places for plants on the earth over the drains, for banks.js
 let own = r;                                     // each crossing's own random source, set below
 const vary = (v, by) => v + (own() - 0.5) * 2 * by;
 // A roughly squared stone standing on y = 0: a box whose corners and edges are knocked about, no two alike.
-const hewn = (w, h, d, n = 2) => {               // n: into how many pieces an edge is cut, at the least
-  const g = new THREE.BoxGeometry(w, h, d, Math.max(n, Math.round(w / 0.3)), n, n), p = g.attributes.position, one = own() * 100;
+const hewn = (w, h, d, n = 1) => {               // n: into how many pieces its depth is cut
+  const g = new THREE.BoxGeometry(w, h, d, Math.max(1, Math.round(w / 0.36)), 1, n), p = g.attributes.position, one = own() * 100;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), jut = (a, b) => Math.sin(x * 11.3 + one * a) * Math.sin(z * 9.7 + y * 14.1 + one * b);
     const corner = (Math.abs(x) > w * 0.45) + (Math.abs(y) > h * 0.45) + (Math.abs(z) > d * 0.45), k = corner === 3 ? 0.9 : corner === 2 ? 0.96 : 1;
@@ -107,26 +148,32 @@ const hewn = (w, h, d, n = 2) => {               // n: into how many pieces an e
   }
   return g;
 };
+// The faces of a piece that can be seen: not those with all three corners in the earth, whose height at a place of the mouth `earth` gives
+// (metres over the mouth's floor), and with `lies` not its underside either.
+const SUNK = 0.03;
+const bare = (g, earth, spotOf, lies) => {
+  const { position: p, normal: n } = g.attributes, keep = [];
+  for (let i = 0; i < p.count; i += 3) if (!(lies && n.getY(i) < -0.7) && [i, i + 1, i + 2].some(k => p.getY(k) > earth(...spotOf(p.getX(k), p.getZ(k))) - SUNK)) keep.push(i, i + 1, i + 2);
+  const cut = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv']) { const a = g.attributes[name]; cut.setAttribute(name, new THREE.Float32BufferAttribute(keep.flatMap(k => Array.from({ length: a.itemSize }, (_, c) => a.getComponent(k, c))), a.itemSize)); }
+  return cut;
+};
 // Put a piece at a mouth: `out` is the way the mouth faces (level), x runs across it and z out of it.
-const place = (list, g, at, out, x = 0, y = 0, z = 0, turn = 0, tip = 0, roll = 0) => {
-  if (tip) g.rotateX(tip);
+const place = (list, g, at, out, earth, x = 0, y = 0, z = 0, turn = 0, roll = 0, lies = false) => {
   if (roll) g.rotateZ(roll);
   g.rotateY(turn);
   g.translate(x, y, z);
-  g.rotateY(Math.atan2(out[0], out[1]));
-  g.translate(at.x, at.y, at.z);
   g = g.index ? g.toNonIndexed() : g;
   if (list === parts.rock) g.computeVertexNormals();   // split stone: each face flat
-  list.push(g);
+  if (earth) g = bare(g, earth, (px, pz) => [px, pz], lies);
+  g.rotateY(Math.atan2(out[0], out[1]));
+  list.push(g.translate(at.x, at.y, at.z));
 };
-// A stone as it was picked up, lying in the earth of a mouth: one of the stream's stones, turned and tipped its own way. What is under the earth, at the height `floor`, is left out.
-const bed = (size, at, spot, x, y, z, floor) => {
-  const [px, pz] = spot(x, z), g = lump.clone(), p = g.attributes.position, n = g.attributes.normal, keep = [];
-  g.scale(size * vary(0.62, 0.1), size * vary(0.66, 0.16), size * vary(0.5, 0.08)).rotateX(vary(0, 0.2)).rotateZ(vary(0, 0.2)).rotateY(own() * 6.283).translate(px, y, pz);
-  for (let i = 0; i < p.count; i += 3) if ([i, i + 1, i + 2].some(k => p.getY(k) > floor - size * 0.28)) keep.push(i, i + 1, i + 2);
-  const cut = new THREE.BufferGeometry();
-  for (const [name, a] of [['position', p], ['normal', n], ['uv', g.attributes.uv]]) cut.setAttribute(name, new THREE.Float32BufferAttribute(keep.flatMap(k => [...Array(a.itemSize)].map((_, c) => a.getComponent(k, c))), a.itemSize));
-  if (keep.length) parts.rock.push(cut.translate(0, at.y, 0));
+// A stone as it was picked up, lying in the earth of a mouth: a stone like the stream's, turned and tipped its own way.
+const bed = (size, at, spot, x, y, z, earth) => {
+  const [px, pz] = spot(x, z), [ox, oz] = at.out, g = cobble.clone();
+  g.scale(size * vary(0.62, 0.1), size * vary(0.66, 0.16), size * vary(0.5, 0.08)).rotateX(vary(0, 0.2)).rotateZ(vary(0, 0.2)).rotateY(own() * 6.283).translate(0, y, 0);
+  parts.rock.push(bare(g, earth, (dx, dz) => [x + dx * oz - dz * ox, z + dx * ox + dz * oz]).translate(px, at.y, pz));
 };
 // The height of the ground as it is drawn near a stream, in cells of a quarter of the grid (src/gfx/terrain.js).
 const CELL = GRID / 4, corner = (i, j) => groundAt(-EXT + i * CELL, -EXT + j * CELL);
@@ -139,6 +186,7 @@ const asDrawn = (x, z) => {
 // The earth that fills the cut behind a mouth is a piece of the ground: the ground's own material, and the colour, soil
 // and light of the ground's corners round about.
 const ground = scene.children.find(o => o.isMesh && o.geometry.attributes.soil && o.geometry.attributes.afar);
+const BANK = 0.56, DAMP = 0.6;                   // `soil.z`, how near a stream: under BANK there is no gravel of its bed in the ground's colour; at DAMP the ground's shader has it wet, as a bank's foot
 const LOOKS = [['color', 3], ['soil', 4], ['afar', 4], ['normal', 3]];
 const cornersNear = at => {
   const { position: { array: p } } = ground.geometry.attributes, near = [];
@@ -202,6 +250,7 @@ const fill = (at, line, spot, front, top) => {
     const a = i + W * j, b = a + 1, c = a + W, d = c + 1;
     for (const three of [[a, b, c], [b, d, c]]) if (three.some(k => spots[k].over > 0)) idx.push(...three);
   }
+  height.end = end;
   if (!idx.length) return height;
   const g = new THREE.BufferGeometry(), near = cornersNear(at), from = ground.geometry.attributes;
   g.setAttribute('position', new THREE.Float32BufferAttribute(spots.flatMap(s => [s.x, s.y, s.z]), 3));
@@ -209,16 +258,18 @@ const fill = (at, line, spot, front, top) => {
   g.computeVertexNormals();
   const normal = g.attributes.normal, looks = Object.fromEntries(LOOKS.map(([name, size]) => [name, new Float32Array(spots.length * size)])), sum = new THREE.Vector3();
   spots.forEach((s, n) => {
-    // Where it runs out it looks like the ground it runs into; in the middle like the banks beside the stream, not like its wet bed.
-    const raised = Math.max(0, Math.min(1, s.over / 0.25));
+    // Where it runs out it looks like the ground it runs into; but as soon as it covers that, like the banks beside the stream: under it the
+    // land has the pale gravel of the stream's bed, right up to the trail.
+    const raised = Math.max(0, Math.min(1, s.over / 0.25)), covers = Math.max(0, Math.min(1, s.over / 0.06));
     let all = 0;
     const weights = near.map(k => {
-      const x = from.position.getX(k) - s.x, z = from.position.getZ(k) - s.z, d = x * x + z * z, dry = Math.max(0, Math.min(1, (0.62 - from.soil.getZ(k)) / 0.2));
-      const w = Math.exp(-d / 0.6) * (1 - raised) + (Math.exp(-d / 2.5) * dry + 1e-6) * raised + 1e-9;
+      const x = from.position.getX(k) - s.x, z = from.position.getZ(k) - s.z, d = x * x + z * z, dry = Math.max(0, Math.min(1, (BANK - from.soil.getZ(k)) / 0.06));
+      const w = Math.exp(-d / 0.6) * (1 - covers) + (Math.exp(-d / 2.5) * dry + 1e-6) * covers + 1e-9;
       all += w;
       return w;
     });
     for (const [name, size] of LOOKS) for (let c = 0; c < size; c++) looks[name][n * size + c] = near.reduce((v, k, i) => v + weights[i] * from[name].getComponent(k, c), 0) / all;
+    looks.soil[n * 4 + 2] += (DAMP - looks.soil[n * 4 + 2]) * covers;
     for (let c = 0; c < 3; c++) looks.color[n * 3 + c] *= 1 - 0.14 * raised;       // damp, and in the shade of the cut
     looks.soil[n * 4 + 3] *= 1 - 0.14 * raised;
     sum.fromArray(looks.normal, n * 3).lerp(new THREE.Vector3().fromBufferAttribute(normal, n), raised).normalize().toArray(looks.normal, n * 3);
@@ -239,51 +290,98 @@ for (const c of crossings) if (c.kind !== 'ford') {
       const k = Math.min(line.length - 1.001, -z / STRIDE), a = line[Math.floor(k)], b = line[Math.floor(k) + 1], f = k % 1;
       return [a.x + (b.x - a.x) * f + a.out[1] * x, a.z + (b.z - a.z) * f - a.out[0] * x];
     };
-    const height = fill(at, line, spot, pipe ? -0.25 : -0.4, pipe ? 0.68 : 0.52), half = pipe ? 0.36 : 0.4;
+    // Where neither the trail nor the banks lie as high as the drain is, it would stand out of the land as a hump: there it is a smaller one.
+    const beside = Math.max(c.level, [-2.2, 2.2].reduce((sum, x) => sum + asDrawn(...spot(x, -0.6)) / 2, 0)) - at.y, water = line[0].y - at.y;
+    const low = Math.min(1, pipe ? Math.max(0.8, beside / 0.8, (water + 0.3) / 0.59) : Math.max(0.8, beside / 0.62, (water + 0.17) / 0.42));       // but never so small that the water fills it
+    const top = (pipe ? 0.68 : 0.52) * low, front = pipe ? -0.25 : -0.4, height = fill(at, line, spot, front, top), half = pipe ? 0.36 : 0.4;
+    const earth = (x, z) => { const [px, pz] = spot(x, z), land = asDrawn(px, pz) - at.y; return z > front && Math.abs(x) < 0.95 ? land : Math.max(height(x, z), land); };      // before the wall the earth leaves the opening free
     const more = own() < 0.5 ? -1 : 1;               // one side has the bigger stones
     if (pipe) {
       // the end of a concrete pipe standing out of the bank, with its wall's thickness and the dark inside it
-      const R = half, STICK = 0.35, BACK = 0.75;
-      place(parts.concrete, new THREE.CylinderGeometry(R, R, STICK + BACK, 16, 1, true).rotateX(Math.PI / 2), at, out, 0, R * 0.8, (STICK - BACK) / 2);
-      place(parts.concrete, new THREE.RingGeometry(R * 0.84, R, 16), at, out, 0, R * 0.8, STICK);
-      place(parts.dark, new THREE.CircleGeometry(R * 0.84, 16), at, out, 0, R * 0.8, STICK - 0.3);
+      const R = half * low, STICK = 0.35, BACK = 0.25, thin = half - R;
+      place(parts.concrete, new THREE.CylinderGeometry(R, R, STICK + BACK, 16, 1, true).rotateX(Math.PI / 2), at, out, earth, 0, R * 0.8, (STICK - BACK) / 2);
+      place(parts.concrete, new THREE.RingGeometry(R * 0.84, R, 16), at, out, earth, 0, R * 0.8, STICK);
+      place(parts.dark, new THREE.CircleGeometry(R * 0.93, 8), at, out, null, 0, R * 0.8, STICK - 0.3 + 0.9 * (1 - low));      // its corners are in the pipe's wall. Nearer the mouth in a small one, or you would see only water in it from above
       // set in a wall of fitted stones that holds the bank back: two unequal ones on either side, the lower one the longer on one side
       // and the higher one on the other, and across the top a long one and a short one
       for (const side of [-1, 1]) {
-        const low = side === more ? vary(0.44, 0.03) : vary(0.27, 0.03), w = vary(0.5, 0.06), v = vary(0.42, 0.06);
-        place(parts.rock, hewn(w, low + 0.2, 0.44, 1), at, out, side * (0.32 + w / 2), -0.2, vary(-0.1, 0.03), vary(0, 0.1));
-        place(parts.rock, hewn(v, 0.66 - low, 0.42, 1), at, out, side * (0.28 + v / 2), low - 0.03, vary(-0.15, 0.03), vary(0, 0.12), 0, vary(0, 0.05));
+        const h = low * (side === more ? vary(0.44, 0.03) : vary(0.27, 0.03)), w = vary(0.5, 0.06) + thin, v = vary(0.42, 0.06) + thin;
+        place(parts.rock, hewn(w, h + 0.2, 0.44), at, out, earth, side * (0.32 - thin + w / 2), -0.2, vary(-0.1, 0.03), vary(0, 0.1));
+        place(parts.rock, hewn(v, 0.66 * low - h, 0.42), at, out, earth, side * (0.28 - thin + v / 2), h - 0.03, vary(-0.15, 0.03), vary(0, 0.12), vary(0, 0.05));
       }
       const long = vary(0.78, 0.08);
-      place(parts.rock, hewn(long, vary(0.22, 0.02), 0.46), at, out, more * (long / 2 - 0.62), 0.57, -0.16, vary(0, 0.05), 0, vary(0, 0.04));
-      place(parts.rock, hewn(1.2 - long, vary(0.17, 0.02), 0.4, 1), at, out, more * (long / 2 - 0.02), 0.57, -0.19, vary(0, 0.12), 0, vary(0, 0.06));
+      place(parts.rock, hewn(long, vary(0.22, 0.02) * low, 0.46, 2), at, out, earth, more * (long / 2 - 0.62), 0.57 * low, -0.16, vary(0, 0.05), vary(0, 0.04), true);
+      place(parts.rock, hewn(1.2 - long, vary(0.17, 0.02) * low, 0.4), at, out, earth, more * (long / 2 - 0.02), 0.57 * low, -0.19, vary(0, 0.12), vary(0, 0.06), true);
     } else {
       // a stone drain: two stones on edge and a slab across them, the dark between
-      const HIGH = 0.42, reach = vary(1.42, 0.08);
-      for (const side of [-1, 1]) place(parts.rock, hewn(vary(0.32, 0.05), HIGH + 0.26, 0.7, 1), at, out, side * (half + 0.13), -0.24, -0.15, vary(0, 0.06));
-      place(parts.rock, hewn(reach, vary(0.19, 0.02), 0.72), at, out, vary(0, 0.08), HIGH - 0.03, vary(-0.16, 0.03), vary(0, 0.05), 0, vary(0, 0.03));
-      place(parts.dark, new THREE.PlaneGeometry(half * 2, HIGH), at, out, 0, HIGH / 2, -0.4);
+      const HIGH = 0.42 * low, reach = vary(1.42, 0.08);
+      for (const side of [-1, 1]) place(parts.rock, hewn(vary(0.32, 0.05), HIGH + 0.26, 0.7), at, out, earth, side * (half + 0.13), -0.24, -0.15, vary(0, 0.06));
+      place(parts.rock, hewn(reach, vary(0.19, 0.02), 0.72, 2), at, out, earth, vary(0, 0.08), HIGH - 0.03, vary(-0.16, 0.03), vary(0, 0.05), vary(0, 0.03));
+      place(parts.dark, new THREE.PlaneGeometry(half * 2, HIGH), at, out, null, 0, HIGH / 2, -0.4);
     }
-    const earth = (x, z) => { const [px, pz] = spot(x, z); return Math.max(height(x, z), asDrawn(px, pz) - at.y); };
+    const lies = (x, z) => { const [px, pz] = spot(x, z); return Math.max(height(x, z), asDrawn(px, pz) - at.y); };
     // At each end the wall runs out in a stone or two that lean back into the bank, lower and further aside.
     for (const side of [-1, 1]) for (let k = 0; k < (side === more ? 2 : 1); k++) {
       const x = side * (half + (pipe ? 0.6 : 0.42) + k * 0.42), z = vary(-0.12 - k * 0.14, 0.07), size = vary(0.62 - k * 0.14, 0.08);
-      bed(size, at, spot, x, Math.min(0.36, earth(x, z)) - size * 0.14, z, earth(x, z));
+      bed(size, at, spot, x, Math.min(0.36 * low, lies(x, z)) - size * 0.14, z, lies);
     }
     // And a few lie in the slope above, near the opening, each sunk into the earth by its own depth.
-    for (let k = 0, laid = []; k < 14 && laid.length < 4; k++) {
+    const laid = [];
+    for (let k = 0; k < 14 && laid.length < 4; k++) {
       const x = vary(0, 1.3), z = -0.7 - own() * own() * 1.3, size = 0.28 + own() * own() * 0.42, [px, pz] = spot(x, z);
       if (trailEdge(px, pz) < size * 0.7 + 0.5 || laid.some(o => Math.hypot(o.x - x, o.z - z) < (o.size + size) * 0.55)) continue;
       laid.push({ x, z, size });
-      bed(size, at, spot, x, earth(x, z) - size * own() * 0.26, z, earth(x, z));
+      bed(size, at, spot, x, lies(x, z) - size * own() * 0.26, z, lies);
+    }
+    // What grows on it: banks.js plants these, of the kind that grows on the banks there.
+    const sown = mulberry32((seed ^ Math.imul(Math.round(at.x * 10), 0x5bd1e995) ^ Math.imul(Math.round(at.z * 10), 0x1b873593)) >>> 0);
+    for (let k = 0; k < 16; k++) {
+      const x = (sown() * 2 - 1) * 1.7, z = front - 0.45 - sown() * Math.max(0.3, front - height.end - 0.4), size = sown() * 0.35, turn = sown() * 6.283, hue = sown(), roll = sown(), [px, pz] = spot(x, z), y = lies(x, z) + at.y;
+      if (y < asDrawn(px, pz) + 0.02 || trailEdge(px, pz) < 0.8 || laid.some(o => Math.hypot(o.x - x, o.z - z) < o.size * 0.5 + 0.12)) continue;
+      sowed.push({ x: px, y: y - 0.05, z: pz, size, turn, hue, roll });
     }
   }
+  for (const [name, list] of Object.entries(parts)) ends[name].push(sizeOf(list));
+  drains.push(c);
 }
+// Of each mesh only the crossings within REACH are drawn: the others are left out of its index, looked at again after STRIDEN metres.
+const REACH = 200, STRIDEN = 15, AROUND = 7;      // AROUND: no crossing's parts are farther than that from its mouths' middle
+const meshes = [];
 for (const [name, material] of [['rock', built], ['concrete', concrete], ['dark', dark], ['earth', ground.material]]) {
   if (!parts[name].length) continue;
-  const mesh = new THREE.Mesh(mergeGeometries(parts[name]), material);
-  mesh.castShadow = name === 'rock' || name === 'concrete'; mesh.receiveShadow = name !== 'dark';
+  const g = mergeGeometries(parts[name]), all = Uint32Array.from(g.index?.array ?? g.attributes.position.array.subarray(0, g.attributes.position.count), (v, i) => g.index ? v : i);
+  g.setIndex(new THREE.BufferAttribute(all.slice(), 1));
+  g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, material), casts = name === 'rock' || name === 'concrete';
+  mesh.castShadow = casts; mesh.receiveShadow = name !== 'dark';
   scene.add(mesh);
+  meshes.push({ mesh, all, ends: ends[name], casts });
 }
+const balls = drains.map(({ a, b }) => {
+  const m = [a, b].filter(at => at), middle = m.reduce((v, at) => v.add(new THREE.Vector3(at.x, at.y, at.z).divideScalar(m.length)), new THREE.Vector3());
+  return new THREE.Sphere(middle, Math.max(0, ...m.map(at => middle.distanceTo(at))) + AROUND);
+});
+let atX = Infinity, atZ = Infinity;
+beforeDrawing.push(() => {
+  const { x, z } = camera.position;
+  if (!(Math.hypot(x - atX, z - atZ) < STRIDEN)) {
+    atX = x; atZ = z;
+    for (const { mesh, all, ends } of meshes) {
+      const g = mesh.geometry, near = new THREE.Sphere().makeEmpty();
+      let n = 0;
+      balls.forEach((ball, i) => {
+        const from = ends[i - 1] ?? 0;
+        if (ends[i] === from || Math.hypot(ball.center.x - x, ball.center.z - z) > REACH + STRIDEN) return;
+        g.index.array.set(all.subarray(from, ends[i]), n);
+        n += ends[i] - from; near.union(ball);
+      });
+      g.index.needsUpdate = true;
+      g.setDrawRange(0, n || 3);
+      if (n) g.boundingSphere = near;
+      mesh.visible = n > 0;
+    }
+  }
+  for (const { mesh, casts } of meshes) if (casts && mesh.visible) mesh.castShadow = shadowShows(mesh.geometry.boundingSphere);
+});
 
 lap('crossings');
