@@ -87,14 +87,17 @@ export function moveBody(dt, hold) {
     S.stepDist += moved;
     if (S.stepDist > strideOf(gait)) { S.stepDist = 0; footstep(ground.name, gait === 3); }
   }
-  // Effort drives stamina and breathing. A steady run on the flat recovers slowly; sprinting,
+  // Effort drives stamina and breathing. A steady run on the flat recovers (standing still four times as fast); sprinting,
   // climbing and rough ground cost; standing, walking and descending recover. A climb is paid for at the
   // pace it is run at, slowed by the hill, so that a metre of height costs about the same on a steep hill
   // as on a fair one; and at a walk it costs nothing, so that the exhausted get their breath back on any slope.
   const climb = gait > 1 ? Math.max(0, grade) * slope * GAIT_SPEED[gait] / CFG.runSpeed : 0;
   const effort = !moving ? 0 : Math.max(0.15, GAIT_EFFORT[gait] + CFG.climbEffort * climb
     - 0.8 * Math.max(0, -grade) + ground.effort);
-  S.stamina = clamp01(S.stamina + (BREAK_EVEN - effort) * (effort < BREAK_EVEN ? CFG.staminaRecover : CFG.staminaDrain) * dt);
+  // What a run gives back beyond its effort: all of it on the flat and downhill, less where the ground asks for more, and none from break-even on, so
+  // what costs stamina costs what it did. It is no part of the effort, for the breath goes by that.
+  const spare = BREAK_EVEN - effort, more = gait === 2 && spare > 0 ? CFG.runRecover * Math.min(1, spare / (BREAK_EVEN - GAIT_EFFORT[2])) : 0;
+  S.stamina = clamp01(S.stamina + (spare * (spare > 0 ? CFG.staminaRecover : CFG.staminaDrain) + more) * dt);
   if (S.test) { S.stamina = 1; S.exhausted = false; S.tested = true; }
   const breathTarget = Math.min(1, effort * 0.55 + (1 - S.stamina) * 0.75);
   S.breath += (breathTarget - S.breath) * Math.min(1, dt / (breathTarget > S.breath ? 1.5 : 4));

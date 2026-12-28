@@ -225,6 +225,7 @@ export const CFG = {
   // stamina: effort 0.45 is break-even; above it stamina drains, below it recovers.
   // climbEffort: what a climb adds, times its grade and the pace the hill leaves you (body.js); `npm run stamina` shows what that comes to
   staminaDrain: 0.065, staminaRecover: 0.16, climbEffort: 1.1,
+  runRecover: 0.012,     // so much more a second a steady run on the flat gives back: an empty bar is full again after a minute of it (without this, three and a half)
   lowStamina: 0.35,      // below it you see that you tire (`tiredness()` in state.js), more and more down to 0
   // world content
   treeDensity: 0.023,    // candidate trees per square metre: all of them grow in a thicket
