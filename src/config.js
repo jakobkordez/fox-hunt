@@ -27,12 +27,12 @@ function runHere(seed, format) {
 const askedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : waiting?.seed ?? ((Math.random() * 1e9) >>> 0);
 const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 // ?lesson=1 is the first lesson (src/lesson.js). It has a course of its own (FORMATS.lesson below), on 80 m and in Arcade whatever the address says; the course in the
-// address is then the one the player came from, and goes back to (`HOME`). This seed has fox 1 159 m from the end of the start corridor (a run of about a minute), 50° to the left of the way you
-// come out and 5 m lower, with no pool, marsh, thicket, stream, fence or building within 6 m of the way there, of the 95 m to the left and on from there to it, or of the 172 m on from it to the beacon,
-// and no slope over 0.1 on the first three (to the right it is steep, and there is a building). From fox 1, fox 2 is 255 m away and 31° off the line you came along, fox 3 159 m and 45°, the beacon 69°.
+// address is then the one the player came from, and goes back to (`HOME`). This seed has fox 1 147 m from the end of the start corridor (a run of some 40 s), 20° to the right of the way you
+// come out and 6 m higher, with no pool, marsh, thicket, stream, fence or building within 6 m of the way there, of the 95 m to either side and on from there to it, or of the 159 m on from it to the beacon,
+// and no slope over 0.25 on any of them. From fox 1, fox 2 is 141 m away and 34° off the line you came along, fox 3 173 m and 128°, the beacon 84°.
 // What else the lesson needs to know it works out from the world. (A change to the land or to that format gives the seed another course: look for a new one then.)
 export const LESSON = params.has('lesson');
-const LESSON_SEED = 2382;
+const LESSON_SEED = 872;
 export const seed = LESSON ? LESSON_SEED : askedSeed;
 export const initialMode = LESSON ? 'arcade' : askedMode;
 export const MUTED = params.has('mute');
@@ -144,11 +144,11 @@ export const CFG = {
   valleyDepth: 40,       // valleys, some 400 m from one to the next, and the broad heights between them
   grain: 1.6,            // how much longer those two are along the grain of the land than across it; at 1 they are round. Each course has a grain of its own
   sway: 100,             // metres: how far the lines of the valleys and heights are pushed about, from one side to the other
-  crests: 0.3,           // how much of its height a broad height loses away from the crest that winds over it: at 0 it has a flat top
+  crests: 0.4,           // how much of its height a broad height loses away from the crest that winds over it: at 0 it has a flat top
   spurs: 18,             // spurs and re-entrants on the hillsides, and knolls and saddles on the heights, some 100 m across
   knolls: 7,             // the same again, half as large
   terraces: 0.6,         // how level the steps on some of the hillsides are: 0 none, 1 quite level
-  hillFolds: 48,         // how far the lines of the separate hills are pushed about, from one side to the other: at 0 they are smooth ovals, from some 55 on they fold over each other
+  hillFolds: 36,         // how far the lines of the separate hills are pushed about, from one side to the other: at 0 their ridges are straight pieces, from some 55 on the lines fold over each other
   hillCount: FORMAT.hills, gullyCount: FORMAT.gullies,   // the few steep things set down on it
   foxCount: FORMAT.foxes,
   slotSeconds: FORMAT.slotSeconds,   // each fox's time on air per cycle

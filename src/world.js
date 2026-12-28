@@ -10,14 +10,13 @@ import { crosses } from './corridors.js';
 // re-entrants, knolls and saddles on their sides, and steps here and there. The large forms are longer one way than the
 // other: that way is the land's grain, and each course has its own. The floors of the valleys and some quiet patches stay gentle, for meadows, marshes and buildings.
 // The few real hills are separate things set down on it, steep enough that it pays to run round them (and the trails
-// do): each a crooked ridge with a second, lower top, and with spurs and re-entrants like the rest; gullies are cut into it. Bigger hills stand beyond the map as a backdrop.
+// do): each a crooked ridge with a second, lower top, and spurs to its sides with re-entrants between them; gullies are cut into it. Bigger hills stand beyond the map as a backdrop.
 const smooth = t => t * t * (3 - 2 * t), clamp01 = v => Math.max(0, Math.min(1, v));
 const VALLEYS = 385, RISE = 660, STEP = 9;   // metres: about how far apart the valleys are across the grain, how far it is there from the land's bottom to its top, and how high a hillside's steps
-const FOOT = 1.35;               // how far a hill's foot runs out, in its radius `r`: the last third of it is hardly a slope any more
-export const hills = [];         // { x, z, r, h, long, cos, sin, …more below }: a hill h metres high, its slopes about r metres long; its ridge runs along (cos, sin), and is `long` times as long as a round hill's, and as much narrower
+export const hills = [];         // { x, z, r, h, long, turn, limbs, far }: a hill whose highest top is at x, z and h metres high; r metres is about how far its flanks run out, and how long its ridges are goes by r and `long`. `limbs` and `far`: see below
 export const gullies = [];       // { ax, az, bx, bz, w, depth }: a trench from a to b, w metres from its bed to its rim
 {
-  const hill = (x, z, r, turn = rng() * Math.PI) => ({ x, z, r, h: r * (0.22 + rng() * 0.12), long: 1.1 + rng() * 0.25, cos: Math.cos(turn), sin: Math.sin(turn) });
+  const hill = (x, z, r, turn = rng() * Math.PI) => ({ x, z, r, h: r * (0.19 + rng() * 0.1), long: 1.1 + rng() * 0.25, turn });
   const apart = (p, gap) => hills.every(o => Math.hypot(p.x - o.x, p.z - o.z) > p.r + o.r + gap);
   for (let i = 0; i < CFG.hillCount; i++) for (let tries = 0; tries < 80; tries++) {          // on the map, clear of the start
     const p = hill((rng() * 2 - 1) * (HALF - 90), (rng() * 2 - 1) * (HALF - 90), (60 + rng() * 55) * (HALF < 500 ? 0.75 : 1));   // smaller on a small map
@@ -36,29 +35,11 @@ export const gullies = [];       // { ax, az, bx, bz, w, depth }: a trench from 
     gullies.push({ ax: x, az: z, bx: x + Math.cos(a) * l, bz: z + Math.sin(a) * l, w: 20 + rng() * 10, depth: 5 + rng() * 5 });
   }
 }
-// What sets one hill apart from the next, from a random source of its own. `gentle`: over 1 the flank to one side of the ridge
-// is the long one and the other short and steep, under 1 the other way round. The second top stands `off` along the ridge
-// and `aside` of it (1 is where the hill's foot is), is `low` as high and `small` as wide. `far`: beyond this there is
-// nothing of the hill, squared.
-const tops = [];                 // a circle round each top, for what keeps off the hills
-{
-  const own = mulberry32(seed ^ 0x48696c6c);
-  for (const k of hills) {
-    const side = own() < 0.5 ? -1 : 1, end = own() < 0.5 ? -1 : 1, foot = k.r * FOOT;
-    k.aside = (own() - 0.5) * 0.7; k.gentle = 1 + side * (0.12 + own() * 0.15); k.off = end * (0.5 + own() * 0.25);
-    k.low = 0.5 + own() * 0.3; k.small = 0.62 + own() * 0.18;
-    k.far = (foot * Math.hypot((Math.abs(k.off) + k.small) * k.long, Math.max(1, Math.abs(k.aside) + k.small) * 1.27 / k.long) + CFG.hillFolds * 0.71) ** 2;
-    const u = k.off * foot * k.long, v = k.aside * foot / k.long;
-    tops.push(k, { x: k.x + u * k.cos - v * k.sin, z: k.z + u * k.sin + v * k.cos, r: k.r * k.small });
-  }
-}
-// Is this point on a hill, on either of its tops? `margin` widens (or narrows) the hills.
-export const onHill = (p, margin = 1) => tops.some(k => Math.hypot(p.x - k.x, p.z - k.z) < k.r * margin);
 // Each form has a noise of its own that remembers its last cell: mostly the next question is about a place close by.
 const foldX = steadyNoise(), foldZ = steadyNoise(), bendX = steadyNoise(), bendZ = steadyNoise(), valley = steadyNoise(), quiet = steadyNoise(), lie = steadyNoise(), rolling = steadyNoise(), spur = steadyNoise(), knoll = steadyNoise(), bump = steadyNoise(), stepped = steadyNoise(), swayX = steadyNoise(), swayZ = steadyNoise(), crest = steadyNoise();
 // The grain of the land, from a random source of its own: the way it runs, and where the slow noises begin. A noise has its
 // highest and lowest places on the corners of a square net, where they are round: unmoved, every course would have its
-// domes at the same places, in rows.
+// domes at the same places, in rows. The spurs' net is turned with it too: askew to the valleys' it gave more round knolls.
 const grain = (() => { const own = mulberry32(seed ^ 0x47726169), a = own() * Math.PI; return { cos: Math.cos(a), sin: Math.sin(a), u: own(), v: own() }; })();
 // How high above the valleys the land is here, 0 on their floors and up to 1 on the broad heights between them. (bx, bz) is
 // how far heightAt() has moved the place aside. The valleys wind along where a slow noise passes through its middle, and
@@ -69,6 +50,58 @@ function broadAt(x, z, bx, bz) {
   const side = smooth(Math.min(1, Math.abs(2 * valley(u / VALLEYS + 30 + grain.u, v / VALLEYS + 30 + grain.v) - 1) / 0.7));
   return side * (1 - CFG.crests * Math.abs(2 * crest((x + bx * 1.5) / 190 + 180, (z + bz * 1.5) / 190 + 185) - 1));
 }
+// The shape of each hill, from a random source of its own. A hill is not one dome but the ridges it is made of (`limbs`), as real hills
+// are, with the re-entrants left open between them: a crooked main ridge from the top over a saddle to a second, lower top and on down
+// to the foot, a ridge the other way, and spurs to the sides, no two alike. The main ridge sets out towards the highest land near by, so that a hill is
+// tied to it by a saddle where there is any. A limb is a straight piece from a to b: [ax, az, bx - ax, bz - az, 1 / its length squared, how high its crest is at a (1 is the
+// hill's top), how much higher at b, how wide it is at a, how much wider at b, `lean`: how much wider its flank is on the one side than on the other].
+// `far`: beyond this there is nothing of the hill, squared.
+const tops = [];                 // a circle round each top, for what keeps off the hills
+{
+  const own = mulberry32(seed ^ 0x48696c6c), some = (from, to) => from + own() * (to - from);
+  for (const k of hills) {
+    let way = 0, most = -Infinity;
+    for (let i = 0; i < 12; i++) {
+      const a = k.turn + i / 12 * 6.283, up = broadAt(k.x + Math.cos(a) * k.r * 2.2, k.z + Math.sin(a) * k.r * 2.2, 0, 0);
+      if (up > most) { most = up; way = a; }
+    }
+    const { r } = k, limbs = k.limbs = [], hand = own() < 0.5 ? -1 : 1, lean = hand * some(0.12, 0.3);
+    const at = (p, a, d) => ({ x: p.x + Math.cos(a) * d * r * k.long, z: p.z + Math.sin(a) * d * r * k.long });
+    const limb = (a, b, ca, cb, wa, wb, tilt = 0) => limbs.push([a.x, a.z, b.x - a.x, b.z - a.z, 1 / ((b.x - a.x) ** 2 + (b.z - a.z) ** 2), ca, cb - ca, wa * r, (wb - wa) * r, tilt]);
+    const top = { x: 0, z: 0 }, low = some(0.65, 0.9), dip = low * some(0.78, 0.95), wide = some(0.76, 0.9), bend = hand * some(0.25, 0.6);
+    const saddle = at(top, way + bend, some(0.5, 0.63)), second = at(saddle, way - bend * some(0.5, 1), some(0.45, 0.63)), end = at(second, way + some(-0.7, 0.7), some(0.8, 1.17));
+    const back = way + Math.PI + some(-0.6, 0.6), shoulder = at(top, back, some(0.63, 0.9)), level = some(0.78, 0.92), foot = at(shoulder, back + hand * some(0.3, 0.8), some(0.8, 1.08));
+    limb(top, saddle, 1, dip, wide, wide * 0.8, lean); limb(saddle, second, dip, low, wide * 0.8, wide * 0.8, lean); limb(second, end, low, 0, wide * 0.8, 0.48, lean);
+    limb(top, shoulder, 1, level, wide, wide * 0.75, -lean); limb(shoulder, foot, level, 0, wide * 0.75, 0.48, -lean);
+    // the spurs: from the top to either side, and one from the second top
+    const arm = (from, a, high, long) => limb(from, at(from, a, long), high, 0, some(0.57, 0.71), 0.38);
+    arm(top, way + hand * some(1.35, 1.9), some(0.7, 0.85), some(1.17, 1.53)); arm(top, way - hand * some(1.2, 2), some(0.65, 0.85), some(1.08, 1.44));
+    arm(second, way + (own() < 0.5 ? -1 : 1) * some(1, 1.7), low * some(0.7, 0.85), some(0.8, 1.17));
+    let far = 0;
+    for (const [ax, az, dx, dz, , , , wa, wb, tilt] of limbs) far = Math.max(far, Math.max(Math.hypot(ax, az), Math.hypot(ax + dx, az + dz)) + Math.max(wa, wa + wb) * (1 + Math.abs(tilt)));
+    k.fold = Math.min(1, r / 90);
+    k.far = (far + CFG.hillFolds * 0.71) ** 2;
+    tops.push(k, { x: k.x + second.x, z: k.z + second.z, r: r * low });
+  }
+}
+const RIDGE = 5;                 // so many of the limbs, the first, are the main ridge
+// How far up the hill `k` a place is, (px, pz) metres from its top: 0 at its foot and beyond, some 1 on the top. Along the main ridge the highest limb counts;
+// where a spur leaves it the two run into each other without a crease. (Rounding off the main ridge too would raise a cone at each of its corners.)
+function upHill(k, px, pz) {
+  let ridge = 0, sum = 0;
+  for (let i = 0; i < k.limbs.length; i++) {
+    const l = k.limbs[i], x = px - l[0], z = pz - l[1], s = Math.max(0, Math.min(1, (x * l[2] + z * l[3]) * l[4])), ox = x - l[2] * s, oz = z - l[3] * s, d2 = ox * ox + oz * oz;
+    let wide = l[7] + l[8] * s;
+    if (l[9]) wide *= 1 + l[9] * (l[2] * z - l[3] * x) * Math.sqrt(l[4] / (d2 + 25));
+    const q = 1 - d2 / (wide * wide);
+    if (q <= 0) continue;
+    const t = q * q * (l[5] + l[6] * smooth(s));
+    if (i < RIDGE) ridge = Math.max(ridge, t); else sum += t * t * t * t;
+  }
+  return sum > 0 ? Math.sqrt(Math.sqrt(sum + ridge * ridge * ridge * ridge)) : ridge;
+}
+// Is this point on a hill, on either of its tops? `margin` widens (or narrows) the hills.
+export const onHill = (p, margin = 1) => tops.some(k => Math.hypot(p.x - k.x, p.z - k.z) < k.r * margin);
 // The start lies about as high as the land there does, but neither on a valley's floor nor on a height.
 const upAtStart = Math.max(0.25, Math.min(0.75, broadAt(0, HALF - 100, 0, 0)));
 export function heightAt(x, z) {
@@ -76,17 +109,13 @@ export function heightAt(x, z) {
   // Round the start, which has its place whatever the land is like, the ground is gentle: out to some 160 m, more one way and less another.
   const sz = z - (HALF - 100), home = x * x + sz * sz > 247 * 247 ? 1 : smooth(clamp01((Math.hypot(x, sz) * (1 + 0.35 * (bx + bz) / 56) - 20) / 140)), up = upAtStart + (broadAt(x, z, bx, bz) - upAtStart) * home;
   // The hills, and how far up one this is: 0 at its foot and beyond, 1 on its top. The place is first moved aside by a slow
-  // noise, which bends every line of a hill; then it is measured along the ridge (u) and across it (v), once for each top.
+  // noise, which bends every line of a hill.
   let hill = 0, onIt = 0, folded = false, fx = 0, fz = 0;
   for (const k of hills) {
     const dx = x - k.x, dz = z - k.z;
     if (dx * dx + dz * dz > k.far) continue;
     if (!folded) { folded = true; fx = (foldX(x / 80 + 140, z / 80 + 145) - 0.5) * CFG.hillFolds; fz = (foldZ(x / 80 + 150, z / 80 + 155) - 0.5) * CFG.hillFolds; }
-    const px = dx + fx, pz = dz + fz, foot = k.r * FOOT;
-    const u = (px * k.cos + pz * k.sin) / (foot * k.long), across = (pz * k.cos - px * k.sin) / foot * k.long, v = across / (across > 0 ? k.gentle : 2 - k.gentle);
-    const u2 = (u - k.off) / k.small, v2 = (v - k.aside) / k.small, a = 1 - u * u - v * v, b = 1 - u2 * u2 - v2 * v2;
-    if (a <= 0 && b <= 0) continue;
-    const one = a > 0 ? a * a * a : 0, two = b > 0 ? b * b * b * k.low : 0, t = one + two - one * two;     // where the two meet there is a saddle or a shoulder, never a crease
+    const t = upHill(k, dx + fx * k.fold, dz + fz * k.fold);
     hill += k.h * t; onIt = Math.max(onIt, t);
   }
   // The smaller forms leave the valley floors alone, some quiet patches, and, a little, the hills, which are steep already.
@@ -95,7 +124,7 @@ export function heightAt(x, z) {
   let h = CFG.landRise * smooth(lie((x * grain.cos + z * grain.sin) / CFG.grain / RISE + 10 + grain.u, (z * grain.cos - x * grain.sin) / RISE + 10 + grain.v))  // the lie of the land
     + CFG.valleyDepth * up
     + 9 * rolling(x / 230 + 50, z / 230 + 50)                          // rolling ground
-    + forms * (CFG.spurs * (spur(x / 105 + 110, z / 105 + 115) - 0.5) + CFG.knolls * (knoll(x / 52 + 120, z / 52 + 125) - 0.5))
+    + forms * (CFG.spurs * (spur((x * grain.cos + z * grain.sin) / 105 + 110, (z * grain.cos - x * grain.sin) / 105 + 115) - 0.5) + CFG.knolls * (knoll(x / 52 + 120, z / 52 + 125) - 0.5))
     + 1.1 * bump(x / 36 + 90, z / 36 + 90);                         // bumps and hollows underfoot
   // Here and there a hillside goes down in steps: the height is held back, and then hurries on.
   const steps = CFG.terraces * home * (1 - Math.min(1, onIt * 3)) * clamp01((stepped(x / 140 + 130, z / 140 + 135) - 0.6) / 0.15);
@@ -519,8 +548,8 @@ function easeClimb(pts, type, open) {                // `open`: a dead end, whic
 // long legs aslant the slope, with a hairpin where one is needed, wherever that leads. The line easeClimb() finds can
 // only go on towards its end, and the corners of a quick zigzag are eased away again; this one is looked for among all
 // ways over a net of places, and knows which way it is heading.
-const GRADE = { most: [0.27, 0.4, 0.42], over: 10, wall: 0.45, reach: 130, room: 90, cell: 7, spare: 0.03, further: [[130, 130], [200, 130]], inner: 0.5 };    // the steepest a road, a path and a small path may be over so many metres; how steep the ground between the arms of a bend (pinch()); metres of trail laid anew to either side of a steep stretch, and of land looked at round it
-// `further`: longer stretches and more land, to try once more where a trail is then still steeper than `most` by more than `spare`; `inner`: the steepest the inner edge of a road's bend may be over 5 m
+const GRADE = { most: [0.27, 0.4, 0.42], over: 10, wall: 0.45, reach: 130, room: 90, cell: 7, spare: 0.03, further: [[[130, 130], [200, 130]], [[60, 130], [130, 200], [260, 200], [400, 200]]], inner: 0.5 };    // the steepest a road, a path and a small path may be over so many metres; how steep the ground between the arms of a bend (pinch()); metres of trail laid anew to either side of a steep stretch, and of land looked at round it
+// `further`: other stretches and more land, to try once more where a trail is then still steeper than `most` by more than `spare`, and the second lot where it is so even then; `inner`: the steepest the inner edge of a road's bend may be over 5 m
 const HEADINGS = [[1, 0], [2, 1], [1, 1], [1, 2], [0, 1], [-1, 2], [-1, 1], [-2, 1], [-1, 0], [-2, -1], [-1, -1], [-1, -2], [0, -1], [1, -2], [1, -1], [2, -1]];
 const TURNS = [[0, 0], [1, 1], [-1, 1], [2, 5], [-2, 5], [3, 16], [-3, 16], [6, 34], [-6, 34], [7, 38], [-7, 38]];       // by how many headings a trail may turn at a place, and what that costs in metres: the last four are hairpins
 function steepest(pts) {                           // the steepest `over` metres of a line: { g, i, j }
@@ -566,9 +595,9 @@ function layAnew(pts, type) {
     if (!best) break;
     pts = best.line; worst = best.now;
   }
-  if (worst.g > GRADE.most[type] + GRADE.spare) {
-    const best = GRADE.further.map(([reach, room]) => again(reach, room)).filter(Boolean).sort((a, b) => a.now.g - b.now.g)[0];
-    if (best) pts = best.line;
+  for (const ways of GRADE.further) if (worst.g > GRADE.most[type] + GRADE.spare) {
+    const best = ways.map(([reach, room]) => again(reach, room)).filter(Boolean).sort((a, b) => a.now.g - b.now.g)[0];
+    if (best) { pts = best.line; worst = best.now; }
   }
   return type ? pts : openBends(pts);              // only a road is so wide that it matters
 }
@@ -1166,7 +1195,8 @@ const poolIndex = new PointIndex(10);
     return () => { for (const [j, c, h] of was.reverse()) { cut[j] = c; GH[j] = h; } };
   };
   // A stream that found no room for a pool where it ends is led on, or from a little sooner, in a bend
-  // to the nearest place in its marsh that has room; and failing that it ends in a puddle.
+  // to the nearest place in its marsh that has room; failing that it ends in a puddle; and where there is no level place for one either
+  // (its marsh is steep, or a trail and a fence shut it in), it ends before the last trail it crosses, or runs on out of its marsh to where the land is level.
   const leadOn = (pts, rx, rz, turn) => {
     const end = (j, more, k, tilt) => {            // the stream up to its point j, then `more`, and a pool at the end of that
       const e = more.at(-1) ?? pts[j], undo = carve(more);
@@ -1176,33 +1206,41 @@ const poolIndex = new PointIndex(10);
       for (const p of more) { pts.push(p); streamIndex.add(p.x, p.z, p); laidIndex.add(p.x, p.z, p); }
       return true;
     };
-    const room = (e, r) => marshAt(e.x, e.z) && trailEdge(e.x, e.z) > r + 1.5 && !inBlock(e.x, e.z, r) && pools.every(p => dist(p, e) > p.rx * POOL.shore + r);
-    const starts = [];                             // from its last point clear of a trail back to the trail before that
+    const room = (e, r, dryLand) => (dryLand || marshAt(e.x, e.z)) && trailEdge(e.x, e.z) > r + 1.5 && !inBlock(e.x, e.z, r) && pools.every(p => dist(p, e) > p.rx * POOL.shore + r);
+    const level = (q, r) => { const h = [[r, 0], [-r, 0], [0, r], [0, -r]].map(([x, z]) => baseAt(q.x + x, q.z + z)); return Math.max(...h) - Math.min(...h) < 0.6; };
+    let starts = [];                               // from its last point clear of a trail back to the trail before that
     for (let j = pts.length - 1; j > 10 && j > pts.length - 30 && j >= (pts.keep ?? 0); j--) if (trailEdge(pts[j].x, pts[j].z) > 1.5) starts.push(j); else if (starts.length) break;
-    for (const k of [0.7, 0.45]) for (const j of starts) for (let far = 4.5; far < 26; far += 1.5) for (let a = 0; a < 13; a++) {
+    const near = new Map(), treesBy = j => { if (!near.has(j)) near.set(j, trees.filter(o => within(o.x, o.z, pts[j], 90))); return near.get(j); };      // on a steep marsh thousands of ways are looked at
+    const bend = (reach, further, dryLand) => { for (const k of [0.7, 0.45]) for (const j of starts) for (let far = 4.5; far < reach; far += dryLand ? 3 : 1.5) for (let a = 0; a < 13; a++) {
       const e = pts[j], b = pts[j - 4], way = Math.atan2(e.z - b.z, e.x - b.x), to = way + (a % 2 ? 1 : -1) * Math.ceil(a / 2) * 0.26, r = rx * k * POOL.shore;
       const q = { x: e.x + Math.cos(to) * far, z: e.z + Math.sin(to) * far };
-      if (!room(q, r) || pools.some(p => dist(p, q) < p.rx * POOL.shore + r + 6) || heightAt(q.x, q.z) > heightAt(e.x, e.z) + 0.25) continue;
+      if (further && !level(q, r) || !room(q, r, dryLand) || pools.some(p => dist(p, q) < p.rx * POOL.shore + r + 6) || heightAt(q.x, q.z) > heightAt(e.x, e.z) + 0.25) continue;
       const n = Math.round(far / 1.5), mx = e.x + Math.cos(way) * far * 0.4, mz = e.z + Math.sin(way) * far * 0.4, more = [];
       for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t; more.push({ x: e.x * u * u + 2 * mx * u * t + q.x * t * t, z: e.z * u * u + 2 * mz * u * t + q.z * t * t }); }
       if (more.some((p, i) => trailEdge(p.x, p.z) < 1.5 || fenceDist(p.x, p.z) < 2 || inBlock(p.x, p.z, 2.5) || corridorDist(p.x, p.z) < 5
         || heightAt(p.x, p.z) > heightAt(e.x, e.z) + 0.4 || i > 2 && streams.some(s => s.some((o, m) => (s !== pts || m < j - 4) && within(p.x, p.z, o, 4)))
-        || dry.some(o => within(p.x, p.z, o, 4)) || trees.some(o => within(p.x, p.z, o, 2)))) continue;
-      if (end(j, more, k, 0.6)) return;
-    }
-    for (const k of [0.45, 0.3]) for (const j of starts) if (room(pts[j], rx * k * POOL.shore) && end(j, [], k, 0.8)) return;
+        || dry.some(o => within(p.x, p.z, o, 4)) || treesBy(j).some(o => within(p.x, p.z, o, 2)))) continue;
+      if (end(j, more, k, 0.6)) return true;
+    } };
+    const puddle = () => { for (const k of [0.45, 0.3]) for (const j of starts) if (room(pts[j], rx * k * POOL.shore) && end(j, [], k, 0.8)) return true; };
+    if (bend(26) || puddle()) return;
+    const lastStretch = starts;
+    starts = pts.map((p, j) => j).filter(j => j > 10 && j > pts.length - 60 && j >= (pts.keep ?? 0) && trailEdge(pts[j].x, pts[j].z) > 1.5).reverse();
+    if (bend(26, true) || puddle()) return;
+    starts = lastStretch;
+    bend(80, true, true);
   };
   // Leads a stream into the one it comes to: from its last point, or a little sooner, in a bend to a point of
   // the other that is clear of trails, and on down the other's own line for up to JOINT points, as thin as it is
   // by then (src/gfx/terrain.js fades a stream out at its end). If only a trail lies between them it goes under it.
   const JOINT = 4, CLEAR = BENCH.margin + BENCH.bank;
   const turnAt = (a, b, c) => ((b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z)) / (dist(a, b) * dist(b, c));      // the cosine: 1 is straight on
-  const joinUp = pts => {
+  const joinUp = (pts, but = null) => {            // `but`: not into this one
     const last = pts.length - 1, e = pts[last], ways = [], runsInto = s => { while (s && s !== pts) s = s.into; return s === pts; };
-    for (const main of streams) if (!runsInto(main)) main.forEach((q, k) => {
+    for (const main of streams) if (main !== but && !runsInto(main)) main.forEach((q, k) => {
       const ahead = main[k + 1];
       if (!ahead || !within(q.x, q.z, e, 16) || trailEdge(q.x, q.z) < CLEAR) return;
-      for (let j = last; j > 10 && j > last - 9; j--) {
+      for (let j = last; j > 10 && j > last - 9 && j >= (pts.keep ?? 0); j--) {
         const a = pts[j], b = pts[j - 3], far = dist(a, q), l = dist(a, b), m = dist(q, ahead), u = [(a.x - b.x) / l, (a.z - b.z) / l], v = [(ahead.x - q.x) / m, (ahead.z - q.z) / m], w = [(q.x - a.x) / far, (q.z - a.z) / far];
         if (far < 1.5 || trailEdge(a.x, a.z) < CLEAR) continue;
         ways.push({ main, k, j, far, u, v, cost: far + (last - j) + 4 * (1 - u[0] * w[0] - u[1] * w[1]) + 10 * (1 - v[0] * w[0] - v[1] * w[1]) });       // short, and with the other's flow
@@ -1234,10 +1272,18 @@ const poolIndex = new PointIndex(10);
       for (const p of more) { pts.push(p); streamIndex.add(p.x, p.z, p); laidIndex.add(p.x, p.z, p); }
       pts.into = main;
       main.keep = Math.max(main.keep ?? 0, k + pts.length - pts.joint - 1);      // no pool may cut it off above that point
-      return;
+      return true;
     }
   };
-  for (const pts of streams) { const e = pts.at(-1); if (!pts.endsInMarsh && Math.max(Math.abs(e.x), Math.abs(e.z)) <= HALF) joinUp(pts); }
+  // One that others come to is led on first: its last points may be cut off by that, and those the others share with it must stay (`keep`).
+  const waiting = new Set(streams.filter(pts => { const e = pts.at(-1); return !pts.endsInMarsh && Math.max(Math.abs(e.x), Math.abs(e.z)) <= HALF; }));
+  const joinInTurn = (pts, but) => {
+    waiting.delete(pts);
+    const e = pts.at(-1);
+    for (const s of [...waiting]) if (waiting.has(s) && s.slice(-9).some(p => within(p.x, p.z, e, 16))) joinInTurn(s, pts);
+    if (!joinUp(pts, but) && but) waiting.add(pts);      // where only the one that comes to it is near, it is asked again after that one
+  };
+  for (const pts of streams) if (waiting.has(pts)) joinInTurn(pts);
   for (const pts of streams) if (pts.endsInMarsh) {
     const rx = 3.6 + roll() * 1.2, rz = 2.8 + roll() * 0.8, turn = roll() * 3.14, last = pts.length - 1;
     pts.pool = null;

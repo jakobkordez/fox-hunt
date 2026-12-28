@@ -1,17 +1,16 @@
 # To do
 
-- **Ring systems that are left on maps.** The broad heights between valleys are drawn out along a grain now and carry a
-  crest (`grain`, `sway`, `crests` in `CFG`), and the start no longer stands on a pedestal. Counted on 300 courses a
-  format (three or more closed contours inside each other, each at least 0.8 round, the outer one 100 m across or more):
-  Sprint 101 before and 62 now, Classic 263 and 179. Most of what is left is on the separate hills (30 Sprint, 145
-  Classic), which were not changed, and bending them more (`hillFolds` 56) did not help; Sprint's broad heights barely
-  improved (30 to 25). The land also came out gentler than meant: Sprint's median slope 0.139 to 0.117, its 90th
-  percentile 0.32 to 0.28; steeper versions gave more steep trails.
-- **A few trails are still steep or sharply bent.** The trails hang together now, and no road is over 0.3 on 300 courses a
-  format but one in Foxoring (course 153, 0.303, near -252, -382: no easier way was found). Two Classic roads keep a bend
-  whose inner edge is just over 0.5 (courses 9 and 195). Paths and small paths have such bends too (Classic: 84 paths and
-  44 small ones); they were left, for they are too narrow for it to show much, but nobody has looked. Ten Classic and
-  nine Foxoring courses have a small path with a wall over 0.45 between the arms of a bend.
+- **Ring systems that are left on maps.** The separate hills are crooked ridges with spurs and re-entrants now, not domes
+  (`limbs` in `src/world.js`). Counted on 300 courses a format (what counts is in `CLAUDE.md`): Sprint 114 before and 31
+  now, Classic 329 and 91. Left are mostly the topmost lines of hills, some 110 m across (56 in Classic), and round
+  broad heights between valleys (29 in Classic, 14 in Sprint); cutting re-entrants into those by one more winding noise
+  made more rings, not fewer. Sprint also has 9 round hollows,
+  and Foxoring went from 221 ring systems to 58. The new hills were looked at in the game on one Classic course only.
+- **A few trails are still sharply bent.** The trails hang together, no trail is over 0.45 and no road over 0.3 on 600
+  courses in Sprint and Classic and 300 in Foxoring (counted after the hills were reshaped). Four roads keep a bend whose
+  inner edge is 0.50 to 0.55 (Sprint 546, Classic 493, Foxoring 70 and 120). Paths and small paths have such bends too;
+  they were left, for they are too narrow for it to show much, but nobody has looked. Sixteen Classic and eight Foxoring
+  courses have a small path with a wall over 0.45 between the arms of a bend. None of the relaid roads was looked at.
 - **Water at the brim away from the joins.** Near a join every bank is at least 7 cm over the water now ("room for the water at
   a join" in `src/world.js`). Elsewhere, as the ground is drawn, one place in some 1,200 along the streams (2.1 m out from the middle)
   lies lower than the water, mostly by centimetres, and the rims of the marsh pools lie about level with their water. The same measuring
