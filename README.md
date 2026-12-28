@@ -48,6 +48,8 @@ And two bands. By the sport's rules only Classic is held on both, on the same co
 - **80 m** (3.5 MHz): you turn for the quiet spot, the null, and a bearing is true wherever you take it.
 - **2 m** (144 MHz): see [below](#on-2-m).
 
+On the start screen a click on a format or a band only chooses it, and loads nothing. The big button then says what it will load ("Load Sprint course, 80 m"); one press makes that course, and then it says "Start" again.
+
 ## How to play
 
 Wear headphones: the game is played by ear. It needs a computer with a keyboard and a mouse; a phone or a tablet
