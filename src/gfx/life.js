@@ -10,7 +10,7 @@ import { mulberry32 } from '../config.js';
 import { EXT, groundAt, vegClass, marshAt, trailEdge, streamDist, inBlock, eachTreeNear, pools, poolAt, streams } from '../world.js';
 import { S, player, keys, forward } from '../state.js';
 import { surfaceAt } from '../body.js';
-import { scene, renderer, clock, SUN_DIR, cloudUniforms } from './stage.js';
+import { scene, drawn, clock, SUN_DIR, cloudUniforms } from './stage.js';
 import { dress, gustAt, WIND, canopyMap } from './shading.js';
 import { quality, follow } from './quality.js';
 import { speciesOf } from './plants.js';
@@ -180,7 +180,7 @@ function moveFlock(dt) {
 // ── midges ── a swarm over every marsh pool. Their colour is between the bright sky and the dark
 // ground, so they show against both; towards the sun they light up.
 const swarmOver = new Map();                     // pool → the spot its swarm dances over
-const SWARM = 60, seen = { value: 1 }, buffer = new THREE.Vector2();
+const SWARM = 60, seen = { value: 1 };
 const midges = pools.length && new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
   transparent: true, depthWrite: false,
   uniforms: { uClock: clock, uHeight: seen, uSun: { value: SUN_DIR } },
@@ -458,7 +458,7 @@ let last = null;
 export function updateLife(seconds, x, z) {
   const dt = last === null ? 0 : Math.max(0, Math.min(0.1, seconds - last));
   last = seconds; now = seconds - dt; near.x = x; near.z = z;
-  seen.value = renderer.getDrawingBufferSize(buffer).y;
+  seen.value = drawn.y;
   tick(dt);
 }
 

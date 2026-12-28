@@ -143,11 +143,12 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `band` | `80m` (default), `2m` | the band; only Classic has 2 m, Sprint and Foxoring are on 80 m whatever this says |
 | `lang` | `en`, `sl` | the language, English or Slovenian; without it the one chosen in the settings, else the browser's |
 | `quality` | `auto` (default), `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly |
+| `resolution` | `full` (default), `reduced` | every pixel of the screen, or fewer, enlarged and sharpened; without it, and as long as none is chosen in the settings, Auto reduces it if Low is still slow |
 | `rx` | `rod` (default), `loop` | which receiver you carry on 80 m; they differ in looks only |
 | `mute` | `mute=1` | no sound, for automated checks |
 | `test` | `test=1` | test mode, for developing: endless stamina, a very fast sprint, every fox on the map, and the quickest way from where you are through those still to find, and on 2 m the ways by which the fox on air reaches you; the run does not count |
 
-Graphics, receiver and test mode are also in the settings, which are remembered. The address wins over them.
+Graphics, resolution, receiver and test mode are also in the settings, which are remembered. The address wins over them.
 
 ## How it is made
 
@@ -174,7 +175,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/world.js` | terrain, course setting, everything on the map (data only) |
 | `src/scene.js` | places the camera and draws a frame |
 | `src/gfx/stage.js` | renderer, sky, clouds and their shade on the land, sun and shadows, haze and valley mist |
-| `src/gfx/quality.js` | the graphics levels (high, medium, low), and the automatic mode that picks one by how fast the game runs |
+| `src/gfx/quality.js` | the graphics levels (high, medium, low), the resolution, and the automatic mode that picks them by how fast the game runs |
 | `src/gfx/textures.js` | every texture, painted at load time (no image files) |
 | `src/gfx/soil.js`, `src/gfx/soilWorker.js` | the two paintings that take longest, the forest's soil and the trails' surface, painted beside the page |
 | `src/gfx/terrain.js` | ground, the land beyond the map, trails, streams, marsh pools |
@@ -184,7 +185,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/gfx/ahead.js` | what is made before the ground, so that its shaders are built by the time they are needed |
 | `src/gfx/rocks.js` | what the stones and drains are made of |
 | `src/gfx/crossings.js` | stones along the streams and round their springs; where a stream meets a trail, the pipe or stone drain it runs through, or a ford's stepping stones |
-| `src/gfx/finish.js` | the last touches on the finished picture: sun shafts and glare, glow round bright light, colour grading |
+| `src/gfx/finish.js` | the last touches on the finished picture: sun shafts and glare, glow round bright light, colour grading; enlarges a picture of reduced resolution |
 | `src/gfx/contact.js` | less of the sky's light where things meet: a map of what stands round you, and how dark the deepest nook is |
 | `src/gfx/plants.js` | trees (detailed up close; far away, pictures of those same shapes on crossed cards), ferns, sedge, grass |
 | `src/gfx/brush.js` | how tall the brush of a thicket is, low round a fox, and whether brush hides a flag from afar |

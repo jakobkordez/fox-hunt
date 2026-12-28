@@ -50,6 +50,10 @@ export const initialReceiver = ['rod', 'loop'].includes(params.get('rx')) ? para
 const QUALITIES = ['auto', 'high', 'medium', 'low'];
 export const keepQuality = q => keep('quality', q);
 export const initialQuality = [params.get('quality'), stored('quality')].find(q => QUALITIES.includes(q)) ?? 'auto';
+// Whether it has all the screen's pixels: ?resolution=full|reduced. Null as long as the player has chosen neither.
+export const RESOLUTIONS = ['full', 'reduced'];
+export const keepResolution = r => keep('resolution', r);
+export const initialResolution = [params.get('resolution'), stored('resolution')].find(r => RESOLUTIONS.includes(r)) ?? null;
 
 // How long each stage of loading took: laps[i] = [what had just finished, milliseconds since the page opened].
 export const laps = [];
