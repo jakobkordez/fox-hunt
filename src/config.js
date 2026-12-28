@@ -27,9 +27,9 @@ function runHere(seed, format) {
 const askedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : waiting?.seed ?? ((Math.random() * 1e9) >>> 0);
 const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 // ?lesson=1 is the first lesson (src/lesson.js). It has a course of its own (FORMATS.lesson below), on 80 m and in Arcade whatever the address says; the course in the
-// address is then the one the player came from, and goes back to (`HOME`). This seed has fox 1 147 m from the end of the start corridor (a run of some 40 s), 20° to the right of the way you
-// come out and 6 m higher, with no pool, marsh, thicket, stream, fence or building within 6 m of the way there, of the 95 m to either side and on from there to it, or of the 159 m on from it to the beacon,
-// and no slope over 0.25 on any of them. From fox 1, fox 2 is 141 m away and 34° off the line you came along, fox 3 173 m and 128°, the beacon 84°.
+// address is then the one the player came from, and goes back to (`HOME`). This seed has fox 1 140 m from the end of the start corridor (a run of some 40 s), 31° to the right of the way you
+// come out and 7 m higher, with no pool, marsh, thicket, stream, fence or building within 6 m of the way there, of the 95 m to either side and on from there to it, or of the 132 m on from it to the beacon,
+// and no slope over 0.25 on any of them. From fox 1, fox 2 is 142 m away and 94° off the line you came along, fox 3 143 m and 121° to the other side, the beacon 67°.
 // What else the lesson needs to know it works out from the world. (A change to the land or to that format gives the seed another course: look for a new one then.)
 export const LESSON = params.has('lesson');
 const LESSON_SEED = 872;
@@ -149,14 +149,17 @@ export const CFG = {
   worldSize: FORMAT.worldSize,       // metres, square
   // the forms of the land, each a number of metres from its lowest to its highest (heightAt in world.js): 0 leaves that form out
   landRise: 44,          // the lie of the land: one long rise and fall, some 700 m from bottom to top, and more along the grain
-  valleyDepth: 40,       // valleys, some 400 m from one to the next, and the broad heights between them
-  grain: 1.6,            // how much longer those two are along the grain of the land than across it; at 1 they are round. Each course has a grain of its own
+  valleyDepth: 41,       // valleys, some 400 m from one to the next, and the broad heights between them
+  grain: 2.2,            // how much longer those two are along the grain of the land than across it; at 1 they are round (at 1.6 many broad heights still were). Each course has a grain of its own
   sway: 100,             // metres: how far the lines of the valleys and heights are pushed about, from one side to the other
   crests: 0.4,           // how much of its height a broad height loses away from the crest that winds over it: at 0 it has a flat top
   spurs: 18,             // spurs and re-entrants on the hillsides, and knolls and saddles on the heights, some 100 m across
   knolls: 7,             // the same again, half as large
   terraces: 0.6,         // how level the steps on some of the hillsides are: 0 none, 1 quite level
   hillFolds: 36,         // how far the lines of the separate hills are pushed about, from one side to the other: at 0 their ridges are straight pieces, from some 55 on the lines fold over each other
+  nicks: 0.25,           // how deep the re-entrants are that reach up to the tops of the separate hills, as a share of the hill's height there
+  draws: 0.5,            // and those that reach up to the round tops of the broad heights, as a share of how far the ground falls within 80 m of the top (4 m at the most)
+  outlets: 1.2,          // how deep the way out of a round hollow is cut, as a share of how deep the hollow is (6 m at the most)
   hillCount: FORMAT.hills, gullyCount: FORMAT.gullies,   // the few steep things set down on it
   foxCount: FORMAT.foxes,
   slotSeconds: FORMAT.slotSeconds,   // each fox's time on air per cycle
