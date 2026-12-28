@@ -7,9 +7,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise, lap } from '../config.js';
-import { groundAt, vegClass, marshAt, trailEdge, inBlock, corridorDist, foxes, streams, pools, POOL } from '../world.js';
+import { groundAt, vegClass, marshAt, trailEdge, inBlock, corridorDist, foxes, streams, midstream, pools, POOL } from '../world.js';
 import { warmUp } from './stage.js';
 import { bankPlants } from './textures.js';
+import { sowed } from './crossings.js';
 import { dress } from './shading.js';
 import { instances, drop } from './instancing.js';
 
@@ -23,17 +24,22 @@ const KINDS = [[0.62, 0.85, 0.16, 0.16], [0.95, 0.72, 0.42, 0.2], [0.42, 0.36, 0
 // only on the square.
 const SIZE = 60, FADE = [58, 14], REACH = FADE[0] + FADE[1] / 2;
 const beside = new Map();                          // for each square, the stream points and the pools in it
-const square = p => { const key = Math.floor(p.x / SIZE) + 1000 * Math.floor(p.z / SIZE); if (!beside.has(key)) beside.set(key, { x: (Math.floor(p.x / SIZE) + 0.5) * SIZE, z: (Math.floor(p.z / SIZE) + 0.5) * SIZE, key, runs: [], pools: [] }); return beside.get(key); };
-for (const pts of streams) for (let i = 2; i < pts.length - 1; i++) if (!pts[i].under && !pts[i].ford) square(pts[i]).runs.push([pts[i - 1], pts[i], pts[i + 1]]);
+const square = p => { const key = Math.floor(p.x / SIZE) + 1000 * Math.floor(p.z / SIZE); if (!beside.has(key)) beside.set(key, { x: (Math.floor(p.x / SIZE) + 0.5) * SIZE, z: (Math.floor(p.z / SIZE) + 0.5) * SIZE, key, runs: [], pools: [], sowed: [] }); return beside.get(key); };
+for (const pts of streams) for (let i = 2; i < Math.min(pts.length - 1, pts.joint ?? Infinity); i++) if (!pts[i].under && !pts[i].ford) square(pts[i]).runs.push([pts[i - 1], pts[i], pts[i + 1]]);      // the end that two streams have in common is planted once
 for (const p of pools) square(p).pools.push(p);
+for (const p of sowed) square(p).sowed.push(p);       // on the earth over a drain, which groundAt() does not know
 
 const free = (x, z) => Math.abs(x) < HALF + 60 && Math.abs(z) < HALF + 60 && trailEdge(x, z) > 0.8 && corridorDist(x, z) > 4 && !inBlock(x, z, 0.7) && !foxes.some(f => Math.hypot(f.x - x, f.z - z) < 2.5);
-function growing({ key, runs, pools }) {
+const kindAt = (x, z, roll) => {
+  const what = noise(x / 11 + 23, z / 11 + 400);
+  return vegClass(x, z) !== 0 ? (what > 0.52 ? BUTTERBUR : roll < 0.07 ? MARIGOLD : SEDGE) : what > 0.6 ? SEDGE : what > 0.4 || marshAt(x, z) ? RUSH : MARIGOLD;
+};
+function growing({ key, runs, pools, sowed }) {
   const r = mulberry32((seed ^ 0x3b9d1f27 ^ Math.imul(key + 4096, 73856093)) >>> 0), plants = [];
   // `y` is the level of the water there. Rushes and sedge may stand in its edge, the others only beside it.
   const plant = (kind, x, z, y, size = r()) => {
     const turn = r() * 6.283, hue = r();
-    if (!free(x, z)) return;
+    if (!free(x, z) || midstream(x, z)) return;
     const ground = groundAt(x, z);
     if (y - ground <= (kind < 2 ? 0.07 : -0.02)) plants.push({ kind, x, y: ground - 0.03, z, size, turn, hue });
   };
@@ -47,8 +53,7 @@ function growing({ key, runs, pools }) {
       const thick = Math.max(0.15, (noise(x / 6 + 310, z / 6 + side * 9 + 170) - 0.25) * 2.6 + Math.max(-0.3, Math.min(0.4, bend * side * 1.6))) * Math.max(0, Math.min(1, 1.6 - slope * 1.4));
       if (roll > thick) continue;
       // One kind for some metres at a time, in a clump: large in its middle, small and scattered at its rim, longer along the water than across.
-      const what = noise(x / 11 + 23, z / 11 + 400), wood = vegClass(x, z) !== 0;
-      const kind = wood ? (what > 0.52 ? BUTTERBUR : roll < 0.07 ? MARIGOLD : SEDGE) : what > 0.6 ? SEDGE : what > 0.4 || marshAt(x, z) ? RUSH : MARIGOLD;
+      const kind = kindAt(x, z, roll);
       for (let n = 0, many = 4 + Math.floor(r() * 4 + Math.min(1, thick) * 5); n < many; n++) {
         const t = r() * 6.283, d = n ? 0.25 + r() * 0.75 : 0, u = Math.cos(t) * d * 0.95, v = Math.sin(t) * d * 0.55;
         plant(kind, x + nz * u + nx * v, z - nx * u + nz * v, p.y, Math.max(0, 1 - d * 0.9 + (r() - 0.5) * 0.4) - 0.25);
@@ -60,6 +65,7 @@ function growing({ key, runs, pools }) {
     const t = r() * 6.283, k = 1.02 + r() * (POOL.shore - 0.98), ex = Math.cos(t) * p.rx * k, ez = Math.sin(t) * p.rz * k;
     plant(noise(p.x + ex * 0.3, p.z + ez * 0.3) > 0.5 ? MARIGOLD : RUSH, p.x + ex * p.cos - ez * p.sin, p.z + ex * p.sin + ez * p.cos, p.level);
   }
+  for (const p of sowed) plants.push({ ...p, kind: kindAt(p.x, p.z, p.roll) });
   return plants;
 }
 

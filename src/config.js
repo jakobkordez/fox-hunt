@@ -27,9 +27,9 @@ function runHere(seed, format) {
 const askedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : waiting?.seed ?? ((Math.random() * 1e9) >>> 0);
 const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 // ?lesson=1 is the first lesson (src/lesson.js). It has a course of its own (FORMATS.lesson below), on 80 m and in Arcade whatever the address says; the course in the
-// address is then the one the player came from, and goes back to (`HOME`). This seed has fox 1 197 m from the start (a run of about a minute), 18° to the right of the way you
-// face and 6 m higher, with no pool, marsh, thicket, stream, fence or building within 6 m of the way there, of the 95 m to either side and on from there to it, or of the 159 m on from it to the beacon,
-// and no slope over 0.25 on any of them (0.05 at the start). From fox 1, fox 2 is 141 m away and 34° off the line you came along, fox 3 173 m and 128°, the beacon 84°.
+// address is then the one the player came from, and goes back to (`HOME`). This seed has fox 1 147 m from the end of the start corridor (a run of some 40 s), 20° to the right of the way you
+// come out and 6 m higher, with no pool, marsh, thicket, stream, fence or building within 6 m of the way there, of the 95 m to either side and on from there to it, or of the 159 m on from it to the beacon,
+// and no slope over 0.25 on any of them. From fox 1, fox 2 is 141 m away and 34° off the line you came along, fox 3 173 m and 128°, the beacon 84°.
 // What else the lesson needs to know it works out from the world. (A change to the land or to that format gives the seed another course: look for a new one then.)
 export const LESSON = params.has('lesson');
 const LESSON_SEED = 872;
@@ -172,7 +172,6 @@ export const CFG = {
   mouseSens: 0.0018,     // rad per pixel, times the player's own setting:
   mouseScale: storedNumber('mouse', 0.25, 4, 1),
   punchRadius: FORMAT.punchRadius ?? 2.5,      // metres: how near a fox you have to come for it to count as found
-  finishRadius: 4,
   gainMin: VHF ? -95 : -40, gainMax: VHF ? 25 : 24, gainStep: VHF ? 5 : 2,   // dB. On 2 m an attenuator of 120 dB in steps of 5, as the FoxRex 144 has
   refDistance: FORMAT.refDistance ?? 100,      // metres at which 0 dB gain just reaches full volume: how strong a transmitter is
   nullFloor: 0.02,       // leakage in the ferrite null (≈ -34 dB)

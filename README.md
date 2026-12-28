@@ -66,8 +66,11 @@ Classic's turns of a minute), always on 80 m and in Arcade.
    from another place: the fox is where the lines cross. In Simulation you click where you think you are.
 5. **Find the foxes, then the finish.** Run up to a fox and it is found, in any order. In Classic it has an
    orange and white flag, in Sprint a stand with red and white stripes, in Foxoring only a small box with a short
-   antenna and a stake with a red registering device; there you have to run right up to it. Then press B to hear the finish beacon, and follow the tapes from it to the finish. More foxes
-   beat a faster time, but a run over the time limit does not count.
+   antenna and a stake with a red registering device; there you have to run right up to it. Then press B to hear the finish beacon, run up to its flag, and
+   follow the tapes from it to the finish line. The beacon has to be the last: after another fox, register there again. More foxes
+   beat a faster time, but a run over the time limit, or without a fox, does not count.
+
+You start between two tapes and run to the two posts at their end before you can go where you like. No tape can be crossed.
 
 The result screen then shows your time to each fox and a map with the way you ran, the quickest way round, and the bearings
 you drew, with how many degrees they were off (the median).
@@ -124,7 +127,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
 | `npm run bearings` | says how far bearings on 2 m lie over 20 Classic courses, and sends a runner round by ear: Classic on both bands, Sprint on 80 m (about a minute) |
 | `npm run stamina` | sends a runner round 100 courses a format and prints what the hills cost in stamina and time (a minute or two) |
-| `npm run streams` | counts where the streams of 300 courses a format end, and names any whose water rises on its way down |
+| `npm run streams` | counts where the streams of 300 courses a format end, how much joining streams overlap, and names any whose water rises on its way down |
 
 ## Address parameters
 
@@ -188,6 +191,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/twoMetres.js` | 2 m: how a fox reaches you past hills, off slopes and off what stands close by, and the beam that hears it |
 | `src/audio.js` | Morse keying, receiver audio, footsteps, ambience |
 | `src/body.js` | movement, collisions, stamina |
+| `src/corridors.js` | the start and the finish corridor: what the tapes hold, and when a line is crossed |
 | `src/map.js` | the orienteering map, and after the finish the way you ran |
 | `src/quickest.js` | the quickest way round a course, for the result's map, test mode and `npm run stamina` |
 | `src/boot.js` | where the page starts: brings the game in part by part and shows how far it is |

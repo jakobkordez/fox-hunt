@@ -32,11 +32,18 @@ See README.md for the file map.
 - The route is `S.route`: x, z, t of one point after the other in whole tenths (metres, seconds), a point every 4 m (`record()` in `src/run.js`, called in `update()`),
   some 10 characters a point in `foxhunt:run` (30 kB for an hour). Only the result screen draws it (`drawRoute()` in `src/map.js`, bases `result` and `resultLarge`; `showRoute()` in `src/menu.js`, which also
   has Tab and the click for the big one). Points more than 12 m apart are not joined, so jumping the player leaves a gap; move it in small steps, with an `update()` each, for a line.
-  For a made-up route push numbers to `ardf.S.route` (and `{ code, t }` to `ardf.S.punches`) in a running run, then put the player on the finish and call `update()`. The lesson records none.
+  For a made-up route push numbers to `ardf.S.route` (and `{ code, t }` to `ardf.S.punches`) in a running run, then finish as below. The lesson records none.
+- A run ends where the player crosses `world.lines.finish` in the direction from the beacon, with the beacon registered (`S.beacon`, its time, or null): by the rules of IARU Region 1, 27.7, 27.8 and 29.3. It is registered like a fox, within `CFG.punchRadius`, as often as
+  need be: a fox found after it takes it away (`loseBeacon()` in `src/main.js`), and so does coming into the corridor over the finish line, so a finish always has the beacon last and no found fox is lost. To finish by script:
+  walk the player (W in `ardf.keys`, `update(1 / 60)`) to the mouth of the corridor within reach of the flag, then along `world.corridors[1].pts` and a metre past the line. A jump over the line does not count: it is the step of `update()` that has to cross it.
+  `S.finalTime` is whole seconds, rounded down there once (29.4): the limit, the best and the result go by it. A run without a fox is not classified (30.1), and never kept as a best; an old best without one is passed over (`readBest()`).
+- The tapes hold the body (`holdBody()` in `src/corridors.js`, handed to `moveBody(dt, hold)` by `update()`), and so does the start line, but only backwards, or one step at the start would lead round the corridor (26.7); all other ends are open. `world.stakes`, `world.tapes` and
+  `world.lines` (`start`, `away`: the end of the start corridor, with its two posts, and `finish`) are what is drawn, too. No tape hangs where it would lie across a corridor, at a sharp bend. `npm run stamina` and `npm run bearings` run without the tapes.
+  `npm test` runs both corridors with the game's body (`test/corridors.js`, "corridors can be run").
 - The result map also has the player's `bearings`, lowest of what is drawn over the base (`drawBearing` with the look `after`): one for a fox or the beacon ends a little past its distance, a pencil line goes right across.
   `tellBearings()` in `src/menu.js` writes the words under the map (`#bearingsButton`, their switch; hidden without lines, and the map is then larger). The median miss counts only lines whose colour names a fox.
 - The quickest way on the result map is `src/quickest.js`, which `npm run stamina` uses too (there by way of the beacon and with nothing kept clear of, as always: its tables must not move by a change made for the map).
-  `findWay()` searches a 5 m net and the trails, with `strict` clear of boulders, buildings and pools, straight to the finish (the race does not ask for the beacon) and with the net's corners cut; `quickestWay()` runs the four best orders
+  `findWay()` searches a 5 m net and the trails, with `strict` clear of boulders, buildings, pools and tapes, by way of the beacon and down the corridor to the finish line (`homeward()`; with `direct`, once the beacon is registered and no fox is left, only to the line) and with the net's corners cut; `quickestWay()` runs the four best orders
   with `moveBody` and takes the quickest. They are generators: `inSlices()` drives them 5 ms at a time (1 to 4 s in all; 1.5 ms while a race runs, `IN_RACE`, some 7 s in Classic: with 5 ms frames came late). The whole course's (`seekQuickest()` in `src/menu.js`) is worked out once a page, after a finish that is not the lesson's, or before it in test mode. The run borrows `S`, `player` and `keys` and gives them back at
   every `yield`: a new thing in the state that `moveBody` writes belongs in `names` there. `slopeSpeed` repeats `src/body.js`: change both. `ardf.quickest` is null until found, then has `line`, `order`, `time`, `length`, `ends` (where in the line each stop is).
 - In test mode the race's map has another, `ardf.ahead`: from where you are through the foxes still to find. `leadFromHere()` (`src/menu.js`), called at every step, on a menu and when test mode goes on, begins a new search when the foxes left are
@@ -128,13 +135,22 @@ See README.md for the file map.
   every mouth against the ground's mesh ("no drain is buried"). Behind a mouth `fill()` in `src/gfx/crossings.js` lays earth over
   the drain, back to the trail or to where the bank covers it: a mesh with the ground's own material and with the looks of the ground's corners near it (found in the scene by its `soil` and `afar`: a new attribute of the ground has to be
   added to `LOOKS` there). It also hides the stream's water, which is drawn up to the trail's bank. `groundAt` knows nothing of it. Each crossing has a random source of its own.
+  As soon as it covers the land it takes the looks of the banks beside it (`covers`), for the ground under it has the pale gravel of a stream's bed up to the trail. What grows on it is `sowed`, which `src/gfx/banks.js` plants.
+- A drain costs some 550 to 870 triangles: 290 to 360 in the seven or so bedded stones of each two mouths (`cobble`: the stream's stone in 31 faces), 140 to 170 in the wall, 120 in a pipe, 100 to 200 in the earth. `bare()` leaves out the faces that lie in the earth, by the mouth's own height of it: a piece
+  moved out of the earth is moved before that. All drains are four meshes, whose index holds those within 200 m (`REACH`, looked at again every 15 m). Where neither the trail nor the banks lie as high as the drain would be, it is built up to a fifth smaller (`low`), or it stands out as a hump.
 - The foam's amount is the second number of the `water` attribute (`white` in `src/gfx/terrain.js`): steep places, below a step, below a drain.
 - A stream's line is put right only after everything that keeps away from streams has its place ("The streams' lines and ends"
   in `src/world.js`): steps are smoothed and ends cut back from trails. `streamDist` is then the new line and `laidDist` the
-  first one, which later planting must ask, or trees move. One without room for a pool in its marsh is led on to one (`leadOn()`).
-- A stream that comes to another is led into it by `joinUp()` (beside `leadOn()`): in a bend to a point clear of trails, then up to four points along the other's own line, where the drawn water fades out. From `stream.joint` on its points are copies of
-  those of `stream.into` (`on`), with the same `bed` and `y`; `stream.keep` is the point of the other no pool may cut off. A stream is dug (`dig()`) after the one it joins, and neither its bed nor its water rises on the way. `npm test` holds every end and every level against this
+  first one, which later planting must ask, or trees move. One without room for a pool in its marsh is led on to one (`leadOn()`);
+  where the marsh has no level place for it at all (a steep one, or one shut in by a trail and a fence: 2 of 600 Classic courses, 82 and 223) it ends before the last trail it crosses, or runs on out of the marsh to level land.
+- A stream that comes to another is led into it by `joinUp()` (beside `leadOn()`): in a bend to a point clear of trails, then up to four points along the other's own line, where the drawn water fades out.
+  It takes the way that shares most of them without turning more than some 40° from one point to the next; fewer are left where the two meet in the other's pool, often head-on (the pool's own water lies under both ends there), or where the other bends sharply. From `stream.joint` on its points are copies of
+  those of `stream.into` (`on`), with the same `bed` and `y`; `stream.keep` is the last point of the other that must stay: whatever cuts a stream shorter (a pool, `leadOn()`, `joinUp()` itself) has to ask it, or the points that
+  one shares have no level (NaN). So of two streams that come to each other the lower one is led on first (`joinInTurn()`). A stream is dug (`dig()`) after the one it joins, and neither its bed nor its water rises on the way. `npm test` holds every end and every level against this
   ("streams end in water", "water runs down"); `npm run streams [-- <courses a format, 300>]` counts the ends over many courses and names the odd ones (some 2 minutes).
+- Near a join (and nowhere else) the banks are measured as drawn, and where one is less than 8 cm (`BRIM`) above the water, the water is let down: the bed that holds it up is cut deeper from there on, or its pool lies lower ("room for the water at a join" in `src/world.js`;
+  `setLevels()` works a stream's heights out again). A channel gets deeper by it and never wider. `npm test` asks for 5 cm ("no water over its bank at a join", `banksAtJoins()` in `test/streams.js`); only two of its courses have a join. Between two channels just above a join `groundAt` has a ridge too thin to be drawn:
+  `midstream()` keeps plants off it.
 - Boulders that overlap are moved apart after everything is planted ("Boulders apart" in `src/world.js`); `obstacles` holds the same boulders in the same order.
 - Low branches keep out of boulders by `branchRoom(tree, r)` (`src/world.js`): how far beyond a boulder's `r` a trunk has to stand. A tree of the stands that is nearer is not planted; for a first tree
   the boulder is moved instead (end of "Boulders apart"), up to 5 m, or stays where there is no place. Its numbers were measured from the shapes in `src/gfx/plants.js`, and its kinds of ground follow `speciesOf`: change them with those.
@@ -143,7 +159,8 @@ See README.md for the file map.
   against the ground as drawn (`drawnAt`, whose cells are 1.25 m wide), or the ground would cut it off in a
   zigzag. Where you get your feet wet (`waterAt`) does not follow from it. The pebbles seen through the water
   are painted by the water's own shader, and so is the bed of a pool. Water has no `dress()`: it reads the canopy map itself. The fourth number of its `water` attribute
-  (`stillness()`) calms a stream over its last metres before a pool, so that the two meet without a line.
+  (`stillness()`) calms a stream over its last metres before a pool, its own or that of the stream it joins, so that the two meet without a line. At the inside of a sharp bend the strip is cut short where it would fold over itself:
+  a face turned over shows as a white splinter.
 - Plants of the banks (`src/gfx/banks.js`) grow in clumps, thick inside bends and on flat banks, none on steep ones. They are laid a 60 m square a frame as you come near, like the forest floor.
 - Water mirrors without a second drawing of the scene: `mirrored()` (`src/gfx/terrain.js`) follows the mirrored line of sight over a picture of
   how high the land and its crowns stand (`skyline`, made at load from `trees` and, near water, the thicket's brush: a new height or crown width in
@@ -257,7 +274,7 @@ See README.md for the file map.
   in a race, on those two screens, and wherever the settings are open; not on the result or failure screen. In a running run the first T
   from Simulation to Arcade, and the first X that turns test mode on, ask, as R does (below); not where the run counts so already.
 - Messages the running race gives by itself: the time limit (`tellLimit` in `src/hud.js`, worked out from the run's time, so nothing is saved),
-  the finish with foxes missing (`tellFinish`, Arcade), and "Click to look around" (`tellLook`, both in `src/main.js`), which stands as long as the mouse is
+  what is asked at the finish (`tellFinish`; that foxes are missing is said in Arcade only), a tape pushed against (`tellHeld`), and "Click to look around" (`tellLook`, both in `src/main.js`), which stands as long as the mouse is
   not held: under automation that is always. `standToast()` is for such a standing message; any other covers it for its time.
 - Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `auto`, `volume`,
   `mouse` (times `CFG.mouseSens`), `receiver`, `pitch`, `keys`, `test`, `guide` (`seen` once How to play has been closed
@@ -288,7 +305,7 @@ See README.md for the file map.
   (from where you are through the foxes still to find) shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
   (that also takes `test=1` out of the address).
 - The band is `bandName` (`80m`, `2m`) and `VHF` in `src/config.js`: `band=2m` in the address, fixed for a page, as the format is. A run saved on
-  the page's own course decides it over the address; a saved run without `band` is on 80 m, so `VERSION` stayed 2. Bests on 2 m have `:2m` at the end of their key, those on 80 m the keys
+  the page's own course decides it over the address; a saved run without `band` is on 80 m, so `VERSION` stayed 2 for it (it is 3 since the beacon is in it, and 2 still opens: `OLDER`). Bests on 2 m have `:2m` at the end of their key, those on 80 m the keys
   they always had. The course does not depend on it. Mark what the page shows on one band only `.only80` or `.only2`. The lesson is always on 80 m, and so are Sprint and Foxoring
   (`bandFor()`: IARU part B, 14.1, has only Classic on 2 m too): `band=2m` does nothing there, and the start screen's 2 m button is disabled and says why (`.ifNot`). A run saved on 2 m in Sprint, from before that, is dropped at load (`sound()` in
   `src/run.js`), and a best of that time (`sprint:<seed>:<mode>:2m`) stays in the storage and is never shown.
@@ -300,7 +317,7 @@ See README.md for the file map.
   Its numbers are `CFG.vhf`: `hillShadow`, `reflect` and `nearEdge` say most about how often a bearing lies. `thins()` is the loss with distance, `distanceFor()` its inverse.
 - `npm run bearings` (`test/bearings.js`, no pass or fail) tables the errors of bearings and sends a runner round by ear: the table is for Classic, the runner goes on both bands in Classic and on 80 m in Sprint, which has no 2 m (as Foxoring, which is not in it); `-- 20 table hillShadow=1,reflect=0.5` tries other
   numbers in seconds. Wanted (made up: no source says how often a bearing lies): true within 15° on two thirds to three quarters of the land, over 30° off on a sixth, and the runner needs about twice as long as on 80 m, and is in time on half.
-  With the drawn-out heights (courses 1 to 20) it is a little easier than that: within 15° on 76 %, over 30° on 15 %, in time on 13 of 20, and 1.8 times as long as on 80 m. In Sprint on 80 m he is in time on 20 of 20.
+  With the drawn-out heights (courses 1 to 20) it is a little easier than that: within 15° on 77 %, over 30° on 15 %, in time on 12 of 20, and 1.8 times as long as on 80 m. In Sprint on 80 m he is in time on 20 of 20.
   He does not know a jumping bearing from a steady one, as a person would.
   Run it after a change to the land too.
 - With test mode on, the map on 2 m shows the paths at your place (`drawPaths` in `src/map.js`; white off a slope, orange off something close by), and `ardf.paths()` gives them in either case (none on 80 m).
@@ -424,7 +441,10 @@ See README.md for the file map.
 - Where that line still comes out steeper over 10 m than `GRADE.most` (0.27 on a road, 0.4 on a path, 0.42 on a small path; the baseAt ground), `layAnew()` lays the stretch again, 130 m to either side of it:
   `hairpins()` looks among all ways over a 7 m net and knows its heading, so it can go aslant, turn back on itself or go round the back of a hill, which `easeClimb()`, always going on towards its end, cannot.
   A sharp turn costs more the steeper the ground, and a line whose arms make a wall between them (`pinch()`, over `GRADE.wall`) or that meets itself is not taken: the old one then stays, steep as it is.
-  It draws nothing from `rng`, but a trail it moves moves the spurs that start there and what is planted beside it. On the seeds 1 to 300 no trail is over 0.45 and no road over 0.32; on 301 to 600 one Sprint and one Classic course have a trail over it (0.49 and 0.55), where the line laid anew was not taken.
+  It draws nothing from `rng`, but a trail it moves moves the spurs that start there and what is planted beside it. Where a trail is still over `most` by more than `spare` after that, longer and shorter stretches and more land are tried (`further`: two lots, the second only where the first was not enough). A road's bend whose inner edge is steeper than `inner` (0.5 over 5 m: the inner edge
+  is shorter than the middle but climbs as much) is eased a little (`openBends()`), which may make the road up to 0.3 there. On the seeds 1 to 600 in Sprint and Classic and 1 to 300 in Foxoring no trail is over 0.45 and no road over 0.3.
+- The trails are one net. Each has `from` and `to`, the places its first and last points lie at; a dead-end spur has no `to`, and its `from` is the trail it branches off, laid for good before it. Nothing may move a first point
+  afterwards, nor the last of one with a `to`: `skirtHills()` therefore takes a hill no wider than to the path's own end. A spur whose start is cut away with its trail at a building goes too. `npm test` holds this ("trails hang together").
 
 ## Conventions
 

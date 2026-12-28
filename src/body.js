@@ -43,7 +43,8 @@ function pushOutBox(b) {
   player.x = b.x + lx * b.cos + lz * b.sin; player.z = b.z - lx * b.sin + lz * b.cos;
 }
 
-export function moveBody(dt) {
+// `hold` has the last word on where the step ends: in a race the tapes of the corridors (corridors.js).
+export function moveBody(dt, hold) {
   const [fx, fz] = forward();
   let mx = 0, mz = 0;
   if (keys.has('KeyW')) { mx += fx; mz += fz; }
@@ -68,6 +69,7 @@ export function moveBody(dt) {
     for (const o of obstacles) pushOut(o.x, o.z, o.r);
     for (const b of blocks) pushOutBox(b);
     eachTreeNear(player.x, player.z, t => pushOut(t.x, t.z, t.data));
+    hold?.(player);
     const moved = Math.hypot(player.x - ox, player.z - oz);
     S.stepDist += moved; S.bobT += moved * 2.7;
     if (S.stepDist > GAIT_STRIDE[gait] * (S.test && gait === 3 ? CFG.testSprint / CFG.sprintSpeed : 1)) { S.stepDist = 0; footstep(ground.name, gait === 3); }

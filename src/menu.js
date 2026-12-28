@@ -2,12 +2,13 @@
 // to play, keys, map symbols, settings). The markup and its style are in index.html;
 // #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
 
-import { CFG, FOX_CODES, FOX_COLORS, LAST_KEY, MUTED, LESSON, RACES, isHome, seed, formatName, BANDS, bandName, bandFor, query, stored, keep, keepReceiver, keepPitch, keepTest } from './config.js';
+import { CFG, FOX_CODES, FOX_COLORS, COURSE_COLOR, LAST_KEY, MUTED, LESSON, RACES, isHome, seed, formatName, BANDS, bandName, bandFor, query, stored, keep, keepReceiver, keepPitch, keepTest } from './config.js';
 import * as world from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
 import { saved, GAP } from './run.js';
 import { moveBody, surfaceAt } from './body.js';
+import { holdBody } from './corridors.js';
 import { quickestWay, restOf, inSlices } from './quickest.js';
 import { $, fmt, showToast, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
@@ -21,7 +22,8 @@ const other = s => location.href = location.pathname + s;          // another co
 
 // ── the best run on this course and band, for each mode ──
 const bestKey = mode => `${formatName}:${seed}:${mode}${bandName === '80m' ? '' : ':' + bandName}`;       // 80 m has the keys it had before there was another band
-export const readBest = mode => { try { return JSON.parse(stored(bestKey(mode))); } catch { return null; } };
+// A best from before a run without a fox went unclassified is passed over, and one from before times were whole seconds is rounded as it was shown.
+export const readBest = mode => { try { const was = JSON.parse(stored(bestKey(mode))); return was?.found > 0 ? { ...was, time: Math.floor(was.time) } : null; } catch { return null; } };
 export const keepBest = (mode, run) => keep(bestKey(mode), JSON.stringify(run));
 
 // ── rows of buttons of which one is chosen ──
@@ -121,19 +123,20 @@ const chip = i => `<span class="chip" style="--fox:${FOX_COLORS[i]}">${i + 1}</s
 export function showResult({ found, time, over, mode, was, better }) {
   const named = mode === 'sim' ? tr('Simulation') : tr('Arcade'), all = CFG.foxCount;
   const best = { mode: named, band: bandName === '80m' ? '' : tr(' on {band}', { band: BANDS[bandName] }), all, found: was?.found, time: was && fmt(was.time) };
-  $('title').textContent = over ? tr('Over the time limit') : found === all ? tr('All foxes found') : tr('Finished');
+  $('title').textContent = over ? tr('Over the time limit') : !found ? tr('Not classified') : found === all ? tr('All foxes found') : tr('Finished');
   $('sub').textContent = `${FORMAT_NAMES[formatName]} · ${BANDS[bandName]} · ${named}${S.tested ? tr(' · test run') : ''} · ${tr('course {seed}', { seed })}`;
   $('result').innerHTML = `<div><b>${found}<small> / ${all}</small></b><span class="quiet">${tr('foxes found')}</span></div>`
     + ` <div><b>${fmt(time)}</b><span class="quiet">${tr('of {limit}:00', { limit: course.limitMin })}</span></div>`;
-  $('overrun').textContent = over ? tr('A run over the time limit does not count.') : '';
+  $('overrun').textContent = over ? tr('A run over the time limit does not count.') : !found ? tr('No fox found: a run without one is not classified.') : '';
   $('counted').textContent = mode === S.mode ? '' : tr('Part of this run was in Arcade, so it counts as Arcade.');
-  $('best').textContent = over ? '' : S.tested ? tr('Test mode was on during this run, so it does not count.') : !was ? tr('This is your first {mode} result on this course{band}.', best)
+  $('best').textContent = over || !found ? '' : S.tested ? tr('Test mode was on during this run, so it does not count.') : !was ? tr('This is your first {mode} result on this course{band}.', best)
     : better ? tr('New {mode} best on this course{band}. It was {found} of {all} in {time}.', best)
     : tr('Your {mode} best on this course{band}: {found} of {all} in {time}.', best);
   let before = 0;
-  const leg = t => { const l = t - before; before = t; return `+${fmt(l)}`; };
+  const leg = t => { const now = Math.floor(Math.max(0, t)), l = now - before; before = now; return `+${fmt(l)}`; };
   const rows = S.punches.map(({ code, t }) => `<tr><td>${chip(FOX_CODES.indexOf(code))}</td><td>${code}</td><td class="quiet">${leg(t)}</td><td>${fmt(t)}</td></tr>`);
   world.foxes.forEach(({ code }, i) => { if (!S.punches.some(p => p.code === code)) rows.push(`<tr class="missed"><td>${chip(i)}</td><td>${code}</td><td></td><td>${tr('not found')}</td></tr>`); });
+  if (S.beacon !== null) rows.push(`<tr><td><span class="chip" style="--fox:${COURSE_COLOR}">B</span></td><td>MO</td><td class="quiet">${leg(S.beacon)}</td><td>${fmt(S.beacon)}</td></tr>`);
   $('splits').innerHTML = rows.join('') + `<tr><td colspan="2">${tr('Finish')}</td><td class="quiet">${leg(time)}</td><td>${fmt(time)}</td></tr>`;
 }
 
@@ -152,7 +155,8 @@ function showRoute() {
 export let quickest = null, ahead = null;
 let quickestOn = true, seeking = null, told = false, kept = {};
 const km = metres => `${num((metres / 1000).toFixed(1))} km`;
-const search = asked => inSlices(quickestWay(world, { moveBody, surfaceAt }, { ...asked, kept }));
+const heldBody = dt => { const was = { x: player.x, z: player.z }; moveBody(dt, body => holdBody(world, was, body)); };
+const search = asked => inSlices(quickestWay(world, { moveBody: heldBody, surfaceAt }, { ...asked, kept }));
 const wordsFor = (from, { time, length, order }) => {
   const about = tr('{way}: about {time}', { way: from, time: fmt(time) }), by = order.length ? tr('{n:fox|foxes} {order}', { n: order.length, order: order.map(i => i + 1).join(' ') }) : tr('to the finish');
   return [`${about}, ${km(length)}, ${by}`, `${about}, ${by}`, about];
@@ -163,18 +167,19 @@ async function seekQuickest() {
 }
 const OFF = 30, ALONG = 60;               // metres off the line, or gone along it, after which it is worked out again
 const isFound = i => world.foxes[i].found, stillLeft = () => world.foxes.map((f, i) => i).filter(i => !isFound(i));
-const isFor = left => way => way.order.length === left.length && way.order.every(i => left.includes(i));
+const registered = () => S.beacon !== null;
+const isFor = left => way => way.order.length === left.length && way.order.every(i => left.includes(i)) && (registered() || !way.direct);      // `direct` leads past the beacon, to the line
 // Called at every step of a race, and when a menu comes up or test mode goes on: nearly always there is nothing to do.
 export function leadFromHere() {
   if (LESSON || !S.test || seeking || !['menu', 'running', 'paused'].includes(S.state)) return;
   const left = stillLeft(), { x, z } = player;
-  if (ahead && isFor(left)(ahead)) { const { off, along } = restOf(ahead, isFound, x, z); if (off <= OFF && along <= ALONG) return; }
+  if (ahead && isFor(left)(ahead)) { const { off, along } = restOf(ahead, isFound, registered(), x, z); if (off <= OFF && along <= ALONG) return; }
   const atStart = left.length === CFG.foxCount && Math.hypot(x - world.start.x, z - world.start.z) < 1;      // then it is the whole course's
   seeking = (async () => {
     if (atStart) await seekQuickest();
-    const way = (atStart ? quickest : await search({ here: [x, z], left })) ?? { order: left, line: [[x, z]], ends: left.map(() => 0).concat(0), none: true };
+    const way = (atStart ? quickest : await search({ here: [x, z], left, direct: !left.length && registered() })) ?? { order: left, line: [[x, z]], ends: left.map(() => 0).concat(0, 0), none: true };
     // Out of date by now? Then it is thrown away, and the next one begun. (Gone far along it is no reason: it is nearer to the truth than the one before.)
-    if (isFor(stillLeft())(way) && restOf(way, isFound, player.x, player.z).off <= OFF) setQuickest(ahead = { ...way, words: way.none ? [] : wordsFor(tr('Quickest way from here'), way) });
+    if (isFor(stillLeft())(way) && restOf(way, isFound, registered(), player.x, player.z).off <= OFF) setQuickest(ahead = { ...way, words: way.none ? [] : wordsFor(tr('Quickest way from here'), way) });
   })().then(() => { seeking = null; leadFromHere(); }, error => { console.error(error); seeking = Promise.resolve(); });      // after an error no more of them
 }
 // On the result screen: the words under the map, which switch its line off and on.

@@ -2,6 +2,7 @@
 // Generation runs once, top to bottom, drawing from the seeded rng, so a seed fixes the course.
 
 import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, steadyNoise, lap, seed, mulberry32 } from './config.js';
+import { crosses } from './corridors.js';
 
 // ───────────────────────── Terrain ─────────────────────────
 // The land is made of forms of several sizes, one laid on the other (heightAt; how high each is, is in CFG): the lie
@@ -425,12 +426,14 @@ function wobblyPath(a, b, id) {                  // points every metre, bending 
 }
 // A path that would cross a hill bends round its foot instead, on the side it was already nearer,
 // and one that would pass through a building and its outbuildings goes round those. Then the
-// corners are eased and the points spaced a metre apart again.
+// corners are eased and the points spaced a metre apart again. Its first point stays where it is, and so does its last unless
+// it is a dead end (`open`): others meet it there. A path that starts on a hill, as a spur of a trail that crosses one may,
+// so keeps only as far out from the hill's middle as its end is.
 const HOMESTEAD = 13;            // metres round a building that passing trails keep out of
-function skirtHills(pts) {
+function skirtHills(pts, open) {
   const a = pts[0], b = pts[pts.length - 1], len = dist(a, b) || 1, ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
   let bent = false;
-  const round = [...hills.map(k => ({ x: k.x, z: k.z, R: k.r * 0.92 })),
+  const round = [...hills.map(k => ({ x: k.x, z: k.z, R: Math.min(k.r * 0.92, dist(a, k) - 0.01, open ? Infinity : dist(b, k) - 0.01) })),
     ...cabins.map(c => {       // its own path starts at the door, so it only has to clear the walls
       const own = Math.min(dist(a, c), dist(b, c));
       return { x: c.x, z: c.z, R: own > HOMESTEAD + 1 ? HOMESTEAD : own - 0.6, small: true };
@@ -545,7 +548,8 @@ function easeClimb(pts, type, open) {                // `open`: a dead end, whic
 // long legs aslant the slope, with a hairpin where one is needed, wherever that leads. The line easeClimb() finds can
 // only go on towards its end, and the corners of a quick zigzag are eased away again; this one is looked for among all
 // ways over a net of places, and knows which way it is heading.
-const GRADE = { most: [0.27, 0.4, 0.42], over: 10, wall: 0.45, reach: 130, room: 90, cell: 7 };    // the steepest a road, a path and a small path may be over so many metres; how steep the ground between the arms of a bend (pinch()); metres of trail laid anew to either side of a steep stretch, and of land looked at round it
+const GRADE = { most: [0.27, 0.4, 0.42], over: 10, wall: 0.45, reach: 130, room: 90, cell: 7, spare: 0.03, further: [[[130, 130], [200, 130]], [[60, 130], [130, 200], [260, 200], [400, 200]]], inner: 0.5 };    // the steepest a road, a path and a small path may be over so many metres; how steep the ground between the arms of a bend (pinch()); metres of trail laid anew to either side of a steep stretch, and of land looked at round it
+// `further`: other stretches and more land, to try once more where a trail is then still steeper than `most` by more than `spare`, and the second lot where it is so even then; `inner`: the steepest the inner edge of a road's bend may be over 5 m
 const HEADINGS = [[1, 0], [2, 1], [1, 1], [1, 2], [0, 1], [-1, 2], [-1, 1], [-2, 1], [-1, 0], [-2, -1], [-1, -1], [-1, -2], [0, -1], [1, -2], [1, -1], [2, -1]];
 const TURNS = [[0, 0], [1, 1], [-1, 1], [2, 5], [-2, 5], [3, 16], [-3, 16], [6, 34], [-6, 34], [7, 38], [-7, 38]];       // by how many headings a trail may turn at a place, and what that costs in metres: the last four are hairpins
 function steepest(pts) {                           // the steepest `over` metres of a line: { g, i, j }
@@ -575,26 +579,66 @@ function pinch(pts, half) {
 }
 function layAnew(pts, type) {
   let worst = steepest(pts);
-  for (let pass = 0; pass < 4 && worst.g > GRADE.most[type]; pass++) {
-    const from = Math.max(0, worst.i - GRADE.reach), to = Math.min(pts.length - 1, worst.j + GRADE.reach), way = hairpins(pts, from, to, type);
-    if (!way) break;
+  const again = (reach, room) => {                 // one more try at the stretch round its steepest place: the better line { line, now }, or null
+    const from = Math.max(0, worst.i - reach), to = Math.min(pts.length - 1, worst.j + reach), way = hairpins(pts, from, to, type, room);
     let best = null;
-    for (const wide of [6, 4, 2]) {
+    if (way) for (const wide of [6, 4, 2]) {
       const line = evenOut([...pts.slice(0, from), ...way, ...pts.slice(to + 1)].map(p => ({ x: p.x, z: p.z })), wide), now = steepest(line);
       if (pinch(line, TRAIL_TYPES[type].half) > Math.max(GRADE.wall, pinch(pts, TRAIL_TYPES[type].half)) || meetsItself(line, 2 * TRAIL_TYPES[type].half + 4)) continue;
       if (!best || now.g < best.now.g - 0.01) best = { line, now };
       if (now.g <= GRADE.most[type]) break;
     }
-    if (!best || best.now.g > worst.g - 0.005) break;
+    return best && best.now.g <= worst.g - 0.005 ? best : null;
+  };
+  for (let pass = 0; pass < 4 && worst.g > GRADE.most[type]; pass++) {
+    const best = again(GRADE.reach, GRADE.room);
+    if (!best) break;
+    pts = best.line; worst = best.now;
+  }
+  for (const ways of GRADE.further) if (worst.g > GRADE.most[type] + GRADE.spare) {
+    const best = ways.map(([reach, room]) => again(reach, room)).filter(Boolean).sort((a, b) => a.now.g - b.now.g)[0];
+    if (best) { pts = best.line; worst = best.now; }
+  }
+  return type ? pts : openBends(pts);              // only a road is so wide that it matters
+}
+// The inner edge of a bend is shorter than its middle, but climbs as much. Its steepest 5 m: { g, i }.
+function innerEdge(pts, half) {
+  const n = pts.length, h = pts.map(p => baseAt(p.x, p.z)), worst = { g: 0, i: 0 };
+  for (const side of [half, -half]) {
+    const edge = pts.map((p, i) => { const a = pts[Math.max(0, i - 2)], b = pts[Math.min(n - 1, i + 2)], l = dist(a, b) || 1; return { x: p.x - (b.z - a.z) / l * side, z: p.z + (b.x - a.x) / l * side }; });
+    for (let i = 0; i + 5 < n; i++) {
+      let long = 0;
+      for (let k = i; k < i + 5; k++) long += dist(edge[k], edge[k + 1]);
+      const g = Math.abs(h[i + 5] - h[i]) / Math.max(1, long);
+      if (g > worst.g) { worst.g = g; worst.i = i + 2; }
+    }
+  }
+  return worst;
+}
+// A road's bend whose inner edge is too steep is opened: the line is eased over a stretch round it, as little as does it. That makes
+// the road shorter and so a little steeper there, which it may be by `spare`.
+function openBends(pts) {
+  const { half } = TRAIL_TYPES[0], most = Math.max(GRADE.most[0] + GRADE.spare, steepest(pts).g), keepOff = cabins.map(c => Math.min(HOMESTEAD, ...pts.map(p => dist(p, c))));
+  let worst = innerEdge(pts, half);
+  for (let pass = 0; pass < 6 && worst.g > GRADE.inner; pass++) {
+    let best = null;
+    for (const [reach, wide] of [[12, 3], [12, 4], [16, 5], [16, 7], [24, 7], [24, 11], [36, 16]]) {
+      const from = Math.max(0, worst.i - reach), to = Math.min(pts.length, worst.i + reach + 1), line = evenOut([...pts.slice(0, from), ...evenOut(pts.slice(from, to).map(p => ({ x: p.x, z: p.z })), wide), ...pts.slice(to)], 0);
+      if (steepest(line).g > most || pinch(line, half) > GRADE.wall || line.some(p => cabins.some((c, i) => dist(p, c) < keepOff[i] - 0.01))) continue;
+      const now = innerEdge(line, half);
+      if (now.g < (best?.now ?? worst).g - 0.01) best = { line, now };
+      if (now.g <= GRADE.inner) break;
+    }
+    if (!best) break;
     pts = best.line; worst = best.now;
   }
   return pts;
 }
-function hairpins(pts, from, to, type) {
+function hairpins(pts, from, to, type, room) {
   const a = pts[from], b = pts[to], len = dist(a, b);
   if (len < 3 * GRADE.cell) return null;
   // The net lies along the line from a to b, so that both are places of it.
-  const du = len / Math.round(len / GRADE.cell), ux = (b.x - a.x) / len * du, uz = (b.z - a.z) / len * du, out = Math.ceil(GRADE.room / du), nu = Math.round(len / du) + 2 * out + 1, nv = 2 * out + 1;
+  const du = len / Math.round(len / GRADE.cell), ux = (b.x - a.x) / len * du, uz = (b.z - a.z) / len * du, out = Math.ceil(room / du), nu = Math.round(len / du) + 2 * out + 1, nv = 2 * out + 1;
   const px = (u, v) => a.x + ux * (u - out) - uz * (v - out), pz = (u, v) => a.z + uz * (u - out) + ux * (v - out), high = new Float64Array(nu * nv).fill(NaN), dear = new Float64Array(nu * nv), slope = new Float64Array(nu * nv);
   const near = cabins.map(c => { const own = Math.min(dist(a, c), dist(b, c)); return { x: c.x, z: c.z, r: own > HOMESTEAD + 1 ? HOMESTEAD : own - 0.6 }; });
   const look = (u, v) => {                         // the height of a place, and what a metre there costs besides
@@ -651,22 +695,23 @@ function hairpins(pts, from, to, type) {
   }
   return fine;
 }
-const layPath = (a, b, id, type, open = false) => easeClimb(skirtHills(wobblyPath(a, b, id)), type, open);
-export const trails = trailEdges.map((e, id) => ({ type: TRAIL_TYPES[e.type], pts: layPath(trailNodes[e.a], trailNodes[e.b], id, e.type) }));
+const layPath = (a, b, id, type, open = false) => easeClimb(skirtHills(wobblyPath(a, b, id), open), type, open);
+// Each: { type, pts, from, to }. Its first point is `from`, and its last `to`; a dead end has no `to`, and its `from` is the trail it branches off (`npm test` asks).
+export const trails = trailEdges.map((e, id) => ({ type: TRAIL_TYPES[e.type], pts: layPath(trailNodes[e.a], trailNodes[e.b], id, e.type), from: trailNodes[e.a], to: trailNodes[e.b] }));
 for (let i = 0; i < CFG.spurCount; i++) {        // dead-end small paths branching off the network
-  let a;
+  let a, from;
   for (let tries = 0; tries < 20; tries++) {     // not from a building's doorstep
-    const from = trails[Math.floor(rng() * trails.length)].pts;
-    a = from[Math.floor(rng() * from.length)];
+    from = trails[Math.floor(rng() * trails.length)];
+    a = from.pts[Math.floor(rng() * from.pts.length)];
     if (cabins.every(c => dist(a, c) > 25)) break;
   }
   const ang = rng() * Math.PI * 2, len = 50 + rng() * 110;
-  trails.push({ type: TRAIL_TYPES[2], pts: layPath(a, { x: inside(a.x + Math.cos(ang) * len), z: inside(a.z + Math.sin(ang) * len) }, 100 + i, 2, true) });
+  trails.push({ type: TRAIL_TYPES[2], pts: layPath(a, { x: inside(a.x + Math.cos(ang) * len), z: inside(a.z + Math.sin(ang) * len) }, 100 + i, 2, true), from });
 }
 for (const c of cabins) {                        // and the few steps from where the trails meet to the door
   const f = BUILDINGS[c.kind].front, pts = [];
   for (let s = 4.5; s >= 0.5; s -= 1) pts.push(local(c, 0, f + s));
-  trails.push({ type: TRAIL_TYPES[2], pts });
+  trails.push({ type: TRAIL_TYPES[2], pts, from: c.door });
 }
 const trailIndex = new PointIndex(10);
 for (const { pts, type } of trails) for (const p of pts) trailIndex.add(p.x, p.z, type);
@@ -721,6 +766,38 @@ export const beacon = (() => {                   // beside the trail, on whichev
   return sides.find(p => streamDist(p.x, p.z) > 3 && !marshAt(p.x, p.z)) ?? sides[0];
 })();
 courseMarks.push(beacon);
+// The tapes as they hang: a stake every 5 m down both sides of a corridor, clear of its trail, and the tape straight from one to the next. Those of the finish corridor begin 3 m
+// past the beacon, which stands beside the trail at its entrance (27.8): so its flag, signs and devices are clear of them, seen from every side (27.10), and it can be walked up to from every side.
+export const stakes = [], tapes = [];
+// Across the corridors: the start line, which you stand on at first, the end of the start corridor, and the finish line. Each goes from `a` to `b`, straight across the way
+// you run, (ux, uz); `half` is half its length. The banners and posts stand on them (gfx/props.js), and src/corridors.js says what they and the tapes mean to a runner.
+export const lines = {};
+{
+  const ends = corridors.map(({ pts, half }, k) => {
+    const side = Math.max(2, half + 0.9), last = pts.length - 1;
+    return [-side, side].map(s => {
+      let prev = null;
+      const first = stakes.length;
+      for (let i = k ? Math.min(3, last - 1) : 0; i <= last; i += Math.min(5, Math.max(1, last - i))) {
+        const a = pts[Math.max(0, i - 2)], b = pts[Math.min(last, i + 2)], len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const p = { x: pts[i].x - (b.z - a.z) / len * s, z: pts[i].z + (b.x - a.x) / len * s };
+        stakes.push(p);
+        if (prev && !corridors.some(c => c.pts.some((q, j) => j && crosses(c.pts[j - 1], q, prev, p)))) tapes.push({ a: prev, b: p });      // none across the way itself, at a sharp bend
+        prev = p;
+        if (i === last) break;
+      }
+      return [stakes[first], prev];
+    });
+  });
+  const across = (p, from, to, half) => {
+    const len = dist(from, to) || 1, ux = (to.x - from.x) / len, uz = (to.z - from.z) / len;
+    return { x: p.x, z: p.z, ux, uz, half, a: { x: p.x + uz * half, z: p.z - ux * half }, b: { x: p.x - uz * half, z: p.z + ux * half } };
+  };
+  const [out, home] = corridors.map(c => c.pts), wide = i => Math.max(2.3, dist(...ends[i].map(e => e[1])) / 2);      // from tape to tape, and not less than the banner's 4.6 m
+  lines.start = across(out[0], out[0], out[Math.min(2, out.length - 1)], dist(ends[0][0][0], ends[0][1][0]) / 2);
+  lines.away = across(out.at(-1), out.at(-4) ?? out[0], out.at(-1), wide(0));
+  lines.finish = across(home.at(-1), home.at(-4) ?? home[0], home.at(-1), wide(1));
+}
 
 lap('world: corridors and the beacon');
 // ───────────────────────── Vegetation ─────────────────────────
@@ -962,11 +1039,16 @@ for (const m of marshes) for (let i = 0, n = Math.round(m.r * m.r * 0.6); i < n;
       return false;
     };
     if (offTrails(true, 3.5)) return;
-    // No room: it may be a dead-end path that happened to end against the building. Such a path stops short of the walls.
-    for (const { type, pts } of trails.slice(trailEdges.length, trailEdges.length + CFG.spurCount)) {
+    // No room: it may be a dead-end path that happened to end against the building. Such a path stops short of the walls, and one that branched off what is cut away goes with it.
+    for (const trail of trails.filter(t => t.from.pts)) {
+      const { type, pts } = trail;
       if (!pts.some(p => own.some(b => wall(b, p) < 0))) continue;
       const into = pts.findIndex(p => own.some(b => wall(b, p) < 0.3));
-      for (const p of pts.splice(Math.max(2, into - 2))) trailIndex.remove(p.x, p.z, type);
+      const drop = (gone, of) => {
+        for (const p of gone) trailIndex.remove(p.x, p.z, of.type);
+        for (const t of trails.filter(t => t.from === of && gone.some(p => p.x === t.pts[0].x && p.z === t.pts[0].z))) { trails.splice(trails.indexOf(t), 1); drop(t.pts, t); }
+      };
+      drop(pts.splice(Math.max(2, into - 2)), trail);
     }
     offTrails(true, 3.5) || offTrails(true, 6) || offTrails(false, 3.5);
   });
@@ -1113,7 +1195,8 @@ const poolIndex = new PointIndex(10);
     return () => { for (const [j, c, h] of was.reverse()) { cut[j] = c; GH[j] = h; } };
   };
   // A stream that found no room for a pool where it ends is led on, or from a little sooner, in a bend
-  // to the nearest place in its marsh that has room; and failing that it ends in a puddle.
+  // to the nearest place in its marsh that has room; failing that it ends in a puddle; and where there is no level place for one either
+  // (its marsh is steep, or a trail and a fence shut it in), it ends before the last trail it crosses, or runs on out of its marsh to where the land is level.
   const leadOn = (pts, rx, rz, turn) => {
     const end = (j, more, k, tilt) => {            // the stream up to its point j, then `more`, and a pool at the end of that
       const e = more.at(-1) ?? pts[j], undo = carve(more);
@@ -1123,62 +1206,84 @@ const poolIndex = new PointIndex(10);
       for (const p of more) { pts.push(p); streamIndex.add(p.x, p.z, p); laidIndex.add(p.x, p.z, p); }
       return true;
     };
-    const room = (e, r) => marshAt(e.x, e.z) && trailEdge(e.x, e.z) > r + 1.5 && !inBlock(e.x, e.z, r) && pools.every(p => dist(p, e) > p.rx * POOL.shore + r);
-    const starts = [];                             // from its last point clear of a trail back to the trail before that
+    const room = (e, r, dryLand) => (dryLand || marshAt(e.x, e.z)) && trailEdge(e.x, e.z) > r + 1.5 && !inBlock(e.x, e.z, r) && pools.every(p => dist(p, e) > p.rx * POOL.shore + r);
+    const level = (q, r) => { const h = [[r, 0], [-r, 0], [0, r], [0, -r]].map(([x, z]) => baseAt(q.x + x, q.z + z)); return Math.max(...h) - Math.min(...h) < 0.6; };
+    let starts = [];                               // from its last point clear of a trail back to the trail before that
     for (let j = pts.length - 1; j > 10 && j > pts.length - 30 && j >= (pts.keep ?? 0); j--) if (trailEdge(pts[j].x, pts[j].z) > 1.5) starts.push(j); else if (starts.length) break;
-    for (const k of [0.7, 0.45]) for (const j of starts) for (let far = 4.5; far < 26; far += 1.5) for (let a = 0; a < 13; a++) {
+    const near = new Map(), treesBy = j => { if (!near.has(j)) near.set(j, trees.filter(o => within(o.x, o.z, pts[j], 90))); return near.get(j); };      // on a steep marsh thousands of ways are looked at
+    const bend = (reach, further, dryLand) => { for (const k of [0.7, 0.45]) for (const j of starts) for (let far = 4.5; far < reach; far += dryLand ? 3 : 1.5) for (let a = 0; a < 13; a++) {
       const e = pts[j], b = pts[j - 4], way = Math.atan2(e.z - b.z, e.x - b.x), to = way + (a % 2 ? 1 : -1) * Math.ceil(a / 2) * 0.26, r = rx * k * POOL.shore;
       const q = { x: e.x + Math.cos(to) * far, z: e.z + Math.sin(to) * far };
-      if (!room(q, r) || pools.some(p => dist(p, q) < p.rx * POOL.shore + r + 6) || heightAt(q.x, q.z) > heightAt(e.x, e.z) + 0.25) continue;
+      if (further && !level(q, r) || !room(q, r, dryLand) || pools.some(p => dist(p, q) < p.rx * POOL.shore + r + 6) || heightAt(q.x, q.z) > heightAt(e.x, e.z) + 0.25) continue;
       const n = Math.round(far / 1.5), mx = e.x + Math.cos(way) * far * 0.4, mz = e.z + Math.sin(way) * far * 0.4, more = [];
       for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t; more.push({ x: e.x * u * u + 2 * mx * u * t + q.x * t * t, z: e.z * u * u + 2 * mz * u * t + q.z * t * t }); }
       if (more.some((p, i) => trailEdge(p.x, p.z) < 1.5 || fenceDist(p.x, p.z) < 2 || inBlock(p.x, p.z, 2.5) || corridorDist(p.x, p.z) < 5
         || heightAt(p.x, p.z) > heightAt(e.x, e.z) + 0.4 || i > 2 && streams.some(s => s.some((o, m) => (s !== pts || m < j - 4) && within(p.x, p.z, o, 4)))
-        || dry.some(o => within(p.x, p.z, o, 4)) || trees.some(o => within(p.x, p.z, o, 2)))) continue;
-      if (end(j, more, k, 0.6)) return;
-    }
-    for (const k of [0.45, 0.3]) for (const j of starts) if (room(pts[j], rx * k * POOL.shore) && end(j, [], k, 0.8)) return;
+        || dry.some(o => within(p.x, p.z, o, 4)) || treesBy(j).some(o => within(p.x, p.z, o, 2)))) continue;
+      if (end(j, more, k, 0.6)) return true;
+    } };
+    const puddle = () => { for (const k of [0.45, 0.3]) for (const j of starts) if (room(pts[j], rx * k * POOL.shore) && end(j, [], k, 0.8)) return true; };
+    if (bend(26) || puddle()) return;
+    const lastStretch = starts;
+    starts = pts.map((p, j) => j).filter(j => j > 10 && j > pts.length - 60 && j >= (pts.keep ?? 0) && trailEdge(pts[j].x, pts[j].z) > 1.5).reverse();
+    if (bend(26, true) || puddle()) return;
+    starts = lastStretch;
+    bend(80, true, true);
   };
   // Leads a stream into the one it comes to: from its last point, or a little sooner, in a bend to a point of
   // the other that is clear of trails, and on down the other's own line for up to JOINT points, as thin as it is
   // by then (src/gfx/terrain.js fades a stream out at its end). If only a trail lies between them it goes under it.
   const JOINT = 4, CLEAR = BENCH.margin + BENCH.bank;
-  const joinUp = pts => {
+  const turnAt = (a, b, c) => ((b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z)) / (dist(a, b) * dist(b, c));      // the cosine: 1 is straight on
+  const joinUp = (pts, but = null) => {            // `but`: not into this one
     const last = pts.length - 1, e = pts[last], ways = [], runsInto = s => { while (s && s !== pts) s = s.into; return s === pts; };
-    for (const main of streams) if (!runsInto(main)) main.forEach((q, k) => {
+    for (const main of streams) if (main !== but && !runsInto(main)) main.forEach((q, k) => {
       const ahead = main[k + 1];
       if (!ahead || !within(q.x, q.z, e, 16) || trailEdge(q.x, q.z) < CLEAR) return;
-      for (let j = last; j > 10 && j > last - 9; j--) {
+      for (let j = last; j > 10 && j > last - 9 && j >= (pts.keep ?? 0); j--) {
         const a = pts[j], b = pts[j - 3], far = dist(a, q), l = dist(a, b), m = dist(q, ahead), u = [(a.x - b.x) / l, (a.z - b.z) / l], v = [(ahead.x - q.x) / m, (ahead.z - q.z) / m], w = [(q.x - a.x) / far, (q.z - a.z) / far];
         if (far < 1.5 || trailEdge(a.x, a.z) < CLEAR) continue;
         ways.push({ main, k, j, far, u, v, cost: far + (last - j) + 4 * (1 - u[0] * w[0] - u[1] * w[1]) + 10 * (1 - v[0] * w[0] - v[1] * w[1]) });       // short, and with the other's flow
       }
     });
     ways.sort((a, b) => a.cost - b.cost);
-    for (const under of [false, true]) for (const { main, k, j, far, u, v } of ways) {
+    // Wanted: [so many points in common with the other, and no turn from one point to the next sharper than one with this cosine]. A strip of water that turns by
+    // more than some 40° in a step folds over itself at the inside of the bend. A trail to go under is worse than any of it.
+    for (const under of [false, true]) for (const [least, bend] of [[JOINT, 0.77], [3, 0.77], [2, 0.77], [JOINT, 0.6], [2, 0.6], [1, -1]]) for (const { main, k, j, far, u, v } of ways) {
       const a = pts[j], q = main[k], n = Math.max(1, Math.round(far / 1.5)), more = [], h = far * 0.35;
       for (let i = 1; i < n; i++) {
         const t = i / n, o = 1 - t, c0 = o * o * o, c1 = 3 * o * o * t, c2 = 3 * o * t * t, c3 = t * t * t;
         more.push({ x: a.x * c0 + (a.x + u[0] * h) * c1 + (q.x - v[0] * h) * c2 + q.x * c3, z: a.z * c0 + (a.z + u[1] * h) * c1 + (q.z - v[1] * h) * c2 + q.z * c3 });
       }
+      const shared = [];
+      for (let i = k; i < main.length && i < k + JOINT && trailEdge(main[i].x, main[i].z) >= CLEAR; i++) {
+        const o = main[i], p = shared.at(-1) ?? more.at(-1) ?? a, b = shared.at(-2) ?? more.at(-1) ?? a;
+        if (i > k && turnAt(b, p, o) < Math.max(bend, 0.6)) break;
+        shared.push(o);
+      }
+      if (shared.length < least || [a, ...more, q].some((p, i, line) => i < line.length - 1 && turnAt(line[i - 1] ?? pts[j - 1], p, line[i + 1]) < bend)) continue;
       if (more.some(p => !under && trailEdge(p.x, p.z) < CLEAR || fenceDist(p.x, p.z) < 1.5 || inBlock(p.x, p.z, 2) || corridorDist(p.x, p.z) < 4 || heightAt(p.x, p.z) > heightAt(a.x, a.z) + 0.3
         || dry.some(o => within(p.x, p.z, o, 3)) || trees.some(o => within(p.x, p.z, o, 1.9)) || pools.some(o => within(p.x, p.z, o, o.rx * POOL.shore + 2))
         || streams.some(s => s !== pts && s !== main && s.some(o => within(p.x, p.z, o, 3))))) continue;
       for (const p of pts.splice(j + 1)) { streamIndex.remove(p.x, p.z, p); laidIndex.remove(p.x, p.z, p); }
       carve(more);
       pts.joint = pts.length + more.length;        // from here on its points are the other's
-      for (let i = k; i < main.length && i < k + JOINT && trailEdge(main[i].x, main[i].z) >= CLEAR; i++) {
-        const o = main[i], p = more.at(-1) ?? a, b = more.at(-2) ?? pts[j - 1];
-        if (i > k && (p.x - b.x) * (o.x - p.x) + (p.z - b.z) * (o.z - p.z) < 0.6 * dist(p, b) * dist(o, p)) break;       // a strip of water does not go round a sharp corner
-        more.push({ x: o.x, z: o.z, on: o });
-      }
+      for (const o of shared) more.push({ x: o.x, z: o.z, on: o });
       for (const p of more) { pts.push(p); streamIndex.add(p.x, p.z, p); laidIndex.add(p.x, p.z, p); }
       pts.into = main;
       main.keep = Math.max(main.keep ?? 0, k + pts.length - pts.joint - 1);      // no pool may cut it off above that point
-      return;
+      return true;
     }
   };
-  for (const pts of streams) { const e = pts.at(-1); if (!pts.endsInMarsh && Math.max(Math.abs(e.x), Math.abs(e.z)) <= HALF) joinUp(pts); }
+  // One that others come to is led on first: its last points may be cut off by that, and those the others share with it must stay (`keep`).
+  const waiting = new Set(streams.filter(pts => { const e = pts.at(-1); return !pts.endsInMarsh && Math.max(Math.abs(e.x), Math.abs(e.z)) <= HALF; }));
+  const joinInTurn = (pts, but) => {
+    waiting.delete(pts);
+    const e = pts.at(-1);
+    for (const s of [...waiting]) if (waiting.has(s) && s.slice(-9).some(p => within(p.x, p.z, e, 16))) joinInTurn(s, pts);
+    if (!joinUp(pts, but) && but) waiting.add(pts);      // where only the one that comes to it is near, it is asked again after that one
+  };
+  for (const pts of streams) if (waiting.has(pts)) joinInTurn(pts);
   for (const pts of streams) if (pts.endsInMarsh) {
     const rx = 3.6 + roll() * 1.2, rz = 2.8 + roll() * 0.8, turn = roll() * 3.14, last = pts.length - 1;
     pts.pool = null;
@@ -1290,25 +1395,18 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     if (best) best.large = large ? large.out : Infinity;
     return best;
   };
-  const drains = [];
-  const dig = pts => {
-    const n = pts.length, joint = pts.into ? pts.joint : n, mouth = pts[joint]?.on, left = [];      // `left`: how far it is from each point to the joint
+  const drains = [], dugs = [], most = new Map();   // `most`: how high the water may stand at a point, where a join has set that (see "Room for the water at a join")
+  // The heights of a stream's bed and water. Worked out again for a stream whose water has to lie lower.
+  const lies = new Map();                          // for each stream: `natural` (how low the land and the trails put its bed), `banks`, `ramps`
+  const setLevels = pts => {
+    const n = pts.length, { natural: lowest, banks, ramps } = lies.get(pts), joint = pts.into ? pts.joint : n, mouth = pts[joint]?.on, left = [];      // `left`: how far it is from each point to the joint
     for (let i = joint, far = 0; i >= 0 && pts.into; i--) { if (i < joint) far += dist(pts[i], pts[i + 1]); left[i] = far; }
     let bed = Infinity, y = Infinity;
-    const banks = [];                              // the lower of the two banks at each point, as the land lies
     pts.forEach((p, i) => {
-      const ramp = Math.min(1, i / 6, pts.pool || pts.into ? 1 : (n - 1 - i) / 6), over = trailOver(p.x, p.z);        // a stream starts without a channel, and ends without one unless it runs into a pool or another stream
-      // The bed is cut below the lower of its two banks, so that on a hillside the water still lies between them.
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l * (CHANNEL.flat + CHANNEL.bank), sz = (b.x - a.x) / l * (CHANNEL.flat + CHANNEL.bank);
-      banks.push(Math.min(baseAt(p.x + sx, p.z + sz), baseAt(p.x - sx, p.z - sz)));
-      let natural = Math.min(baseAt(p.x, p.z), banks[i]) - CHANNEL.depth * ramp;
-      p.under = p.ford = false; p.out = over ? over.out : Infinity; p.trail = null;
-      if (over && over.out < over.line.bank) {
-        p.trail = over;
-        if (over.line.kind === TRAIL) { natural = Math.min(natural, over.level - COVER[over.line.type.name]); p.under = over.out < over.line.bank / 2; }
-        else p.ford = over.out < 0.6;
-      }
+      const ramp = ramps[i];
+      let natural = lowest[i];
       if (left[i] < 5) natural = Math.min(natural, mouth.bed + 0.3 * left[i]);        // down to the other's bed over its last metres
+      if (most.has(p)) natural = Math.min(natural, most.get(p) - CHANNEL.water * ramp);
       // Always downhill, the bed and the water: where the bed is level and the water gets deeper, as it does below the source, the bed goes down and not the water up.
       y = Math.min(y, Math.min(bed, natural) + CHANNEL.water * ramp);
       bed = Math.min(bed, natural, y - CHANNEL.water * ramp);
@@ -1326,6 +1424,25 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       }
       pool.depth = Math.max(POOL.depth, pool.level - 0.03 - pts[n - 1].bed);      // as deep in its middle as the bed that runs into it
     }
+  };
+  const dig = pts => {
+    const n = pts.length, lowest = [], banks = [], ramps = [];      // `banks`: the lower of the two banks at each point, as the land lies
+    pts.forEach((p, i) => {
+      const ramp = Math.min(1, i / 6, pts.pool || pts.into ? 1 : (n - 1 - i) / 6), over = trailOver(p.x, p.z);        // a stream starts without a channel, and ends without one unless it runs into a pool or another stream
+      // The bed is cut below the lower of its two banks, so that on a hillside the water still lies between them.
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l * (CHANNEL.flat + CHANNEL.bank), sz = (b.x - a.x) / l * (CHANNEL.flat + CHANNEL.bank);
+      banks.push(Math.min(baseAt(p.x + sx, p.z + sz), baseAt(p.x - sx, p.z - sz)));
+      let natural = Math.min(baseAt(p.x, p.z), banks[i]) - CHANNEL.depth * ramp;
+      p.under = p.ford = false; p.out = over ? over.out : Infinity; p.trail = null;
+      if (over && over.out < over.line.bank) {
+        p.trail = over;
+        if (over.line.kind === TRAIL) { natural = Math.min(natural, over.level - COVER[over.line.type.name]); p.under = over.out < over.line.bank / 2; }
+        else p.ford = over.out < 0.6;
+      }
+      lowest.push(natural); ramps.push(ramp);
+    });
+    lies.set(pts, { natural: lowest, banks, ramps });
+    setLevels(pts);
     // A stream that winds under a trail and straight back is under it all the way.
     for (const flag of ['under', 'ford']) pts.forEach((p, i) => {
       if (!p[flag] && pts.slice(Math.max(0, i - 3), i).some(q => q[flag]) && pts.slice(i + 1, i + 4).some(q => q[flag] === true)) p[flag] = 'between';
@@ -1341,10 +1458,10 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       const flow = Math.hypot(to.x - from.x, to.z - from.z) || 1, line = middle.trail.line, at = Math.min(line.pts.length - 2, Math.floor(middle.trail.at));
       const t0 = line.pts[at], t1 = line.pts[at + 1], tl = Math.hypot(t1.x - t0.x, t1.z - t0.z) || 1;
       const record = { x: middle.x, y: middle.bed, z: middle.z, dir: [(to.x - from.x) / flow, (to.z - from.z) / flow], along: [(t1.x - t0.x) / tl, (t1.z - t0.z) / tl], level: middle.trail.level, half: line.type.half };
-      if (flag === 'ford') crossings.push({ kind: 'ford', ...record });
+      if (flag === 'ford') { const c = { kind: 'ford', ...record }; crossings.push(c); dugs.push([c, middle]); }
       else if (i > 0 && last < n - 1) {
         const c = { kind: line.type.name === 'road' ? 'pipe' : 'slab', ...record, a: null, b: null };      // its mouths are set below, once the ground is what it will be
-        crossings.push(c); drains.push([c, pts, i, last]);
+        crossings.push(c); drains.push([c, pts, i, last]); dugs.push([c, middle]);
       }
       i = last;
     }
@@ -1410,6 +1527,49 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     const c = corner(i + 1, j + 1);
     return c + (b - c) * (1 - u) + (d - c) * (1 - w);
   };
+
+  // ── room for the water at a join ──
+  // Where two streams meet, the water of the lower one stands in the end of the other, and a pool below them in both: higher than their own banks
+  // would have it. And the ground between the points of its net is lower beside a channel than groundAt() says. So the banks are measured here as
+  // they are drawn, along both streams near each join, and where one is not BRIM above the water, all the water that stands there is let down:
+  // the bed of the stream it is held up by is cut deeper from that point on, or its pool lies lower. A channel gets no wider by it, so
+  // nothing that stands beside one is touched; only a join changes anything.
+  const BRIM = 0.08, NEAR = 18, BESIDE = [CHANNEL.flat + CHANNEL.bank, 2.5, 3];       // metres: how high a bank stands over the water at least, how far from a join, and how far out from the stream's middle
+  const letDown = (pts, i, to) => {                // the water of a stream at its point i is to be no higher than `to`, so none that it runs into may be either
+    if (pts.into && i >= pts.joint) return letDown(pts.into, pts.into.indexOf(pts[i].on), to);
+    most.set(pts[i], Math.min(to, most.get(pts[i]) ?? Infinity));
+    if (pts.into && pts[pts.joint].y > to) letDown(pts.into, pts.into.indexOf(pts[pts.joint].on), to);
+    if (pts.pool) pts.pool.level = Math.min(pts.pool.level, to);
+  };
+  const joining = streams.filter(pts => pts.into), beside = [];                      // beside: every place that is measured, { pts, i, x, z }
+  for (const pts of joining) {
+    const at = pts[pts.joint], main = pts.into, k = main.indexOf(at.on), close = streams.flatMap(s => s.slice(1).map((b, i) => [s[i], b])).filter(([a]) => within(a.x, a.z, at, NEAR + 8));
+    const channel = (x, z) => {                    // how far it is to the middle of the nearest stream
+      let least = Infinity;
+      for (const [a, b] of close) { const dx = b.x - a.x, dz = b.z - a.z, f = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))); least = Math.min(least, Math.hypot(x - a.x - dx * f, z - a.z - dz * f)); }
+      return least;
+    };
+    for (const [line, from, way] of [[pts, pts.joint, -1], [main, k, -1], [main, k + 1, 1]]) for (let i = from, far = 0; i > 5 && line[i] && far < NEAR; i += way) {      // not where it rises
+      const p = line[i], a = line[i - 1], b = line[Math.min(line.length - 1, i + 1)], l = dist(a, b) || 1;
+      far += dist(p, line[i + way] ?? p);
+      if (!p.under) for (const out of BESIDE) for (const side of [-out, out]) {
+        const x = p.x - (b.z - a.z) / l * side, z = p.z + (b.x - a.x) / l * side;
+        if (channel(x, z) > out - 0.02 && poolReach(x, z) >= OUT) beside.push({ pts: line, i, x, z });      // not in the channel of the other, or in the hollow of a pool
+      }
+    }
+  }
+  for (let round = 0; round < 12; round++) {       // the ground beside a deeper bed is a little lower again
+    let low = false;
+    for (const { pts, i, x, z } of beside) {
+      const spare = asDrawn(x, z) - pts[i].y - BRIM;
+      if (spare < -0.005) { letDown(pts, i, pts[i].y + spare); low = true; }
+    }
+    if (!low) break;
+    const done = new Set(), inTurn = pts => { if (done.has(pts)) return; done.add(pts); if (pts.into) inTurn(pts.into); setLevels(pts); lines.find(l => l.pts === pts).h = pts.map(p => p.bed); };
+    for (const pts of joining) inTurn(pts);
+  }
+  for (const [c, p] of dugs) c.y = p.bed;
+
   for (const [c, pts, first, last] of drains) for (const [name, from, way] of [['a', first, -1], ['b', last, 1]]) {
     const line = [];                               // the stream from the last point under the trail outwards, every 0.1 m
     for (let i = from; line.length < 50 && pts[i + way] && (i === from || !pts[i].under); i += way) {
@@ -1431,10 +1591,16 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     c[name] = least > 0.1 ? null : { x: m.x, y: m.y, z: m.z, out: [(ahead.x - back.x) / l, (ahead.z - back.z) / l] };       // `out`: the way it faces. Null: there is no open water at that end, because the stream rises right at the trail
   }
 }
-// Ferns were planted before the pools were made: none stands in the water. (Trees may, a few to a marsh.)
+// Is (x, z) in the water where two streams join, or on the land between them just above that? This comes to a point: a ridge thinner than the
+// net the ground is drawn by, so what would stand on it seems to stand over the water. (streamDist() alone does not tell: the edge of the one is there the middle of the other.)
+const joins = streams.filter(pts => pts.into).map(pts => { const k = pts.into.indexOf(pts[pts.joint].on), near = (line, i) => line.slice(Math.max(0, i - 12), i + 12); return { at: pts[pts.joint], lines: [near(pts, pts.joint), near(pts.into, k)] }; });
+export function midstream(x, z) {
+  return joins.some(({ at, lines }) => within(x, z, at, 20) && (lines.some(line => line.some(p => within(x, z, p, 1.4))) || lines.every(line => line.some(p => within(x, z, p, 2.4)))));
+}
+// Ferns were planted before the pools were made: none stands in the water, nor where a stream was led to another since. (Trees may, a few to a marsh.)
 {
   let kept = 0;
-  for (const f of ferns) if (!poolAt(f.x, f.z)) ferns[kept++] = f;
+  for (const f of ferns) if (!poolAt(f.x, f.z) && !(midstream(f.x, f.z) && streamDist(f.x, f.z) < 1)) ferns[kept++] = f;
   ferns.length = kept;
 }
 lap('world: trail benches');

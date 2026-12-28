@@ -3,8 +3,9 @@
 
 import { createHash } from 'node:crypto';
 import { parentPort, workerData } from 'node:worker_threads';
-import { streamEnds } from './streams.js';
+import { streamEnds, banksAtJoins } from './streams.js';
 import { trailsOffGround } from './trails.js';
+import { corridorsRun } from './corridors.js';
 
 // What src/config.js reads from the browser. It has to be there before the module is imported.
 globalThis.location = { search: workerData.lesson ? '?lesson=1&mute=1' : `?seed=${workerData.seed}&course=${workerData.course}&mode=arcade&mute=1` };
@@ -39,6 +40,8 @@ const pieces = {
   finish: [world.finish],
   beacon: [world.beacon],
   corridors: world.corridors,
+  tapes: [...world.stakes, ...world.tapes],
+  'lines across': Object.values(world.lines),
   foxes: world.foxes.map(f => ({ x: f.x, z: f.z, code: f.code })),
   'course length': [world.course],
   trails: world.trails.map(t => ({ type: t.type.name, pts: line(t.pts) })),
@@ -172,9 +175,32 @@ for (const { kind, off, step, at, rises } of streamEnds(world, HALF)) {
   if (kind === 'join') rule('streams end in water', off < 0.3 && Math.abs(step) < 0.01, `a stream ends ${off.toFixed(2)} m from the line of the one it joins and ${step.toFixed(2)} m above its water at ${at}`);
   for (const r of rises) rule('water runs down', false, `the water of a stream rises by ${r.by.toFixed(3)} m at ${r.at}`);
 }
+// The trails are one net. Each begins, and ends unless it is a dead end, at a place others meet it: a junction, or for a spur the line of the trail it
+// branches off. And whoever goes along them comes to all of them.
+{
+  const toLine = (p, pts) => {
+    let best = Infinity;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dz = b.z - a.z, f = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      best = Math.min(best, Math.hypot(a.x + dx * f - p.x, a.z + dz * f - p.z));
+    }
+    return best;
+  };
+  const NEAR = 0.02, { trails } = world, reached = new Set([trails[0]]);
+  for (const t of trails) for (const [p, to] of [[t.pts[0], t.from], [t.pts.at(-1), t.to]]) if (to) {
+    const off = to.pts ? toLine(p, to.pts) : dist(p, to);
+    rule('trails hang together', off < NEAR, `an end of a ${t.type.name} at ${place(p)} is ${off.toFixed(2)} m off the ${to.pts ? 'trail it branches off' : 'junction it should be at'}`);
+  }
+  const touch = (a, b) => [a.pts[0], a.pts.at(-1)].some(p => toLine(p, b.pts) < NEAR);
+  for (const t of reached) for (const o of trails) if (!reached.has(o) && (touch(t, o) || touch(o, t))) reached.add(o);
+  for (const t of trails) rule('trails hang together', reached.has(t), `no trail leads to the ${t.type.name} that starts at ${place(t.pts[0])}`);
+}
 // The trails as drawn lie on the ground as drawn (see trails.js).
 const FLOATS = 0.08, lies = await trailsOffGround(world);
 if (lies) rule('no trail floats', Math.abs(lies.off) <= FLOATS, `a trail is ${Math.abs(lies.off).toFixed(2)} m ${lies.off < 0 ? 'under' : 'above'} the ground at ${place(lies)}`);
+// Near a join of two streams the ground beside them, as drawn, is above their water (src/world.js makes room for 8 cm).
+const BANK = 0.05;
+if (lies) for (const { over, at, join } of banksAtJoins(world, lies.groundAsDrawn)) rule('no water over its bank at a join', over >= BANK, `the bank at ${at} is ${over.toFixed(2)} m above the water, near the join at ${join}`);
 // A drain's mouths are clear of earth: there, and a step out from it, the ground as drawn is down on the stream's bed.
 const bedNear = (x, z) => {
   let best = { d: Infinity, bed: 0 };
@@ -188,8 +214,10 @@ if (lies) for (const c of world.crossings) if (c.kind !== 'ford') for (const m o
   const x = m.x + m.out[0] * step, z = m.z + m.out[1] * step, high = lies.groundAsDrawn(x, z) - bedNear(x, z);
   rule('no drain is buried', high < 0.1, `the ground is ${high.toFixed(2)} m above the bed at the mouth of the ${c.kind} drain at ${place(m)}`);
 }
+// The start corridor can be run out of, the finish corridor run through, and nobody is shut in between the tapes (see corridors.js).
+for (const text of await corridorsRun(world, CFG)) rule('corridors can be run', false, text);
 // New world data must not slip past this test unseen.
-const used = new Set([...Object.values(pieces), world.start, world.finish, world.beacon, world.startHeading, world.course, world.heightRange, world.trails, world.streams, world.foxes, world.circles]);
+const used = new Set([...Object.values(pieces), world.stakes, world.tapes, world.lines, world.start, world.finish, world.beacon, world.startHeading, world.course, world.heightRange, world.trails, world.streams, world.foxes, world.circles]);
 for (const [name, v] of Object.entries(world))
   rule('all data covered', typeof v === 'function' || used.has(v) || NOT_HASHED.includes(name), `world.js exports \`${name}\`, which no piece hashes: add it to pieces (or NOT_HASHED) in test/worldCase.js`);
 
