@@ -32,11 +32,18 @@ See README.md for the file map.
 - The route is `S.route`: x, z, t of one point after the other in whole tenths (metres, seconds), a point every 4 m (`record()` in `src/run.js`, called in `update()`),
   some 10 characters a point in `foxhunt:run` (30 kB for an hour). Only the result screen draws it (`drawRoute()` in `src/map.js`, bases `result` and `resultLarge`; `showRoute()` in `src/menu.js`, which also
   has Tab and the click for the big one). Points more than 12 m apart are not joined, so jumping the player leaves a gap; move it in small steps, with an `update()` each, for a line.
-  For a made-up route push numbers to `ardf.S.route` (and `{ code, t }` to `ardf.S.punches`) in a running run, then put the player on the finish and call `update()`. The lesson records none.
+  For a made-up route push numbers to `ardf.S.route` (and `{ code, t }` to `ardf.S.punches`) in a running run, then finish as below. The lesson records none.
+- A run ends where the player crosses `world.lines.finish` in the direction from the beacon, with the beacon registered (`S.beacon`, its time, or null): by the rules of IARU Region 1, 27.7, 27.8 and 29.3. It is registered like a fox, within `CFG.punchRadius`, as often as
+  need be: a fox found after it takes it away (`loseBeacon()` in `src/main.js`), and so does coming into the corridor over the finish line, so a finish always has the beacon last and no found fox is lost. To finish by script:
+  walk the player (W in `ardf.keys`, `update(1 / 60)`) to the mouth of the corridor within reach of the flag, then along `world.corridors[1].pts` and a metre past the line. A jump over the line does not count: it is the step of `update()` that has to cross it.
+  `S.finalTime` is whole seconds, rounded down there once (29.4): the limit, the best and the result go by it. A run without a fox is not classified (30.1), and never kept as a best; an old best without one is passed over (`readBest()`).
+- The tapes hold the body (`holdBody()` in `src/corridors.js`, handed to `moveBody(dt, hold)` by `update()`), and so does the start line, but only backwards, or one step at the start would lead round the corridor (26.7); all other ends are open. `world.stakes`, `world.tapes` and
+  `world.lines` (`start`, `away`: the end of the start corridor, with its two posts, and `finish`) are what is drawn, too. No tape hangs where it would lie across a corridor, at a sharp bend. `npm run stamina` and `npm run bearings` run without the tapes.
+  `npm test` runs both corridors with the game's body (`test/corridors.js`, "corridors can be run").
 - The result map also has the player's `bearings`, lowest of what is drawn over the base (`drawBearing` with the look `after`): one for a fox or the beacon ends a little past its distance, a pencil line goes right across.
   `tellBearings()` in `src/menu.js` writes the words under the map (`#bearingsButton`, their switch; hidden without lines, and the map is then larger). The median miss counts only lines whose colour names a fox.
 - The quickest way on the result map is `src/quickest.js`, which `npm run stamina` uses too (there by way of the beacon and with nothing kept clear of, as always: its tables must not move by a change made for the map).
-  `findWay()` searches a 5 m net and the trails, with `strict` clear of boulders, buildings and pools, straight to the finish (the race does not ask for the beacon) and with the net's corners cut; `quickestWay()` runs the four best orders
+  `findWay()` searches a 5 m net and the trails, with `strict` clear of boulders, buildings, pools and tapes, by way of the beacon and down the corridor to the finish line (`homeward()`; with `direct`, once the beacon is registered and no fox is left, only to the line) and with the net's corners cut; `quickestWay()` runs the four best orders
   with `moveBody` and takes the quickest. They are generators: `inSlices()` drives them 5 ms at a time (1 to 4 s in all; 1.5 ms while a race runs, `IN_RACE`, some 7 s in Classic: with 5 ms frames came late). The whole course's (`seekQuickest()` in `src/menu.js`) is worked out once a page, after a finish that is not the lesson's, or before it in test mode. The run borrows `S`, `player` and `keys` and gives them back at
   every `yield`: a new thing in the state that `moveBody` writes belongs in `names` there. `slopeSpeed` repeats `src/body.js`: change both. `ardf.quickest` is null until found, then has `line`, `order`, `time`, `length`, `ends` (where in the line each stop is).
 - In test mode the race's map has another, `ardf.ahead`: from where you are through the foxes still to find. `leadFromHere()` (`src/menu.js`), called at every step, on a menu and when test mode goes on, begins a new search when the foxes left are
@@ -257,7 +264,7 @@ See README.md for the file map.
   in a race, on those two screens, and wherever the settings are open; not on the result or failure screen. In a running run the first T
   from Simulation to Arcade, and the first X that turns test mode on, ask, as R does (below); not where the run counts so already.
 - Messages the running race gives by itself: the time limit (`tellLimit` in `src/hud.js`, worked out from the run's time, so nothing is saved),
-  the finish with foxes missing (`tellFinish`, Arcade), and "Click to look around" (`tellLook`, both in `src/main.js`), which stands as long as the mouse is
+  what is asked at the finish (`tellFinish`; that foxes are missing is said in Arcade only), a tape pushed against (`tellHeld`), and "Click to look around" (`tellLook`, both in `src/main.js`), which stands as long as the mouse is
   not held: under automation that is always. `standToast()` is for such a standing message; any other covers it for its time.
 - Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `auto`, `volume`,
   `mouse` (times `CFG.mouseSens`), `receiver`, `pitch`, `keys`, `test`, `guide` (`seen` once How to play has been closed
@@ -288,7 +295,7 @@ See README.md for the file map.
   (from where you are through the foxes still to find) shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
   (that also takes `test=1` out of the address).
 - The band is `bandName` (`80m`, `2m`) and `VHF` in `src/config.js`: `band=2m` in the address, fixed for a page, as the format is. A run saved on
-  the page's own course decides it over the address; a saved run without `band` is on 80 m, so `VERSION` stayed 2. Bests on 2 m have `:2m` at the end of their key, those on 80 m the keys
+  the page's own course decides it over the address; a saved run without `band` is on 80 m, so `VERSION` stayed 2 for it (it is 3 since the beacon is in it, and 2 still opens: `OLDER`). Bests on 2 m have `:2m` at the end of their key, those on 80 m the keys
   they always had. The course does not depend on it. Mark what the page shows on one band only `.only80` or `.only2`. The lesson is always on 80 m, and so are Sprint and Foxoring
   (`bandFor()`: IARU part B, 14.1, has only Classic on 2 m too): `band=2m` does nothing there, and the start screen's 2 m button is disabled and says why (`.ifNot`). A run saved on 2 m in Sprint, from before that, is dropped at load (`sound()` in
   `src/run.js`), and a best of that time (`sprint:<seed>:<mode>:2m`) stays in the storage and is never shown.

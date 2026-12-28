@@ -2,6 +2,7 @@
 // Generation runs once, top to bottom, drawing from the seeded rng, so a seed fixes the course.
 
 import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, steadyNoise, lap, seed, mulberry32 } from './config.js';
+import { crosses } from './corridors.js';
 
 // ───────────────────────── Terrain ─────────────────────────
 // The land is made of forms of several sizes, one laid on the other (heightAt; how high each is, is in CFG): the lie
@@ -692,6 +693,38 @@ export const beacon = (() => {                   // beside the trail, on whichev
   return sides.find(p => streamDist(p.x, p.z) > 3 && !marshAt(p.x, p.z)) ?? sides[0];
 })();
 courseMarks.push(beacon);
+// The tapes as they hang: a stake every 5 m down both sides of a corridor, clear of its trail, and the tape straight from one to the next. Those of the finish corridor begin 3 m
+// past the beacon, which stands beside the trail at its entrance (27.8): so its flag, signs and devices are clear of them, seen from every side (27.10), and it can be walked up to from every side.
+export const stakes = [], tapes = [];
+// Across the corridors: the start line, which you stand on at first, the end of the start corridor, and the finish line. Each goes from `a` to `b`, straight across the way
+// you run, (ux, uz); `half` is half its length. The banners and posts stand on them (gfx/props.js), and src/corridors.js says what they and the tapes mean to a runner.
+export const lines = {};
+{
+  const ends = corridors.map(({ pts, half }, k) => {
+    const side = Math.max(2, half + 0.9), last = pts.length - 1;
+    return [-side, side].map(s => {
+      let prev = null;
+      const first = stakes.length;
+      for (let i = k ? Math.min(3, last - 1) : 0; i <= last; i += Math.min(5, Math.max(1, last - i))) {
+        const a = pts[Math.max(0, i - 2)], b = pts[Math.min(last, i + 2)], len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const p = { x: pts[i].x - (b.z - a.z) / len * s, z: pts[i].z + (b.x - a.x) / len * s };
+        stakes.push(p);
+        if (prev && !corridors.some(c => c.pts.some((q, j) => j && crosses(c.pts[j - 1], q, prev, p)))) tapes.push({ a: prev, b: p });      // none across the way itself, at a sharp bend
+        prev = p;
+        if (i === last) break;
+      }
+      return [stakes[first], prev];
+    });
+  });
+  const across = (p, from, to, half) => {
+    const len = dist(from, to) || 1, ux = (to.x - from.x) / len, uz = (to.z - from.z) / len;
+    return { x: p.x, z: p.z, ux, uz, half, a: { x: p.x + uz * half, z: p.z - ux * half }, b: { x: p.x - uz * half, z: p.z + ux * half } };
+  };
+  const [out, home] = corridors.map(c => c.pts), wide = i => Math.max(2.3, dist(...ends[i].map(e => e[1])) / 2);      // from tape to tape, and not less than the banner's 4.6 m
+  lines.start = across(out[0], out[0], out[Math.min(2, out.length - 1)], dist(ends[0][0][0], ends[0][1][0]) / 2);
+  lines.away = across(out.at(-1), out.at(-4) ?? out[0], out.at(-1), wide(0));
+  lines.finish = across(home.at(-1), home.at(-4) ?? home[0], home.at(-1), wide(1));
+}
 
 lap('world: corridors and the beacon');
 // ───────────────────────── Vegetation ─────────────────────────

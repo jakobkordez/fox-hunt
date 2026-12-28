@@ -95,7 +95,7 @@ async function oneCourse({ seed, course: format, band, tries, runOnly, tableOnly
     // the punch, and a flag in sight
     let left = 0, flag = null;
     for (let k = 0; k < 5; k++) if (found[k] === null) { const d = Math.hypot(foxes[k].x - player.x, foxes[k].z - player.z); if (d < CFG.punchRadius) { found[k] = time; plan = 0; goal = null; continue; } left++; if (d < 15) flag = foxes[k]; }
-    if (!left) { goal = finish; if (Math.hypot(finish.x - player.x, finish.z - player.z) < CFG.finishRadius) break; }
+    if (!left) { goal = finish; if (Math.hypot(finish.x - player.x, finish.z - player.z) < 4) break; }
     const on = activeFox().index;
     if (stand > 0) { stand -= DT; moveStill(); continue; }
     if (left && found[on] === null && !flag && activeFox().remaining > 2 && (on !== last || Math.hypot(player.x - lastAt[0], player.z - lastAt[1]) > 60)) {

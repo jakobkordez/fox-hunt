@@ -530,7 +530,7 @@ function drawPaths(c, v, paths, source, color) {
 // The map is drawn again only when something on it has changed. Whatever drawMap() shows has to be
 // in mapShows() as well, or the map will not follow it. A bearing, a placing and a ghost are each a
 // new object every time; a bearing's colour can change later, and any of them can go.
-const mapShows = v => [v.size, v.small, S.placing, S.ghost, S.mode, S.test, S.test && quickest, S.test && VHF && pathsKey(), foxes.filter(f => f.found).length, ...bearings.flatMap(b => [b, b.color])];
+const mapShows = v => [v.size, v.small, S.placing, S.ghost, S.mode, S.test, S.test && quickest, S.test && VHF && pathsKey(), foxes.filter(f => f.found).length, S.beacon !== null, ...bearings.flatMap(b => [b, b.color])];
 let quickest = null;                   // the quickest way from here, for test mode: null until menu.js has found one. It is drawn from where you are, so it moves with you
 export function setQuickest(way) { quickest = way; }
 const onAir = () => S.channel === 'beacon' ? beacon : foxes[activeFox().index];
@@ -575,13 +575,14 @@ export function drawMap() {
   }
   mctx.save();
   mctx.beginPath(); mctx.rect(v.m, v.m, v.W - 2 * v.m, v.W - 2 * v.m); mctx.clip();
-  if (way) { drawQuickest(mctx, v, restOf(way, i => foxes[i].found, player.x, player.z).line); marksAgain(mctx, v); }
+  if (way) { drawQuickest(mctx, v, restOf(way, i => foxes[i].found, S.beacon !== null, player.x, player.z).line); marksAgain(mctx, v); }
   const done = b => foxes[FOX_COLORS.indexOf(b.color)]?.found;           // the lines for a fox that has been found lie faint under the others
   for (const found of [true, false]) for (const b of bearings) if (!!done(b) === found) drawBearing(mctx, v, b.x, b.z, b.yaw, b.color, b === going ? 'going' : found && 'faint');
   if (S.placing && !S.placing.rubs && S.ghost) drawBearing(mctx, v, S.ghost.x, S.ghost.z, S.placing.yaw, S.placing.color === PENCIL ? 'rgba(0,0,0,.5)' : S.placing.color, 'ghost');
   // Arcade assists: found foxes and your own position. Test mode shows every fox, in either
   // mode: the ones still to find with a broken circle, and each with its code. (The quickest way it shows lies under all this.)
   if (arcade || S.test) foxes.forEach((f, i) => { if (f.found || S.test) drawFox(mctx, v, f, S.test ? `${i + 1} ${f.code}` : circles.length ? '' : String(i + 1), f.found); });      // in Foxoring its circle has the number already
+  if ((arcade || S.test) && S.beacon !== null) drawRing(mctx, v, beacon, true);
   if (S.test && VHF) drawPaths(mctx, v, pathsHere(), onAir(), S.channel === 'beacon' ? COURSE_COLOR : onAir().color);
   if (arcade) drawYou(mctx, v, player);
   mctx.restore();
