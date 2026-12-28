@@ -10,8 +10,6 @@ Play it: <https://ardf.jkob.cc/>
 
 What the sport is, how bearings are taken on both bands, and what the game simplifies: <https://ardf.jkob.cc/ardf/>
 
-Status: prototype.
-
 ![A path down through a wood against the morning sun, with mountains behind, the receiver in the hand, the clock, the compass and the map](docs/forest-trail.jpg)
 
 *A run in Arcade: fox 1 is on air, and the yellow bar shows how strongly the receiver hears it. Fox 4 has been found, and the small map has two bearings on fox 1.*
