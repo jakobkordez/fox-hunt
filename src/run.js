@@ -1,7 +1,7 @@
 // The run in progress, kept in the browser (`foxhunt:run`) so that a refresh, a crash or a lost picture
 // does not end it. Only one is kept, and the first lesson neither makes, takes up nor clears one. What is only for the eye or the ear (bob, breath) is not in it.
 
-import { CFG, HALF, LESSON, RACES, FORMATS, FOX_CODES, FOX_COLORS, COURSE_COLOR, PENCIL, seed, formatName, bandName, stored, keep, forget } from './config.js';
+import { CFG, HALF, LESSON, RACES, FORMATS, FOX_CODES, FOX_COLORS, COURSE_COLOR, PENCIL, seed, formatName, bandName, bandFor, stored, keep, forget } from './config.js';
 import { foxes } from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
@@ -54,7 +54,7 @@ export function saveNowAndThen() { if (Math.abs(runTime() - last) >= EVERY) save
 // few hundredths, so a run saved right after a find, in that moment, can be younger than the find.
 const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
 const sound = r => r?.version === VERSION && within(r.seed, 0, 0xffffffff) && RACES.includes(r.format)
-  && [undefined, '80m', '2m'].includes(r.band)                  // none: saved before there were two bands, and so on 80 m. The page has taken the band of a run on its own course (config.js)
+  && [undefined, '80m', bandFor(r.format, '2m')].includes(r.band)      // a run on 2 m in Sprint, which once had it, cannot go on: it is dropped. No band: saved before there were two bands, and so on 80 m. The page has taken the band of a run on its own course (config.js)
   && ['arcade', 'sim'].includes(r.mode) && within(r.time, 0, 1e7)
   && within(r.player?.x, -1e4, 1e4) && within(r.player.z, -1e4, 1e4) && Number.isFinite(r.player.yaw) && within(r.player.pitch, -1.2, 1.2)
   && within(r.stamina, 0, 1) && within(r.gain, -95, 25) && ['foxes', 'beacon'].includes(r.channel)

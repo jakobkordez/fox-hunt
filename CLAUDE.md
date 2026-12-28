@@ -289,15 +289,18 @@ See README.md for the file map.
   (that also takes `test=1` out of the address).
 - The band is `bandName` (`80m`, `2m`) and `VHF` in `src/config.js`: `band=2m` in the address, fixed for a page, as the format is. A run saved on
   the page's own course decides it over the address; a saved run without `band` is on 80 m, so `VERSION` stayed 2. Bests on 2 m have `:2m` at the end of their key, those on 80 m the keys
-  they always had. The course does not depend on it. Mark what the page shows on one band only `.only80` or `.only2`. The lesson is always on 80 m.
+  they always had. The course does not depend on it. Mark what the page shows on one band only `.only80` or `.only2`. The lesson is always on 80 m, and so are Sprint and Foxoring
+  (`bandFor()`: IARU part B, 14.1, has only Classic on 2 m too): `band=2m` does nothing there, and the start screen's 2 m button is disabled and says why (`.ifNot`). A run saved on 2 m in Sprint, from before that, is dropped at load (`sound()` in
+  `src/run.js`), and a best of that time (`sprint:<seed>:<mode>:2m`) stays in the storage and is never shown.
+- How strong a transmitter is on 80 m is `refDistance` (100; Sprint has 50 in `FORMATS`, the beacon too, for a quarter of Classic's power, 6 dB: IARU S6.1), and Sprint's `startGain` of 6 dB makes up for it at the start. Foxoring's foxes have `weak` instead.
 - 2 m was checked against published sources: `docs/two-metres.md` lists them, and says which numbers of `CFG.vhf` come from one and which are guesses. Keep it true.
 - 2 m is `src/twoMetres.js`: `arrivals(k, x, z)` gives the paths of transmitter `k` (5 is the beacon) at a place, the direct one, those off up to `mirrors`
   slopes (`findMirrors`, once a transmitter) and those off what stands within some tens of metres (`addNear`, kind `near`: edges of woods, buildings, fences; a noise of the place says which shine); `heardAt()` is what the beam makes of them. All of it follows from the place alone. The dear part, what the
   land takes off each path, is worked out at the corners of a 6 m net and read between them. `prepare()` finds the slopes after the first picture.
   Its numbers are `CFG.vhf`: `hillShadow`, `reflect` and `nearEdge` say most about how often a bearing lies. `thins()` is the loss with distance, `distanceFor()` its inverse.
-- `npm run bearings` (`test/bearings.js`, no pass or fail) tables the errors of bearings and sends a runner round by ear on both bands; `-- 20 table hillShadow=1,reflect=0.5` tries other
-  numbers in seconds. Wanted (made up: no source says how often a bearing lies): true within 15° on two thirds to three quarters of the land, over 30° off on a sixth, and the runner in time on 8 of 10 Sprint courses. In Classic he needs about twice as long as on 80 m, and is in time on half.
-  With the drawn-out heights (courses 1 to 20) it is a little easier than that: within 15° on 80 % in Sprint and 76 % in Classic, over 30° on 13 % and 15 %, in time on 19 and 13 of 20, and 1.8 times as long as on 80 m in Classic.
+- `npm run bearings` (`test/bearings.js`, no pass or fail) tables the errors of bearings and sends a runner round by ear: the table is for Classic, the runner goes on both bands in Classic and on 80 m in Sprint, which has no 2 m (as Foxoring, which is not in it); `-- 20 table hillShadow=1,reflect=0.5` tries other
+  numbers in seconds. Wanted (made up: no source says how often a bearing lies): true within 15° on two thirds to three quarters of the land, over 30° off on a sixth, and the runner needs about twice as long as on 80 m, and is in time on half.
+  With the drawn-out heights (courses 1 to 20) it is a little easier than that: within 15° on 76 %, over 30° on 15 %, in time on 13 of 20, and 1.8 times as long as on 80 m. In Sprint on 80 m he is in time on 20 of 20.
   He does not know a jumping bearing from a steady one, as a person would.
   Run it after a change to the land too.
 - With test mode on, the map on 2 m shows the paths at your place (`drawPaths` in `src/map.js`; white off a slope, orange off something close by), and `ardf.paths()` gives them in either case (none on 80 m).
