@@ -17,8 +17,8 @@ import { initialQuality, keepQuality, initialResolution, keepResolution, RESOLUT
 //           The brush of a thicket is not grass: it is an obstacle, and always all there
 // reach     how far away things are drawn in full, as a share of what `high` does: the trees of open forest and of
 //           thickets (from there on they are pictures), what fills the forest at eye level, and ferns.
-//           A whole patch of trees changes at once, by the distance to its middle: under 0.55
-//           for the forest, or 0.5 for thickets and `pole` (the thin young trees), the corner of a patch beside you would be pictures
+//           A whole patch of trees changes at once, by the distance to its middle: under 0.58
+//           for the forest, 0.57 for thickets or 0.5 for `pole` (the thin young trees), the corner of a patch beside you would be pictures
 // thin      far trees that are left out, [full, end, share]: all are drawn up to `full` metres, and fewer and fewer from there to `end`,
 //           where `share` of them are left. `poles` are the thin young trees, `trees` all others outside thickets; of these the ones the
 //           stands added go first (0.7 leaves about as many as there were before). Trees block you: keep `full` at 45 or more
@@ -38,8 +38,8 @@ import { initialQuality, keepQuality, initialResolution, keepResolution, RESOLUT
 const ALL = [Infinity, Infinity, 1];               // none left out
 const LEVELS = {
   high:   { shadow: [85, 2048], grass: { reach: 1, share: 1, wide: 1 }, reach: { forest: 1, thicket: 1, pole: 1, under: 1, fern: 1 }, thin: { trees: ALL, poles: ALL }, leaves: 1, alike: 'high', calm: 0, splash: 1, motes: 1, glow: true, grade: true, mirror: [1, 9, 1.62], bothSides: true },
-  medium: { shadow: [54, 1280], grass: { reach: 0.76, share: 0.6, wide: 1.2 }, reach: { forest: 0.65, thicket: 0.7, pole: 0.5, under: 0.65, fern: 0.8 }, thin: { trees: [80, 180, 0.6], poles: [60, 110, 0] }, leaves: 0.33, alike: 'medium', calm: 0.75, splash: 1, motes: 0.6, glow: true, grade: true, mirror: [1, 9, 1.62], bothSides: false },
-  low:    { shadow: [28, 656], grass: { reach: 0.52, share: 0.4, wide: 1.4 }, reach: { forest: 0.55, thicket: 0.5, pole: 0.5, under: 0.4, fern: 0.55 }, thin: { trees: [48, 100, 0.25], poles: [46, 70, 0] }, leaves: 0.25, alike: 'low', calm: 0.75, splash: 0.5, motes: 0, glow: false, grade: false, mirror: [0, 5, 2.4], bothSides: false },
+  medium: { shadow: [54, 1280], grass: { reach: 0.76, share: 0.6, wide: 1.2 }, reach: { forest: 0.61, thicket: 0.59, pole: 0.5, under: 0.65, fern: 0.8 }, thin: { trees: [80, 180, 0.6], poles: [60, 110, 0] }, leaves: 0.5, alike: 'medium', calm: 0.75, splash: 1, motes: 0.6, glow: true, grade: true, mirror: [1, 9, 1.62], bothSides: false },
+  low:    { shadow: [28, 656], grass: { reach: 0.52, share: 0.4, wide: 1.4 }, reach: { forest: 0.58, thicket: 0.59, pole: 0.5, under: 0.4, fern: 0.55 }, thin: { trees: [48, 100, 0.25], poles: [46, 70, 0] }, leaves: 0.45, alike: 'low', calm: 0.75, splash: 0.5, motes: 0, glow: false, grade: false, mirror: [0, 5, 2.4], bothSides: false },
 };
 const NAMES = Object.keys(LEVELS);               // from the dearest to the cheapest
 export const SHARES = NAMES.map(name => LEVELS[name].grass.share);

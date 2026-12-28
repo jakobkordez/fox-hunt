@@ -194,17 +194,34 @@ export const roofMap = finish(fromHeights(256, shingleGrain, (v, x, y) => {
 }));
 
 // ── tree atlas: twelve tiles in one texture, so a whole tree is one draw call ──
-// [0] spruce, as a tier of boughs seen from outside  [1] a branch of beech leaves  [2] furrowed bark
+// [0] a spruce's bough from the side, with the twigs that hang from it, and in the lowest part of the tile (DEAD_TWIG) a dead branch
+// [1] sprays of beech leaves  [2] furrowed bark
 // [3] smooth bark (beech, fir, hazel)  [4] birch bark
 // [5] a weeping bough from the side (birch, willow): it leaves the trunk at the tile's left edge, BOUGH_FOOT
 //     of the way down, climbs and arches over, and leafy twigs hang from it in bundles
-// [6] larch sprays  [7] a branch of oak leaves
-// [8] one spruce bough seen from above, the trunk at the top of the tile
-// [9] a pine branch from above, tufts of needles at the ends of its twigs  [11] the same from the side,
-//     growing in from the tile's left edge
+// [6] a larch's branch from above: the wood along the middle, from the tile's left edge, twigs with tufts to both sides  [7] sprays of oak leaves
+// [8] three spruce boughs seen from above, a long one and two short ones, the trunk at the top (BOUGHS says where); hung up by that end they also hide the trunk
+// [9] a clump at the end of a pine's limb, from above  [11] the same from the side: a heap on a limb that comes in along its foot, at the bottom
 // [10] bark in plates (pine, spruce, larch)
-// The branches of [1], [7] and [9] grow from the middle of the tile's bottom edge.
 export const BOUGH_FOOT = 0.6;
+// The outline of what is painted in tile [5], round which its card is cut (shares of the tile, from its lower left corner): the whole tile has 0.4 more to it, which costs time and shows nothing.
+export const BOUGH_CUT = [[0.08, 0.15], [0.95, 0.236], [0.995, 0.517], [0.846, 0.81], [0.27, 0.975], [0, 0.46]];
+export const DEAD_TWIG = 0.18;                    // the share of tile [0], from below, that has the dead branch: it comes in at the left edge, half-way up
+export const BOUGHS = [[0, 0.64, 0, 1], [0.66, 1, 0, 0.49], [0.66, 1, 0.51, 1]];      // the boughs of tile [8]: from the left, to the right, from above, to below, as shares of the tile; the twigs of all three are equally big
+// A card of the conifers has the outline of what is painted on it, for what is only sky costs as much to draw as needles do, and thin needles with sky between them are gone from afar. All lengths are shares of the picture.
+// [8] and [6]: a kite. Its points are where the bough starts and where it ends, and it is widest at KITE of the way. [0] and [11]: five corners, straight along the wood (or the limb), upright as far as GABLE
+// of the depth, and pointed from there on. [9]: eight corners, four of them in the middle of the tile's edges, the others CLUMP from its middle both ways.
+export const KITE = 0.54, GABLE = 0.4, CLUMP = 0.36;
+// [1] and [7] have four sprays each, rounded and lumpy ones that show no way they grow: a big one, two of half its width and a small one, so that a small card has as big leaves as a large one. Each has a
+// six-sided place of its own, with little on it that is only sky, which would cost as much: `at` is its middle in the tile (0 to 1, from its lower left corner), `long` and `wide` are how far it reaches from there
+// along `way` and across it; two of its corners are the ends of the one, four are at `SPRAY_CUT` of the way to either end, at its full width.
+export const SPRAY_CUT = 0.55, SPRAYS = [{ at: [0.32, 0.32], way: [1, 0], long: 0.32, wide: 0.32 }, { at: [0.32, 0.82], way: [1, 0], long: 0.32, wide: 0.18 }, { at: [0.82, 0.32], way: [0, 1], long: 0.32, wide: 0.18 }, { at: [0.82, 0.82], way: [1, 0], long: 0.18, wide: 0.18 }];
+// What the card of each is cut to, tile by tile: a hexagon as close round what is painted there as it goes, in shares of `long` and `wide` from its middle (its first and fourth corners are the ends along `way`). The place it is painted in is
+// a third larger, and what a card has beside its leaves costs time and shows nothing. Fitted to the paintings, so a spray painted afresh needs its corners fitted again: all of it has to lie inside.
+export const SPRAY_CARDS = {
+  1: [[[-0.93, -0.07], [-0.36, -1.02], [0.43, -0.82], [0.93, 0.03], [0.58, 0.86], [-0.55, 0.91]], [[-0.8, -0.13], [-0.48, -0.81], [0.42, -0.93], [0.9, -0.12], [0.43, 0.9], [-0.44, 0.96]], [[-0.81, -0.14], [-0.53, -0.89], [0.54, -0.84], [0.82, -0.18], [0.48, 0.84], [-0.64, 0.73]], [[-0.86, 0.06], [-0.43, -1.01], [0.52, -0.62], [0.78, 0.09], [0.48, 0.86], [-0.52, 0.85]]],
+  7: [[[-0.91, -0.06], [-0.33, -0.97], [0.54, -0.81], [0.84, -0.12], [0.52, 0.91], [-0.55, 0.81]], [[-0.93, 0.03], [-0.54, -0.88], [0.38, -0.96], [0.88, -0.04], [0.67, 0.68], [-0.46, 0.85]], [[-0.83, -0.02], [-0.57, -0.82], [0.31, -0.9], [0.9, 0.02], [0.48, 0.82], [-0.52, 0.9]], [[-0.83, -0.18], [-0.29, -0.9], [0.4, -0.76], [0.79, -0.17], [0.49, 0.9], [-0.47, 0.85]]],
+};
 const COLS = 4, ROWS = 3, T = 512, MARGIN = 0.025;               // a geometry uses a tile without its margin (see atlasTile)
 const strokeColour = (h, s, l) => `hsl(${h}, ${s}%, ${l}%)`;
 const treeCanvas = document.createElement('canvas');
@@ -227,100 +244,140 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
     ctx.ellipse(0, 0, len / 2, wide * 0.27, 0, 0, 6.283);
     for (const k of [-0.27, 0, 0.25]) for (const side of [-1, 1]) { ctx.moveTo(len * k + wide * 0.25, side * wide * 0.3); ctx.arc(len * k, side * wide * 0.3, wide * 0.25, 0, 6.283); }
   };
-  // A branch: a stem with side twigs, and leaves set along every twig, pointing the way it grows.
-  // `leaf` is [length, width] in pixels and `outline` draws one along the x axis; each pass is
-  // [darkest, lightest, pixels of twig to a leaf, how far off the twig they stray]: the shaded
-  // leaves underneath first, then the twigs, then the leaves in the light.
-  const leafyBranch = (reach, leaf, outline, hue, wood, passes) => {
-    const twigs = [], grow = (x, y, a, len, wide, depth) => {
-      const bend = (own() - 0.5) * 0.5, x1 = x + Math.cos(a + bend) * len * 0.5, y1 = y + Math.sin(a + bend) * len * 0.5, x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
-      twigs.push([x, x1, x2, y, y1, y2, len, wide, depth]);
-      if (depth === 2) return;
-      const n = depth ? Math.round(len / 48) : 11;
-      for (let i = 0; i < n; i++) {
-        const f = depth ? 0.3 + 0.65 * (i + own() * 0.6) / n : 0.1 + 0.86 * (i + own() * 0.5) / n, side = (i + depth) % 2 ? 1 : -1;
-        const l = depth ? len * (0.5 - 0.3 * f) + 14 : T * reach * Math.sin(Math.min(1, f * 0.8 + 0.28) * 3.0) * (0.75 + own() * 0.4) + 22;
-        grow(along(f, x, x1, x2), along(f, y, y1, y2), a + side * (0.65 + own() * 0.4), l, wide * 0.6, depth + 1);
+  // The SPRAYS of a tile. The outline of each is that of several unequal lobes round a middle one, with single leaves standing out of it; no leaf is painted that the edge of the card would cut, and the lobes meet that
+  // edge at a few points only, or it would show as a straight line. First comes a dark layer strewn all over, with holes in it, then in every lobe twigs that part from its middle with leaves in two rows along them,
+  // the lightest in the middle of the lobe, so that a spray is made of lumps itself. `leaf` is [length, width] in pixels, `full` how much of the place the dark layer covers, `every` the pixels of twig to a leaf.
+  const sprays = ({ leaf, outline, hue, dull, wood, dark, light, full, every }) => {
+    const inner = T * (1 - 2 * MARGIN), leafAt = (x, y, a, l, grow, veined) => {
+      const len = leaf[0] * (0.72 + own() * 0.5) * grow, wide = leaf[1] * (0.78 + own() * 0.45) * grow, h = hue[0] + own() * (hue[1] - hue[0]), sat = dull + own() * 12;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      ctx.fillStyle = strokeColour(h, sat, l); ctx.beginPath(); outline(len, wide); ctx.fill();
+      if (veined) {                                   // one half of a leaf in the light catches more of it, and its midrib shows
+        ctx.globalAlpha = 0.55; ctx.fillStyle = strokeColour(h, sat, l + 6); ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.quadraticCurveTo(-len * 0.1, -wide * 0.8, len / 2, 0); ctx.fill();
+        ctx.strokeStyle = strokeColour(h - 4, sat * 0.7, l - 8); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.lineTo(len * 0.4, 0); ctx.stroke();
+        ctx.globalAlpha = 1;
       }
+      ctx.restore();
     };
-    grow(T / 2, T + 4, -1.571 + (own() - 0.5) * 0.12, T * 0.84, 7, 0);
-    passes.forEach(([lo, hi, every, stray], pass) => {
-      if (pass) for (const [x, x1, x2, y, y1, y2, , wide] of twigs) {
-        ctx.strokeStyle = wood; ctx.lineWidth = Math.max(1.6, wide); ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x1, y1, x2, y2); ctx.stroke();
+    ctx.lineCap = 'round';
+    for (const { at, way, long, wide } of SPRAYS) {
+      const X = T * MARGIN + at[0] * inner, Y = T * (1 - MARGIN) - at[1] * inner, a = long * inner, b = wide * inner, slant = Math.hypot(b, a * (1 - SPRAY_CUT)), size = Math.sqrt(a * b);
+      const room = (x, y) => { const s = Math.abs((x - X) * way[0] - (y - Y) * way[1]), t = Math.abs((x - X) * way[1] + (y - Y) * way[0]); return Math.min(b - t, (a * b - s * b - t * a * (1 - SPRAY_CUT)) / slant); };       // how far inside its place
+      const lobes = [[X, Y, Math.min(b, size) * 0.42]], n = a > b * 1.2 ? 7 : b > 100 ? 9 : 6, turn = own() * 6;
+      for (let i = 0; i < n; i++) {
+        const th = turn + (i + (own() - 0.5) * 0.55) / n * 6.283, out = 0.42 + own() * 0.27, s = Math.cos(th) * a * out, t = Math.sin(th) * b * out, x = X + s * way[0] + t * way[1], y = Y - s * way[1] + t * way[0];
+        lobes.push([x, y, Math.max(leaf[0], Math.min((room(x, y) - leaf[0] * 0.6) / 1.1, size * (0.22 + own() * 0.24)))]);
       }
-      for (const [x, x1, x2, y, y1, y2, length, , depth] of twigs) for (let d = depth ? every * 0.5 : length * 0.3, side = 1; d < length + every; d += every * (0.7 + own() * 0.6), side = -side) {
-        const f = Math.min(1, d / length), a = Math.atan2(y2 - y, x2 - x) + (f === 1 ? (own() - 0.5) * 0.6 : side * (0.5 + own() * 0.7));
-        const len = leaf[0] * (0.75 + own() * 0.5), wide = leaf[1] * (0.75 + own() * 0.5), h = hue[0] + own() * (hue[1] - hue[0]);
-        const lx = along(f, x, x1, x2) + Math.cos(a) * len * 0.55 + (own() - 0.5) * stray, ly = along(f, y, y1, y2) + Math.sin(a) * len * 0.55 + (own() - 0.5) * stray;
-        const l = lo + own() * (hi - lo) + (1 - ly / T) * 6;
-        ctx.save(); ctx.translate(Math.max(len / 2, Math.min(T - len / 2, lx)), Math.max(len / 2, ly)); ctx.rotate(a);
-        ctx.fillStyle = strokeColour(h, 36 + own() * 20, l);
-        ctx.beginPath(); outline(len, wide); ctx.fill();
-        if (pass) {                                   // a sunlit leaf shows its midrib, and one half catches more light
-          ctx.fillStyle = strokeColour(h, 44, l + 7); ctx.globalAlpha = 0.5;
-          ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.quadraticCurveTo(-len * 0.1, -wide * 0.8, len / 2, 0); ctx.fill();
-          ctx.globalAlpha = 0.55; ctx.strokeStyle = strokeColour(h - 6, 30, l - 9); ctx.lineWidth = 1.2;
-          ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.lineTo(len * 0.42, 0); ctx.stroke();
-          ctx.globalAlpha = 1;
+      const deep = (x, y) => Math.max(...lobes.map(([lx, ly, r]) => r - Math.hypot(x - lx, y - ly))), fits = (x, y) => room(x, y) > leaf[0] * (0.6 + 2.2 * own() * own()) + 1.5;      // fewer and fewer of them towards the edge
+      for (let i = Math.round(a * b * 3.1 * full / (leaf[0] * leaf[1] * 0.6)); i > 0; i--) {
+        const x = X + (own() * 2 - 1) * (way[0] ? a : b), y = Y + (own() * 2 - 1) * (way[0] ? b : a), d = deep(x, y);
+        if (d > leaf[0] * (own() * 0.7 - 0.25) && fits(x, y)) leafAt(x, y, own() * 6.283, dark[0] + own() * (dark[1] - dark[0]), 1.05, false);
+      }
+      for (const [x, y, r] of lobes.slice(1).concat([lobes[0]])) {
+        ctx.strokeStyle = wood; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(X, Y); ctx.quadraticCurveTo((X + x) / 2 + (own() - 0.5) * r * 0.5, (Y + y) / 2 + (own() - 0.5) * r * 0.5, x, y); ctx.stroke();
+        const twigs = Math.max(5, Math.round(r * 6.283 / (leaf[0] * 1.55))), start = own() * 6;
+        for (let k = 0; k < twigs; k++) {
+          const th = start + (k + (own() - 0.5) * 0.7) / twigs * 6.283, long = r * (0.7 + own() * 0.55), bend = (own() - 0.5) * 0.7;
+          for (let d = r * (k % 2 ? 0.45 : 0.12), side = k % 4 < 2 ? 1 : -1; d < long; d += every * (0.7 + own() * 0.6), side = -side) {
+            const f = d / long, w = th + bend * f, a = w + (d + every > long ? 0 : side * (0.5 + own() * 0.5)), lx = x + Math.cos(w) * d + Math.cos(a) * leaf[0] * 0.35, ly = y + Math.sin(w) * d + Math.sin(a) * leaf[0] * 0.35;
+            if (fits(lx, ly)) leafAt(lx, ly, a, light[0] + own() * (light[1] - light[0]) - 7 * f * f, 1, true);
+          }
         }
-        ctx.restore();
       }
-    });
+    }
   };
-  // A conifer's twig: needles raking forward on both sides of it, over a solid core that keeps it
-  // whole from far away. `shades` is the lightness of the core and of each layer of needles.
-  const needled = (x0, y0, x1, y1, len, core, hue, shades) => {
+  // A conifer's twig: short needles raking forward on both sides of it, over a solid core that keeps it whole from far away. `shades` is the
+  // lightness of the core and of each layer of needles; `young`: how many pixels at its end are this year's shoot, soft and pale.
+  const needled = (x0, y0, x1, y1, len, core, hue, shades, young = 0) => {
     const l = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / l, uy = (y1 - y0) / l;
-    ctx.strokeStyle = strokeColour(hue, 30, shades[0]); ctx.lineWidth = core;
+    ctx.strokeStyle = strokeColour(hue, 22, shades[0]); ctx.lineWidth = core;
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-    ctx.lineWidth = 1.7;
-    for (let k = 1; k < shades.length; k++) {
-      ctx.strokeStyle = strokeColour(hue - 6 + own() * 12, 28 + own() * 14, shades[k] + own() * 4);
+    ctx.lineWidth = 1.5;
+    for (let k = 1; k < shades.length + (young > 0); k++) {
+      const fresh = k === shades.length, light = fresh ? shades[k - 1] + 9 : shades[k];
+      ctx.strokeStyle = fresh ? strokeColour(hue - 22 + own() * 8, 34, light + own() * 5) : strokeColour(hue - 8 + own() * 16, 18 + own() * 10, light + own() * 4);
       ctx.beginPath();
-      for (let d = own() * 4; d < l; d += 3.4 + own() * 2) {
-        const n = len * (0.7 + own() * 0.5) * Math.min(1, 0.55 + (l - d) / l), side = own() < 0.5 ? -1 : 1, rake = 0.45 + own() * 0.5, x = x0 + ux * d, y = y0 + uy * d;
-        ctx.moveTo(x, y); ctx.lineTo(x + (ux * rake - uy * side * 0.8) * n, y + (uy * rake + ux * side * 0.8) * n);
+      for (let d = fresh ? Math.max(0, l - young) : own() * 3; d < l; d += 2.6 + own() * 1.6) {
+        const n = len * (0.7 + own() * 0.5) * Math.min(1, 0.6 + (l - d) / l), side = own() < 0.5 ? -1 : 1, rake = 0.5 + own() * 0.6, x = x0 + ux * d, y = y0 + uy * d;
+        ctx.moveTo(x, y); ctx.lineTo(x + (ux * rake - uy * side * 0.75) * n, y + (uy * rake + ux * side * 0.75) * n);
       }
       ctx.stroke();
     }
   };
+  // A twig with a bend in it, needled along both halves.
+  const bentTwig = (x0, y0, x1, y1, bow, len, core, hue, shades, young) => {
+    const mx = (x0 + x1) / 2 - (y1 - y0) * bow, my = (y0 + y1) / 2 + (x1 - x0) * bow;
+    needled(x0, y0, mx, my, len, core, hue, shades); needled(mx, my, x1, y1, len, core * 0.8, hue, shades, young);
+  };
 
-  // [0] spruce: solid at the top (near the trunk), breaking into hanging twigs at the rim. The
-  // tile goes three times round a tier, which stretches it to twice its width.
-  tile(0, mulberry32(1100), () => {
+  const uvAt = v => T * (MARGIN + (1 - 2 * MARGIN) * v);
+  // How many pixels a place is inside an outline (its corners in turn), and how long a twig from x, y the way `a` points may be to end `left` pixels inside it. No needle may meet
+  // the edge of its card: where one cuts through needles, you see a ruled line.
+  const within = corners => { const middle = [0, 1].map(k => corners.reduce((sum, c) => sum + c[k], 0) / corners.length), edges = corners.map(([x, y], i) => { const [p, q] = corners[(i + 1) % corners.length], l = Math.hypot(p - x, q - y), n = [(q - y) / l, (x - p) / l], way = Math.sign((middle[0] - x) * n[0] + (middle[1] - y) * n[1]); return [x, y, n[0] * way, n[1] * way]; }); return (x, y) => Math.min(...edges.map(([ex, ey, nx, ny]) => (x - ex) * nx + (y - ey) * ny)); };
+  const fits = (room, x, y, a, left, most = T) => { let l = most; while (l > 6 && room(x + Math.cos(a) * l, y + Math.sin(a) * l) < left) l -= 4; return l; };
+  // [0] a bough of a spruce from the side: the wood along the top, never straight, short twigs up from it, long ones down, the longest in the middle. The upper half of it is closed, by shaded twigs behind the
+  // others, so that it hides what is behind it from any distance; below they end one by one, with the sky between them. Under it, clear of it, a dead branch: thin, bent, with fine twigs to both sides, grey with lichen.
+  tile(0, mulberry32(2100), () => {
     ctx.lineCap = 'round';
-    for (let i = 0; i < 380; i++) {                    // what is behind the twigs: dark, and gone before the rim
-      const x = own() * T, y = own() * T * 0.5 - 20;
-      ctx.strokeStyle = strokeColour(105 + own() * 25, 26 + own() * 12, 9 + own() * 7); ctx.lineWidth = 12 + own() * 14;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (own() - 0.5) * 24, y + 40 + own() * 50); ctx.stroke();
+    const deep = uvAt(0.79), side = uvAt(0) + (deep - uvAt(0)) * GABLE, room = within([[uvAt(0), uvAt(0)], [uvAt(1), uvAt(0)], [uvAt(1), side], [T / 2, deep], [uvAt(0), side]]);
+    const wood = x => 45 + Math.sin(x / 58) * 9 + Math.sin(x / 19) * 4, thinner = x => Math.min(1, 0.22 + Math.min(x, T - x) / 110) * (0.9 + 0.1 * Math.sin(x / 13));        // towards both ends they are shorter and shorter, or the last ones would stand there like a cut
+    for (let x = 24; x < T - 34; x += 15 + own() * 12) {
+      const a = -0.3 - own() * 0.7, l = Math.min(20 + own() * 24, fits(room, x, wood(x), a, 6));
+      bentTwig(x, wood(x), x + Math.cos(a) * l, wood(x) + Math.sin(a) * l, 0.1, 7, 7, 104 + own() * 16, [17, 21, 27], 10);
     }
-    for (let i = 0; i < 330; i++) {                    // the lowest are hung first, so each lies under the ones above it
-      const t = 1 - i / 330, y = -30 + t * T * 0.84, l = 60 + own() * 75, x = own() * T, light = 14 + t * 7 + own() * 5;
-      needled(x, y, x + (own() - 0.5) * 34, Math.min(T - 14 - own() * 40, y + l), 11, 4.5, 100 + own() * 30, [light - 4, light, light + 5]);
+    for (let x = 24; x < T - 24; x += 5 + own() * 4) {                          // the shaded ones behind
+      const y0 = wood(x), a = 1.571 + (own() - 0.5) * 0.5, l = fits(room, x, y0, a, 12) * (0.6 + own() * 0.28) * thinner(x);
+      bentTwig(x, y0, x + Math.cos(a) * l, y0 + Math.sin(a) * l, (own() - 0.5) * 0.16, 8, 13, 104 + own() * 14, [12, 15, 19], 0);
     }
-  });
-  // [8] a bough: a stem down the middle, side twigs raking forward and shorter towards the tip,
-  // needles on every twig, and air between the twigs
-  tile(8, mulberry32(1108), () => {
-    ctx.lineCap = 'round';
-    const twigs = [];
-    for (let y = 8; y < T - 40; y += 15 + own() * 8) for (const side of [-1, 1]) {
-      const t = y / T, reach = T * 0.45 * (1 - Math.pow(t, 1.7)) * (0.62 + own() * 0.38) + 14, rake = 0.45 + own() * 0.45 + t * 0.3, light = 14.5 + own() * 5;
-      const x0 = T / 2 + (own() - 0.5) * 6, x1 = x0 + side * reach * Math.cos(rake), y1 = Math.min(T - 14, y + reach * Math.sin(rake) + 8);
-      twigs.push([x0, y, x1, y1, light]);
-      for (let k = 0.28; k < 0.95; k += 0.17 + own() * 0.1) {        // and the small twigs off each one
-        const bx = x0 + (x1 - x0) * k, by = y + (y1 - y) * k, l = reach * 0.34 * (1.1 - k * 0.6);
-        twigs.push([bx, by, bx + side * l * 0.4, Math.min(T - 10, by + l), light + 2], [bx, by, bx + side * l, Math.min(T - 10, by + l * 0.15), light + 2]);
+    for (let x = 22; x < T - 22; x += 12 + own() * 9) {
+      const y0 = wood(x), a = 1.571 + (own() - 0.5) * 0.32, l = fits(room, x, y0, a, 9) * (own() < 0.2 ? 0.55 + own() * 0.2 : 0.76 + own() * 0.24) * thinner(x), light = 19 + own() * 8, hue = 98 + own() * 24, bow = (own() - 0.5) * 0.14;
+      for (let d = 0.14; d < 0.92; d += (15 + own() * 13) / l) {
+        const s = own() < 0.5 ? -1 : 1, bx = x + Math.cos(a) * l * d - l * bow * 2 * d * (1 - d), by = y0 + Math.sin(a) * l * d, b = a - s * (0.55 + own() * 0.3), r = fits(room, bx, by, b, 9, 15 + own() * 20);
+        needled(bx, by, bx + Math.cos(b) * r, by + Math.sin(b) * r, 6, 6.5, hue, [light - 4, light, light + 5], 7);
       }
+      bentTwig(x, y0, x + Math.cos(a) * l, y0 + Math.sin(a) * l, bow, 7, 8.5, hue, [light - 4, light, light + 5], 16);
     }
-    for (const [x0, y0, x1, y1, light] of twigs) needled(x0, y0, x1, y1, 10, 5.5, 100 + own() * 28, [light - 4, light, light + 5]);
-    ctx.strokeStyle = '#43382a'; ctx.lineWidth = 6;    // the wood shows between the twigs, thinner and lost towards the tip
-    ctx.beginPath(); ctx.moveTo(T / 2, 0); ctx.lineTo(T / 2 + 3, T * 0.55); ctx.stroke();
-    needled(T / 2 + 2, T * 0.35, T / 2, T - 12, 11, 4, 110, [12, 17, 22]);
+    for (let x = 0; x < T - 26; x += 14) { ctx.strokeStyle = '#3f372c'; ctx.lineWidth = 7 - 5 * x / T; ctx.beginPath(); ctx.moveTo(x, wood(x)); ctx.lineTo(x + 14, wood(x + 14)); ctx.stroke(); }
+    for (let x = 60; x < T - 30; x += 16) needled(x, wood(x), x + 16, wood(x + 16), 6, 3, 106, [16, 21, 26]);
+    const Y = T * (1 - DEAD_TWIG / 2), dead = l => strokeColour(34 + own() * 14, 9 + own() * 8, l + own() * 9), line = [[-4, Y + 4], [90, Y - 5], [200, Y + 7], [330, Y - 4], [430, Y - 14], [498, Y - 10]];
+    const at = f => { const s = f * (line.length - 1), i = Math.min(line.length - 2, Math.floor(s)); return [0, 1].map(k => line[i][k] + (line[i + 1][k] - line[i][k]) * (s - i)); };
+    for (let i = 0; i < 26; i++) {                     // no two alike, and some with a twig of their own
+      const f = 0.06 + 0.9 * (i + own()) / 26, [x, y] = at(f), side = own() < 0.5 ? 1 : -1, l = (18 + 80 * own() * own() + 14 * own()) * (1.15 - f * 0.5), keep = v => Math.max(T * (1 - DEAD_TWIG) + 6, Math.min(T - 5, v)), up = y + side * l * (0.25 + own() * 0.75), bow = own() - 0.3;
+      const x1 = Math.min(T - 5, x + l * (0.35 + own() * 0.6)), y1 = keep(up);
+      ctx.strokeStyle = dead(24); ctx.lineWidth = 3.4 - f * 1.4;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + l * 0.25, y + (y1 - y) * bow, x1, y1); ctx.stroke();
+      if (l > 45) { ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo((x + x1) / 2, (y + y1) / 2); ctx.lineTo(Math.min(T - 5, (x + x1) / 2 + 26 * own() + 8), keep((y + y1) / 2 - side * (6 + own() * 16))); ctx.stroke(); }
+    }
+    for (let i = 0; i < 40; i++) { const f = i / 40, [x0, y0] = at(f), [x1, y1] = at(f + 0.027); ctx.strokeStyle = dead(26); ctx.lineWidth = 9 * (1 - f) + 4; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
   });
-  // [1] beech: mid-green, fairly open
-  tile(1, mulberry32(1101), () => leafyBranch(0.36, [23, 11], pointed, [76, 106], '#5a5040', [[14, 26, 7.5, 28], [28, 47, 13, 9]]));
+  // [8] boughs of a spruce or a fir from above, each in its kite: side twigs that rake forward like the teeth of a comb, each a little different, with a few small twigs on the outer half of each. Shaded twigs
+  // underneath close the inner two thirds, so that a bough holds together from afar; round them the comb stands free, which is what tells a needle tree from one with small leaves. The wood winds, or the fold
+  // of a card along it would be a ruled line. Old needles are dark, the ends of the twigs pale.
+  tile(8, mulberry32(2108), () => {
+    ctx.lineCap = 'round';
+    for (const [l, r, t, b] of BOUGHS) {
+      const cx = uvAt((l + r) / 2), top = uvAt(t), all = uvAt(b) - top, long = all - 9, wide = top + all * KITE, big = long > 300 ? 1 : 0.6, room = within([[cx, top], [uvAt(r), wide], [cx, top + all], [uvAt(l), wide]]);
+      const X = y => cx + (Math.sin(y / 27 + cx) * 7 + Math.sin(y / 71 + 1) * 13) * big * Math.min(1, y / 40) * Math.max(0, 1 - y / long * 1.15), twigs = [], way = (side, f, by) => 1.571 - side * (1.571 - 0.5 - by - f * 0.45);
+      for (const side of [-1, 1]) for (let y = 5; y < long - 40; y += 5 + own() * 4) {      // the shaded ones
+        const a = way(side, y / long, own() * 0.4), l = fits(room, X(y), top + y, a, 10) * (0.5 + own() * 0.26);
+        bentTwig(X(y), top + y, X(y) + Math.cos(a) * l, top + y + Math.sin(a) * l, side * 0.06, 8, 13, 106 + own() * 12, [12, 15, 19], 0);
+      }
+      for (const side of [-1, 1]) for (let y = 4 + own() * 8; y < long - 30; y += (17 + own() * 13) * (1 - 0.25 * y / long)) {
+        const a = way(side, y / long, own() * 0.24), l = fits(room, X(y), top + y, a, 8) * (own() < 0.25 ? 0.5 + own() * 0.15 : 0.74 + own() * 0.26), hue = 97 + own() * 24, light = 19 + own() * 8, bow = side * (0.03 + own() * 0.07), x1 = Math.cos(a) * l, y1 = Math.sin(a) * l;
+        for (let k = 0.34 + own() * 0.1, s = own() < 0.5 ? 1 : -1; k < 0.94; k += (15 + own() * 11) / l, s = -s) {
+          const b = a + s * (0.4 + own() * 0.3), bx = X(y) + x1 * k - y1 * bow * 4 * k * (1 - k), by = top + y + y1 * k + x1 * bow * 4 * k * (1 - k), n = fits(room, bx, by, b, 8, 11 + own() * 13 + l * 0.09);
+          twigs.push([bx, by, bx + Math.cos(b) * n, by + Math.sin(b) * n, hue, light + 3, 8, 0, 6, 6]);
+        }
+        twigs.push([X(y), top + y, X(y) + x1, top + y + y1, hue, light, 15, bow, 7, 8]);
+      }
+      for (const [x0, y0, x1, y1, hue, light, young, bow, len, core] of twigs) bentTwig(x0, y0, x1, y1, bow, len, core, hue, [light - 4, light, light + 5], young);
+      ctx.strokeStyle = '#3f372c';                     // the wood shows between the twigs, thinner and lost towards the tip
+      for (let y = 0; y < long * 0.7; y += 10) { ctx.lineWidth = (6 - 5 * y / long) * (0.4 + 0.6 * big); ctx.beginPath(); ctx.moveTo(X(y), top + y); ctx.lineTo(X(y + 10), top + y + 10); ctx.stroke(); }
+      for (let y = long * 0.22; y < long - 4; y += 18) needled(X(y), top + y, X(y + 20), top + Math.min(long, y + 20), 7 - 2.5 * Math.max(0, y / long - 0.75) * 4, 6, 106, [15, 20, 26], y > long - 50 ? 20 : 0);
+    }
+  });
+  // [1] beech: small pointed leaves, a fresh green
+  tile(1, mulberry32(1101), () => sprays({ leaf: [14, 8.6], outline: pointed, hue: [71, 89], dull: 31, wood: '#5a5040', dark: [21, 31], light: [31, 45], full: 0.55, every: 9 }));
   // [2] [3] [10] bark. Each trunk's own colour tints it. The pattern goes round and meets where the
   // trunk closes, and every kind is as light, on the whole, as the others.
   {
@@ -387,80 +444,102 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
   tile(5, mulberry32(1105), () => {
     ctx.lineCap = 'round';
     const X = f => along(f, -6, T * 0.46, T * 0.9), Y = f => along(f, T * BOUGH_FOOT, -T * 0.1, T * 0.4), strands = [], wood = [];
-    for (let b = 0; b < 10; b++) {
-      const f = 0.2 + 0.8 * (b + own() * 0.5) / 10, x = X(f), y = Y(f), out = (own() - 0.35) * 80, up = b % 3 === 1 ? 20 + own() * 50 : own() * 20;      // each hangs from the end of a side twig, some of which stand up first
-      const x1 = Math.max(24, Math.min(T - 34, x + out)), y1 = Math.max(16, y - up);
+    for (let b = 0; b < 12; b++) {
+      const f = 0.16 + 0.84 * (b + own() * 0.7) / 12, x = X(f), y = Y(f), out = (own() - 0.35) * 80, up = b % 3 === 1 ? 20 + own() * 50 : own() * 20;      // each hangs from the end of a side twig, some of which stand up first
+      const x1 = Math.max(28, Math.min(T - 40, x + out)), y1 = Math.max(18, y - up);
       wood.push([x, y, (x + x1) / 2, y1 - 6, x1, y1]);
-      const long = T * (0.2 + 0.36 * own()) * (0.75 + 0.5 * Math.sin(f * 2.6));
-      for (let s = 0; s < 4; s++) {
-        const from = own(), sx = x + (x1 - x) * from, sy = y + (y1 - y) * from, len = Math.min(T - 14 - sy, long * (0.5 + own() * 0.6)), drift = (own() - 0.3) * 44;
-        strands.push([sx, sy, sx + drift, sy + len * 0.3, sx + drift * 0.9, sy + len, len]);
+      const long = T * (0.14 + 0.44 * own() * own() + 0.1 * own()) * (0.75 + 0.5 * Math.sin(f * 2.6));
+      for (let s = 0; s < 5; s++) {
+        const from = own(), sx = x + (x1 - x) * from, sy = y + (y1 - y) * from, len = Math.min(T - 16 - sy, long * (0.45 + own() * 0.65)), drift = (own() - 0.4) * 62;
+        strands.push([sx, sy, sx + drift, sy + len * 0.3, sx + drift * 0.95, sy + len, len]);
       }
     }
+    for (let i = 0; i < 18; i++) {              // single ones between the bundles, long and short: without them a bough is a fringe of rags
+      const f = 0.12 + 0.86 * (i + own()) / 18, x = X(f), y = Y(f) + own() * 20, len = Math.min(T - 16 - y, T * (0.12 + 0.4 * own())), drift = (own() - 0.4) * 50;
+      strands.push([x, y, x + drift, y + len * 0.35, x + drift, y + len, len]);
+    }
     const curve = ([x, y, x1, y1, x2, y2], wide) => { ctx.lineWidth = wide; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x1, y1, x2, y2); ctx.stroke(); };
-    for (const [lo, hi, every] of [[17, 27, 7], [29, 45, 8]]) {
+    for (const [lo, hi, every] of [[16, 24, 6], [26, 39, 6.5]]) {
       ctx.strokeStyle = '#4a3a30';
-      ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.quadraticCurveTo(T * 0.46, -T * 0.1, X(1), Y(1)); ctx.stroke();
-      for (const w of wood) curve(w, 3.5);
-      for (const w of strands) curve(w, 1.8);
+      ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.quadraticCurveTo(T * 0.46, -T * 0.1, X(1), Y(1)); ctx.stroke();
+      for (const w of wood) curve(w, 2.8);
+      for (const w of strands) curve(w, 1.5);
       for (const [x, y, x1, y1, x2, y2, len] of strands) for (let d = own() * 8, side = 1; d < len; d += every * (0.6 + own() * 0.8), side = -side) {
-        const f = d / len, size = (17 + own() * 8) * (1 - f * 0.3), a = 1.571 - side * (0.3 + own() * 0.8);
-        ctx.save(); ctx.translate(Math.max(12, Math.min(T - 12, along(f, x, x1, x2))), along(f, y, y1, y2)); ctx.rotate(a); ctx.translate(size * 0.5, 0);
-        ctx.fillStyle = strokeColour(76 + own() * 20, 34 + own() * 16, lo + own() * (hi - lo)); ctx.beginPath(); pointed(size, size * 0.5); ctx.fill();
+        const f = d / len, size = (12 + own() * 6) * (1 - f * 0.25), a = 1.571 - side * (0.35 + own() * 1.05), hue = 72 + own() * 18;
+        ctx.save(); ctx.translate(Math.max(14, Math.min(T - 14, along(f, x, x1, x2))), along(f, y, y1, y2)); ctx.rotate(a); ctx.translate(size * 0.55, 0);
+        ctx.fillStyle = strokeColour(hue, 29 + own() * 14, lo + own() * (hi - lo) + f * 4); ctx.beginPath(); pointed(size, size * 0.56); ctx.fill();
         ctx.restore();
       }
     }
   });
-  // [6] larch: thin hanging twigs set with soft tufts of short needles, light and see-through. The
-  // tile goes nine times round a tier.
-  tile(6, mulberry32(1106), () => {
+  // [6] a larch's branch in its kite: the thin wood runs along the middle of the tile, and thin twigs go off to both sides and forward. On the twigs sit small soft tufts of short needles, close together
+  // near the wood, with darker ones behind them, and with the sky between one twig and the next towards their ends.
+  tile(6, mulberry32(2106), () => {
     ctx.lineCap = 'round';
-    for (let s = 0; s < 25; s++) {
-      const x0 = own() * T, y0 = -8 + own() * own() * T * 0.4, len = Math.min(T - 24 - y0, T * (0.4 + own() * 0.6)), x1 = x0 + (own() - 0.5) * 60;
-      ctx.strokeStyle = '#4b3d2c'; ctx.lineWidth = 4.5;
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y0 + len); ctx.stroke();
-      for (let d = own() * 12; d < len + 6; d += 10 + own() * 9) {      // a tuft: short needles fanning from one point on the twig
-        const f = d / len, cx = x0 + (x1 - x0) * f + (own() - 0.5) * 7, cy = y0 + d, light = 20 + own() * 10, r = 12 + own() * 8;
-        for (const [n, up] of [[15, 0], [11, 11]]) {
-          ctx.strokeStyle = strokeColour(74 + own() * 20, 38 + own() * 16, light + up); ctx.lineWidth = 2.6;
-          ctx.beginPath();
-          for (let i = 0; i < n; i++) { const a = own() * 6.283, l = r * (0.6 + own() * 0.6); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * l, cy + Math.sin(a) * l * 0.85 + 3); }
-          ctx.stroke();
-        }
+    const mid = T / 2, room = within([[uvAt(0), mid], [uvAt(KITE), uvAt(0)], [uvAt(1), mid], [uvAt(KITE), uvAt(1)]]), Y = x => mid + Math.sin(x / 70) * 7, tuft = (x, y, r, light, hue, wide = 1) => {
+      for (const [n, up, thick] of [[11, 0, 2.8], [8, 9, 1.9]]) {
+        ctx.strokeStyle = strokeColour(hue + own() * 10, 30 + own() * 12, light + up); ctx.lineWidth = thick * wide; ctx.beginPath();
+        for (let i = 0; i < n; i++) { const a = own() * 6.283, l = Math.min(r * (0.6 + own() * 0.6), Math.max(2, room(x, y) - 3)); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); }
+        ctx.stroke();
       }
+    };
+    for (const shaded of [true, false]) for (let x = 14; x < T - 40; x += shaded ? 5 + own() * 5 : 7 + own() * 10) {
+      const side = own() < 0.5 ? 1 : -1, a = side * (1.571 - own() * 0.95), y = Y(x), l = fits(room, x, y, a, 12) * (shaded ? 0.3 + own() * 0.35 : own() < 0.3 ? 0.45 : 0.7 + own() * 0.3) * Math.min(1, 0.55 + x / 200), bow = (own() - 0.5) * 0.3, hue = 78 + own() * 16;
+      const at = d => [x + Math.cos(a) * l * d - Math.sin(a) * l * bow * d * (1 - d), y + Math.sin(a) * l * d + Math.cos(a) * l * bow * d * (1 - d)];
+      ctx.strokeStyle = '#5a4936'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(x, y); for (let d = 0.25; d <= 1; d += 0.25) ctx.lineTo(...at(d)); ctx.stroke();
+      for (let d = 6 + own() * 6; d < l + 4; d += 9 + own() * 7) { const [tx, ty] = at(Math.min(1, d / l)); tuft(tx + (own() - 0.5) * 7, ty, shaded ? 11 : 8 + own() * 5, shaded ? 17 + own() * 5 : 26 + own() * 9, hue, shaded ? 1.4 : 1); }
     }
+    for (let x = 0; x < T - 20; x += 16) { ctx.strokeStyle = '#5d4c39'; ctx.lineWidth = 8 - 6.5 * x / T; ctx.beginPath(); ctx.moveTo(x, Y(x)); ctx.lineTo(x + 16, Y(x + 16)); ctx.stroke(); }
+    for (let x = 30; x < T - 20; x += 11 + own() * 10) tuft(x, Y(x) + (own() - 0.5) * 10, 9 + own() * 4, 24 + own() * 8, 84);
   });
-  // [7] oak: darker, denser, bigger leaves
-  tile(7, mulberry32(1107), () => leafyBranch(0.4, [31, 17], lobed, [72, 96], '#4d4335', [[10, 19, 9, 34], [19, 36, 16, 12]]));
-  // [9] and [11] pine: twigs with a tuft of long needles at the end of each, blue-green, close in the middle
-  // so that a tuft is still there from far away, spiky at its edge, and with the sky between it and the next.
-  const pineTuft = (x, y, a, r) => {
-    for (const [light, many, from, reach, spread, thick] of [[10, 30, 0.6, 0.6, 3, 3.4], [15, 20, 0.2, 1.25, 2.6, 3.2], [24, 18, 0.25, 1.15, 2.4, 2.6], [42, 15, 0.25, 1, 2.1, 2.4]]) {
-      ctx.strokeStyle = strokeColour(112 + own() * 34, 13 + own() * 11, light + own() * 5); ctx.lineWidth = thick;
-      ctx.beginPath();
+  // [7] oak: darker, its leaves bigger and lobed
+  tile(7, mulberry32(1107), () => sprays({ leaf: [18, 11.5], outline: lobed, hue: [74, 92], dull: 27, wood: '#4d4335', dark: [11, 18], light: [20, 32], full: 0.62, every: 11 }));
+  // [9] and [11] pine: slim shoots, brushes of long needles that rake forward, blue-green, dark within and pale at the points. They sit so close together that a clump is closed, with shaded ones behind
+  // them; only round its edge do they stand out one by one, and all of them look outwards: what you know a pine by from afar is that spiky outline. Round tufts, and shoots in threes, came out as leaves.
+  const pineShoot = (room, x, y, long, a, light) => {
+    const hue = 98 + own() * 24, ux = Math.cos(a), uy = Math.sin(a);
+    long = Math.min(long, fits(room, x, y, a, 14, long));
+    ctx.strokeStyle = strokeColour(hue, 14, light - 6); ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ux * long * 0.9, y + uy * long * 0.9); ctx.stroke();
+    for (const [lift, many, from, thick] of [[-3, 23, 0, 2.4], [2, 21, 0.12, 1.9], [9, 13, 0.45, 1.5]]) {
+      ctx.strokeStyle = strokeColour(hue - 6 + own() * 12, 13 + own() * 9, light + lift + own() * 4); ctx.lineWidth = thick; ctx.beginPath();
       for (let i = 0; i < many; i++) {
-        const n = a + (own() + own() - 1) * spread, l = r * reach * (0.65 + own() * 0.45), fx = x + (own() - 0.5) * r * from, fy = y + (own() - 0.5) * r * from;
-        ctx.moveTo(fx, fy); ctx.lineTo(Math.max(3, Math.min(T - 3, fx + Math.cos(n) * l)), Math.max(3, Math.min(T - 3, fy + Math.sin(n) * l)));
+        const d = long * (from + (0.9 - from) * (i + own()) / many), n = a + (i % 2 ? 1 : -1) * (0.2 + own() * 0.45), fx = x + ux * d, fy = y + uy * d, l = fits(room, fx, fy, n, 2, (12 + own() * 7) * (1.15 - 0.4 * d / long));
+        ctx.moveTo(fx, fy); ctx.lineTo(fx + Math.cos(n) * l, fy + Math.sin(n) * l);
       }
       ctx.stroke();
     }
   };
-  // `main` is the limb as points along it, `twigs` lists [how far along (0 to 1), which way, how long, size of tuft]
-  const pineLimb = (main, twigs) => {
-    const at = f => { const s = f * (main.length - 1), i = Math.min(main.length - 2, Math.floor(s)); return [0, 1].map(k => main[i][k] + (main[i + 1][k] - main[i][k]) * (s - i)); };
+  // Shoots all over an outline, closest in its middle: `deep(x, y)` says how far inside the clump a place is (below 0 it is outside), `way(x, y)` which way a shoot there looks. First the shaded ones, then twigs out of `foot`, then those in the light.
+  const pineClump = (room, foot, deep, way) => {
+    const places = (many, apart, least) => {
+      const found = [], free = (x, y) => { for (const [a, b] of found) if ((a - x) * (a - x) + (b - y) * (b - y) <= apart * apart) return false; return true; };
+      for (let i = 0; i < 6000 && found.length < many; i++) { const x = T * own(), y = T * own(); if (free(x, y) && deep(x, y) > least && room(x, y) > 14) found.push([x, y]); }
+      return found;
+    };
     ctx.lineCap = ctx.lineJoin = 'round';
-    const ends = twigs.map(([f, a, len, r]) => { const [x, y] = at(f), bend = a + (own() - 0.5) * 0.9; return [x, y, x + Math.cos(bend) * len * 0.5, y + Math.sin(bend) * len * 0.5, x + Math.cos(a) * len, y + Math.sin(a) * len, a, r]; });
-    ctx.strokeStyle = '#80593e';
-    for (const [x, y, x1, y1, x2, y2] of ends) { ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
-    for (let i = 1; i < main.length; i++) { ctx.lineWidth = 15 - 9 * i / main.length; ctx.beginPath(); ctx.moveTo(...main[i - 1]); ctx.lineTo(...main[i]); ctx.stroke(); }
-    for (const [, , , , x, y, a, r] of ends) pineTuft(x, y, a, r);
+    for (const [x, y] of places(220, 18, 0.3)) { ctx.strokeStyle = strokeColour(100 + own() * 18, 15, 10 + own() * 5); ctx.lineWidth = 26; const a = way(x, y) + (own() - 0.5) * 2, l = fits(room, x, y, a, 18, 22); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke(); }
+    const lit = places(150, 23, 0).sort((p, q) => Math.hypot(p[0] - foot[0], p[1] - foot[1]) - Math.hypot(q[0] - foot[0], q[1] - foot[1]));
+    ctx.strokeStyle = '#6f553f';
+    lit.filter((_, i) => i % 5 === 0).forEach(([x, y], i, all) => {
+      const [fx, fy] = [foot, ...all.slice(0, i)].reduce((p, q) => Math.hypot(q[0] - x, q[1] - y) < Math.hypot(p[0] - x, p[1] - y) ? q : p);
+      ctx.lineWidth = i < 5 ? 6 : 4; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.quadraticCurveTo((fx + x) / 2 + (own() - 0.5) * 30, (fy + y) / 2 + (own() - 0.5) * 30, x, y); ctx.stroke();
+    });
+    lit.map(p => [...p, 42 + own() * 30, way(...p) + (own() - 0.5) * 1.2, 17 + own() * 15]).sort((p, q) => p[4] - q[4]).forEach(shoot => pineShoot(room, ...shoot));
   };
-  // from above: it grows from the middle of the tile's bottom edge, with tufts to both sides
-  tile(9, mulberry32(1109), () => pineLimb([[256, 516], [240, 400], [272, 290], [250, 190], [262, 110]],
-    [...Array(30)].map((_, i) => { const f = 0.16 + 0.84 * i / 29, side = i % 2 ? 1 : -1; return [f, -1.571 + side * (1.25 - f * 0.75 + own() * 0.3), [200, 170, 60, 110, 130, 75][i % 6] * (1.05 - f * 0.5) * (0.8 + own() * 0.4), 36 + own() * 14]; })));
-  // from the side: it comes in at the left edge, and the tufts stand on it like a shelf, level on top and bare below
-  tile(11, mulberry32(1111), () => pineLimb([[-4, 400], [90, 372], [180, 384], [290, 330], [390, 336], [450, 290]],
-    [...Array(27)].map((_, i) => { const f = 0.12 + 0.88 * i / 26; return [f, -1.571 + (own() - 0.35) * 1.3, [200, 50, 130, 95, 165][i % 5] * (0.8 + own() * 0.35) * (1.1 - f * 0.35), 37 + own() * 14]; })));
+  // from above: every shoot looks outwards from the middle of the tile, and the clump has five or six blunt corners
+  tile(9, mulberry32(2109), () => {
+    const mid = T / 2, ends = [[0.5, 0], [0.5 + CLUMP, 0.5 - CLUMP], [1, 0.5], [0.5 + CLUMP, 0.5 + CLUMP], [0.5, 1], [0.5 - CLUMP, 0.5 + CLUMP], [0, 0.5], [0.5 - CLUMP, 0.5 - CLUMP]].map(p => p.map(uvAt));
+    const out = (x, y) => Math.atan2(y - mid, x - mid), deep = (x, y) => 1 - Math.hypot(x - mid, y - mid) / T / (0.36 + 0.045 * Math.sin(out(x, y) * 5) + 0.035 * Math.sin(out(x, y) * 3 + 1));
+    pineClump(within(ends), [mid, mid], deep, (x, y) => out(x, y) + (own() - 0.5) * Math.max(0, 2.4 * deep(x, y)));
+  });
+  // from the side: a rounded heap on a limb that comes in along its foot; the shoots look up and out, and a few hang below it
+  tile(11, mulberry32(2111), () => {
+    const mid = T / 2, side = uvAt(1 - GABLE), low = uvAt(1), room = within([[uvAt(0), low], [uvAt(1), low], [uvAt(1), side], [mid, uvAt(0)], [uvAt(0), side]]);
+    const deep = (x, y) => 1 - Math.hypot((x - mid) / (T * (0.41 + 0.05 * Math.sin(y / 27))), (y - T * 0.7) / (y > T * 0.7 ? T * (0.17 + 0.05 * Math.sin(x / 31)) : T * (0.47 + 0.09 * Math.sin(x / 33 + 1))));
+    pineClump(room, [mid, T * 0.86], deep, (x, y) => -1.571 + (x / T - 0.5) * 2.6);
+  });
   skip(143735);
 }
 export const treeAtlas = finish(treeCanvas, { repeat: false });

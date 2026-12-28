@@ -48,7 +48,8 @@ function ballRound(mesh, balls) {
 // (the far trees in plants.js), from what `each` gets of its patch; done here, it would send matrices to the graphics card all the time.
 // `order` is when they are drawn (ORDER in stage.js).
 // `crowd` has the copies that are out of view left out one by one, and those whose shadow is out of view left out of the shadows
-// (arrange(), below): for big patches of things with many triangles, that cast a shadow. Not together with `thin`.
+// (arrange(), below): for big patches of things with many triangles, that cast a shadow. Not together with `thin`. Such a shape need not cast with all it has:
+// `casts` and `draws` in its `userData` are how far its index goes for the shadow and for the picture (thinLeaves() in plants.js).
 // Gives back the patches, for drop().
 const LEAD = 12;
 export const GROW = 8;
@@ -85,15 +86,15 @@ export function instances(geo, mat, items, set, { near = 0, far = 400, size = 16
     if (shadow.isMaterial) mesh.customDepthMaterial = shadow;
     if (crowd) {
       Object.assign(patch, { balls, cast: list.length, show: list.length });
-      mesh.onBeforeShadow = () => { mesh.count = patch.cast; };
-      mesh.onAfterShadow = () => { mesh.count = patch.show; };
+      mesh.onBeforeShadow = () => { mesh.count = patch.cast; if (geo.userData.casts) geo.drawRange.count = geo.userData.casts; };
+      mesh.onAfterShadow = () => { mesh.count = patch.show; if (geo.userData.casts) geo.drawRange.count = geo.userData.draws; };
     }
     mesh.matrixAutoUpdate = false;                 // it never moves: the copies carry their own places
     Object.assign(patch, { mesh, fill: null, x0, x1, z0, z1 });
   };
   for (const { cx, cz, list } of buckets.values()) {
     const margin = exact ? 0 : size * 0.75;
-    const patch = { mesh: null, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near, far, margin, reach: name, end, thin: thin?.[0], order: null, crowd, balls: null, need: null, cast: 0, show: 0, at: -1, gone, casts: !!shadow, shown: false, due: 0, x0: 0, x1: 0, z0: 0, z1: 0, fill: () => fill(patch, list) };
+    const patch = { mesh: null, x: (cx + 0.5) * size, z: (cz + 0.5) * size, near, far, margin, reach: name, end, thin: thin?.[0], order: null, crowd, balls: null, cast: 0, show: 0, at: -1, gone, casts: !!shadow, shown: false, due: 0, x0: 0, x1: 0, z0: 0, z1: 0, fill: () => fill(patch, list) };
     if (!made.length) { patch.fill(); patch.shown = true; scene.add(patch.mesh); if (shadow) casting.add(patch); }       // the first patch is in the scene from the start, so that warmUp() (stage.js) sees one of each kind
     made.push(patch); patches.push(patch);
   }
@@ -122,25 +123,33 @@ function thinOut(p, [full, end, least], off) {
 }
 
 // Put the copies of a patch in order: first those whose shadow may fall in view, then the others that are in view themselves, then
-// the rest. The shadows are drawn from the first lot, the picture from the first two. Most stay where they are: only what is
-// out of its place changes places and goes to the graphics card.
-const swap = (a, i, j, n) => { for (let k = 0; k < n; k++) { const v = a[i * n + k]; a[i * n + k] = a[j * n + k]; a[j * n + k] = v; } };
+// the rest. The shadows are drawn from the first lot, the picture from the first two. Within each lot the nearest come first, for what stands behind a tree that is
+// already drawn costs little (RING: metres; those in one ring of it stay as they are). Only what is out of its place is moved and goes to the graphics card.
+const RING = 6;
+let held = new Float32Array(16 * 64), keys = new Float32Array(64), from = new Uint16Array(64);
+function moved(a, n, first, last) {                // the copies first to last of `a`, n numbers each, by `from`
+  held.set(a.subarray(first * n, (last + 1) * n));
+  for (let i = first; i <= last; i++) { const to = i * n, at = (from[i] - first) * n; for (let k = 0; k < n; k++) a[to + k] = held[at + k]; }
+}
 function arrange(p) {
-  const { mesh, balls } = p, n = balls.length / 4, need = p.need ??= new Uint8Array(n), at = mesh.instanceMatrix, colour = mesh.instanceColor;
+  const { mesh, balls } = p, n = balls.length / 4, at = mesh.instanceMatrix, colour = mesh.instanceColor, { x, z } = camera.position;
   const { center: c, radius } = mesh.boundingSphere;
-  let cast = 0, show = 0, first = -1, last = 0;
   if (!needOf(c.x, c.y, c.z, radius)) { mesh.visible = mesh.castShadow = false; return; }        // all of it is out of view
-  for (let i = 0; i < n; i++) { const w = need[i] = needOf(balls[i * 4], balls[i * 4 + 1], balls[i * 4 + 2], balls[i * 4 + 3]); if (w === 2) cast++; if (w) show++; }
-  for (let i = 0; i < show; i++) {
-    const want = i < cast ? 2 : 1;
-    if (need[i] === want) continue;
-    let j = n - 1;                                 // the last such one lies where it does not belong
-    while (need[j] !== want) j--;
-    swap(need, i, j, 1); swap(balls, i, j, 4); swap(at.array, i, j, 16); if (colour) swap(colour.array, i, j, 3);
-    if (first < 0) first = i;
-    last = Math.max(last, j);
+  if (keys.length < n) { keys = new Float32Array(2 * n); from = new Uint16Array(2 * n); held = new Float32Array(32 * n); }
+  let cast = 0, show = 0, first = -1, last = -1;
+  for (let i = 0; i < n; i++) {
+    const bx = balls[i * 4], bz = balls[i * 4 + 2], need = needOf(bx, balls[i * 4 + 1], bz, balls[i * 4 + 3]), key = need ? (need === 2 ? 0 : 1e5) + Math.floor(Math.hypot(bx - x, bz - z) / RING) : 1e6;
+    if (need === 2) cast++;
+    if (need) show++;
+    let j = i;                                     // most are in their places already
+    while (j > 0 && keys[j - 1] > key) { keys[j] = keys[j - 1]; from[j] = from[j - 1]; j--; }
+    keys[j] = key; from[j] = i;
   }
-  if (first >= 0) for (const a of colour ? [at, colour] : [at]) { a.addUpdateRange(first * a.itemSize, (last - first + 1) * a.itemSize); a.needsUpdate = true; }
+  for (let i = 0; i < n; i++) if (from[i] !== i) { if (first < 0) first = i; last = i; }
+  if (first >= 0) {
+    moved(balls, 4, first, last);
+    for (const a of colour ? [at, colour] : [at]) { moved(a.array, a.itemSize, first, last); a.addUpdateRange(first * a.itemSize, (last - first + 1) * a.itemSize); a.needsUpdate = true; }
+  }
   p.cast = cast; mesh.count = p.show = show; mesh.visible = show > 0; mesh.castShadow = cast > 0;
 }
 

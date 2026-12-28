@@ -389,7 +389,7 @@ const skyline = (() => {
     tops[i] += brushHeight(at(x), at(z)) - 0.1; wood[i] = 1;
   }
   for (const t of trees) {
-    const r = Math.max(CELL / 2, (t.cls === 2 ? 4.4 : t.pole ? 1.3 : 3.3) * t.k), high = 10.5 * t.k * (0.88 + t.sat * 0.28);
+    const r = Math.max(CELL / 2, (t.cls === 2 ? 4.4 : t.pole ? 1.3 : 3.3) * t.k), high = 10.5 * (t.cls === 2 ? 1 : t.pole ? 1.2 : 1.5) * t.k * (0.88 + t.sat * 0.28);      // `tall` in plants.js, on the whole
     const x0 = Math.max(0, Math.floor((t.x - r + EXT) / CELL)), x1 = Math.min(N - 1, Math.floor((t.x + r + EXT) / CELL)), z0 = Math.max(0, Math.floor((t.z - r + EXT) / CELL)), z1 = Math.min(N - 1, Math.floor((t.z + r + EXT) / CELL));
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
       const out = Math.hypot(at(x) - t.x, at(z) - t.z) / r, i = z * N + x;

@@ -19,13 +19,13 @@
   `PMREMGenerator` (it warns and waits as before if those change). Whether a race hitches when a new kind of thing first
   comes into view on Sprint was measured on a busy machine and is not settled, and nobody has timed a load on a slow
   computer or in a browser other than Chromium.
-- **A tree can still dim or brighten a little as it turns into its far picture.** Each picture now has its neighbours'
-  shade, and numbers for each quality level (`src/gfx/plants.js`): facing the sun at `high` a forest tree is typically 3 to 4
-  levels of green off at the change-over (it was 7 to 8) and a pole 6 to 8 (14 to 16); at `medium` and `low` it is 4 to 8 for
-  all (it was 8 to 16, birches at `low` 34). What is left: the worst single trees are still 40 off and poles 70, for
-  the shade is worked out from discs of leaves, not from the real shadows. And on its way through the band facing the sun a
-  tree is for some metres brighter than at either end, by 7 typically and 23 at worst, as its own shadow and those of its
-  patch come in one tree after the other. With each shadow all there by the middle of its tree's turn (`fadingShadow()`) it
+- **A tree can still dim or brighten a little as it turns into its far picture.** Each picture has its neighbours'
+  shade, and numbers for each quality level (`src/gfx/plants.js`), measured anew for the trees of December 2026: facing the
+  sun a single forest tree is typically 3 to 7 levels of green (of 255) off at the change-over, nine in ten under 9 to 19, and
+  a pole 6 to 14, nine in ten under 22 to 27 (leafy poles at `low` differ most from course to course); seen from the other sides about half of that. What is left: the worst
+  single trees are 35 off and poles 50, for the shade is worked out from discs of leaves, not from the real shadows. And on
+  its way through the band facing the sun a tree is for some metres brighter than at either end, by 7 typically and 23 at
+  worst (measured with the trees before these), as its own shadow and those of its patch come in one tree after the other. With each shadow all there by the middle of its tree's turn (`fadingShadow()`) it
   was 4, but that shifts shadows on the ground as near as 50 m where such a tree stands sunward, so it was left out.
 
 ## Left from the fixes by the rules

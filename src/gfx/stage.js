@@ -394,7 +394,7 @@ pictureMaterial.onBeforeCompile = shader => {        // as on the tree itself (`
   diffuseColor *= seen;`)
     .replace('#include <color_fragment>', `#include <color_fragment>
   if (!gl_FrontFacing) diffuseColor.rgb *= 0.74;
-  diffuseColor.a *= smoothstep(0.08, 0.42, abs(normalize(cross(dFdx(vAt), dFdy(vAt))).z));`)
+  if (!isBark && abs(normalize(cross(dFdx(vAt), dFdy(vAt))).z) < 0.25) diffuseColor.a = 0.0;`)
     .replace('#include <alphatest_fragment>', 'if (diffuseColor.a < alphaTest + min(cutAfar.z, cutAfar.y * fwidth(diffuseColor.a))) discard;');
 };
 {

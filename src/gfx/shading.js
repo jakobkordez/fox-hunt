@@ -27,7 +27,7 @@ function soften(from, to, n) {
 }
 export const canopyMap = (() => {
   const sum = new Float32Array(N * N);
-  for (const t of trees) {
+  for (const t of trees) {                       // as wide as the crowns of plants.js are on the whole; a thicket's are narrower (2.8), but its brush closes it as well
     const r = (t.cls === 2 ? 4.4 : t.pole ? 1.3 : 3.3) * t.k, area = Math.PI * r * r / (CELL * CELL);
     const fx = (t.x + EXT) / CELL - 0.5, fz = (t.z + EXT) / CELL - 0.5, ix = Math.floor(fx), iz = Math.floor(fz), ax = fx - ix, az = fz - iz;
     const add = (x, z, w) => { if (x >= 0 && z >= 0 && x < N && z < N) sum[z * N + x] += area * w; };
@@ -253,10 +253,14 @@ export function dress(material, o = {}) {
     if (o.patchy) fs = fs.replace('#include <color_fragment>', /* glsl */`
       #include <color_fragment>
       diffuseColor.rgb *= dressPatch(vCanopyPos.xz);`);
+    // A card seen edge-on is gone. Not the bark in the trees' atlas, though: whoever looks up along a trunk sees all of it so.
+    // And a card of theirs is gone all at once: dimmed little by little, it fell under the cut much sooner from afar, where the coarser copies of the atlas are paler, and conifers,
+    // whose boughs you see nearly from the side, lost them there; and where leaves are drawn soft (`uCalm`) it stood there as a pale film like glass.
     if (o.leaves) fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
       {
         vec3 flatNormal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-        diffuseColor.a *= smoothstep(0.08, 0.42, abs(dot(flatNormal, normalize(vViewPosition))));
+        float faces = abs(dot(flatNormal, normalize(vViewPosition)));
+        ${o.part === true ? 'if (!isBark && faces < 0.25) diffuseColor.a = 0.0;' : 'diffuseColor.a *= smoothstep(0.08, 0.42, faces);'}
       }
       #include <alphatest_fragment>`);
     if (o.part === true) {                         // the trees' leaves and bark
