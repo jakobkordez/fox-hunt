@@ -83,7 +83,7 @@ you drew, with how many degrees they were off (the median).
 | Delete or Backspace | rub out any bearing: click it on the big map |
 | 1 to 5 (Foxoring: 8) | Simulation: number the line being placed, or the last one, for its fox (again takes it off) |
 | B, right mouse | Simulation, while a line is being placed: B marks it for the beacon, a right-click on a line rubs it out |
-| Tab | big map |
+| Tab | big map; also on the start screen, where the map can be studied before the clock starts (not in Foxoring) |
 | Esc | close the map, or pause and resume |
 | H | show or hide the list of keys |
 | Enter, Esc | yes and no, when the game asks before something that would end or change a run |

@@ -11,7 +11,7 @@ import { moveBody, surfaceAt } from './body.js';
 import { quickestWay, restOf, inSlices } from './quickest.js';
 import { $, fmt, showToast, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
-import { paintSymbols, contourStep, drawRoute, setQuickest } from './map.js';
+import { paintSymbols, contourStep, drawRoute, setQuickest, drawHandout } from './map.js';
 import { tr, num } from './i18n.js';
 
 const { course } = world;
@@ -40,6 +40,7 @@ const suggested = !LESSON && stored('guide') !== 'seen', startButton = overlay.q
 startButton.classList.toggle('go', !suggested); lessonButton.classList.toggle('go', suggested);
 if (suggested) startButton.before(lessonButton);
 if (LESSON) startButton.textContent = tr('Start the lesson');
+if (LESSON) startButton.before($('mapButton'));        // there is no course field there for it to stand beside
 // A run may be waiting on the course the lesson goes back to. Only one is kept, so a run started on a new course
 // would take its place: the way back then says so, and comes first at the end of the lesson.
 if (LESSON && isHome(saved())) {
@@ -97,7 +98,7 @@ const HEADING = {
 export function showScreen(name) {
   overlay.dataset.screen = name;
   if (HEADING[name]) [$('title').textContent, $('sub').textContent] = HEADING[name]();
-  if (name === 'menu') sayWaiting();
+  if (name === 'menu') { sayWaiting(); tabIsFree = true; }
   chooseMode(S.mode);
   document.body.classList.add('menus');
   dropRaceToast();
@@ -231,19 +232,39 @@ routeBox.addEventListener('click', e => { if (routeIsBig() && !routeButton.conta
 addEventListener('resize', showRoute);
 $('routeMap').addEventListener('contextrestored', showRoute);
 // Tab opens the map from where the finish leaves the keyboard, and closes it from anywhere. The next one goes on to the buttons, as on any page.
-export function routeKey() {
+export function routeKey(shift) {
+  if (overlay.dataset.screen === 'menu') return handoutKey(shift);
   if (!routeShows()) return false;
   if (!routeIsBig() && ![document.body, $('title')].includes(document.activeElement)) return false;
   setRouteBig(!routeIsBig());
   return true;
 }
 
+// ── the map before the start (drawHandout in map.js), beside the course's number. Not in Foxoring, where it is handed out after the start (IARU F26.5).
+// Tab opens it from where the start screen leaves the keyboard, or from nowhere, and closes it from anywhere. After that Tab goes on through
+// the buttons, as on any page, until the mouse is next used ──
+let tabIsFree = true;
+overlay.addEventListener('pointerdown', () => { tabIsFree = true; });
+const showHandout = () => { if (open === 'handout') drawHandout($('handoutMap')); };
+function handoutKey(shift) {
+  const at = document.activeElement, was = open === 'handout';
+  if (!was && (shift || CFG.circle || !(at === document.body || tabIsFree && (at === startButton || at === lessonButton)))) { tabIsFree = false; return false; }
+  openPane(was ? null : 'handout');
+  if (was) tabIsFree = false;
+  if (at === document.body) startButton.focus({ preventScroll: true });
+  return true;
+}
+$('handout').addEventListener('click', () => openPane(null));
+addEventListener('resize', showHandout);
+$('handoutMap').addEventListener('contextrestored', e => { e.target.painted = null; showHandout(); });
+
 // ── the course: its number, typed or pasted; a whole link works too. Start, Go, Enter and the Format
 // buttons all take what is in the field. Another course is another page, so they open that one's start screen ──
 const seedField = $('courseSeed'), says = $('courseSays');
 const facts = tr('About {km} km by the shortest route. Time limit {min} min.', { km: (course.length / 1000).toFixed(1), min: course.limitMin });
 function sayCourse(wrong) { says.textContent = wrong ?? facts; says.classList.toggle('wrong', !!wrong); }
-function resetCourse() { seedField.value = seed; $('courseGo').hidden = true; sayCourse(); }
+function otherTyped(yes) { $('courseGo').hidden = !yes; $('mapButton').hidden = yes; }        // the map is of the course that is loaded
+function resetCourse() { seedField.value = seed; otherTyped(false); sayCourse(); }
 resetCourse();
 // Drawing the page anew after "back", the browser may put an old number in the field.
 addEventListener('pageshow', resetCourse);
@@ -267,7 +288,7 @@ export function takeCourse(format, band) {
 seedField.addEventListener('focus', () => seedField.select());
 seedField.addEventListener('input', () => {
   const want = typedCourse(), same = want?.number === seed && want.format === formatName && want.band === bandName;
-  $('courseGo').hidden = same;
+  otherTyped(!same);
   sayCourse();
   if (!same) says.textContent = want ? tr('Not loaded yet: Start or Go opens course {course}.', { course: want.number + (want.format === formatName ? '' : `, ${FORMAT_NAMES[want.format]}`) + (want.band === bandName ? '' : tr(', on {band}', { band: BANDS[want.band] })) })
     : tr('Type a course number, or paste a link to a course.');
@@ -278,7 +299,7 @@ $('courseForm').addEventListener('submit', e => { e.preventDefault(); takeCourse
 // ───────────────────────── The panes ─────────────────────────
 // How to play stands open until it has been closed, or a race started, once.
 let open = null;
-const navFor = id => overlay.querySelector(`#menuNav [data-pane=${id}]`);
+const navFor = id => overlay.querySelector(`#sheet [data-pane=${id}]`);
 export function openPane(id) {
   if (id && overlay.dataset.screen === 'failed') return;           // nothing beside that screen, even if it came up while the game was loading
   if (open === 'guide' && id !== 'guide') keep('guide', 'seen');
@@ -287,6 +308,7 @@ export function openPane(id) {
   if (id === 'settings') showSettings();
   if (id) { $(id).hidden = false; $(id).scrollTop = 0; navFor(id).setAttribute('aria-expanded', true); }
   if (id === 'legend') paintLegend();
+  showHandout();
   showRoute();
 }
 const paintLegend = () => paintSymbols(all('#legend canvas'));
@@ -295,12 +317,12 @@ addEventListener('resize', () => { if (open === 'legend') paintLegend(); });
 export function closePane() {            // Esc; says whether there was one to close
   if (routeIsBig()) { setRouteBig(false); return true; }
   if (!open) return false;
-  const back = navFor(open);
+  const back = open === 'handout' && $('sheet').contains(document.activeElement) ? document.activeElement : navFor(open);     // Tab opened the map without moving the focus
   openPane(null);
   back.focus();
   return true;
 }
-for (const b of all('#menuNav button')) {
+for (const b of all('#sheet [data-pane]')) {
   b.setAttribute('aria-expanded', false); b.setAttribute('aria-controls', b.dataset.pane);
   b.addEventListener('click', () => openPane(open === b.dataset.pane ? null : b.dataset.pane));
 }

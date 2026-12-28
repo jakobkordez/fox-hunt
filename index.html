@@ -266,8 +266,9 @@
   #courseForm { display: flex; gap: .5em; }
   #overlay input[type=text] { flex: 1; min-width: 0; box-sizing: border-box; padding: .5em .7em; border: 0; border-radius: .4em; background: rgba(0,0,0,.4);
     box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; user-select: text; }
-  #courseGo[hidden] { display: none; }
-  #courseSays { margin-top: .4em !important; font-size: .92em; }
+  #courseGo[hidden], #mapButton[hidden] { display: none; }
+  #courseSays, #courseSays + p { font-size: .92em; }
+  #courseSays { margin-top: .4em !important; }
   #courseSays.wrong { color: var(--warn); }
   .testNote, #waiting { display: flex; align-items: center; justify-content: space-between; gap: .8em; padding: .35em .35em .35em .8em; border-radius: .4em; background: #a83722; font-size: .92em; }
   #waiting { padding: .5em .35em .5em .8em; background: rgba(238,243,230,.12); font-variant-numeric: tabular-nums; }
@@ -347,6 +348,12 @@
     background: rgba(11,17,12,.88); cursor: zoom-out; --size: min(100vw - 1.4em, 100vh - 1.4em); }
   #route.big > header { display: none; }
   #overlay #route.big #routeButton { cursor: zoom-out; outline: 0; }
+  /* Before a race: the map as it is handed out, beside the sheet, or over everything in a window that is not wide enough for a large one there. */
+  #handout { flex: none; padding: 0; overflow: visible; background: none; border-radius: 0; cursor: zoom-out; --size: min(100vw - 32em, 100vh - 2em); }
+  #handoutMap { display: block; width: var(--size); height: var(--size); background: #fbf9f0; box-shadow: 0 .2em 1em rgba(0,0,0,.4); }
+  @media (max-aspect-ratio: 29/20) {
+    #overlay #handout:not([hidden]) { position: fixed; inset: 0; align-self: stretch; max-height: none; margin: 0; z-index: 1; display: flex; align-items: center; justify-content: center; background: rgba(11,17,12,.88); --size: min(100vw - 1.4em, 100vh - 1.4em); }
+  }
   .pane > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: .8em; }
   .pane h2 { margin: 0; font-size: 1.5em; line-height: 1.2; letter-spacing: -.01em; }
   .pane h3 { margin: 0 0 .3em; font-size: 1em; }
@@ -491,9 +498,11 @@
       <form id="courseForm">
         <input type="text" id="courseSeed" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="courseSays">
         <button id="courseGo" hidden data-t>Go</button>
+        <button type="button" id="mapButton" class="onMenu notFoxoring" data-pane="handout" title="Look at the map before you start"><span data-t>Map</span> <kbd>Tab</kbd></button>
         <button type="button" data-new data-t>New course</button>
       </form>
       <p id="courseSays" class="quiet"></p>
+      <p class="onlyFoxoring quiet" data-t>You get the map after the start.</p>
     </section>
     <section class="onMenu notLesson">
       <h2 data-t>Format</h2>
@@ -549,6 +558,7 @@
     </nav>
   </main>
 
+  <section class="pane onMenu notFoxoring" id="handout" aria-label="Map of the course" hidden><canvas id="handoutMap" width="16" height="16"></canvas></section>
   <section class="pane" id="guide" aria-label="How to play" hidden>
     <header><h2 data-t>How to play</h2><button data-close data-t>Close</button></header>
     <p class="lead notLesson"><button data-lesson data-t>First lesson</button><span data-t>Learn it by doing it: find one fox on a small map, step by step, in <span class="only80">about </span>ten minutes<span class="only2">, on 80&nbsp;m</span>.</span></p>
@@ -586,7 +596,7 @@
         </dl></section>
       <section><h3 data-t>Map</h3>
         <dl>
-          <dt><kbd>Tab</kbd></dt><dd data-t>big map</dd>
+          <dt><kbd>Tab</kbd></dt><dd data-t>big map<span class="notFoxoring">; also on the start screen</span></dd>
           <dt><kbd data-t>Space</kbd></dt><dd data-t>draw a bearing; also the middle mouse button</dd>
           <dt><kbd>Z</kbd></dt><dd data-t>undo the last bearing</dd>
           <dt><kbd>Del</kbd> <kbd>Backspace</kbd></dt><dd data-t>rub out any bearing: click it on the map</dd>
@@ -638,7 +648,7 @@
       <section><h3 data-t>The course</h3>
         <dl>
           <dt><canvas data-symbol="start"></canvas></dt><dd data-t>start</dd>
-          <dt><canvas data-symbol="corridor"></canvas></dt><dd data-t>tapes to run between</dd>
+          <dt><canvas data-symbol="corridor"></canvas></dt><dd data-t>marked route: the corridor between the tapes, at the start and from the beacon to the finish</dd>
           <dt class="onlyFoxoring"><canvas data-symbol="circle"></canvas></dt><dd class="onlyFoxoring" data-t>a fox is somewhere in this circle, with its number</dd>
           <dt><canvas data-symbol="beacon"></canvas></dt><dd data-t>finish beacon</dd>
           <dt><canvas data-symbol="finish"></canvas></dt><dd data-t>finish</dd>
