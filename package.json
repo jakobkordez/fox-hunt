@@ -17,6 +17,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "lint": "oxlint",
     "test": "node test/run.js",
     "test:update": "node test/run.js --update",
     "check:shaders": "node test/shaders.js",
@@ -28,6 +29,7 @@
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "oxlint": "^1.100.0",
     "vite": "^8.4.6"
   }
 }

@@ -34,7 +34,6 @@ export function paint(geo, shade) {
   geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
   return geo;
 }
-const flatTint = (geo, hex) => { const k = col(hex); return paint(geo, out => out.copy(k)); };
 
 // ───────────────────────── Tree shapes ─────────────────────────
 // All are about 10.5 m tall at scale 1, standing on y = 0. Most species come in two or three

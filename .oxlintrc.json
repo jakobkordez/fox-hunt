@@ -1,0 +1,47 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // `npm run lint`. Only rules that find mistakes, none about style: whatever it reports is worth mending.
+  "plugins": ["eslint", "oxc", "import"],
+  "categories": { "correctness": "error" },          // what is plainly wrong, or does nothing
+  "env": { "builtin": true },
+  "rules": {
+    // names: an import forgotten or misspelt shows here, and not only when the line is run
+    "no-undef": "error",
+    "import/named": "error",
+    "import/namespace": "error",
+    "import/no-cycle": "error",                       // the order in which the modules run counts (src/boot.js)
+    "no-unused-vars": ["error", { "args": "none", "ignoreRestSiblings": true, "varsIgnorePattern": "^_$" }],
+    // names every browser page has, so that no-undef would let them pass where one of our own was meant
+    "no-restricted-globals": ["error", "name", "event", "length", "top", "parent", "self", "status", "origin", "open", "close", "closed", "find", "stop", "print",
+      "focus", "blur", "scroll", "scrollX", "scrollY", "external", "frames", "opener", "alert", "confirm", "prompt"],
+    "import/default": "off",                          // it does not know `?worker&inline`
+
+    // slips that run without an error
+    "eqeqeq": "error",
+    "no-var": "error",
+    "no-fallthrough": "error",
+    "array-callback-return": "error",
+    "no-template-curly-in-string": "error",
+    "no-unused-expressions": ["error", { "allowShortCircuit": true, "allowTernary": true }]
+  },
+  "overrides": [
+    {
+      "files": ["src/**/*.js"],
+      "env": { "browser": true },
+      // A seed gives the same course, and the same picture of it, every time: draw from `rng`, or from a source made from the seed (src/config.js).
+      "rules": { "no-restricted-properties": ["error", { "object": "Math", "property": "random", "message": "Draw from `rng` or mulberry32(seed ^ …): a seed must always give the same." }] }
+    },
+    {
+      // Here chance is meant: the sound, and the choice of a new course.
+      "files": ["src/audio.js", "src/breath.js", "src/main.js", "src/config.js"],
+      "rules": { "no-restricted-properties": "off" }
+    },
+    {
+      // The world is data only: src/scene.js and src/gfx/ draw it.
+      "files": ["src/world.js"],
+      "rules": { "no-restricted-imports": ["error", { "patterns": [{ "group": ["./gfx/*", "./scene.js", "three"], "message": "src/world.js is data only: nothing of the picture belongs in it." }] }] }
+    },
+    { "files": ["src/gfx/soilWorker.js"], "env": { "browser": false, "worker": true } },
+    { "files": ["test/**/*.js", "vite.config.js"], "env": { "node": true } }
+  ]
+}

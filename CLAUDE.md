@@ -81,6 +81,8 @@ See README.md for the file map.
 - Keep numbers that depend on the seed out of shader text (use a uniform): a new course would
   otherwise have to compile its shaders again. The height of the valley floor travels as the fog's
   density for this reason; the real density is `HAZE_DENSITY` in `src/gfx/stage.js`.
+- `npm run lint` (Oxlint, two seconds) after every change to a `.js` file: nothing else finds a name that was never imported before the line is run (the build does not, and a `try` may hide it: so every finish failed on the live site once, for want of `COURSE_MARK` in
+  `src/menu.js`). The rules are in `.oxlintrc.json`, none about style. `Math.random` is an error in `src/` but for the files named there, and `src/world.js` may import nothing of the picture. It does not see the scripts inside `index.html`. After a pull that changes `package.json`, `npm install` first.
 - `npm test` (Node, no browser, a few seconds) makes the world for five seeds in Sprint and Classic, two in Foxoring, and the first lesson's course, and
   compares every piece of it (heights, ground, foxes, trails, trees, pools, the next `rng` value …)
   with `test/snapshots.json`; it names each piece that moved, and checks some rules (five foxes, three in the lesson, on

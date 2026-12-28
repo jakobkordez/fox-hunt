@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { rng, noise, FORMAT, VHF } from '../config.js';
-import { trees, GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernAt, fernNoise, soilAt, trails, streams, streamDist, pools, poolAt, POOL, CHANNEL, foxes, beacon } from '../world.js';
+import { trees, GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernNoise, soilAt, trails, streams, streamDist, pools, poolAt, POOL, CHANNEL, foxes, beacon } from '../world.js';
 import { scene, camera, SKY_GLSL, skyUniforms, warmFor, drawReady } from './stage.js';
 import { dress, MEADOW, meadowAt, meadowTint, tawnyAt, canopyMap, GUST } from './shading.js';
 import { breathe } from '../breathe.js';

@@ -1,7 +1,7 @@
 // The run in progress, kept in the browser (`foxhunt:run`) so that a refresh, a crash or a lost picture
 // does not end it. Only one is kept, and the first lesson neither makes, takes up nor clears one. What is only for the eye or the ear (bob, breath) is not in it.
 
-import { CFG, HALF, LESSON, RACES, FORMATS, FOX_CODES, FOX_COLORS, COURSE_COLOR, PENCIL, seed, formatName, bandName, bandFor, stored, keep, forget } from './config.js';
+import { HALF, LESSON, RACES, FORMATS, FOX_CODES, FOX_COLORS, COURSE_COLOR, PENCIL, seed, formatName, bandName, bandFor, stored, keep, forget } from './config.js';
 import { foxes, beacon, finish, corridors, trails } from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';

@@ -124,6 +124,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 |---|---|
 | `npm run build` | writes the game to `dist/`: static files that run from any folder of a static host |
 | `npm run preview` | serves that build at http://127.0.0.1:4173, with the page about the sport at `/ardf/` |
+| `npm run lint` | looks for mistakes in the code without running it: names nobody defined or imported, imports that are not there or not used, and the like |
 | `npm test` | checks that a seed still gives the same course, that the course is sound, and that every text has its translation (no browser needed) |
 | `npm run test:update` | takes the courses as they are now for the right ones, after a change that was meant |
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
@@ -217,7 +218,8 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/analytics.js` | counts visits and a few events with Umami, if built with its two settings |
 | `src/main.js` | input, race flow, frame loop |
 | `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner; `npm run streams`: where the streams end; `npm run bearings`: how far bearings on 2 m lie |
-| `.github/workflows/ci.yml` | runs both checks and the build on GitHub |
+| `.oxlintrc.json` | the rules of `npm run lint` (Oxlint), with the reason beside each that needs one |
+| `.github/workflows/ci.yml` | runs the linter, both checks and the build on GitHub |
 
 For automated checks, `?mute=1` silences the page and `window.ardf` exposes the game state and a
 deterministic `update(dt)` step.

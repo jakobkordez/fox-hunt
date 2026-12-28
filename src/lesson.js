@@ -7,7 +7,7 @@ import { CFG, LESSON, FOX_COLORS, COURSE_COLOR } from './config.js';
 import { foxes, beacon, lines, poolAt, vegClass, groundAt } from './world.js';
 import { past } from './corridors.js';
 import { S, player, bearings } from './state.js';
-import { activeFox, clock } from './receiver.js';
+import { activeFox } from './receiver.js';
 import { $, text } from './hud.js';
 import { mapIsLarge } from './map.js';
 import { tr } from './i18n.js';

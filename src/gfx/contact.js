@@ -11,7 +11,7 @@
 
 import * as THREE from 'three';
 import { HALF, lap } from '../config.js';
-import { heightRange, GH, trees, blocks, cabins, outbuildings, stands, logStacks, boulders, fencePosts, ferns, crossings } from '../world.js';
+import { heightRange, GH, trees, blocks, stands, logStacks, boulders, fencePosts, ferns, crossings } from '../world.js';
 import { renderer, camera, beforeDrawing, setLand } from './stage.js';
 
 setLand(heightRange, GH);                        // here, for this is the first module that knows both the stage and the land

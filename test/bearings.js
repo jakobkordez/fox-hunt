@@ -17,11 +17,11 @@ const deg = 180 / Math.PI, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 async function oneCourse({ seed, course: format, band, tries, runOnly, tableOnly }) {
   globalThis.location = { search: `?seed=${seed}&course=${format}&mode=arcade&mute=1${band === '2m' ? '&band=2m' : ''}` };
   globalThis.localStorage = { getItem: () => null, setItem() {} };
-  const { CFG, HALF, CYCLE } = await import('../src/config.js');
+  const { CFG, HALF } = await import('../src/config.js');
   Object.assign(CFG.vhf, tries);
   const world = await import('../src/world.js'), { S, player, keys } = await import('../src/state.js');
   const { receiverLevel, activeFox, pathsHere } = await import('../src/receiver.js'), { moveBody } = await import('../src/body.js'), { distanceFor } = await import('../src/twoMetres.js');
-  const { foxes, start, finish, beacon, groundAt, heightRange, course } = world, out = {};
+  const { foxes, start, finish, groundAt, course } = world, out = {};
 
   // The receiver swung right round, every 5°, then finer. 2 m: the middle of the loudest lobe, and its width at half the power.
   // 80 m: the quietest direction, and the sense to say which way. Gives { yaw, wide, strength }: strength with the gain taken off again.
