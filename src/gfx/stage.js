@@ -366,15 +366,24 @@ function reflectSky() {
 
 // What the far trees' pictures are taken with (takePictures in plants.js, which puts the real atlas in). It is here so that its
 // shader, too, is built while the textures are painted; the pictures cannot be taken before it is there.
+// `cutAfar`: how the leaves are cut out, as on a tree so far off that `x` times (as a power of two) coarser copies of their texture are used: less is left of thin ones there.
+export const cutAfar = { value: new THREE.Vector3() };
 export const pictureMaterial = new THREE.MeshBasicMaterial({ map: new THREE.DataTexture(new Uint8Array(4), 1, 1), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
-pictureMaterial.onBeforeCompile = shader => {        // the far side of a leaf card is darker, as it is on the tree itself (`volume` in shading.js)
-  shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.74;');
+pictureMaterial.onBeforeCompile = shader => {        // as on the tree itself (`volume` and `leaves` in shading.js) the far side of a leaf card is darker, and one seen edge-on is gone
+  shader.vertexShader = 'varying vec3 vAt;\n' + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vAt = mvPosition.xyz;');
+  shader.uniforms.cutAfar = cutAfar;
+  shader.fragmentShader = 'varying vec3 vAt;\nuniform vec3 cutAfar;\n' + shader.fragmentShader
+    .replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, vMapUv, cutAfar.x);')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+  if (!gl_FrontFacing) diffuseColor.rgb *= 0.74;
+  diffuseColor.a *= smoothstep(0.08, 0.42, abs(normalize(cross(dFdx(vAt), dFdy(vAt))).z));`)
+    .replace('#include <alphatest_fragment>', 'if (diffuseColor.a < alphaTest + min(cutAfar.z, cutAfar.y * fwidth(diffuseColor.a))) discard;');
 };
 {
   const leaf = new THREE.PlaneGeometry(), target = new THREE.WebGLRenderTarget(1, 1, { colorSpace: THREE.SRGBColorSpace });
   leaf.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
   renderer.setRenderTarget(target);
-  renderer.compile(new THREE.Scene().add(new THREE.Mesh(leaf, pictureMaterial)), flatCamera);
+  renderer.compile(new THREE.Scene().add(new THREE.InstancedMesh(leaf, pictureMaterial, 1)), flatCamera);
   renderer.setRenderTarget(null);
   target.dispose();
 }

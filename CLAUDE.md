@@ -186,17 +186,21 @@ See README.md for the file map.
 - The forest is planted twice in `src/world.js`: the first trees draw from `rng` (leave them, all else hangs on it), and at the end of the file
   come the stands (`standAt`, `CFG.stands`): tall trees and thin poles (`pole: true`, dense where `standAt` is high; `pole: false` for the tall
   ones), from a source of their own, so changing them moves only `trees` at `npm test`. All block you, and leave 0.4 m to spare between trunks.
-  Poles have five cheap shapes (`pole` in `src/gfx/plants.js`), turn into pictures at 64 m (`POLES`; 32 m at the lower levels), on narrower cards, and are not drawn past
+  Poles have five cheap shapes (`pole` in `src/gfx/plants.js`), turn into pictures at 64 m (`POLES`; 32 m at the lower levels), and are not drawn past
   about 330 m, or past 118 m at `medium` and 78 m at `low`. `speciesOf` gives a pole its species, `shapeOf` calls it `pole` and names the shape: `poleShape` lets a 40 m patch
   have only one of spruce and larch, and one of beech and birch, which keeps the draw calls down. `standPole` stretches and leans each one its own way. A pole's cost is the area
   of its leaf cards (20 to 45 m²): keep it. At the lower levels its top three cards stay, then numbers 13, 5, 18, 10 … from the top (`thinLeaves`): big ones belong there.
   The pine has 16: twelve in its crown, and below them, down to eye level, four pairs of thin sprays (`lowSprays`: a pair is one bent card, so it stays or goes as one). Its lower levels draw 0, 1, 2, 13, 5, 10 and 15:
   with another number of cards, or another order by height, look again which stay, or the stand is bare at eye level there.
-- Far trees are pictures of the real tree shapes, taken once at load (`takePictures` in
+- Far trees are pictures of the real tree shapes (`takePictures` in
   `src/gfx/plants.js`): change a shape or an atlas tile and its far version follows.
-  There are two pictures a shape, one for each crossed card. How thin a card is drawn goes in steps of the antialiasing's samples, quarters with four (`volume: 'card'`
-  in `dress()`): any other alpha makes the graphics card lay a chequered pattern over far trees. To compare the two
+  Each is taken from 8 sides over half a turn, 12 for pines, poles and the forked beech, which differ most from side to side; from behind it is the same one the other way round. A tree is one card that turns to you about its own stem (`FACE`)
+  and has the picture of the side you see; over `NEXT` of the way between two sides the one goes over into the other. The card bends with the wind as the shape does (`leaning()` in `src/gfx/shading.js`). It must have a `normal`, though `ROUND` does not read it: without one three.js lights the card flat.
+- The pictures are taken with the leaves of the quality level, and again when that changes, or the height of the view by a quarter: at `high` the leaves' edges are cut sharp, so a shape has fewer the farther off it is, and its picture has them as they are at the change-over (`cutAfar` in `src/gfx/stage.js`).
+  How thin a card is drawn goes in steps of the antialiasing's samples, quarters with four (`volume: 'card'` in `dress()`): any other alpha makes the graphics card lay a chequered pattern over far trees. To compare the two
   versions, stand inside the change-over band, where both are in the scene, and set each material's `uFade` by hand.
+  A shape and its picture share 0.8 or more of their form (what both fill, by what either does, softened to half a metre) and fill the same to about a tenth (the low hazel at `high`, 15 pixels of grain, is the worst). Two crossed cards with one picture each, as it was, shared 0.43 to 0.87 and filled up to twice as much: trees changed their shape as you came near.
+  They are one texture of 2560 x 2720 or so (35 MiB). Nothing that asks WebGL for a setting may be used to take them (three.js's `copyTextureToTexture` does): the page would wait 50 ms for the answer while it loads.
 - Shape and picture change over in the same steps of the antialiasing's samples (`patch` in `dress()`): first the picture comes in, then the shape goes,
   each tree in its own stretch of the band (`TURNS`). Do not leave out pixels by a pattern there: a patch goes by the distance to its middle,
   so at `low` trees 20 m from you are in the band, and the pattern shows as a dotted screen. The shape's shadow comes and goes with it (`fadingShadow` with a `patch`).
@@ -246,7 +250,7 @@ See README.md for the file map.
 - How dark the shade is, is set by `shadeLight` in `src/gfx/stage.js` (more is lighter; `ardf.stage.shadeLight.value = 0` and
   `render()` shows the shade without it). The end of `dress()` adds that much sky light, and dulls the greens, only where
   the sun is kept off: in a wood in full, in the open a tenth. Water and the receiver do not take part.
-- Nooks (less light where things meet): `ardf.finish.nooks` is one live knob for all of it (1 as made, 0 the view without; turning it colours the crowns and takes the far trees' pictures again, some 7 ms). The deepest nook loses `DEPTH` of the sky's light and
+- Nooks (less light where things meet): `ardf.finish.nooks` is one live knob for all of it (1 as made, 0 the view without; turning it colours the crowns and takes the far trees' pictures again, some 2 ms). The deepest nook loses `DEPTH` of the sky's light and
   `SUN_DEPTH` of the sun's (`src/gfx/contact.js`; `DIM` is the GLSL, for `dress()` and `shelter()` alike). On the ground and what is low on it, it comes from a map of what stands within 60 m, painted again every 8 m: a tight spot round each thing and a wide faint one (`WIDE`, `FAINT`);
   anything new that stands on the ground is told to it with `standing(list, how)`. `WOOD` is the map's mean in a wood, taken off again under trees, so that nothing is left at the map's edge and no ring shows: after a change to the spots measure it again (0.2 to 0.43 in five woods).
   Trunk feet are in `dress()` (`closed` for a shape's own nooks, `UNDERSIDE` for rocks and logs, `small` for tufts, which ask both maps at their corners only), stream channels and brush in the ground's `soil.w`, walls, eaves and porch in `shelter()` (`src/gfx/props.js`; a new building needs its line in `ROOFED`),
@@ -255,11 +259,11 @@ See README.md for the file map.
   view without it), from the light three.js has just worked out, so shadows and clouds hold for it. Each kind has a share; in the tree atlas each tile has one (`TILE_THROUGH`, bark 0): a new tile needs its own.
   How much is worked out in the vertex shader. The far pictures have shares of their own (next bullet).
 - A far picture is made as bright as its shape by five numbers a shape (`FOREST.like`, `THICKET.like`, `POLES.like` in `src/gfx/plants.js`: red, green, blue, the share of the sun its leaves let through, how far it faces you).
-  There is a set for each quality level (`alike` in `src/gfx/quality.js`), as the shapes have fewer leaves and other shadows there; they are in one uniform a material, `uLike`, two rows a shape, which a change of level fills anew.
+  There is a set for each quality level (`alike` in `src/gfx/quality.js`), as the shapes have fewer leaves and other shadows there; they are in one uniform a material, `uLike`, two rows a picture, which a change of level fills anew. A shape in both forest and thicket has two pictures. The arrays are `MOST` long on every course, or the shaders would differ from course to course.
   Change a crown, its light, its occlusion, or the `leaves`, `shadow` or `reach` of a level, and measure that shape again: stand so that the middle of a real tree's patch (the change-over and the shadows go by it, not by the tree) is 5 m inside the band's near end, where all shadows are in, `render()` once, hold the
   shadow map (`shadowMap.autoUpdate = false`), hide all else, and draw the tree alone as shape and as picture (`uFade` by hand), over black and over white, which gives its mean colour without the background. Do it facing the sun, across it and away, with some
-  thirty trees a shape, on both formats, and take the middle: with eight, where they happen to stand is worth 10 levels against the sun. (Towards the sun and away from it the shadow map reaches the band at `high` and `medium`: 145 m of ground are 64 m of its square. How a picture has its neighbours' shade, is in the next bullet.) Turning the first four numbers and the fifth a little at a time gives the slopes to solve for; two rounds are enough. Hold the clouds off (`clouds.shade = 0`).
-  The pictures are taken with all leaves at every level; what a thinned shape lets in more is in the numbers of `medium` and `low`. The share of the sun let through may be less than 0: a crown whose bright side you do not see.
+  thirty trees a shape, on both formats, and take the middle: with eight, where they happen to stand is worth 10 levels against the sun; poles stand in clumps, so take them on six courses. Try the numbers on courses they were not made from. (Towards the sun and away from it the shadow map reaches the band at `high` and `medium`: 145 m of ground are 64 m of its square. How a picture has its neighbours' shade, is in the next bullet.) Turning the first four numbers and the fifth a little at a time gives the slopes to solve for; two rounds are enough. Hold the clouds off (`clouds.shade = 0`).
+  The share of the sun let through may be less than 0: a crown whose bright side you do not see.
 - A shape takes its neighbours' shadows, a picture takes none: so each picture has a number of its own (`sunOn()` in `src/gfx/plants.js`, 0 to 1, in `lets.y`), how much sun the tall trees sunward of it leave to its crown, and is darker or brighter than the usual picture
   by that, as far as the shadow square reaches. `FOREST.shaded` and its like say what the usual is and how much it counts, for the light on it and for what comes through: measured over all trees of a kind, the same at every level. It is worked out for a patch when you
   come within 215 m of it (`shadeNear()`, a millisecond or so a frame): `render()` some 40 times after a jump.
@@ -383,8 +387,8 @@ See README.md for the file map.
   and its colour is made lighter again by what black the smaller copies of a texture (mipmaps) have mixed in from between the leaves. Soft edges hide less of what is behind them, so they cost some 8 %.
   To judge grain, compare with the same level drawn with 16 times the pixels and averaged down, at 1920 x 1080, and look at what changes when `player.yaw` turns by 0.0006.
 - The lower levels also pay for the stands with fewer trees far off (`thin`: `mesh.count` of a far patch, whose copies are sorted for it;
-  one that comes in grows to its width over 8 m, in the shader of the far pictures) and fewer leaf cards on the near ones (`leaves`: the draw range of the shape, whose triangles
-  `thinLeaves` in `src/gfx/plants.js` puts in order after the far pictures are taken: `needsUpdate`, or the old order is drawn and trees lose their tops). Trees block you, so all are drawn up to `full` metres: 46 at `low`, 60 at `medium`.
+  one that comes in does so in quarters over 8 m, `GROW`, in the shader of the far pictures) and fewer leaf cards on the near ones (`leaves`: the draw range of the shape, whose triangles
+  `thinLeaves` in `src/gfx/plants.js` puts in order before anything is drawn with them). Trees block you, so all are drawn up to `full` metres: 46 at `low`, 60 at `medium`.
 - `window.ardf.quality`: `level`, `mode`, `settings`, `set(mode)`, `resolution` (what is drawn now; setting it is the player's choice), `chosen` (that choice, or null),
   and `feed(ms, hidden)`, which takes the
   time of one race frame: call it with made-up times to drive the automatic mode. That mode goes down
@@ -400,7 +404,7 @@ See README.md for the file map.
 - `gl.finish()` does not wait for the GPU here: time it with `EXT_disjoint_timer_query_webgl2`.
   The graphics card slows its clock when it has little to do, and waits for the processor: times then differ by a factor of two. Before each query draw
   some 18 ms of something fixed and heavy in the same context, time that too, and take only samples in which it took as long as ever: then runs agree within 1 or 2 %.
-  If something else uses the card at the same time, whatever disturbs a sample adds to it: take 80 or more in turn, and compare the fastest tenth.
+  If something else uses the card at the same time, whatever disturbs a sample adds to it: take 80 or more in turn, and compare the fastest tenth. Change versions every dozen frames at one view, and have the old one in it twice: how far it is from itself is the error (under 2 %; whole rounds a version were 20 % apart).
 - The first lesson (`src/lesson.js`, steps and texts in `steps`) is a page of its own, `?lesson=1&mute=1`, always on 80 m and in Arcade (`setMode()` lets nothing else through). Its course is `FORMATS.lesson`: 500 m across, three foxes, Classic's turns of a minute with
   the long tones; no address and no button gives it to a race. `LESSON_SEED` has the reasons for it beside it: choose anew when the land or that format changes. `npm test` holds the course as the case `lesson`.
   One fox is on air all the time (`S.onlyFox`, null in a real run), call after call, until it is found. Then `S.audio.takeTurns(LEFT)` puts it some `LEFT` seconds before the end of its turn, in step with the calls already running, and returns the

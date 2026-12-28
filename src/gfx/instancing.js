@@ -44,7 +44,7 @@ function ballRound(mesh, balls) {
 // distance (`gone`), a patch is taken out as soon as its nearest copy is past that.
 // `thin: [name, order]` lets a patch have fewer copies the farther it is, by the distances of that `name` in quality.js
 // (`thin`). `order(item)`, from 0 to 1 and always the same, says which: the highest go first. One comes in as
-// you come nearer by growing to its full width over GROW metres: it is not suddenly there. The material's own shader does that
+// you come nearer in quarters, over GROW metres: it is not suddenly there. The material's own shader does that
 // (the far trees in plants.js), from what `each` gets of its patch; done here, it would send matrices to the graphics card all the time.
 // `order` is when they are drawn (ORDER in stage.js).
 // `crowd` has the copies that are out of view left out one by one, and those whose shadow is out of view left out of the shadows
@@ -110,7 +110,7 @@ export function drop(list, own) {
   }
 }
 
-// How many copies of a patch that is `off` metres away are drawn: those that have any width there or within the next step.
+// How many copies of a patch that is `off` metres away are drawn: those that are not quite gone there or within the next step.
 // Gives back how far you can go before that has to be asked again.
 const AHEAD = 0.5;
 function thinOut(p, [full, end, least], off) {

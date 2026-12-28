@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, midstream, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
-import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows, pictureMaterial, SUN_DIR } from './stage.js';
+import { scene, ORDER, SAMPLES, clock, renderer, camera, drawn, beforeDrawing, warmUp, warmShadows, shadowShows, pictureMaterial, cutAfar, SUN_DIR } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
 import { standing, nooks, onNooks } from './contact.js';
@@ -16,7 +16,7 @@ import { BRUSH_FADE, BARE, toFox, clumpHeight, brushHeight } from './brush.js';
 let rnd = mulberry32(4711);                      // shapes only; nothing here affects the course
 // A shape drawn from a random source of its own, so that changing it leaves the others alone. `took` is how
 // many numbers it once drew from the common source: they are still taken, for the shapes made after it. `size` brings it to the height it should have: it has to stay
-// inside the frame of its picture (PICTURE), and a bigger one is drawn, and casts its shadow, from farther off.
+// 10.5 m at most, or it is drawn, and casts its shadow, from farther off, and its picture costs more.
 const apart = (source, took, size, build) => () => {
   const common = rnd;
   for (let i = 0; i < took; i++) common();
@@ -607,67 +607,99 @@ const pole = {
     }) })),
 };
 
-// A tree too far away to tell apart is a picture of itself. Each shape has its picture taken once,
-// at load, from two sides at right angles and without light, all of them into one texture (the second
-// side in its right half); a far tree is those two pictures on two crossed cards, lit as one rounded
-// thing. So a far wood has the outlines, the gaps and the colours of the trees it will turn into as you
-// come closer, for four triangles a tree.
-const PICTURE = { half: 6, low: -0.5, high: 11.5, px: 256, cols: 6 };       // what is in the frame, in metres, and how big a picture
-function takePictures(shapes) {
-  const { half, low, high, px, cols } = PICTURE, W = 2 * cols * px, H = Math.ceil(shapes.length / cols) * px;
-  const target = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace });
-  const eye = new THREE.OrthographicCamera(-half, half, high, low, 0, 40), studio = new THREE.Scene();
-  const unlit = pictureMaterial;                   // from stage.js, where its shader was asked for
-  unlit.map = treeAtlas;
-  const where = shapes.map((geo, i) => [(i % cols) * px / W, Math.floor(i / cols) * px / H, px / W, px / H]);
+// A tree too far away to tell apart is a picture of itself. Each shape has its picture taken from 8 sides over half a turn, without light, all of
+// them into one texture; a crooked, forked or thin one, which looks most unlike itself from a little further round, from 12. From the other half it is the same picture the other way round. A far tree is one upright card that turns to face you
+// about the tree's own stem, and has on it the picture of the side you see, lit as one rounded thing. As you go round it, one picture dissolves
+// into the next over NEXT of the way between two sides. So a far tree has the outline, the gaps and the colours of what it turns into as you come
+// closer, whichever way you look at it, for eight triangles.
+// The pictures are taken with the leaves that the quality level gives the shapes, and taken again when it changes.
+// A shape that stands both in the forest and in thickets has pictures for each: a thicket's trees are smaller, and change over nearer by.
+const NEXT = 0.3, LOW = -0.5;                      // LOW: metres above its foot at which a picture begins
+const viewHigh = () => Math.max(700, drawn.y);         // pixels: how high the view is (a page that nobody sees may have none)
+function takePictures(kinds) {
+  const WIDE = 2560, SPARE = 3, UNDER = 16;        // pixels: the texture's width, and what is left free round a tree, and under a row, or in the smaller copies the feet in it would show over the tops in the next
+  // Each picture is as big as the shape is from any side, or the empty rest would cost as much to draw as the tree. `half`, `top`: metres; `w`, `h`: pixels.
+  const frames = kinds.map(({ geo, lod, spec: kind, shape }) => {
+    const p = geo.attributes.position, { fine } = lod, sides = kind === SPECIES.pine || kind === SPECIES.pole || shape === 'forked' ? 12 : 8;
+    let half = 0, top = 0;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > LOW) { half = Math.max(half, Math.hypot(p.getX(i), p.getZ(i))); top = Math.max(top, p.getY(i)); }
+    const w = 2 * Math.ceil(half * fine + SPARE), h = Math.ceil((top - LOW) * fine + SPARE);
+    return { geo, lod, kind, shape, sides, w, h, half: w / 2 / fine, top: LOW + h / fine, x: 0, y: 0 };
+  });
+  const rows = [];                                 // the tallest first, each into the first row with room for all its sides
+  let high = UNDER;
+  for (const f of [...frames].sort((a, b) => b.h - a.h)) {
+    let row = rows.find(r => r.used + f.sides * f.w <= WIDE);
+    if (!row) { rows.push(row = { used: 0, y: high }); high += f.h + UNDER; }
+    f.x = row.used; f.y = row.y; row.used += f.sides * f.w;
+  }
+  const target = new THREE.WebGLRenderTarget(WIDE, high, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace, depthBuffer: false });
+  renderer.initRenderTarget(target);
+  pictureMaterial.map = treeAtlas;                 // from stage.js, where its shader was asked for
+  const eye = new THREE.OrthographicCamera(), studio = new THREE.Scene(), turned = new THREE.Object3D();
+  eye.position.z = 20; eye.far = 40;
+  const rowOf = frames.map(({ geo, sides, half }) => {    // all sides of a shape beside each other: each is the shape turned the other way
+    const row = new THREE.InstancedMesh(geo, pictureMaterial, sides);
+    for (let i = 0; i < sides; i++) { turned.position.x = (2 * i + 1) * half; turned.rotation.y = -i * Math.PI / sides; turned.updateMatrix(); row.setMatrixAt(i, turned.matrix); }
+    row.frustumCulled = false;
+    return row;
+  });
   const take = () => {
-    const before = { target: renderer.getRenderTarget(), auto: renderer.autoClear, colour: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
-    renderer.setRenderTarget(target); renderer.setClearColor(0x22331a, 0); renderer.clear();       // leaf-coloured where there is nothing, so edges do not go dark
-    renderer.autoClear = false;
-    target.scissorTest = true;
-    shapes.forEach((geo, i) => {
-      const x = (i % cols) * px, y = Math.floor(i / cols) * px, mesh = new THREE.Mesh(geo, unlit), { start, count } = geo.drawRange;
-      geo.setDrawRange(0, Infinity);                 // with all its leaves, also when the pictures are taken again (thinLeaves())
-      studio.add(mesh);
-      for (const side of [0, 1]) {                   // as each of the two cards faces
-        eye.position.set(side * 20, 0, (1 - side) * 20); eye.rotation.y = side * Math.PI / 2;
-        target.viewport.set(x + side * W / 2, y, px, px); target.scissor.set(x + side * W / 2, y, px, px);
-        renderer.setRenderTarget(target);
-        renderer.render(studio, eye);
-      }
-      studio.remove(mesh);
-      geo.setDrawRange(start, count);
+    // Where the edges of leaves are cut sharp (`calm` in quality.js), a shape has the fewer the farther off it is and the fewer pixels it has there, for a coarser
+    // copy of the leaves is cut then. So its picture has them as they are where the two change over. `pixel`: how much of a metre one is, a metre off.
+    const pixel = quality.settings.calm ? 0 : 2 * Math.tan(camera.fov * Math.PI / 360) / viewHigh();
+    const before = { target: renderer.getRenderTarget(), colour: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
+    // One shape after the other is drawn twice as large into a picture of its own, and its half-size copy is what is kept: so an edge is no step but a share of a pixel.
+    const large = new THREE.WebGLRenderTarget(2 * Math.max(...frames.map(f => f.sides * f.w)), 2 * Math.max(...frames.map(f => f.h)), { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace });
+    const gl = renderer.getContext();
+    renderer.setClearColor(0, 0);                  // black where there is nothing: the shader divides by how full a point is, and has the colour of the leaves alone
+    frames.forEach(({ lod, kind, shape, sides, w, h, half, top, x, y }, i) => {
+      const times = Math.max(1, 2 * lod.fine * pixel * lod.fade[0] / lod.mostly);
+      cutAfar.value.set(Math.log2(times), times > 1 ? times / 2 : 0, shape === 'larch' || kind === SPECIES.larch ? 0.15 : lod === THICKET && kind !== SPECIES.young ? 0.34 : 0.26);      // the last measured: as much of it is left as of the shape
+      Object.assign(eye, { left: 0, right: 2 * sides * half, top, bottom: LOW }); eye.updateProjectionMatrix();
+      large.viewport.set(0, 0, 2 * sides * w, 2 * h);
+      studio.add(rowOf[i]);
+      renderer.setRenderTarget(large); renderer.render(studio, eye);
+      studio.remove(rowOf[i]);
+      renderer.setRenderTarget(large, 0, 1);       // the half-size copy, to read from. (three.js's copyTextureToTexture asks WebGL for its settings, and the page waits 50 ms for the answer while it loads)
+      renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(target.texture).__webglTexture);
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, x, y, 0, 0, sides * w, h);
     });
-    renderer.setRenderTarget(before.target); renderer.autoClear = before.auto; renderer.setClearColor(before.colour, before.alpha);
-    unlit.dispose();
+    gl.generateMipmap(gl.TEXTURE_2D);              // the one just written to
+    large.dispose();
+    renderer.setRenderTarget(before.target); renderer.setClearColor(before.colour, before.alpha);
   };
-  take(); onNooks.push(take);
-  return { map: target.texture, where };
+  onNooks.push(take);
+  return { map: target.texture, take, frames: frames.map(({ x, y, w, h, half, top, sides }) => ({ at: [x / WIDE, y / high, w / WIDE, h / high], half, top, sides })) };
 }
-// Two upright cards at right angles, to carry the two pictures: the second one's `uv` is 2 further on, to tell
-// it by. Their normals are worked out in the shader (ROUND). `wide` is how far they reach to either side: a pole's
-// picture is empty but for its middle, and what is empty would cost as much to draw as the rest.
-const crossed = wide => {
-  const { half, low, high } = PICTURE;
-  return mergeGeometries([0, Math.PI / 2].map(turn => {
-    const g = new THREE.PlaneGeometry(2 * wide, high - low), uv = g.attributes.uv;
-    g.translate(0, (high + low) / 2, 0);
-    for (let i = 0; i < uv.count; i++) uv.setX(i, 0.5 + (uv.getX(i) - 0.5) * wide / half);
-    if (turn) for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + 2);
-    return g.rotateY(turn);
-  }));
-};
-const crossedCards = crossed(PICTURE.half), narrowCards = crossed(2.5);
+// Which side of a far tree you see, and the card with the picture of it, in the tree's own directions: so its lean and how it is stretched hold for the
+// picture as for the shape. The pictures go by number (`lets.x`), up to MOST, the same on every course, or each would have shaders of its own.
+const MOST = 32;
+const FACING = /* glsl */`
+  attribute vec4 box;
+  attribute vec2 lets;
+  attribute float turn;
+  uniform vec3 uThin, uShaded;
+  uniform vec4 uPicture[${MOST}], uLike[${2 * MOST}];
+  varying vec2 vNext;
+  // Where the point u (0 to 1) of the picture from side n lies in the row of all of a shape's. Over half a turn on, it is the same one the other way round.
+  float inRow(float n, float u, float sides) { n = mod(n, 2.0 * sides); return n < sides ? n + u : n - sides + 1.0 - u; }`;
+const FACE = /* glsl */`
+  int own = int(lets.x);
+  vec4 like = uLike[2 * own], frame = uLike[2 * own + 1], picture = uPicture[own];
+  vec3 toEye = cameraPosition - instanceMatrix[3].xyz, treeX = instanceMatrix[0].xyz, treeZ = instanceMatrix[2].xyz;
+  vec2 eyeward = vec2(dot(treeX, toEye), dot(treeZ, toEye)), side = normalize(eyeward / vec2(dot(treeX, treeX), dot(treeZ, treeZ))), across = vec2(side.y, -side.x);
+  float aside = position.x * 2.0 * frame.y;        // metres
+  // The nearest of the sides, the next nearest, and how much that one shows already: none, but for the stretch where they change, and half of it at its middle.
+  float way = atan(side.x, side.y) * RECIPROCAL_PI * frame.w, nearest = floor(way + 0.5), off = way - nearest;
+  vMapUv = picture.xy + vec2(inRow(nearest, uv.x, frame.w), uv.y) * picture.zw;
+  vNext = vec2(picture.x + inRow(nearest + (off < 0.0 ? -1.0 : 1.0), uv.x, frame.w) * picture.z, max(0.0, 0.5 - (0.5 - abs(off)) / ${NEXT.toFixed(2)}));`;
 // The side of a tree that you see faces you, bulges out to the left and right and leans up a little: with the sun
-// behind you it is bright, and against the sun it is dark. The cards are lit as that, from wherever you look.
+// behind you it is bright, and against the sun it is dark. The card is lit as that, from wherever you look.
 const ROUND = /* glsl */`
-  vec3 objectNormal = vec3(0.0, 1.0, 0.0);
-  #ifdef USE_INSTANCING
-    vec3 toEye = cameraPosition - instanceMatrix[3].xyz;
-    vec2 eyeward = normalize(vec2(dot(instanceMatrix[0].xyz, toEye), dot(instanceMatrix[2].xyz, toEye))), across = vec2(eyeward.y, -eyeward.x);
-    vec2 bulge = across * dot(position.xz, across) * ${(0.9 / PICTURE.half).toFixed(4)} + eyeward * uLike[2 * int(lets.x) + 1].x;
-    objectNormal = normalize(vec3(bulge.x, 0.55, bulge.y));
-  #endif`;
+  eyeward = normalize(eyeward);
+  vec2 bulge = vec2(eyeward.y, -eyeward.x) * aside * 0.15 + eyeward * frame.x;
+  vec3 objectNormal = normalize(vec3(bulge.x, 0.55, bulge.y));`;
 // Each species: its shapes, which of them a tree takes (`edge` is true at the edge of the forest,
 // `r` is the tree's own number from 0 to 1), how far it may lean, and whether it is drawn from far away.
 const SPECIES = {
@@ -740,8 +772,9 @@ function standPole(t, d, tint) {
 // Thicket growth is far too dense to draw in detail at any distance, so it turns simple sooner.
 // Between the two, across `fade` (a distance and a band round it), one dissolves into the other,
 // a whole patch at a time.
-const FAR = 460, FOREST = { size: 100, fade: [145, 30], reach: 'forest', thin: ['trees', it => it.t.pole === false ? 0.7 + 0.3 * own(it.t, 8) : 0.7 * own(it.t, 8)] }, THICKET = { size: 80, fade: [130, 30], reach: 'thicket' };
-const POLES = { size: 40, fade: [64, 20], reach: 'pole', far: 300, thin: ['poles', it => own(it.t, 8)] };        // thin, and many: pictures from much nearer by, and none in the far haze, where the tall trees make the wood
+// `mostly`: how big a tree there is, its shape being 1; `fine`: how many pixels of its picture go to a metre of the shape.
+const FAR = 460, FOREST = { size: 100, mostly: 1.13, fine: 16, fade: [145, 30], reach: 'forest', thin: ['trees', it => it.t.pole === false ? 0.7 + 0.3 * own(it.t, 8) : 0.7 * own(it.t, 8)] }, THICKET = { size: 80, mostly: 0.55, fine: 12, fade: [130, 30], reach: 'thicket' };
+const POLES = { size: 40, mostly: 0.8, fine: 22, fade: [64, 20], reach: 'pole', far: 300, thin: ['poles', it => own(it.t, 8)] };        // thin, and many: pictures from much nearer by, and none in the far haze, where the tall trees make the wood
 // `thin` is the order in which the far ones are left out at the lower levels (see instances()): of the tall trees, those of the stands first.
 // What makes a picture as bright as its shape and of the same colour, seen against the sun, across it and with it behind you. A picture is lit as
 // one smooth front, where the shape is a thousand leaves that lie every way, half of them in each other's shade. So each has five numbers:
@@ -752,62 +785,62 @@ const POLES = { size: 40, fade: [64, 20], reach: 'pole', far: 300, thin: ['poles
 // against the sun you see the side of a crown that is in its own shade.
 FOREST.like = {
   high: {
-    beech: { broad: [0.87, 0.86, 1.16, -0.08, -0.09], forked: [0.85, 0.84, 1.15, -0.02, -0.04], slender: [0.91, 0.89, 1.2, 0.17, -0.03] },
-    birch: { single: [0.91, 0.94, 1.2, -0.08, -0.07], twin: [0.87, 0.9, 1.16, -0.06, -0.06] },
-    fir: { forest: [1.06, 0.98, 1.07, -0.6, -0.09], full: [1.03, 0.93, 1.1, -0.01, 0.02] },
-    larch: { full: [0.78, 0.78, 1.05, -0.31, 0.04], open: [0.77, 0.78, 1.03, -0.2, 0.05] },
-    oak: { tall: [0.86, 0.88, 1.12, -0.23, -0.04], wide: [0.85, 0.88, 1.1, -0.26, -0.06] },
-    pine: { crooked: [1.08, 1.11, 1.16, 0.32, 0.03], flat: [1.05, 1.12, 1.16, 0.19, 0], umbrella: [1.06, 1.06, 1.09, 0.18, 0] },
-    spruce: { forest: [0.92, 0.93, 1.02, -0.6, 0.05], old: [0.89, 0.89, 0.99, -0.6, 0.04], open: [0.89, 0.9, 0.98, -0.6, 0.06] },
-    willow: { upright: [0.86, 0.87, 1.08, 0.02, 0], weeping: [0.92, 0.93, 1.12, -0.23, -0.07] },
+    beech: { broad: [0.82, 0.84, 0.98, -0.16, -0.1], forked: [0.84, 0.85, 1, -0.21, -0.06], slender: [0.85, 0.87, 0.99, -0.2, -0.04] },
+    birch: { single: [0.81, 0.85, 0.95, -0.16, -0.08], twin: [0.81, 0.87, 0.91, -0.32, -0.12] },
+    fir: { forest: [0.88, 0.86, 0.94, -0.53, 0], full: [0.9, 0.88, 0.95, -0.6, -0.04] },
+    larch: { full: [0.77, 0.82, 0.88, -0.6, 0.01], open: [0.77, 0.8, 0.9, -0.22, 0.04] },
+    oak: { tall: [0.81, 0.84, 0.97, -0.34, -0.07], wide: [0.86, 0.89, 1.01, -0.22, -0.07] },
+    pine: { crooked: [0.78, 0.92, 0.94, 0.19, 0.04], flat: [0.77, 0.91, 0.95, 0.26, 0.03], umbrella: [0.79, 0.92, 0.95, 0.02, 0.03] },
+    spruce: { forest: [0.85, 0.87, 0.9, -0.6, 0.07], old: [0.84, 0.83, 0.91, -0.6, 0.05], open: [0.87, 0.88, 0.91, -0.6, 0.05] },
+    willow: { upright: [0.88, 0.89, 0.98, -0.14, -0.05], weeping: [0.88, 0.92, 1.01, -0.32, -0.09] },
   },
   medium: {
-    beech: { broad: [0.91, 0.85, 1.23, 0.43, -0.01], forked: [0.91, 0.85, 1.24, 0.48, 0.02], slender: [1.03, 0.94, 1.35, 0.52, -0.02] },
-    birch: { single: [0.96, 0.94, 1.34, 0.79, 0.02], twin: [0.98, 0.96, 1.39, 0.58, -0.01] },
-    fir: { forest: [1.1, 0.98, 1.16, 0.22, 0.02], full: [1.09, 0.98, 1.16, 0.41, 0.06] },
-    larch: { full: [0.95, 0.96, 1.34, 0.05, 0.16], open: [0.97, 0.99, 1.31, 0.11, 0.16] },
-    oak: { tall: [0.82, 0.79, 1.12, 0.3, 0.03], wide: [0.8, 0.78, 1.1, 0.38, 0.01] },
-    pine: { crooked: [1.21, 1.08, 1.11, 0.86, 0.08], flat: [1.2, 1.08, 1.12, 1.08, 0.08], umbrella: [1.18, 1.03, 1.06, 1.1, 0.11] },
-    spruce: { forest: [1.02, 1, 1.13, 0, 0.19], old: [0.98, 0.96, 1.12, -0.13, 0.21], open: [0.96, 0.94, 1.11, 0.21, 0.22] },
-    willow: { upright: [0.89, 0.86, 1.11, 0.65, 0.04], weeping: [0.93, 0.9, 1.15, 0.38, -0.02] },
+    beech: { broad: [0.87, 0.86, 1.04, 0.58, 0.01], forked: [0.88, 0.88, 1.01, 0.72, 0.06], slender: [0.87, 0.89, 1.02, 0.74, 0.09] },
+    birch: { single: [0.84, 0.86, 0.97, 0.68, 0.02], twin: [0.92, 0.96, 1, 0.43, -0.05] },
+    fir: { forest: [0.97, 0.96, 1.01, 0.64, 0.1], full: [1.02, 1.03, 1.06, 0.13, 0.03] },
+    larch: { full: [0.97, 0.98, 1.08, -0.3, 0.07], open: [0.9, 0.91, 1.05, 0.21, 0.09] },
+    oak: { tall: [0.84, 0.84, 1, 0.21, 0.04], wide: [0.91, 0.92, 1.01, 0.45, -0.03] },
+    pine: { crooked: [0.83, 0.89, 0.93, 1.3, 0.14], flat: [0.88, 0.97, 1.02, 1.57, 0.13], umbrella: [0.86, 0.95, 0.99, 1.32, 0.13] },
+    spruce: { forest: [0.97, 0.97, 1.01, -0.25, 0.16], old: [0.97, 0.95, 1.03, 0.11, 0.15], open: [0.99, 0.98, 1.02, 0.06, 0.16] },
+    willow: { upright: [0.9, 0.88, 1.01, 0.69, 0.03], weeping: [0.89, 0.89, 1.04, 0.5, 0] },
   },
   low: {
-    beech: { broad: [0.95, 0.86, 1.27, 0.79, 0.07], forked: [0.95, 0.85, 1.28, 0.71, 0.1], slender: [1.08, 0.96, 1.4, 0.59, 0.01] },
-    birch: { single: [1.04, 0.99, 1.44, 0.82, 0.02], twin: [1.08, 1.02, 1.5, 0.76, 0.01] },
-    fir: { forest: [1.11, 0.99, 1.18, 0.76, 0.14], full: [1.12, 1, 1.23, 1, 0.13] },
-    larch: { full: [0.99, 0.97, 1.31, 0.79, 0.35], open: [0.98, 0.97, 1.26, 0.83, 0.3] },
-    oak: { tall: [0.83, 0.78, 1.13, 0.78, 0.16], wide: [0.82, 0.76, 1.11, 0.87, 0.13] },
-    pine: { crooked: [1.31, 1.13, 1.14, 0.88, 0.11], flat: [1.32, 1.12, 1.13, 1.18, 0.14], umbrella: [1.27, 1.03, 1.06, 1.26, 0.19] },
-    spruce: { forest: [1.05, 1.02, 1.16, 0.65, 0.31], old: [0.97, 0.95, 1.12, 0.69, 0.4], open: [0.98, 0.96, 1.12, 0.59, 0.25] },
-    willow: { upright: [0.92, 0.87, 1.12, 0.87, 0.08], weeping: [0.94, 0.89, 1.13, 0.86, 0.07] },
+    beech: { broad: [0.87, 0.86, 1, 0.74, 0.06], forked: [0.9, 0.9, 1.02, 0.86, 0.16], slender: [0.88, 0.89, 0.99, 1.03, 0.19] },
+    birch: { single: [0.86, 0.89, 0.98, 0.76, 0.06], twin: [0.89, 0.93, 0.98, 0.84, 0.09] },
+    fir: { forest: [0.95, 0.96, 1.01, 0.97, 0.15], full: [0.99, 1, 1.03, 0.89, 0.14] },
+    larch: { full: [0.96, 0.95, 1.02, 0.52, 0.18], open: [0.93, 0.92, 1.02, 0.78, 0.25] },
+    oak: { tall: [0.82, 0.82, 0.95, 0.84, 0.16], wide: [0.9, 0.91, 0.98, 0.76, 0.09] },
+    pine: { crooked: [0.86, 0.9, 0.94, 1.71, 0.18], flat: [0.86, 0.96, 1.02, 2, 0.19], umbrella: [0.87, 0.96, 1.01, 1.69, 0.19] },
+    spruce: { forest: [0.96, 0.96, 1, 0.78, 0.33], old: [0.98, 0.97, 1.02, 0.6, 0.28], open: [1, 1, 1.02, 0.63, 0.29] },
+    willow: { upright: [0.9, 0.89, 0.99, 0.91, 0.09], weeping: [0.89, 0.88, 1, 0.88, 0.1] },
   },
 };
 THICKET.like = {
   high: {
-    birch: { single: [0.92, 0.93, 1.16, 0.12, -0.09], twin: [0.91, 0.92, 1.22, 0.1, -0.09] },
-    hazel: { low: [0.9, 0.86, 1.33, 0.28, -0.08], tall: [0.88, 0.85, 1.22, 0.16, -0.06] },
-    young: { full: [1.05, 0.98, 1.13, 0.37, 0.26], slim: [1.13, 1.01, 1.22, 0.56, 0.24] },
+    birch: { single: [0.79, 0.83, 0.87, 0.02, -0.1], twin: [0.76, 0.82, 0.83, 0.04, -0.08] },
+    hazel: { low: [0.83, 0.84, 1.03, 0.19, -0.08], tall: [0.83, 0.83, 1.06, 0.16, -0.08] },
+    young: { full: [0.96, 0.92, 0.98, -0.21, 0.11], slim: [1.03, 0.94, 1.1, -0.13, 0.11] },
   },
   medium: {
-    birch: { single: [1.03, 1.01, 1.29, 0.76, -0.02], twin: [1.05, 1.02, 1.41, 0.85, -0.02] },
-    hazel: { low: [0.97, 0.89, 1.47, 0.93, 0.01], tall: [1, 0.92, 1.35, 0.59, -0.02] },
-    young: { full: [1.19, 1.11, 1.3, 0.64, 0.32], slim: [1.27, 1.15, 1.41, 1.16, 0.4] },
+    birch: { single: [0.84, 0.86, 0.92, 0.83, -0.02], twin: [0.87, 0.9, 0.95, 0.68, -0.01] },
+    hazel: { low: [0.83, 0.83, 1.11, 0.82, -0.01], tall: [0.88, 0.86, 1.11, 0.6, -0.02] },
+    young: { full: [1.03, 0.98, 1.08, 0.22, 0.18], slim: [1.13, 1.02, 1.22, 0.21, 0.18] },
   },
   low: {
-    birch: { single: [1.09, 1.04, 1.4, 0.74, -0.01], twin: [1.11, 1.05, 1.53, 0.89, 0.01] },
-    hazel: { low: [1.01, 0.9, 1.48, 1.02, 0.04], tall: [1.01, 0.9, 1.37, 0.6, -0.02] },
-    young: { full: [1.19, 1.1, 1.3, 1.09, 0.41], slim: [1.24, 1.12, 1.38, 1.59, 0.53] },
+    birch: { single: [0.86, 0.88, 0.94, 0.82, 0.03], twin: [0.89, 0.92, 0.95, 0.76, 0.07] },
+    hazel: { low: [0.84, 0.84, 1.04, 0.96, 0.08], tall: [0.92, 0.92, 1.07, 0.7, 0.02] },
+    young: { full: [1.01, 0.97, 1.05, 0.63, 0.28], slim: [1.06, 1, 1.13, 0.68, 0.29] },
   },
 };
 POLES.like = {
   high: {
-    pole: { birch: [0.99, 1.03, 1.74, 0.65, 0.03], dark: [0.85, 0.81, 1.13, 0.5, 0.18], larch: [0.78, 0.83, 1.51, 1.05, 0.06], leafy: [0.79, 0.84, 1.37, 1.07, 0.07], pine: [1, 1.03, 1.23, 1.07, 0.03] },
+    pole: { birch: [0.57, 0.64, 0.78, 0.67, 0.04], dark: [0.65, 0.69, 0.94, 0.26, 0.09], larch: [0.62, 0.67, 1.15, 0.76, 0.02], leafy: [0.64, 0.69, 1.01, 0.65, -0.03], pine: [0.59, 0.65, 0.79, 1.36, 0.07] },
   },
   medium: {
-    pole: { birch: [1.2, 1.18, 2.07, 0.97, 0.01], dark: [1.02, 0.9, 1.25, 0.48, 0.16], larch: [0.87, 0.85, 1.43, 0.88, 0.04], leafy: [0.87, 0.9, 1.39, 1.31, 0.08], pine: [1.17, 1.04, 1.2, 1.45, 0.1] },
+    pole: { birch: [0.69, 0.75, 0.93, 1.19, 0.07], dark: [0.83, 0.83, 1.01, 0.92, 0.14], larch: [0.72, 0.76, 1.08, 0.91, -0.01], leafy: [0.78, 0.8, 1.08, 1.55, 0.03], pine: [0.71, 0.78, 0.91, 1.78, 0.08] },
   },
   low: {
-    pole: { birch: [1.48, 1.46, 2.24, 0.53, -0.09], dark: [1.16, 1.02, 1.33, 0.18, 0.11], larch: [1.06, 1.02, 1.53, 0.46, -0.03], leafy: [1.02, 1.05, 1.49, 1.03, 0.02], pine: [1.3, 1.16, 1.29, 1.5, 0.09] },
+    pole: { birch: [0.8, 0.84, 0.95, 0.59, -0.01], dark: [0.93, 0.94, 1.02, 0.17, 0.07], larch: [0.87, 0.94, 1.1, 0.31, -0.12], leafy: [0.95, 0.96, 1.09, 0.86, -0.08], pine: [0.81, 0.89, 0.94, 0.56, 0.01] },
   },
 };
 // The shade of its neighbours comes on top (sunOn(), below): how much sun they leave a tree of the kind on the whole, 0 to 1, and how much it counts that a tree has more or less than that,
@@ -840,7 +873,6 @@ function thinLeaves(geo) {
   const inTurn = cards.map((p, i) => [i < TOP ? -1 : (i * 0.618034) % 1, p]).sort((a, b) => a[0] - b[0]), ends = [always.flat().length];
   for (const [, p] of inTurn) ends.push(ends.at(-1) + p.length);
   index.set([...always.flat(), ...inTurn.flatMap(c => c[1])]);
-  geo.index.needsUpdate = true;                    // the old order went to the graphics card when the pictures were taken
   return share => geo.setDrawRange(0, ends[Math.min(cards.length, Math.max(FEWEST, Math.round(cards.length * share)))]);
 }
 // The ball round a tree goes by what is above the ground: what its foot has below it would only have more trees and shadows drawn.
@@ -923,8 +955,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
 // Every far tree in a patch is one draw, whatever its shape: each copy carries the corner and size
 // of its own picture in the texture.
 {
-  const shapes = [...new Set([...farLists.values()].map(f => f.spec.built[f.shape]))], pictures = takePictures(shapes);
-  const where = new Map(shapes.map((geo, i) => [geo, pictures.where[i]]));
+  const kinds = [...farLists.values()], shapes = [...new Set(kinds.map(f => f.geo = f.spec.built[f.shape]))];
   // How much light the leaves of a shape let through: the mean over its leaf tiles. Bark is told from leaves by its colour, in the shader.
   const letsThrough = new Map(shapes.map(geo => {
     const uv = geo.attributes.uv, leaves = [...geo.index.array].map(i => TILE_THROUGH[Math.floor(uv.getX(i) * 4) + 4 * (2 - Math.floor(uv.getY(i) * 3))]).filter(v => v > 0);
@@ -948,7 +979,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     return [geo, { share: area.map(v => v / all), r, takes: area.map((v, n) => DENSE * v / (2 * r[n] * LAYER)) }];
   }));
   const tall = new Map(), place = new THREE.Object3D(), cast = new THREE.Color();       // the tall trees, by squares of CELL metres
-  for (const { spec, shape, lod, list } of farLists.values()) if (lod !== POLES) for (const t of list) {
+  for (const { spec, shape, lod, list } of kinds) if (lod !== POLES) for (const t of list) {
     const key = Math.floor(t.x / CELL) * 65536 + Math.floor(t.z / CELL), it = { t, spec, crown: discs.get(spec.built[shape]), y: NaN, wide: 1, high: 1 }, cell = tall.get(key);
     if (cell) cell.push(it); else tall.set(key, [it]);
   }
@@ -991,58 +1022,74 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
       p.lets.needsUpdate = true; waiting.delete(p);
     }
   };
-  const ownPicture = (cards, [usual]) => (mesh, list, { order, x0, x1, z0, z1 }) => {
-    const g = new THREE.BufferGeometry(), part = new Float32Array(list.length * 4);
-    for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, cards.attributes[name]);
-    g.setIndex(cards.index);
-    list.forEach((it, n) => part.set(where.get(it.spec.built[it.shape]), n * 4));
-    g.setAttribute('picture', new THREE.InstancedBufferAttribute(part, 4));
-    const lets = new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(it => [shapes.indexOf(it.spec.built[it.shape]), usual])), 2);
+  const ownPicture = (card, [usual]) => (mesh, list, { order, x0, x1, z0, z1 }) => {
+    const g = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, card.attributes[name]);      // `normal` is not read (ROUND), but without one three.js lights a card as the flat board it is
+    g.setIndex(card.index);
+    const lets = new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(it => [it.own, usual])), 2);
     g.setAttribute('lets', lets);
     waiting.add({ list, lets, x0, x1, z0, z1 }); mesh.onBeforeRender = shadeNear;
     g.setAttribute('turn', new THREE.InstancedBufferAttribute(new Float32Array(order ?? list.length), 1));
     g.setAttribute('box', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(() => [x0, z0, x1, z1])), 4));
-    g.boundingSphere = cards.boundingSphere; g.boundingBox = cards.boundingBox;
+    g.boundingSphere = card.boundingSphere;
     mesh.geometry = g;
   };
-  // From here on: the pictures have all the leaves. A fir is all cards, with no cones behind them, so it keeps more of them.
+  // A fir is all cards, with no cones behind them, so it keeps more of them.
   const firs = new Set(Object.values(SPECIES.fir.built ?? {}));
   const thinning = shapes.map(geo => { const thin = thinLeaves(geo); return firs.has(geo) ? share => thin((1 + share) / 2) : thin; });
-  follow(q => { for (const thin of thinning) thin(q.leaves); });
-  for (const cards of [crossedCards, narrowCards]) { cards.computeBoundingSphere(); cards.computeBoundingBox(); }
+  const pictures = takePictures(kinds);
+  // Taken now, and again when the level has other leaves, or cuts them another way: that goes by the height of the view too, so also when that has changed by a quarter.
+  let taken = '';
+  const retake = () => {
+    const { leaves, calm } = quality.settings, now = `${leaves} ${calm ? 'soft' : Math.round(3 * Math.log2(viewHigh()))}`;
+    if (now === taken) return;
+    taken = now;
+    for (const thin of thinning) thin(leaves);
+    pictures.take();
+  };
+  follow(retake); beforeDrawing.push(retake);
   for (const lod of [FOREST, THICKET, POLES]) {
-    const cards = new THREE.MeshLambertMaterial({ map: pictures.map, alphaTest: 0.1, side: THREE.DoubleSide });
-    // The lower levels leave out far trees (`thin` in quality.js; see instances()): each is at its full width up to a distance that
+    const cards = new THREE.MeshLambertMaterial({ map: pictures.map, alphaTest: 0.1 }), ofLod = kinds.filter(f => f.lod === lod);
+    // The lower levels leave out far trees (`thin` in quality.js; see instances()): each is all there up to a distance that
     // goes by its `turn`, and gone GROW metres on. The distance is to the box round its patch, as for the count of what is drawn.
     const uThin = { value: new THREE.Vector3() };
     follow(({ thin }) => { const [full, end, least] = thin[lod.thin?.[0]] ?? [Infinity]; if (full < Infinity) uThin.value.set(full, end, least); else uThin.value.set(1e6, 1e6, 0); });
-    // The five numbers of every shape at this level, two to a shape: its colours and what its leaves let through, how far it faces you.
-    const uLike = { value: shapes.flatMap(() => [new THREE.Vector4(1, 1, 1, 0), new THREE.Vector4()]) }, uShaded = { value: new THREE.Vector3(...lod.shaded) };
-    lod.alike = level => { for (const f of farLists.values()) if (f.lod === lod) { const geo = f.spec.built[f.shape], n = 2 * shapes.indexOf(geo), [red, green, blue, through, faces] = f.like[level]; uLike.value[n].set(red, green, blue, through * letsThrough.get(geo)); uLike.value[n + 1].x = faces; } };
+    // For every kind, by its number: where its pictures are in the texture (uPicture: the corner and the size of the first), and in two rows of uLike the five
+    // numbers it has at this level, with how far its pictures reach: its colours and what its leaves let through; how far it faces you, metres to a side, metres up, from how many sides.
+    const uPicture = { value: [...Array(MOST)].map((_, i) => new THREE.Vector4(...pictures.frames[i]?.at ?? [])) }, uShaded = { value: new THREE.Vector3(...lod.shaded) };
+    const uLike = { value: [...Array(MOST)].flatMap((_, i) => { const { half, top, sides } = pictures.frames[i] ?? {}; return [new THREE.Vector4(1, 1, 1, 0), new THREE.Vector4(0, half, top, sides)]; }) };
+    lod.alike = level => { for (const f of ofLod) { const n = 2 * kinds.indexOf(f), [red, green, blue, through, faces] = f.like[level]; uLike.value[n].set(red, green, blue, through * letsThrough.get(f.geo)); uLike.value[n + 1].x = faces; } };
     follow(({ alike }) => lod.alike(alike));
     cards.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, { uThin, uLike, uShaded });
-      shader.vertexShader = `attribute vec4 picture, box;\nattribute vec2 lets;\nattribute float turn;\nuniform vec3 uThin, uShaded;\nuniform vec4 uLike[${2 * shapes.length}];\n` + shader.vertexShader.replace('#include <beginnormal_vertex>', ROUND)
-        .replace('#include <color_vertex>', '#include <color_vertex>\n  vColor.rgb *= uLike[2 * int(lets.x)].rgb;')
-        .replace('#include <uv_vertex>', '#include <uv_vertex>\n  float second = step(1.5, uv.x);\n  vMapUv = picture.xy + vec2(second * 0.5, 0.0) + (uv - vec2(second * 2.0, 0.0)) * picture.zw;')
+      Object.assign(shader.uniforms, { uThin, uPicture, uLike, uShaded });
+      shader.vertexShader = `${FACING}\n${shader.vertexShader}`
+        .replace('#include <uv_vertex>', FACE)
+        .replace('#include <beginnormal_vertex>', ROUND)
+        .replace('#include <color_vertex>', '#include <color_vertex>\n  vColor.rgb *= like.rgb;')
         .replace('#include <begin_vertex>', /* glsl */`
           #include <begin_vertex>
           float upTo = turn < uThin.z ? 1.0e6 : uThin.x + (uThin.y - uThin.x) * (1.0 - turn) / (1.0 - uThin.z);
-          transformed.xz *= clamp((upTo - length(max(max(box.xy - cameraPosition.xz, cameraPosition.xz - box.zw), 0.0))) / ${GROW.toFixed(1)} + 1.0, 0.0, 1.0);`);
-      // The two cards fill each other's gaps, so each is a little thinner than its picture. Not at the trunk, where they
-      // meet: that is solid, or it would show as a dotted line.
-      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
-        #include <map_fragment>
-        float leafy = saturate(diffuseColor.g / max(diffuseColor.r, 0.001) * 5.0 - 5.0);      // for 'through' in dress(): leaves are green, bark is brown or grey
-        float aside = abs(fract(vMapUv.x * ${(2 * PICTURE.cols).toFixed(1)}) - 0.5) * ${(2 * PICTURE.half).toFixed(1)};       // metres
-        diffuseColor.a = mix(min(1.0, diffuseColor.a * 1.8 - 0.1), mix(diffuseColor.a, 1.0 - sqrt(max(0.0, 1.0 - diffuseColor.a)), 0.75), smoothstep(0.1, 0.4, aside));`);
+          float there = clamp((upTo - length(max(max(box.xy - cameraPosition.xz, cameraPosition.xz - box.zw), 0.0))) / ${GROW.toFixed(1)} + 1.0, 0.0, 1.0);
+          vFadeD *= floor(there * ${SAMPLES}.0 + 0.5) / ${SAMPLES}.0;              // in the same steps as the change from shape to picture, in dress()
+          float up = mix(${LOW.toFixed(1)}, frame.z, position.y);
+          vec2 at = across * aside + leaning(up, dressRoot.xz, gustAt(dressRoot.xz), instanceMatrix);
+          transformed = vFadeD > 0.0 ? vec3(at.x, up, at.y) : vec3(0.0);`);
+      // The pictures are black where nothing is, and so are what the smaller copies of them have mixed in from there: divided by how full
+      // a point is, the colour is that of the leaves alone.
+      shader.fragmentShader = 'varying vec2 vNext;\n' + shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
+        vec4 seen = texture2D(map, vMapUv);
+        if (vNext.y > 0.0) seen = mix(seen, texture2D(map, vec2(vNext.x, vMapUv.y)), vNext.y);
+        diffuseColor *= vec4(seen.rgb / max(seen.a, 0.01), seen.a);
+        float leafy = saturate(diffuseColor.g / max(diffuseColor.r, 0.001) * 5.0 - 5.0);      // for 'through' in dress(): leaves are green, bark is brown or grey`);
     };
-    lod.simple = dress(cards, { volume: 'card', canopy: 'low', leaves: true, fadeIn: lod.fade, patch: lod.size, reach: lod.reach, through: 1, key: 'far' });
-    const list = [...farLists.values()].filter(f => f.lod === lod).flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape })));
-    const shape = lod === POLES ? narrowCards : crossedCards;
+    lod.simple = dress(cards, { volume: 'card', canopy: 'low', fadeIn: lod.fade, patch: lod.size, reach: lod.reach, through: 1, key: 'far' });
+    const list = ofLod.flatMap(f => f.list.map(t => ({ t, spec: f.spec, shape: f.shape, own: kinds.indexOf(f) }))), card = new THREE.PlaneGeometry(1, 1, 1, 4).translate(0, 0.5, 0);       // in four parts, for it bends with the wind
+    // The shader makes it as big as the picture and turns it; for what is in view it counts as big as the biggest of its kind.
+    const [half, top] = ['half', 'top'].map(k => Math.max(0, ...ofLod.map(f => pictures.frames[kinds.indexOf(f)][k])));
+    card.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (top + LOW) / 2, 0), Math.hypot(half, (top - LOW) / 2));
     const stand = ({ t, spec }, d, tint) => spec.stand(t, d, tint);
-    instances(shape, lod.simple, list, stand,
-      { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, order: lod === POLES ? ORDER.farPoles : ORDER.farTrees, each: ownPicture(shape, lod.shaded) });   // always there: it hides itself where the detailed one shows
+    instances(card, lod.simple, list, stand,
+      { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, order: lod === POLES ? ORDER.farPoles : ORDER.farTrees, each: ownPicture(card, lod.shaded) });   // always there: it hides itself where the detailed one shows
   }
 }
 
