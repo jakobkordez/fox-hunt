@@ -12,11 +12,10 @@
   whose inner edge is just over 0.5 (courses 9 and 195). Paths and small paths have such bends too (Classic: 84 paths and
   44 small ones); they were left, for they are too narrow for it to show much, but nobody has looked. Ten Classic and
   nine Foxoring courses have a small path with a wall over 0.45 between the arms of a bend.
-- **Where two streams join, the backed-up water can stand above the lower bank.** Every stream ends in a stream, a
-  pool or off the map now (`joinUp()`, `npm run streams`), and no water rises on its way down. Measured 2.1 m out from the
-  stream's middle, the water at a join stands 0.25 m over the bank on course 28 Classic, 0.11 m on course 180 Classic
-  and 0.10 m on course 107 Sprint (the first looked right from the bank; the other two were not looked at). 69 of the
-  226 joining streams share only one point with the other, so the joint has little overlap there.
+- **Water at the brim away from the joins.** Near a join every bank is at least 7 cm over the water now ("room for the water at
+  a join" in `src/world.js`). Elsewhere, as the ground is drawn, one place in some 1,200 along the streams (2.1 m out from the middle)
+  lies lower than the water, mostly by centimetres, and the rims of the marsh pools lie about level with their water. The same measuring
+  could be asked of all streams, but that moves nearly every course a little. `npm test` has only two courses with a join.
 - **Loading: what is left after the shaders were unblocked.** The page no longer stands still for the shaders and the
   loading screen counts them; cold, the first picture comes 0.25 to 0.55 s sooner, warm there is no gain. What is left
   is mostly the game's own code: making the world and painting the textures (about 2.7 s of a cold Classic load). The

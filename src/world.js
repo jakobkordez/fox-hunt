@@ -1196,6 +1196,7 @@ const poolIndex = new PointIndex(10);
   // the other that is clear of trails, and on down the other's own line for up to JOINT points, as thin as it is
   // by then (src/gfx/terrain.js fades a stream out at its end). If only a trail lies between them it goes under it.
   const JOINT = 4, CLEAR = BENCH.margin + BENCH.bank;
+  const turnAt = (a, b, c) => ((b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z)) / (dist(a, b) * dist(b, c));      // the cosine: 1 is straight on
   const joinUp = pts => {
     const last = pts.length - 1, e = pts[last], ways = [], runsInto = s => { while (s && s !== pts) s = s.into; return s === pts; };
     for (const main of streams) if (!runsInto(main)) main.forEach((q, k) => {
@@ -1208,23 +1209,28 @@ const poolIndex = new PointIndex(10);
       }
     });
     ways.sort((a, b) => a.cost - b.cost);
-    for (const under of [false, true]) for (const { main, k, j, far, u, v } of ways) {
+    // Wanted: [so many points in common with the other, and no turn from one point to the next sharper than one with this cosine]. A strip of water that turns by
+    // more than some 40° in a step folds over itself at the inside of the bend. A trail to go under is worse than any of it.
+    for (const under of [false, true]) for (const [least, bend] of [[JOINT, 0.77], [3, 0.77], [2, 0.77], [JOINT, 0.6], [2, 0.6], [1, -1]]) for (const { main, k, j, far, u, v } of ways) {
       const a = pts[j], q = main[k], n = Math.max(1, Math.round(far / 1.5)), more = [], h = far * 0.35;
       for (let i = 1; i < n; i++) {
         const t = i / n, o = 1 - t, c0 = o * o * o, c1 = 3 * o * o * t, c2 = 3 * o * t * t, c3 = t * t * t;
         more.push({ x: a.x * c0 + (a.x + u[0] * h) * c1 + (q.x - v[0] * h) * c2 + q.x * c3, z: a.z * c0 + (a.z + u[1] * h) * c1 + (q.z - v[1] * h) * c2 + q.z * c3 });
       }
+      const shared = [];
+      for (let i = k; i < main.length && i < k + JOINT && trailEdge(main[i].x, main[i].z) >= CLEAR; i++) {
+        const o = main[i], p = shared.at(-1) ?? more.at(-1) ?? a, b = shared.at(-2) ?? more.at(-1) ?? a;
+        if (i > k && turnAt(b, p, o) < Math.max(bend, 0.6)) break;
+        shared.push(o);
+      }
+      if (shared.length < least || [a, ...more, q].some((p, i, line) => i < line.length - 1 && turnAt(line[i - 1] ?? pts[j - 1], p, line[i + 1]) < bend)) continue;
       if (more.some(p => !under && trailEdge(p.x, p.z) < CLEAR || fenceDist(p.x, p.z) < 1.5 || inBlock(p.x, p.z, 2) || corridorDist(p.x, p.z) < 4 || heightAt(p.x, p.z) > heightAt(a.x, a.z) + 0.3
         || dry.some(o => within(p.x, p.z, o, 3)) || trees.some(o => within(p.x, p.z, o, 1.9)) || pools.some(o => within(p.x, p.z, o, o.rx * POOL.shore + 2))
         || streams.some(s => s !== pts && s !== main && s.some(o => within(p.x, p.z, o, 3))))) continue;
       for (const p of pts.splice(j + 1)) { streamIndex.remove(p.x, p.z, p); laidIndex.remove(p.x, p.z, p); }
       carve(more);
       pts.joint = pts.length + more.length;        // from here on its points are the other's
-      for (let i = k; i < main.length && i < k + JOINT && trailEdge(main[i].x, main[i].z) >= CLEAR; i++) {
-        const o = main[i], p = more.at(-1) ?? a, b = more.at(-2) ?? pts[j - 1];
-        if (i > k && (p.x - b.x) * (o.x - p.x) + (p.z - b.z) * (o.z - p.z) < 0.6 * dist(p, b) * dist(o, p)) break;       // a strip of water does not go round a sharp corner
-        more.push({ x: o.x, z: o.z, on: o });
-      }
+      for (const o of shared) more.push({ x: o.x, z: o.z, on: o });
       for (const p of more) { pts.push(p); streamIndex.add(p.x, p.z, p); laidIndex.add(p.x, p.z, p); }
       pts.into = main;
       main.keep = Math.max(main.keep ?? 0, k + pts.length - pts.joint - 1);      // no pool may cut it off above that point
@@ -1343,25 +1349,18 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     if (best) best.large = large ? large.out : Infinity;
     return best;
   };
-  const drains = [];
-  const dig = pts => {
-    const n = pts.length, joint = pts.into ? pts.joint : n, mouth = pts[joint]?.on, left = [];      // `left`: how far it is from each point to the joint
+  const drains = [], dugs = [], most = new Map();   // `most`: how high the water may stand at a point, where a join has set that (see "Room for the water at a join")
+  // The heights of a stream's bed and water. Worked out again for a stream whose water has to lie lower.
+  const lies = new Map();                          // for each stream: `natural` (how low the land and the trails put its bed), `banks`, `ramps`
+  const setLevels = pts => {
+    const n = pts.length, { natural: lowest, banks, ramps } = lies.get(pts), joint = pts.into ? pts.joint : n, mouth = pts[joint]?.on, left = [];      // `left`: how far it is from each point to the joint
     for (let i = joint, far = 0; i >= 0 && pts.into; i--) { if (i < joint) far += dist(pts[i], pts[i + 1]); left[i] = far; }
     let bed = Infinity, y = Infinity;
-    const banks = [];                              // the lower of the two banks at each point, as the land lies
     pts.forEach((p, i) => {
-      const ramp = Math.min(1, i / 6, pts.pool || pts.into ? 1 : (n - 1 - i) / 6), over = trailOver(p.x, p.z);        // a stream starts without a channel, and ends without one unless it runs into a pool or another stream
-      // The bed is cut below the lower of its two banks, so that on a hillside the water still lies between them.
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l * (CHANNEL.flat + CHANNEL.bank), sz = (b.x - a.x) / l * (CHANNEL.flat + CHANNEL.bank);
-      banks.push(Math.min(baseAt(p.x + sx, p.z + sz), baseAt(p.x - sx, p.z - sz)));
-      let natural = Math.min(baseAt(p.x, p.z), banks[i]) - CHANNEL.depth * ramp;
-      p.under = p.ford = false; p.out = over ? over.out : Infinity; p.trail = null;
-      if (over && over.out < over.line.bank) {
-        p.trail = over;
-        if (over.line.kind === TRAIL) { natural = Math.min(natural, over.level - COVER[over.line.type.name]); p.under = over.out < over.line.bank / 2; }
-        else p.ford = over.out < 0.6;
-      }
+      const ramp = ramps[i];
+      let natural = lowest[i];
       if (left[i] < 5) natural = Math.min(natural, mouth.bed + 0.3 * left[i]);        // down to the other's bed over its last metres
+      if (most.has(p)) natural = Math.min(natural, most.get(p) - CHANNEL.water * ramp);
       // Always downhill, the bed and the water: where the bed is level and the water gets deeper, as it does below the source, the bed goes down and not the water up.
       y = Math.min(y, Math.min(bed, natural) + CHANNEL.water * ramp);
       bed = Math.min(bed, natural, y - CHANNEL.water * ramp);
@@ -1379,6 +1378,25 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       }
       pool.depth = Math.max(POOL.depth, pool.level - 0.03 - pts[n - 1].bed);      // as deep in its middle as the bed that runs into it
     }
+  };
+  const dig = pts => {
+    const n = pts.length, lowest = [], banks = [], ramps = [];      // `banks`: the lower of the two banks at each point, as the land lies
+    pts.forEach((p, i) => {
+      const ramp = Math.min(1, i / 6, pts.pool || pts.into ? 1 : (n - 1 - i) / 6), over = trailOver(p.x, p.z);        // a stream starts without a channel, and ends without one unless it runs into a pool or another stream
+      // The bed is cut below the lower of its two banks, so that on a hillside the water still lies between them.
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l * (CHANNEL.flat + CHANNEL.bank), sz = (b.x - a.x) / l * (CHANNEL.flat + CHANNEL.bank);
+      banks.push(Math.min(baseAt(p.x + sx, p.z + sz), baseAt(p.x - sx, p.z - sz)));
+      let natural = Math.min(baseAt(p.x, p.z), banks[i]) - CHANNEL.depth * ramp;
+      p.under = p.ford = false; p.out = over ? over.out : Infinity; p.trail = null;
+      if (over && over.out < over.line.bank) {
+        p.trail = over;
+        if (over.line.kind === TRAIL) { natural = Math.min(natural, over.level - COVER[over.line.type.name]); p.under = over.out < over.line.bank / 2; }
+        else p.ford = over.out < 0.6;
+      }
+      lowest.push(natural); ramps.push(ramp);
+    });
+    lies.set(pts, { natural: lowest, banks, ramps });
+    setLevels(pts);
     // A stream that winds under a trail and straight back is under it all the way.
     for (const flag of ['under', 'ford']) pts.forEach((p, i) => {
       if (!p[flag] && pts.slice(Math.max(0, i - 3), i).some(q => q[flag]) && pts.slice(i + 1, i + 4).some(q => q[flag] === true)) p[flag] = 'between';
@@ -1394,10 +1412,10 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
       const flow = Math.hypot(to.x - from.x, to.z - from.z) || 1, line = middle.trail.line, at = Math.min(line.pts.length - 2, Math.floor(middle.trail.at));
       const t0 = line.pts[at], t1 = line.pts[at + 1], tl = Math.hypot(t1.x - t0.x, t1.z - t0.z) || 1;
       const record = { x: middle.x, y: middle.bed, z: middle.z, dir: [(to.x - from.x) / flow, (to.z - from.z) / flow], along: [(t1.x - t0.x) / tl, (t1.z - t0.z) / tl], level: middle.trail.level, half: line.type.half };
-      if (flag === 'ford') crossings.push({ kind: 'ford', ...record });
+      if (flag === 'ford') { const c = { kind: 'ford', ...record }; crossings.push(c); dugs.push([c, middle]); }
       else if (i > 0 && last < n - 1) {
         const c = { kind: line.type.name === 'road' ? 'pipe' : 'slab', ...record, a: null, b: null };      // its mouths are set below, once the ground is what it will be
-        crossings.push(c); drains.push([c, pts, i, last]);
+        crossings.push(c); drains.push([c, pts, i, last]); dugs.push([c, middle]);
       }
       i = last;
     }
@@ -1463,6 +1481,49 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     const c = corner(i + 1, j + 1);
     return c + (b - c) * (1 - u) + (d - c) * (1 - w);
   };
+
+  // ── room for the water at a join ──
+  // Where two streams meet, the water of the lower one stands in the end of the other, and a pool below them in both: higher than their own banks
+  // would have it. And the ground between the points of its net is lower beside a channel than groundAt() says. So the banks are measured here as
+  // they are drawn, along both streams near each join, and where one is not BRIM above the water, all the water that stands there is let down:
+  // the bed of the stream it is held up by is cut deeper from that point on, or its pool lies lower. A channel gets no wider by it, so
+  // nothing that stands beside one is touched; only a join changes anything.
+  const BRIM = 0.08, NEAR = 18, BESIDE = [CHANNEL.flat + CHANNEL.bank, 2.5, 3];       // metres: how high a bank stands over the water at least, how far from a join, and how far out from the stream's middle
+  const letDown = (pts, i, to) => {                // the water of a stream at its point i is to be no higher than `to`, so none that it runs into may be either
+    if (pts.into && i >= pts.joint) return letDown(pts.into, pts.into.indexOf(pts[i].on), to);
+    most.set(pts[i], Math.min(to, most.get(pts[i]) ?? Infinity));
+    if (pts.into && pts[pts.joint].y > to) letDown(pts.into, pts.into.indexOf(pts[pts.joint].on), to);
+    if (pts.pool) pts.pool.level = Math.min(pts.pool.level, to);
+  };
+  const joining = streams.filter(pts => pts.into), beside = [];                      // beside: every place that is measured, { pts, i, x, z }
+  for (const pts of joining) {
+    const at = pts[pts.joint], main = pts.into, k = main.indexOf(at.on), close = streams.flatMap(s => s.slice(1).map((b, i) => [s[i], b])).filter(([a]) => within(a.x, a.z, at, NEAR + 8));
+    const channel = (x, z) => {                    // how far it is to the middle of the nearest stream
+      let least = Infinity;
+      for (const [a, b] of close) { const dx = b.x - a.x, dz = b.z - a.z, f = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))); least = Math.min(least, Math.hypot(x - a.x - dx * f, z - a.z - dz * f)); }
+      return least;
+    };
+    for (const [line, from, way] of [[pts, pts.joint, -1], [main, k, -1], [main, k + 1, 1]]) for (let i = from, far = 0; i > 5 && line[i] && far < NEAR; i += way) {      // not where it rises
+      const p = line[i], a = line[i - 1], b = line[Math.min(line.length - 1, i + 1)], l = dist(a, b) || 1;
+      far += dist(p, line[i + way] ?? p);
+      if (!p.under) for (const out of BESIDE) for (const side of [-out, out]) {
+        const x = p.x - (b.z - a.z) / l * side, z = p.z + (b.x - a.x) / l * side;
+        if (channel(x, z) > out - 0.02 && poolReach(x, z) >= OUT) beside.push({ pts: line, i, x, z });      // not in the channel of the other, or in the hollow of a pool
+      }
+    }
+  }
+  for (let round = 0; round < 12; round++) {       // the ground beside a deeper bed is a little lower again
+    let low = false;
+    for (const { pts, i, x, z } of beside) {
+      const spare = asDrawn(x, z) - pts[i].y - BRIM;
+      if (spare < -0.005) { letDown(pts, i, pts[i].y + spare); low = true; }
+    }
+    if (!low) break;
+    const done = new Set(), inTurn = pts => { if (done.has(pts)) return; done.add(pts); if (pts.into) inTurn(pts.into); setLevels(pts); lines.find(l => l.pts === pts).h = pts.map(p => p.bed); };
+    for (const pts of joining) inTurn(pts);
+  }
+  for (const [c, p] of dugs) c.y = p.bed;
+
   for (const [c, pts, first, last] of drains) for (const [name, from, way] of [['a', first, -1], ['b', last, 1]]) {
     const line = [];                               // the stream from the last point under the trail outwards, every 0.1 m
     for (let i = from; line.length < 50 && pts[i + way] && (i === from || !pts[i].under); i += way) {
@@ -1484,10 +1545,16 @@ export const crossings = [];     // { kind: 'pipe' | 'slab' | 'ford', x, y, z, a
     c[name] = least > 0.1 ? null : { x: m.x, y: m.y, z: m.z, out: [(ahead.x - back.x) / l, (ahead.z - back.z) / l] };       // `out`: the way it faces. Null: there is no open water at that end, because the stream rises right at the trail
   }
 }
-// Ferns were planted before the pools were made: none stands in the water. (Trees may, a few to a marsh.)
+// Is (x, z) in the water where two streams join, or on the land between them just above that? This comes to a point: a ridge thinner than the
+// net the ground is drawn by, so what would stand on it seems to stand over the water. (streamDist() alone does not tell: the edge of the one is there the middle of the other.)
+const joins = streams.filter(pts => pts.into).map(pts => { const k = pts.into.indexOf(pts[pts.joint].on), near = (line, i) => line.slice(Math.max(0, i - 12), i + 12); return { at: pts[pts.joint], lines: [near(pts, pts.joint), near(pts.into, k)] }; });
+export function midstream(x, z) {
+  return joins.some(({ at, lines }) => within(x, z, at, 20) && (lines.some(line => line.some(p => within(x, z, p, 1.4))) || lines.every(line => line.some(p => within(x, z, p, 2.4)))));
+}
+// Ferns were planted before the pools were made: none stands in the water, nor where a stream was led to another since. (Trees may, a few to a marsh.)
 {
   let kept = 0;
-  for (const f of ferns) if (!poolAt(f.x, f.z)) ferns[kept++] = f;
+  for (const f of ferns) if (!poolAt(f.x, f.z) && !(midstream(f.x, f.z) && streamDist(f.x, f.z) < 1)) ferns[kept++] = f;
   ferns.length = kept;
 }
 lap('world: trail benches');

@@ -142,9 +142,13 @@ See README.md for the file map.
 - A stream's line is put right only after everything that keeps away from streams has its place ("The streams' lines and ends"
   in `src/world.js`): steps are smoothed and ends cut back from trails. `streamDist` is then the new line and `laidDist` the
   first one, which later planting must ask, or trees move. One without room for a pool in its marsh is led on to one (`leadOn()`).
-- A stream that comes to another is led into it by `joinUp()` (beside `leadOn()`): in a bend to a point clear of trails, then up to four points along the other's own line, where the drawn water fades out. From `stream.joint` on its points are copies of
+- A stream that comes to another is led into it by `joinUp()` (beside `leadOn()`): in a bend to a point clear of trails, then up to four points along the other's own line, where the drawn water fades out.
+  It takes the way that shares most of them without turning more than some 40° from one point to the next; fewer are left where the two meet in the other's pool, often head-on (the pool's own water lies under both ends there), or where the other bends sharply. From `stream.joint` on its points are copies of
   those of `stream.into` (`on`), with the same `bed` and `y`; `stream.keep` is the point of the other no pool may cut off. A stream is dug (`dig()`) after the one it joins, and neither its bed nor its water rises on the way. `npm test` holds every end and every level against this
   ("streams end in water", "water runs down"); `npm run streams [-- <courses a format, 300>]` counts the ends over many courses and names the odd ones (some 2 minutes).
+- Near a join (and nowhere else) the banks are measured as drawn, and where one is less than 8 cm (`BRIM`) above the water, the water is let down: the bed that holds it up is cut deeper from there on, or its pool lies lower ("room for the water at a join" in `src/world.js`;
+  `setLevels()` works a stream's heights out again). A channel gets deeper by it and never wider. `npm test` asks for 5 cm ("no water over its bank at a join", `banksAtJoins()` in `test/streams.js`); only two of its courses have a join. Between two channels just above a join `groundAt` has a ridge too thin to be drawn:
+  `midstream()` keeps plants off it.
 - Boulders that overlap are moved apart after everything is planted ("Boulders apart" in `src/world.js`); `obstacles` holds the same boulders in the same order.
 - Low branches keep out of boulders by `branchRoom(tree, r)` (`src/world.js`): how far beyond a boulder's `r` a trunk has to stand. A tree of the stands that is nearer is not planted; for a first tree
   the boulder is moved instead (end of "Boulders apart"), up to 5 m, or stays where there is no place. Its numbers were measured from the shapes in `src/gfx/plants.js`, and its kinds of ground follow `speciesOf`: change them with those.
@@ -153,7 +157,8 @@ See README.md for the file map.
   against the ground as drawn (`drawnAt`, whose cells are 1.25 m wide), or the ground would cut it off in a
   zigzag. Where you get your feet wet (`waterAt`) does not follow from it. The pebbles seen through the water
   are painted by the water's own shader, and so is the bed of a pool. Water has no `dress()`: it reads the canopy map itself. The fourth number of its `water` attribute
-  (`stillness()`) calms a stream over its last metres before a pool, so that the two meet without a line.
+  (`stillness()`) calms a stream over its last metres before a pool, its own or that of the stream it joins, so that the two meet without a line. At the inside of a sharp bend the strip is cut short where it would fold over itself:
+  a face turned over shows as a white splinter.
 - Plants of the banks (`src/gfx/banks.js`) grow in clumps, thick inside bends and on flat banks, none on steep ones. They are laid a 60 m square a frame as you come near, like the forest floor.
 - Water mirrors without a second drawing of the scene: `mirrored()` (`src/gfx/terrain.js`) follows the mirrored line of sight over a picture of
   how high the land and its crowns stand (`skyline`, made at load from `trees` and, near water, the thicket's brush: a new height or crown width in

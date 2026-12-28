@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise, lap } from '../config.js';
-import { groundAt, vegClass, marshAt, trailEdge, inBlock, corridorDist, foxes, streams, pools, POOL } from '../world.js';
+import { groundAt, vegClass, marshAt, trailEdge, inBlock, corridorDist, foxes, streams, midstream, pools, POOL } from '../world.js';
 import { warmUp } from './stage.js';
 import { bankPlants } from './textures.js';
 import { sowed } from './crossings.js';
@@ -25,7 +25,7 @@ const KINDS = [[0.62, 0.85, 0.16, 0.16], [0.95, 0.72, 0.42, 0.2], [0.42, 0.36, 0
 const SIZE = 60, FADE = [58, 14], REACH = FADE[0] + FADE[1] / 2;
 const beside = new Map();                          // for each square, the stream points and the pools in it
 const square = p => { const key = Math.floor(p.x / SIZE) + 1000 * Math.floor(p.z / SIZE); if (!beside.has(key)) beside.set(key, { x: (Math.floor(p.x / SIZE) + 0.5) * SIZE, z: (Math.floor(p.z / SIZE) + 0.5) * SIZE, key, runs: [], pools: [], sowed: [] }); return beside.get(key); };
-for (const pts of streams) for (let i = 2; i < pts.length - 1; i++) if (!pts[i].under && !pts[i].ford) square(pts[i]).runs.push([pts[i - 1], pts[i], pts[i + 1]]);
+for (const pts of streams) for (let i = 2; i < Math.min(pts.length - 1, pts.joint ?? Infinity); i++) if (!pts[i].under && !pts[i].ford) square(pts[i]).runs.push([pts[i - 1], pts[i], pts[i + 1]]);      // the end that two streams have in common is planted once
 for (const p of pools) square(p).pools.push(p);
 for (const p of sowed) square(p).sowed.push(p);       // on the earth over a drain, which groundAt() does not know
 
@@ -39,7 +39,7 @@ function growing({ key, runs, pools, sowed }) {
   // `y` is the level of the water there. Rushes and sedge may stand in its edge, the others only beside it.
   const plant = (kind, x, z, y, size = r()) => {
     const turn = r() * 6.283, hue = r();
-    if (!free(x, z)) return;
+    if (!free(x, z) || midstream(x, z)) return;
     const ground = groundAt(x, z);
     if (y - ground <= (kind < 2 ? 0.07 : -0.02)) plants.push({ kind, x, y: ground - 0.03, z, size, turn, hue });
   };

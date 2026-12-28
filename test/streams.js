@@ -31,12 +31,41 @@ export function streamEnds(world, HALF) {
   });
 }
 
+// How high the lowest bank stands over the water near each join (less than 0: the water stands over it), by `ground(x, z)`, the height of the ground
+// as drawn: along both streams, up to 15 m from the join, at the edge of the channel and a little outside it. Not where a stream runs under a
+// trail or has just risen, and not in another stretch of channel or in the hollow of a pool.
+export function banksAtJoins({ streams, pools, CHANNEL, POOL }, ground) {
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const inPool = (x, z) => pools.some(p => { const dx = x - p.x, dz = z - p.z; return Math.hypot((dx * p.cos + dz * p.sin) / p.rx, (dz * p.cos - dx * p.sin) / p.rz) < POOL.shore; });
+  const toStream = (x, z) => {
+    let least = Infinity;
+    for (const s of streams) for (let i = 1; i < s.length; i++) {
+      const a = s[i - 1], dx = s[i].x - a.x, dz = s[i].z - a.z, f = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      least = Math.min(least, Math.hypot(x - a.x - dx * f, z - a.z - dz * f));
+    }
+    return least;
+  };
+  return streams.filter(s => s.into).map(pts => {
+    const main = pts.into, k = main.indexOf(pts[pts.joint].on);
+    let low = { over: Infinity, at: '' };
+    for (const [line, from, way] of [[pts, pts.joint, -1], [main, k, -1], [main, k + 1, 1]]) for (let i = from, far = 0; i > 5 && line[i] && far <= 15; i += way) {
+      const p = line[i], a = line[i - 1], b = line[i + 1] ?? p, l = dist(a, b) || 1;
+      far += dist(p, line[i + way] ?? p);
+      if (!p.under) for (const out of [CHANNEL.flat + CHANNEL.bank, 2.5, 3]) for (const side of [-out, out]) {
+        const x = p.x - (b.z - a.z) / l * side, z = p.z + (b.x - a.x) / l * side, over = ground(x, z) - p.y;
+        if (!(over >= low.over) && toStream(x, z) > out - 0.02 && !inPool(x, z)) low = { over, at: place({ x, z }) };
+      }
+    }
+    return { ...low, shared: pts.length - pts.joint, join: place(pts[pts.joint]) };
+  });
+}
+
 if (!isMainThread && workerData?.streams) {
   const { seed, course } = workerData;
   globalThis.location = { search: `?seed=${seed}&course=${course}&mode=arcade&mute=1` };
   globalThis.localStorage = { getItem: () => null, setItem() {} };
   const { HALF } = await import('../src/config.js'), world = await import('../src/world.js');
-  parentPort.postMessage({ ends: streamEnds(world, HALF), crossings: world.crossings.length, pools: world.pools.length });
+  parentPort.postMessage({ ends: streamEnds(world, HALF), shared: world.streams.filter(s => s.into).map(s => s.length - s.joint), crossings: world.crossings.length, pools: world.pools.length });
 } else if (isMainThread) {
   const many = +(process.argv[2] ?? 300);
   const make = data => new Promise((done, fail) => { const w = new Worker(new URL(import.meta.url), { workerData: { ...data, streams: true } }); w.on('message', done); w.on('error', fail); });
@@ -47,7 +76,7 @@ if (!isMainThread && workerData?.streams) {
     const sum = (list, f) => list.reduce((n, x) => n + f(x), 0), most = (list, f) => Math.max(0, ...list.map(f)).toFixed(3);
     console.log(`${course}, ${many} courses: ${all.length} streams, ${(sum(all, e => e.length) / 1000).toFixed(1)} km, ${sum(found.filter(Boolean), f => f.crossings)} crossings, ${sum(found.filter(Boolean), f => f.pools)} pools`);
     console.log(`  ends: ${of('pool').length} in a pool, ${of('map').length} off the map, ${joins.length} in another stream, ${of('nowhere').length} nowhere`);
-    console.log(`  joins: ${joins.filter(e => e.off > 0.3).length} more than 0.3 m off the other's line (at most ${most(joins, e => e.off)}), ${joins.filter(e => Math.abs(e.step) > 0.01).length} with levels over 1 cm apart (at most ${most(joins, e => Math.abs(e.step))})`);
+    console.log(`  joins: ${joins.filter(e => e.off > 0.3).length} more than 0.3 m off the other's line (at most ${most(joins, e => e.off)}), ${joins.filter(e => Math.abs(e.step) > 0.01).length} with levels over 1 cm apart (at most ${most(joins, e => Math.abs(e.step))}), ${sum(found.filter(Boolean), f => f.shared.filter(n => n < 3).length)} with fewer than three points in common`);
     console.log(`  water rises on ${new Set(rise.map(e => e.seed)).size} courses, in ${sum(rise, e => e.rises.length)} places (at most ${most(rise.flatMap(e => e.rises), r => r.by)} m)`);
     for (const e of of('nowhere')) console.log(`  nowhere: course ${e.seed}, stream ${e.s} (${e.points} points) at ${e.at}: ${e.off.toFixed(1)} m from stream ${e.into}, trail's edge ${e.edge.toFixed(1)} m off${e.marsh ? ', in a marsh' : ''}`);
     for (const e of rise) for (const r of e.rises) console.log(`  rises: course ${e.seed}, stream ${e.s} at ${r.at}, points ${r.from} to ${r.to} of ${r.n}, by ${r.by.toFixed(3)} m${r.pool ? ', pool' : ''}${r.under ? ', under a trail' : ''}${r.ford ? ', ford' : ''}`);

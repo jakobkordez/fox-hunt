@@ -537,6 +537,7 @@ function stillness(pool, at) {
 {
   const pos = [], colr = [], uv = [], body = [], idx = [], c = new THREE.Color(), W = CHANNEL.flat + CHANNEL.bank, ACROSS = [1, 0.7, 0.4, 0, -0.4, -0.7, -1], N = ACROSS.length;
   for (const pts of streams) {
+    const pool = pts.pool ?? pts.into?.pool;       // the one it comes to: its own, or that of the stream it joins, for some meet only there
     const n = pts.length, across = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / l, (b.x - a.x) / l]; });
     // how far out the water reaches at the point `at` (a half is half-way to the next), on one side
     const reach = (at, side) => {
@@ -555,7 +556,12 @@ function stillness(pool, at) {
       return pts.map((_, i) => { const k = 2 * i, of = d => least[Math.max(0, Math.min(2 * n - 2, k + d))]; return (of(-2) + 2 * of(-1) + 2 * of(0) + 2 * of(1) + of(2)) / 8; });
     });
     for (const edge of edges) for (let i = 0; i < 10; i++) edge[i] *= 0.4 + 0.06 * i;       // it rises as a trickle
-    edges.forEach((edge, side) => edge.forEach((_, i) => { if (!pts[i].under) edge[i] *= pts[i].ford || pts.pool && stillness(pts.pool, pts[i]) > 0 ? 0.95 : 0.7 + 0.3 * Math.min(1, Math.max(0, 1.7 * noise(pts[i].x / 4.2 + side * 40, pts[i].z / 4.2) - 0.25)); }));      // and no bank is quite straight: here and there it is a good deal narrower, but not at a ford or a pool
+    edges.forEach((edge, side) => edge.forEach((_, i) => { if (!pts[i].under) edge[i] *= pts[i].ford || pool && stillness(pool, pts[i]) > 0 ? 0.95 : 0.7 + 0.3 * Math.min(1, Math.max(0, 1.7 * noise(pts[i].x / 4.2 + side * 40, pts[i].z / 4.2) - 0.25)); }));      // and no bank is quite straight: here and there it is a good deal narrower, but not at a ford or a pool
+    // At the inside of a sharp bend the strip ends where it would fold over itself: a face turned over shows as a white splinter. (What is beyond lies under its neighbours, or under the stream it joins.)
+    edges.forEach((edge, side) => { for (let i = 1; i < n; i++) {
+      const dx = pts[i].x - pts[i - 1].x, dz = pts[i].z - pts[i - 1].z, closing = ((across[i - 1][0] - across[i][0]) * dx + (across[i - 1][1] - across[i][1]) * dz) * (side ? -1 : 1);      // how much nearer the two rows are to each other a metre out on this side
+      if (closing > 0) { const most = 0.9 * (dx * dx + dz * dz) / closing; edge[i - 1] = Math.min(edge[i - 1], most); edge[i] = Math.min(edge[i], most); }
+    } });
     let run = 0, before = -1;
     pts.forEach((p, i) => {
       if (i) run += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
@@ -563,7 +569,7 @@ function stillness(pool, at) {
       if (p.under && (pts[i - 1]?.under ?? true) && (pts[i + 1]?.under ?? true)) { before = -1; return; }
       const [nx, nz] = across[i];
       const ends = Math.min(1, i / 2.5, pts.pool ? 1 : (n - 1 - i) / 4);      // a stream fades out where it ends
-      const still = pts.pool ? stillness(pts.pool, p) : 0;             // and into the sheet of its pool if it has one
+      const still = pool ? stillness(pool, p) : 0;             // and into the sheet of its pool if it has one
       const drop = (a, b) => (pts[Math.max(0, i + a)].y - pts[Math.min(n - 1, i + b)].y) / (b - a) / 1.5, fall = drop(-2, 2), here = drop(-1, 1);
       const below = p.under ? 0 : [1, 2, 3, 4].find(k => pts[i - k]?.under) ?? 0;              // how many points below a drain
       // White where the bed steepens, most of all just below a step, where the quick water runs into the slower; hardly any on a ford.
