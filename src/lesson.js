@@ -4,14 +4,17 @@
 // on they take turns, as in a Classic run. The course is a small one of the lesson's own (FORMATS.lesson in config.js). It only looks at what the player does, and changes nothing in the world.
 
 import { CFG, LESSON, FOX_COLORS, COURSE_COLOR } from './config.js';
-import { foxes, start, beacon, finish, poolAt, vegClass } from './world.js';
+import { foxes, beacon, lines, poolAt, vegClass, groundAt } from './world.js';
+import { past } from './corridors.js';
 import { S, player, bearings } from './state.js';
 import { activeFox, clock } from './receiver.js';
 import { $, text } from './hud.js';
 import { mapIsLarge } from './map.js';
 import { tr } from './i18n.js';
 
-// ── which fox: the nearest of those 160 to 240 m from the start (a run of about a minute) with no pool and no thicket on the
+// ── where it begins: at the end of the start corridor, which has to be run first ──
+const start = lines.away;
+// ── which fox: the nearest of those 150 to 240 m from there (a run of about a minute) with no pool and no thicket on the
 // straight line to it. If a course has none, the nearest of all will do ──
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function clearLine(a, b) {
@@ -24,7 +27,7 @@ function clearLine(a, b) {
 }
 function pickFox() {
   const near = [...foxes].sort((a, b) => dist(a, start) - dist(b, start));
-  return near.find(f => dist(f, start) >= 160 && dist(f, start) <= 240 && clearLine(start, f)) ?? near[0];
+  return near.find(f => dist(f, start) >= 150 && dist(f, start) <= 240 && clearLine(start, f)) ?? near[0];
 }
 const rad = degrees => degrees * Math.PI / 180;
 const NULL = rad(8), LINE = rad(10), TURNED_OFF = rad(25), CROSSING = rad(22);     // how exact the null has to be; a bearing; when you have left the null; how two bearings have to cross
@@ -45,10 +48,15 @@ let sought = foxes.indexOf(fox);                                                
 if (LESSON) S.onlyFox = sought;
 
 // Which way to run for the second line: 90 m to either side of the first, or only to the one where neither the way there
-// nor the way on from there to the fox leads through a thicket or a pool. Whoever has drawn the first line faces the fox.
+// nor the way on from there to the fox leads through a thicket or a pool, or over a steep slope. Whoever has drawn the first line faces the fox.
+function gentle(a, b) {
+  const n = Math.ceil(dist(a, b)), high = i => groundAt(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n);
+  for (let i = 0; i < n; i++) if (Math.abs(high(i + 1) - high(i)) > 0.3) return false;
+  return true;
+}
 function wayAside() {
   const d = dist(start, fox), x = (fox.x - start.x) / d * 90, z = (fox.z - start.z) / d * 90;
-  const free = [[z, -x], [-z, x]].map(([dx, dz]) => ({ x: start.x + dx, z: start.z + dz })).map(p => clearLine(start, p) && clearLine(p, fox));
+  const free = [[z, -x], [-z, x]].map(([dx, dz]) => ({ x: start.x + dx, z: start.z + dz })).map(p => [[start, p], [p, fox]].every(([a, b]) => clearLine(a, b) && gentle(a, b)));
   return free[0] === free[1] ? tr('sideways, with A or D,') : free[0] ? tr('sideways to the left, with A,') : tr('sideways to the right, with D,');
 }
 const ASIDE = LESSON ? wayAside() : '';
@@ -129,6 +137,10 @@ const HOLD = tr('Hold the left mouse button (or F), then the right (or G). Which
 const DRAW = tr('Louder with the left button: the fox is ahead. Press Space to draw a line on the map from you towards it. This line is called a bearing.');
 const YOU = () => mapIsLarge() ? tr('On the map, the arrow is you.') : tr('Press Tab for the big map: the arrow is you.');
 const steps = [
+  { say: () => tr('This is the start. Every run begins between two red and white tapes: run along them, with W, to the two posts at the end and some ten steps on. Turn with the mouse or the ← → keys.'),
+    hint: () => tr('Hold W to run. If the mouse does not turn you, click in the picture.'), wait: 15,
+    done: () => past(start, player) > 8 && dist(start, player) < 30 },          // so far on that the way aside, some steps from now, leads clear of the tapes
+
   { say: () => tr('You hear a fox: a hidden radio transmitter, sending Morse code. Turn all the way round, with the mouse or the ← → keys. The tone gets louder and quieter.'),
     hint: () => tr('If the mouse does not turn you, click in the picture. If you hear nothing, press + for more volume.'), wait: 20, read: 5,
     done() { now.turned += Math.abs(wrap(player.yaw - now.yaw)); now.yaw = player.yaw; return now.turned > Math.PI; } },      // half a circle has both a loud side and a null in it
@@ -211,18 +223,19 @@ const steps = [
     hint: () => tr('Louder with the left button: the beacon is ahead. Louder with the right: turn round to the other null.'), wait: 45,
     done: () => good().some(b => !now.before.has(b)) && !wrongLine() },
 
-  { say: () => now.there ? tr('This is the beacon. Now follow the red and white tapes to the finish.')
+  { say: () => S.beacon !== null ? tr('The beacon is registered: it always comes last, after the foxes. Now run between the red and white tapes to the finish line.')
       : leaving() ? tr('The beacon is getting further away. Stop, find the null and check with the sense buttons: the beacon may be behind you.')
-      : tr('Run along that line to the beacon. It is the circle marked B on the map, and has an orange and white flag too.'),
-    hint: () => now.there ? `${YOU()} ${tr('The finish is the double circle.')}`
+      : tr('Run along that line to the beacon, right up to its orange and white flag: that registers it. On the map it is the circle marked B.'),
+    hint: () => S.beacon !== null ? `${YOU()} ${tr('The finish is the double circle.')}`
       : `${YOU()} ${tr('Run to the circle marked B.')}`, wait: 45,
-    done() { if (!now.there && dist(beacon, player) < 12) { now.there = true; now.time = 0; } return false; } },      // the finish ends the lesson, see below
+    done() { if (now.there !== (S.beacon !== null)) { now.there = !now.there; now.time = 0; } return false; } },      // crossing the finish line ends the lesson (main.js)
 ];
-const TURNS = 6, BEACON = 7;                         // the first step after the fox, and the one that asks for the beacon
+const TURNS = 7, BEACON = 8;                         // the first step after the fox, and the one that asks for the beacon
 
 const READ = 2.5;                                    // seconds a step stays up at the least, so that it can be read: `read` says more for one that can be passed by chance
 let step = 0, now;
 export const stepNumber = () => step + 1;            // as the plate shows it
+export const wantsBeacon = () => step > BEACON;      // before that, passing its flag registers nothing
 function go(to) {
   if (now) $('lesson').animate({ boxShadow: ['0 0 0 .25em #eef3e6', '0 0 0 .25em transparent'] }, 1200);
   step = to;
@@ -231,23 +244,23 @@ function go(to) {
 }
 go(0);
 
-// Once per step of the game. Says whether the lesson is over: at the finish, once the beacon has been heard.
+// Once per step of the game.
 export function teach(dt) {
   if (fox.found && step < TURNS) { takeTurns(); go(TURNS); }
+  if (S.beacon !== null && step > BEACON && step < steps.length - 1) go(steps.length - 1);      // run up to without a bearing
   // On the wrong frequency nothing counts but coming back.
   const wrong = step < BEACON ? S.channel === 'beacon' && (step < TURNS ? tr('This is the finish beacon, which comes later. Press B to go back to the fox.') : tr('This is the finish beacon, which comes later. Press B to go back to the foxes.'))
     : step > BEACON && S.channel === 'foxes' && tr('These are the foxes again. Press B to go back to the finish beacon.');
   // Nor does it with a tone that can hardly be heard. Before the fox is near, one that is too loud is only spoken of.
   // While the foxes take turns the step sees to that itself: waiting goes on all the same.
-  const faint = !wrong && step !== TURNS && step !== BEACON && !now.there && tooFaint() && TOO_FAINT;
+  const faint = !wrong && step !== TURNS && step !== BEACON && S.beacon === null && tooFaint() && TOO_FAINT;
   if (!wrong && !faint) {
     now.time += dt;
     now.ok ||= steps[step].done(dt);
     if (now.ok && now.time > (steps[step].read ?? READ)) go(step + 1);
   }
   text('lessonStep', tr('First lesson · step {step} of {all}', { step: step + 1, all: steps.length }));
-  text('lessonSays', wrong || faint || (step < 5 || step === BEACON + 1) && tooLoud() && TOO_LOUD || steps[step].say());
+  text('lessonSays', wrong || faint || (step < 6 || step === BEACON + 1) && tooLoud() && TOO_LOUD || steps[step].say());
   text('lessonCount', step === TURNS && !wrong && now.phase !== 'listen' ? counting() : '');
   text('lessonHint', !wrong && !faint && now.time > (steps[step].wait ?? 25) ? steps[step].hint() : '');
-  return step > BEACON && dist(finish, player) < CFG.finishRadius;
 }

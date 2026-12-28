@@ -16,7 +16,8 @@ export const fmt = seconds => {                       // the race clock starts a
 const CARDINALS = tr('N NE E SE S SW W NW').split(' ');            // on the compass, beside its degrees and at the map's north arrow
 export const NORTH = CARDINALS[0];
 
-$('foxDots').innerHTML = foxes.map((f, i) => `<span class="chip dot" id="dot${i}" style="--fox:${f.color}">${i + 1}</span>`).join('');
+$('foxDots').innerHTML = foxes.map((f, i) => `<span class="chip dot" id="dot${i}" style="--fox:${f.color}">${i + 1}</span>`).join('')
+  + `<span class="chip dot" id="dotB" style="--fox:${COURSE_COLOR}">B</span>`;          // the finish beacon, which is registered last
 
 // Messages show over the menus too, as some keys work in both. One that is only about the running race
 // (`ofRace`) goes at once when a menu comes up, and does not come back on Resume.
@@ -111,7 +112,7 @@ export function drawCompass() {
 const LIMIT = course.limitMin * 60, LIMIT_SAYS = ['', tr('5 minutes left'), tr('1 minute left'), tr('Over the time limit · this run no longer counts')];
 let limitTold = null;
 function tellLimit(time) {
-  const now = time > LIMIT ? 3 : time >= LIMIT - 60 ? 2 : time >= LIMIT - 300 ? 1 : 0;
+  const now = Math.floor(time) > LIMIT ? 3 : time >= LIMIT - 60 ? 2 : time >= LIMIT - 300 ? 1 : 0;
   if (changed('limit', now)) { $('time').classList.toggle('late', now === 1 || now === 2); $('time').classList.toggle('over', now === 3); }
   if (limitTold !== null && now > limitTold) showToast(LIMIT_SAYS[now], true, 4000);
   limitTold = Math.max(limitTold ?? 0, now);

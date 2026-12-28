@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { parentPort, workerData } from 'node:worker_threads';
 import { streamEnds } from './streams.js';
 import { trailsOffGround } from './trails.js';
+import { corridorsRun } from './corridors.js';
 
 // What src/config.js reads from the browser. It has to be there before the module is imported.
 globalThis.location = { search: workerData.lesson ? '?lesson=1&mute=1' : `?seed=${workerData.seed}&course=${workerData.course}&mode=arcade&mute=1` };
@@ -39,6 +40,8 @@ const pieces = {
   finish: [world.finish],
   beacon: [world.beacon],
   corridors: world.corridors,
+  tapes: [...world.stakes, ...world.tapes],
+  'lines across': Object.values(world.lines),
   foxes: world.foxes.map(f => ({ x: f.x, z: f.z, code: f.code })),
   'course length': [world.course],
   trails: world.trails.map(t => ({ type: t.type.name, pts: line(t.pts) })),
@@ -188,8 +191,10 @@ if (lies) for (const c of world.crossings) if (c.kind !== 'ford') for (const m o
   const x = m.x + m.out[0] * step, z = m.z + m.out[1] * step, high = lies.groundAsDrawn(x, z) - bedNear(x, z);
   rule('no drain is buried', high < 0.1, `the ground is ${high.toFixed(2)} m above the bed at the mouth of the ${c.kind} drain at ${place(m)}`);
 }
+// The start corridor can be run out of, the finish corridor run through, and nobody is shut in between the tapes (see corridors.js).
+for (const text of await corridorsRun(world, CFG)) rule('corridors can be run', false, text);
 // New world data must not slip past this test unseen.
-const used = new Set([...Object.values(pieces), world.start, world.finish, world.beacon, world.startHeading, world.course, world.heightRange, world.trails, world.streams, world.foxes, world.circles]);
+const used = new Set([...Object.values(pieces), world.stakes, world.tapes, world.lines, world.start, world.finish, world.beacon, world.startHeading, world.course, world.heightRange, world.trails, world.streams, world.foxes, world.circles]);
 for (const [name, v] of Object.entries(world))
   rule('all data covered', typeof v === 'function' || used.has(v) || NOT_HASHED.includes(name), `world.js exports \`${name}\`, which no piece hashes: add it to pieces (or NOT_HASHED) in test/worldCase.js`);
 

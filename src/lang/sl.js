@@ -103,6 +103,13 @@ const words = {
   'No fox heard here · turn the gain up, or go to a circle': 'Tu ni slišati lisice · povečaj ojačenje ali teci do kroga',
   'Fox found': 'Lisica je najdena',
   'Fox {n} ({code}) found': 'Lisica {n} ({code}) je najdena',
+  ' · the beacon comes last: register it again': ' · svetilnik mora biti zadnji: registriraj ga znova',
+  'Beacon registered · follow the tapes to the finish line': 'Svetilnik je registriran · sledi trakovom do ciljne črte',
+  'First the beacon: register at its flag, then run between the tapes to the finish line': 'Najprej svetilnik: registriraj ga pri zastavici, nato teci med trakovoma do ciljne črte',
+  'Wrong way: the corridor is run from the beacon to the finish line. Register at the beacon again': 'Napačna smer: po koridorju se teče od svetilnika do ciljne črte. Svetilnik registriraj znova',
+  'The finish line counts only from the corridor: go in at the beacon and run between the tapes': 'Ciljna črta velja samo iz koridorja: vstopi pri svetilniku in teci med trakovoma',
+  'Run between the tapes to the two posts at the end': 'Teci med trakovoma do dveh drogov na koncu',
+  'The tapes may not be crossed: go round them': 'Čez trakove se ne sme: pojdi okoli njih',
   'The finish ends your run · {n} {n:fox|foxes} left': 'Cilj konča tek · {n:manjka|manjkata|manjkajo|manjka} še {n} {n:lisica|lisici|lisice|lisic}',
   'Click to look around': 'Klikni za razgled z miško',
   'Map closed · click to look around': 'Karta je zaprta · klikni za razgled z miško',
@@ -216,10 +223,12 @@ const words = {
   'Finished': 'Na cilju',
   'All foxes found': 'Vse lisice najdene',
   'Over the time limit': 'Čas je potekel',
+  'Not classified': 'Brez uvrstitve',
   ' · test run': ' · preizkusni tek',
   'foxes found': 'najdene lisice',
   'of {limit}:00': 'od {limit}:00',
   'A run over the time limit does not count.': 'Tek čez časovno omejitev ne šteje.',
+  'No fox found: a run without one is not classified.': 'Ni najdene lisice: tek brez nje ni uvrščen.',
   'Test mode was on during this run, so it does not count.': 'Med tem tekom je bil vklopljen preizkusni način, zato ne šteje.',
   ' on {band}': ', {band}',
   'This is your first {mode} result on this course{band}.': 'To je tvoj prvi rezultat na tej progi ({mode}{band}).',
@@ -288,8 +297,8 @@ const words = {
   'Face the fox while it sends and press <kbd>Space</kbd>: a line on the map (<kbd>Tab</kbd>) shows the way you look, your bearing. Do it again from another place: the fox is where the lines cross. In Simulation, click where you think you are, and press <kbd>1</kbd> to <kbd class="lastKey">5</kbd> to number the line for its fox.':
     'Obrni se proti lisici, ko oddaja, in pritisni <kbd>preslednico</kbd>: črta na karti (<kbd>Tab</kbd>) pokaže smer tvojega pogleda. Ponovi z drugega mesta: lisica je tam, kjer se črti sekata. V Simulaciji klikni, kjer misliš, da si, in s tipkami <kbd>1</kbd> do <kbd class="lastKey">5</kbd> črti daj številko lisice.',
   'Find the foxes, then the finish': 'Poišči lisice, nato cilj',
-  '<span class="notSprint notFoxoring">Run up to a fox’s orange and white flag and it is found.</span><span class="onlySprint">Run up to a fox and it is found: beside it is a stand with red and white stripes.</span><span class="onlyFoxoring">Run right up to a fox and it is found. Look closely: it is a small box on the ground with a short antenna, and beside it a stake with a red registering device.</span> Any order will do. Then press <kbd>B</kbd> to hear the finish beacon, marked B on the map, and follow the tapes from it to the finish. More foxes beat a faster time, but a run over the time limit does not count.':
-    '<span class="notSprint notFoxoring">Steci do oranžno-bele zastavice in lisica je najdena.</span><span class="onlySprint">Steci do lisice in najdena je: ob njej je rdeče-belo črtasto stojalo.</span><span class="onlyFoxoring">Steci čisto do lisice in najdena je. Dobro poglej: to je majhna škatla na tleh s kratko anteno, ob njej pa količek z rdečo napravo za registracijo.</span> Vrstni red je poljuben. Nato pritisni <kbd>B</kbd>, da slišiš ciljni svetilnik, na karti označen z B, in od njega sledi trakovom do cilja. Več lisic šteje več kot boljši čas, tek čez časovno omejitev pa ne šteje.',
+  '<span class="notSprint notFoxoring">Run up to a fox’s orange and white flag and it is found.</span><span class="onlySprint">Run up to a fox and it is found: beside it is a stand with red and white stripes.</span><span class="onlyFoxoring">Run right up to a fox and it is found. Look closely: it is a small box on the ground with a short antenna, and beside it a stake with a red registering device.</span> Any order will do. Then press <kbd>B</kbd> to hear the finish beacon, marked B on the map, and run up to its flag, and follow the tapes from it to the finish line. The beacon has to be the last: after another fox, register there again. More foxes beat a faster time, but a run over the time limit, or without a fox, does not count.':
+    '<span class="notSprint notFoxoring">Steci do oranžno-bele zastavice in lisica je najdena.</span><span class="onlySprint">Steci do lisice in najdena je: ob njej je rdeče-belo črtasto stojalo.</span><span class="onlyFoxoring">Steci čisto do lisice in najdena je. Dobro poglej: to je majhna škatla na tleh s kratko anteno, ob njej pa količek z rdečo napravo za registracijo.</span> Vrstni red je poljuben. Nato pritisni <kbd>B</kbd>, da slišiš ciljni svetilnik, na karti označen z B, steci do njegove zastavice in od tam sledi trakovom do ciljne črte. Svetilnik mora biti zadnji: če zatem najdeš še kakšno lisico, ga registriraj znova. Več lisic šteje več kot boljši čas, tek čez časovno omejitev ali brez lisice pa ne šteje.',
   'Wear headphones. The attenuator makes the receiver less sensitive: with the mouse wheel, put more in as you get close, or every direction is as loud, and take it out when the tone is faint. The hiss falls as the signal rises. If loudness is hard to judge, the settings can add a second tone, whose pitch rises with the signal.':
     'Nadeni si slušalke. Slabilnik zmanjša občutljivost sprejemnika: s kolescem miške ga povečuj, ko se bližaš, sicer so vse smeri enako glasne, in zmanjšaj, ko je ton šibek. Ko signal raste, šum pada. Če glasnost težko oceniš, v nastavitvah vklopi dodatni ton, ki je tem višji, čim močnejši je signal.',
   'Wear headphones. Gain is how strongly the receiver amplifies: with the mouse wheel, turn it up when the tone is faint, and down as you get close, or the null disappears.':
@@ -426,6 +435,9 @@ const words = {
 
   // ── the first lesson. What it quotes from the HUD is as it stands there: V etru, Signal ──
   'First lesson · step {step} of {all}': 'Prva lekcija · {step}. korak od {all}',
+  'This is the start. Every run begins between two red and white tapes: run along them, with W, to the two posts at the end and some ten steps on. Turn with the mouse or the ← → keys.':
+    'To je start. Vsak tek se začne med dvema rdeče-belima trakovoma: s tipko W teci med njima do dveh drogov na koncu in še kakih deset korakov naprej. Obračaš se z miško ali tipkama ← →.',
+  'Hold W to run. If the mouse does not turn you, click in the picture.': 'Za tek drži tipko W. Če te miška ne obrača, klikni v sliko.',
   'You hear a fox: a hidden radio transmitter, sending Morse code. Turn all the way round, with the mouse or the ← → keys. The tone gets louder and quieter.':
     'Slišiš lisico: skriti radijski oddajnik, ki oddaja Morsejeve znake. Z miško ali tipkama ← → se obrni za cel krog. Ton je enkrat glasnejši, drugič tišji.',
   'If the mouse does not turn you, click in the picture. If you hear nothing, press + for more volume.': 'Če te miška ne obrača, klikni v sliko. Če ne slišiš ničesar, s tipko + povečaj glasnost.',
@@ -482,10 +494,10 @@ const words = {
   'B switches the receiver between the foxes and the finish beacon.': 'Tipka B preklaplja sprejemnik med lisicami in ciljnim svetilnikom.',
   'The finish beacon is found in the same way. Turn to the null, check with the two sense buttons that the beacon is ahead, and press Space.': 'Ciljni svetilnik poiščeš enako. Obrni se v minimum, z gumboma za stran preveri, da je svetilnik spredaj, in pritisni preslednico.',
   'Louder with the left button: the beacon is ahead. Louder with the right: turn round to the other null.': 'Glasneje z levim gumbom: svetilnik je spredaj. Glasneje z desnim: obrni se v drugi minimum.',
-  'Run along that line to the beacon. It is the circle marked B on the map, and has an orange and white flag too.': 'Po tej črti teci do svetilnika. Na karti je to krog z oznako B, tudi ob njem pa stoji oranžno-bela zastavica.',
+  'Run along that line to the beacon, right up to its orange and white flag: that registers it. On the map it is the circle marked B.': 'Po tej črti teci do svetilnika, čisto do njegove oranžno-bele zastavice: s tem ga registriraš. Na karti je to krog z oznako B.',
   'The beacon is getting further away. Stop, find the null and check with the sense buttons: the beacon may be behind you.': 'Svetilnik se oddaljuje. Ustavi se, poišči minimum in preveri z gumboma za stran: svetilnik je morda za tabo.',
   'Run to the circle marked B.': 'Teci do kroga z oznako B.',
-  'This is the beacon. Now follow the red and white tapes to the finish.': 'To je svetilnik. Zdaj sledi rdeče-belim trakovom do cilja.',
+  'The beacon is registered: it always comes last, after the foxes. Now run between the red and white tapes to the finish line.': 'Svetilnik je registriran: vedno pride na vrsto zadnji, za lisicami. Zdaj teci med rdeče-belima trakovoma do ciljne črte.',
   'The finish is the double circle.': 'Cilj je dvojni krog.',
   'This is the finish beacon, which comes later. Press B to go back to the fox.': 'To je ciljni svetilnik, ki pride na vrsto pozneje. Pritisni B, da se vrneš k lisici.',
   'This is the finish beacon, which comes later. Press B to go back to the foxes.': 'To je ciljni svetilnik, ki pride na vrsto pozneje. Pritisni B, da se vrneš k lisicam.',

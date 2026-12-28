@@ -39,6 +39,14 @@
    "count": 2,
    "hash": "7ad94a14d80a09bb"
   },
+  "tapes": {
+   "count": 96,
+   "hash": "ea8f644c84a0dcc1"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "d22a8faf2422d85e"
+  },
   "foxes": {
    "count": 5,
    "hash": "eb81665953ce5fd1",
@@ -168,6 +176,14 @@
   "corridors": {
    "count": 2,
    "hash": "9d505138e14413d1"
+  },
+  "tapes": {
+   "count": 96,
+   "hash": "eaca99f483faa4a5"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "34f406968cf3d9e5"
   },
   "foxes": {
    "count": 5,
@@ -299,6 +315,14 @@
    "count": 2,
    "hash": "0aca0d7c29a1ad3b"
   },
+  "tapes": {
+   "count": 92,
+   "hash": "2bc821f93b5b0e3b"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "5c7e5f2bda5d49b8"
+  },
   "foxes": {
    "count": 5,
    "hash": "3ccc0ee632516a92",
@@ -428,6 +452,14 @@
   "corridors": {
    "count": 2,
    "hash": "dcf9d330d62308e8"
+  },
+  "tapes": {
+   "count": 96,
+   "hash": "b47402cd135dc93c"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "8370f8a454590fad"
   },
   "foxes": {
    "count": 5,
@@ -559,6 +591,14 @@
    "count": 2,
    "hash": "aa4a95bb2b9c7812"
   },
+  "tapes": {
+   "count": 96,
+   "hash": "19ed9bf4cd4ff877"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "7e14e5c4eb59add7"
+  },
   "foxes": {
    "count": 5,
    "hash": "a774673fbaa11dd8",
@@ -688,6 +728,14 @@
   "corridors": {
    "count": 2,
    "hash": "5041c74ef33f8a92"
+  },
+  "tapes": {
+   "count": 96,
+   "hash": "224d1db7608c87b7"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "d73b952afbb742df"
   },
   "foxes": {
    "count": 5,
@@ -819,6 +867,14 @@
    "count": 2,
    "hash": "a1a121100b6b3a43"
   },
+  "tapes": {
+   "count": 92,
+   "hash": "55d2f0bfad25d40a"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "c14a048f2ff0447d"
+  },
   "foxes": {
    "count": 5,
    "hash": "9c38ddfe25cc9b05",
@@ -948,6 +1004,14 @@
   "corridors": {
    "count": 2,
    "hash": "a334593efaf909ea"
+  },
+  "tapes": {
+   "count": 96,
+   "hash": "df766953e0e93a4d"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "3cf8311e2c807e60"
   },
   "foxes": {
    "count": 5,
@@ -1079,6 +1143,14 @@
    "count": 2,
    "hash": "ee2dfaf6ec52a127"
   },
+  "tapes": {
+   "count": 92,
+   "hash": "25937041261e16c5"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "57d79591a50e78cc"
+  },
   "foxes": {
    "count": 5,
    "hash": "1f08ce60a45a2738",
@@ -1208,6 +1280,14 @@
   "corridors": {
    "count": 2,
    "hash": "eacb0cf215c78d15"
+  },
+  "tapes": {
+   "count": 92,
+   "hash": "2afaddee3e28cb06"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "da5c017b94b97643"
   },
   "foxes": {
    "count": 5,
@@ -1339,6 +1419,14 @@
    "count": 2,
    "hash": "0f11b68e6da0fb4a"
   },
+  "tapes": {
+   "count": 96,
+   "hash": "9d5fad095d4494b3"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "1309fc026a0ac298"
+  },
   "foxes": {
    "count": 3,
    "hash": "96bc1026384b2c1f",
@@ -1468,6 +1556,14 @@
   "corridors": {
    "count": 2,
    "hash": "810f174a23ba043b"
+  },
+  "tapes": {
+   "count": 96,
+   "hash": "9c5bd2a19f001fb6"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "5b4e18ea7dffe204"
   },
   "foxes": {
    "count": 8,
@@ -1602,6 +1698,14 @@
   "corridors": {
    "count": 2,
    "hash": "516767f9a27554eb"
+  },
+  "tapes": {
+   "count": 96,
+   "hash": "a49840ec8cef745a"
+  },
+  "lines across": {
+   "count": 3,
+   "hash": "09b44074d8d4ec7e"
   },
   "foxes": {
    "count": 8,

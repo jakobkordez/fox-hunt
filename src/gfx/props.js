@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors, trees, trailEdge } from '../world.js';
+import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors, trees, trailEdge, stakes, tapes, lines } from '../world.js';
 import { scene, place } from './stage.js';
 import { wireGround } from './terrain.js';
 import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, tapeMap, treeAtlas, atlasTile, flagMap } from './textures.js';
@@ -519,21 +519,6 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
 
 // ── corridor tapes: stakes every 5 m down both sides of the trail, red-and-white tape sagging between them ──
 {
-  const stakes = [], tapes = [];
-  for (const { pts, half } of corridors) {
-    const side = Math.max(2, half + 0.9), last = pts.length - 1;
-    for (const s of [-side, side]) {
-      let prev = null;
-      for (let i = 0; i <= last; i += Math.min(5, Math.max(1, last - i))) {
-        const a = pts[Math.max(0, i - 2)], b = pts[Math.min(last, i + 2)], len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-        const p = { x: pts[i].x - (b.z - a.z) / len * s, z: pts[i].z + (b.x - a.x) / len * s };
-        stakes.push(p);
-        if (prev) tapes.push({ a: prev, b: p });
-        prev = p;
-        if (i === last) break;
-      }
-    }
-  }
   const stakeG = new THREE.CylinderGeometry(0.018, 0.018, 1.1, 5); stakeG.translate(0, 0.55, 0);
   instances(stakeG, matte(0xdedede), stakes, (p, d) => { d.position.set(p.x, groundAt(p.x, p.z), p.z); }, { far: 250, shadow: true });
   // The tape: a strip five metres long before it is fitted between two stakes, hanging down in the
@@ -545,7 +530,10 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
     uv.setX(i, uv.getX(i) * 5);
   }
   tapeG.computeVertexNormals();
-  instances(tapeG, matte(0xffffff, { map: tapeMap, side: THREE.DoubleSide }), tapes, lay, { far: 250, at: t => t.a });
+  const cloth = matte(0xffffff, { map: tapeMap, side: THREE.DoubleSide });
+  instances(tapeG, cloth, tapes, lay, { far: 250, at: t => t.a });
+  const over = [2.4, 2.85].map(h => ({ ...lines.away, lay: span(h) }));                  // overhead, between the two posts at the end of the start corridor (see below)
+  instances(tapeG, cloth, over, (t, d) => t.lay(t, d), { far: 250, at: t => t.a });
 }
 
 // ── controls: how the foxes and the beacon are marked, and their transmitters with the antennas. By the rules of IARU Region 1, part B, of 2026:
@@ -717,6 +705,20 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   }
   cloth.computeVertexNormals();
   const white = new THREE.Color(0xe6e6e6), rope = new THREE.Color(0xb9b29a), peg = new THREE.Color(0x4a3a28);
+  // The end of the start corridor (26.9: "clearly marked"; it does not say how): two posts of the same kind in red and white, as wide apart as the line there,
+  // and two lengths of the corridors' own tape between them overhead. No banner, as there is nothing to say, and no flag, which would mean a transmitter.
+  {
+    const { x, z, ux, uz, half } = lines.away, frame = kit(), g = new THREE.Group(), turn = Math.atan2(ux, uz), y0 = groundAt(x, z), red = new THREE.Color(0xc22424);
+    frame.frame();
+    for (const s of [-1, 1]) {
+      const px = s * half, foot = groundAt(x + px * Math.cos(turn), z - px * Math.sin(turn)) - y0;
+      frame.put(white, new THREE.CylinderGeometry(0.055, 0.06, 3.3, 8), px, foot + 1.35, 0);
+      for (const y of [0.9, 1.7, 2.5]) frame.put(red, new THREE.CylinderGeometry(0.063, 0.065, 0.4, 8, 1, true), px, foot + y, 0);
+    }
+    add(g, frame.merged()[0][1], painted, 0, 0, 0);
+    g.position.set(x, y0, z); g.rotation.y = turn;
+    scene.add(g);
+  }
   corridors.forEach(({ pts }, i) => {
     const p = i ? pts.at(-1) : pts[0], g = new THREE.Group();
     const a = i ? pts.at(-4) ?? pts[0] : pts[0], b = i ? pts.at(-1) : pts[Math.min(3, pts.length - 1)];   // the way the trail runs through the gate
