@@ -60,6 +60,43 @@ export function banksAtJoins({ streams, pools, CHANNEL, POOL }, ground) {
   });
 }
 
+// How high the lowest ground beside each stream, and round each pool, stands over its water (less than 0: the water stands over it), by the same `ground(x, z)`:
+// { over, at, water: 'stream' | 'pool' } for each. Along all of a stream but where it runs under a trail, at the edge of the channel and a little outside it; not in another
+// stretch of channel, or in the hollow of a pool. Round a pool, in each direction, the highest ground from the furthest line of its shore to a metre beyond;
+// not where a stream runs in, or where the hollow of another pool begins whose water is not the lower.
+export function lowestBanks({ streams, pools, CHANNEL, POOL }, ground) {
+  const EDGE = CHANNEL.flat + CHANNEL.bank, spots = [];
+  const inPool = (x, z, least = -Infinity, own = null) => pools.some(p => { const dx = x - p.x, dz = z - p.z; return p !== own && p.level >= least && Math.hypot((dx * p.cos + dz * p.sin) / p.rx, (dz * p.cos - dx * p.sin) / p.rz) < POOL.shore; });
+  const toStream = (x, z) => {
+    let least = Infinity;
+    for (const s of streams) for (let i = 1; i < s.length; i++) {
+      const a = s[i - 1], ax = x - a.x, az = z - a.z;
+      if (ax * ax + az * az > 25) continue;
+      const dx = s[i].x - a.x, dz = s[i].z - a.z, f = Math.max(0, Math.min(1, (ax * dx + az * dz) / (dx * dx + dz * dz || 1)));
+      least = Math.min(least, Math.hypot(ax - dx * f, az - dz * f));
+    }
+    return least;
+  };
+  const lowest = (water, list) => list.reduce((low, { over, x, z, counts }) => !(over >= low.over) && counts() ? { over, at: place({ x, z }), water } : low, { over: Infinity, at: '', water });
+  for (const pts of streams) {
+    const list = [];
+    for (let i = 0; i < (pts.into ? pts.joint : pts.length); i++) if (!pts[i].under) {
+      const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      for (const out of [EDGE, 2.5, 3]) for (const side of [-out, out]) {
+        const x = p.x - (b.z - a.z) / l * side, z = p.z + (b.x - a.x) / l * side;
+        list.push({ x, z, over: ground(x, z) - p.y, counts: () => toStream(x, z) > out - 0.02 && !inPool(x, z) });
+      }
+    }
+    spots.push(lowest('stream', list));
+  }
+  for (const p of pools) spots.push(lowest('pool', Array.from({ length: 24 }, (_, s) => {
+    const ex = Math.cos(s / 24 * 6.283) * p.rx, ez = Math.sin(s / 24 * 6.283) * p.rz, l = Math.hypot(ex, ez);
+    const line = [0, 0.5, 1].map(further => { const k = POOL.shore + further / l; return [p.x + (ex * p.cos - ez * p.sin) * k, p.z + (ex * p.sin + ez * p.cos) * k]; }), [x, z] = line[0];
+    return { x, z, over: Math.max(...line.map(o => ground(...o))) - p.level, counts: () => toStream(x, z) > EDGE - 0.02 && !line.some(o => inPool(...o, p.level, p)) };
+  })));
+  return spots;
+}
+
 if (!isMainThread && workerData?.streams) {
   const { seed, course } = workerData;
   globalThis.location = { search: `?seed=${seed}&course=${course}&mode=arcade&mute=1` };

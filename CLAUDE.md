@@ -148,8 +148,10 @@ See README.md for the file map.
   those of `stream.into` (`on`), with the same `bed` and `y`; `stream.keep` is the last point of the other that must stay: whatever cuts a stream shorter (a pool, `leadOn()`, `joinUp()` itself) has to ask it, or the points that
   one shares have no level (NaN). So of two streams that come to each other the lower one is led on first (`joinInTurn()`). A stream is dug (`dig()`) after the one it joins, and neither its bed nor its water rises on the way. `npm test` holds every end and every level against this
   ("streams end in water", "water runs down"); `npm run streams [-- <courses a format, 300>]` counts the ends over many courses and names the odd ones (some 2 minutes).
-- Near a join (and nowhere else) the banks are measured as drawn, and where one is less than 8 cm (`BRIM`) above the water, the water is let down: the bed that holds it up is cut deeper from there on, or its pool lies lower ("room for the water at a join" in `src/world.js`;
-  `setLevels()` works a stream's heights out again). A channel gets deeper by it and never wider. `npm test` asks for 5 cm ("no water over its bank at a join", `banksAtJoins()` in `test/streams.js`); only two of its courses have a join. Between two channels just above a join `groundAt` has a ridge too thin to be drawn:
+- Along every stream, and round every pool, the ground is measured as drawn ("room for the water" in `src/world.js`), and where it is less than 8 cm (`BRIM`) above a stream's water, or 6 cm (`POOL_BRIM`) above a pool's, the water is let down: the bed that holds it up is cut deeper from there on,
+  or the pool lies lower (`setLevels()` works a stream's heights out again). Beside a stream that is asked 2.1, 2.5 and 3 m from its middle, at each point and half-way to the next; round a pool in 48 directions, of the highest ground from the furthest line of its shore to a metre beyond: only that keeps water in,
+  and the rim itself may lie a little lower between the points of the ground's net. Two pools whose hollows meet are let down to one level at most, not further. Where a stream has nothing beside it but its own channel, the land without the channel tells first (`SAG`), for `groundAt` is dear: without that a world takes some 8 % longer to make.
+  A channel gets deeper by it and never wider. `npm test` asks for 5 cm and 3 cm ("no water over its bank", `lowestBanks()` in `test/streams.js`; near the joins too "no water over its bank at a join", `banksAtJoins()`; only two of its courses have one). Between two channels just above a join `groundAt` has a ridge too thin to be drawn:
   `midstream()` keeps plants off it.
 - Boulders that overlap are moved apart after everything is planted ("Boulders apart" in `src/world.js`); `obstacles` holds the same boulders in the same order.
 - Low branches keep out of boulders by `branchRoom(tree, r)` (`src/world.js`): how far beyond a boulder's `r` a trunk has to stand. A tree of the stands that is nearer is not planted; for a first tree
@@ -169,7 +171,7 @@ See README.md for the file map.
   and `GLITTER` beside it, and `mirror` in `src/gfx/quality.js`. The share of the mirror is worked into the water's alpha: a pool's shore is where `surface` runs out.
 - Marsh pools are hollows in the same pass (`world.pools`: an ellipse and a water `level` each;
   `poolAt(x, z)`). They draw from a random source of their own, so adding or changing them
-  moves nothing else a seed gives but what is named at `npm test` above. A stream that ends in a marsh runs into one (`stream.pool`).
+  moves nothing else a seed gives but what is named at `npm test` above. A pool's level is 4 cm under the lowest land round it at first, and may be let down once the streams are dug ("room for the water", above). A stream that ends in a marsh runs into one (`stream.pool`).
   A fence that meets one is cut back from its water at the very end of `src/world.js` (planting asks where the fences first ran), so a change to the pools may show in the fences too.
 - The forest is planted twice in `src/world.js`: the first trees draw from `rng` (leave them, all else hangs on it), and at the end of the file
   come the stands (`standAt`, `CFG.stands`): tall trees and thin poles (`pole: true`, dense where `standAt` is high; `pole: false` for the tall

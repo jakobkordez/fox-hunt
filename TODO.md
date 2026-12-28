@@ -11,10 +11,10 @@
   inner edge is 0.50 to 0.55 (Sprint 546, Classic 493, Foxoring 70 and 120). Paths and small paths have such bends too;
   they were left, for they are too narrow for it to show much, but nobody has looked. Sixteen Classic and eight Foxoring
   courses have a small path with a wall over 0.45 between the arms of a bend. None of the relaid roads was looked at.
-- **Water at the brim away from the joins.** Near a join every bank is at least 7 cm over the water now ("room for the water at
-  a join" in `src/world.js`). Elsewhere, as the ground is drawn, one place in some 1,200 along the streams (2.1 m out from the middle)
-  lies lower than the water, mostly by centimetres, and the rims of the marsh pools lie about level with their water. The same measuring
-  could be asked of all streams, but that moves nearly every course a little. `npm test` has only two courses with a join.
+- **The shore of a pool that was let down far is angular.** Every stream and pool has room for its water now ("room for the water" in
+  `src/world.js`). Where the hollows of two pools overlap the upper one may lie up to some 20 cm lower than before, its bank is steep, and
+  the ground's net (1.25 m) cuts its water off along straight edges (Sprint 158, at -66, -55). Pools that keep a cell's width
+  between their hollows would not need it.
 - **Loading: what is left after the shaders were unblocked.** The page no longer stands still for the shaders and the
   loading screen counts them; cold, the first picture comes 0.25 to 0.55 s sooner, warm there is no gain. What is left
   is mostly the game's own code: making the world and painting the textures (about 2.7 s of a cold Classic load). The
