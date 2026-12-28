@@ -124,7 +124,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
 | `npm run bearings` | says how far bearings on 2 m lie over 20 Classic courses, and sends a runner round by ear: Classic on both bands, Sprint on 80 m (about a minute) |
 | `npm run stamina` | sends a runner round 100 courses a format and prints what the hills cost in stamina and time (a minute or two) |
-| `npm run streams` | counts where the streams of 300 courses a format end, and names any whose water rises on its way down |
+| `npm run streams` | counts where the streams of 300 courses a format end, how much joining streams overlap, and names any whose water rises on its way down |
 
 ## Address parameters
 

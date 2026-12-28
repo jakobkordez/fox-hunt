@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
-import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
+import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, midstream, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
 import { scene, ORDER, clock, renderer, warmUp, warmShadows, shadowShows, pictureMaterial } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
@@ -1166,7 +1166,7 @@ function tuftMaterial(map, from, to, patchy = false, dissolve = undefined, low =
 }
 
 // Sedge stands in the marshes all the time; there is not much of it.
-instances(tuftGeo, tuftMaterial(sedgeTuft, 150, 170), reeds, (r, d, tint) => {
+instances(tuftGeo, tuftMaterial(sedgeTuft, 150, 170), reeds.filter(r => !midstream(r.x, r.z)), (r, d, tint) => {
   d.position.set(r.x, groundAt(r.x, r.z) - 0.03, r.z); d.rotation.y = r.x * 7.1; d.scale.set(0.8 + r.k * 0.5, 0.7 + r.k * 0.6, 0.8 + r.k * 0.5);
   tint.setHSL(0.17 + (r.k % 0.1) * 0.5, 0.3, 0.62 + (r.x % 1 + 1) % 1 * 0.2);
   return true;
@@ -1252,7 +1252,7 @@ function* plantSquare(cx, cz) {
       if (roll > 0.3 + carpet) continue;                                                   // leafy plants grow there in carpets
       herb = true;
     }
-    if (trailEdge(px, pz) < 0.15 || streamDist(px, pz) < 1.5 || inBlock(px, pz, 0.1)) continue;      // nothing grows in the water
+    if (trailEdge(px, pz) < 0.15 || streamDist(px, pz) < 1.5 || midstream(px, pz) || inBlock(px, pz, 0.1)) continue;      // nothing grows in the water
     const t = { px, pz, size, hue, roll, tall: marshAt(px, pz), flower: undefined };
     if (t.tall && roll > 0.12 && poolAt(px, pz)) continue;                               // a pool is open water with a few sedges standing in it
     if (herb) { herbs.push(t); continue; }
