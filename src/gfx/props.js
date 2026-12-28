@@ -6,13 +6,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors, trees, trailEdge, stakes, tapes, lines } from '../world.js';
 import { scene, place } from './stage.js';
-import { wireGround } from './terrain.js';
 import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, tapeMap, treeAtlas, atlasTile, flagMap } from './textures.js';
 import { instances } from './instancing.js';
 import { dress, UNDERSIDE } from './shading.js';
 import { nooks, DIM } from './contact.js';
 import { FORMAT, VHF, mulberry32, lap } from '../config.js';
 import { tr } from '../i18n.js';
+
+// They lie on the ground as it is drawn, which is only made after this file has run (see ahead.js): scene.js then lays them.
+const wires = [];
+export function layGroundWires(wireGround) { for (const lay of wires.splice(0)) lay(wireGround); }
 
 const matte = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 const add = (group, geo, mat, x, y, z) => {
@@ -639,7 +642,7 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   const plates = (which, w, y) => mergeGeometries([sleeve(w, w, y, which % 8, which >> 3, 1), sleeve(w, w / 2, y - w - 0.012, 1, 1, 2)]);
   // Sprint's ground wires: four, a quarter turn apart round the foot of the antenna at x, z, lying on the ground as it is drawn. They are three metres long, all four shorter
   // where one would come onto a trail, and turned together to where they have most room for that and keep clearest of trunks and boulders.
-  const radials = (p, turn, x, z) => {
+  const radials = (p, turn, x, z, wireGround) => {
     const c = Math.cos(turn), s = Math.sin(turn), ax = p.x + x * c + z * s, az = p.z - x * s + z * c, y = groundAt(p.x, p.z), LONG = 3, STEP = 0.25;
     const near = [...trees.map(t => ({ x: t.x, z: t.z, r: 0.25 })), ...boulders, { x: p.x, z: p.z, r: 0.03 }].filter(o => Math.hypot(o.x - ax, o.z - az) < LONG + 1 + o.r);
     let first = 0, long = 0, most = -Infinity;
@@ -675,7 +678,7 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
     add(g, mark === 'flag' ? flagged : foxG, painted, 0, 0, 0);
     add(g, plates(p === beacon ? 8 : i, mark === 'stake' ? 0.06 : 0.11, mark === 'stake' ? 0.66 : mark === 'stand' ? 0.86 : 0.74), signs, 0, 0, 0);
     if (mark === 'flag') add(g, desks[p !== beacon || !!FORMAT.marker], painted, -0.45, level(-0.45, 0.1), 0.1);      // one device only at Classic's beacon and the lesson's, the two formats without a `marker`
-    if (marker === 'stand' && !VHF) add(g, radials(p, turn, 0.3, 0.1), painted, 0, 0, 0).castShadow = false;
+    if (marker === 'stand' && !VHF) wires.push(lies => { add(g, radials(p, turn, 0.3, 0.1, lies), painted, 0, 0, 0).castShadow = false; });
     if (mark === 'stake') {
       const x = 0.55, z = 0.2;
       add(g, smallG, painted, x, level(x, z), z);

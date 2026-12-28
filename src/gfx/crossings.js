@@ -8,14 +8,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seed, mulberry32, lap } from '../config.js';
 import { groundAt, streams, crossings, trailEdge, inBlock, CHANNEL, GRID, EXT } from '../world.js';
 import { scene, camera, beforeDrawing, shadowShows } from './stage.js';
-import { rockMap } from './textures.js';
-import { dress, UNDERSIDE } from './shading.js';
-import { weather } from './props.js';
+import { rock, concrete, dark, built } from './rocks.js';
 import { standing } from './contact.js';
 import { instances } from './instancing.js';
 
 const r = mulberry32((seed ^ 0x57ea3b0d) >>> 0);
-const rock = dress(weather(new THREE.MeshStandardMaterial({ map: rockMap, color: 0xc8c4b8, roughness: 0.95 }), 0.04, 3), { canopy: 'full', closed: UNDERSIDE, key: 'boulder' });       // the boulders' rock and their shader, with finer markings, and damp at the foot. (`weather` does not lay on the `map` by itself: it is named so that the stones' shadows use a shader there is.)
 
 // ── stones: a lump a metre across before it is scaled, flatter than it is wide, with a few faces worn flat ──
 const swell = (() => {                           // how far out its face is, by the way you look from its middle
@@ -141,9 +138,6 @@ instances(full, rock, steps, lay, { far: 130, size: 80, shadow: true });
 
 // ── drains ──
 // Everything of one material is one mesh, whose index holds the crossings near you (at the end of this file).
-const concrete = dress(new THREE.MeshStandardMaterial({ map: rockMap, color: 0xcfcabd, roughness: 1, side: THREE.DoubleSide }), { canopy: 'full', key: 'concrete' });
-const dark = new THREE.MeshBasicMaterial({ color: 0x07090a, side: THREE.DoubleSide });
-const built = dress(weather(new THREE.MeshStandardMaterial({ color: 0x7e7d77, roughness: 0.95 })), { canopy: 'full', closed: UNDERSIDE, key: 'boulder' });       // the boulders' rock, with their moss and grain, and their shader
 const parts = { rock: [], concrete: [], dark: [], earth: [] };
 const drains = [], ends = { rock: [], concrete: [], dark: [], earth: [] };      // `ends`: how much of each list there is once each of `drains` is built, in corners of triangles
 const sizeOf = list => list.reduce((n, g) => n + (g.index ? g.index.count : g.attributes.position.count), 0);

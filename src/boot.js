@@ -1,8 +1,9 @@
 // Starts the game a part at a time, so that the page can show how far it has got: the browser only
 // draws between parts. Also the one place that hears of anything going wrong on the way.
 //
-// The parts are the first modules main.js would run anyway, in its own order. Keep it so: some
-// draw from the world's one random source (`rng`), and a course looks the way it does by who draws first.
+// The textures come first: they need nothing of the course, and the graphics card goes on with them, and with the first shaders, while it is set.
+// What draws from the world's one random source (`rng`: world.js, then terrain.js) has to stay in the order in which main.js would run
+// it by itself: a course looks the way it does by who draws first.
 
 import { tr, translatePage } from './i18n.js';
 import { explain, pictureLost, askForComputer } from './fail.js';
@@ -22,22 +23,24 @@ const onlyTouch = () => navigator.maxTouchPoints > 0 && is('(pointer: coarse)')
   && (!is('(any-pointer: fine)') || Math.min(screen.width, screen.height) < 500);
 
 const PARTS = [
-  [tr('Setting the course'), () => import('./world.js')],
   [tr('Painting bark and leaves'), () => import('./gfx/textures.js')],
-  [tr('Growing the trees'), () => import('./gfx/plants.js')],
+  [tr('Setting the course'), () => import('./world.js')],
+  [tr('Growing the trees'), () => import('./gfx/plants.js'), () => import('./gfx/ahead.js')],
   [tr('Laying the ground'), () => import('./gfx/terrain.js')],
-  [tr('Hiding the foxes'), () => import('./main.js')],
+  [tr('Hiding the foxes'), () => import('./gfx/crossings.js'), () => import('./main.js')],
 ];
 const dots = document.querySelectorAll('#loadDots .chip');
 const early = () => pictureLost(false), view = document.getElementById('view');
 view.addEventListener('webglcontextlost', early);         // until main.js is there to hear of it
 if (onlyTouch()) await askForComputer();                 // goes on if they open it anyway
 try {
-  for (const [i, [name, load]] of PARTS.entries()) {
+  for (const [i, [name, ...loads]] of PARTS.entries()) {
     document.getElementById('loadStage').textContent = name;
     dots.forEach((dot, k) => { dot.classList.toggle('out', k < i); dot.classList.toggle('now', k === i); });
-    await new Promise(done => setTimeout(done));       // not an animation frame: a hidden page has none
-    await load();
+    for (const load of loads) {
+      await new Promise(done => setTimeout(done));     // not an animation frame: a hidden page has none
+      await load();
+    }
   }
   view.removeEventListener('webglcontextlost', early);
 } catch (error) { explain(error); }

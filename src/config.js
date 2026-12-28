@@ -1,5 +1,7 @@
 // Tunables, constants and the seeded random sources shared by every module.
 
+import { mulberry32 } from './random.js';
+
 // ── URL: ?seed=…&mode=arcade|sim&course=classic|sprint|foxoring&band=80m|2m&lang=en|sl (see i18n.js), plus ?mute=1 to keep the page silent for automated checks ──
 const params = new URLSearchParams(location.search);
 export const RACES = ['classic', 'sprint', 'foxoring'];          // the formats of a race, as in FORMATS below (which has the lesson's too)
@@ -240,14 +242,7 @@ export const CYCLE = CFG.foxCount * CFG.slotSeconds;
 export const HALF = CFG.worldSize / 2;
 
 // ── seeded randomness: the same seed always gives the same course ──
-export function mulberry32(a) {
-  return () => {
-    a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { mulberry32 };
 export const rng = mulberry32(seed);
 
 function makeNoise(s) {                       // smooth value noise, 0 … 1

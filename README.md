@@ -170,16 +170,19 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `public/ardf/index.html` | the page "What is ARDF?", plain HTML that a phone can read too; its pictures are smaller copies of three from `docs/` |
 | `public/sl/ardf/index.html` | the same page in Slovenian |
 | `public/` | also what the site serves beside the game: `robots.txt`, `sitemap.xml`, the icons, `site.webmanifest`, and `share.jpg`, the picture for shared links |
-| `src/config.js` | tunables, race formats, seeded random sources |
+| `src/config.js`, `src/random.js` | tunables, race formats, seeded random sources |
 | `src/world.js` | terrain, course setting, everything on the map (data only) |
 | `src/scene.js` | places the camera and draws a frame |
 | `src/gfx/stage.js` | renderer, sky, clouds and their shade on the land, sun and shadows, haze and valley mist |
 | `src/gfx/quality.js` | the graphics levels (high, medium, low), and the automatic mode that picks one by how fast the game runs |
 | `src/gfx/textures.js` | every texture, painted at load time (no image files) |
+| `src/gfx/soil.js`, `src/gfx/soilWorker.js` | the two paintings that take longest, the forest's soil and the trails' surface, painted beside the page |
 | `src/gfx/terrain.js` | ground, the land beyond the map, trails, streams, marsh pools |
 | `src/gfx/shading.js` | canopy shade, crown lighting, smooth leaf edges, wind sway and the near/far tree change, added to materials with `dress()` |
 | `src/gfx/horizon.js` | hills and mountains on the horizon, drawn around the camera |
 | `src/gfx/banks.js` | what grows at the water's edge: rushes, sedge, marsh marigolds, butterbur |
+| `src/gfx/ahead.js` | what is made before the ground, so that its shaders are built by the time they are needed |
+| `src/gfx/rocks.js` | what the stones and drains are made of |
 | `src/gfx/crossings.js` | stones along the streams and round their springs; where a stream meets a trail, the pipe or stone drain it runs through, or a ford's stepping stones |
 | `src/gfx/finish.js` | the last touches on the finished picture: sun shafts and glare, glow round bright light, colour grading |
 | `src/gfx/contact.js` | less of the sky's light where things meet: a map of what stands round you, and how dark the deepest nook is |
@@ -198,6 +201,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/map.js` | the orienteering map, and after the finish the way you ran |
 | `src/quickest.js` | the quickest way round a course, for the result's map, test mode and `npm run stamina` |
 | `src/boot.js` | where the page starts: brings the game in part by part and shows how far it is |
+| `src/breathe.js` | a short break in long work, for the browser |
 | `src/fail.js` | the screen that says why the game cannot run |
 | `src/menu.js` | start, pause and result screens, how to play, settings |
 | `src/ask.js` | the questions before something that ends a run or changes what it counts as: a dialog over a menu, a prompt in a race |

@@ -10,7 +10,6 @@ import { HALF, seed, mulberry32, noise, lap } from '../config.js';
 import { groundAt, vegClass, marshAt, trailEdge, inBlock, corridorDist, foxes, streams, midstream, pools, POOL } from '../world.js';
 import { warmUp } from './stage.js';
 import { bankPlants } from './textures.js';
-import { sowed } from './crossings.js';
 import { dress } from './shading.js';
 import { instances, drop } from './instancing.js';
 
@@ -27,7 +26,8 @@ const beside = new Map();                          // for each square, the strea
 const square = p => { const key = Math.floor(p.x / SIZE) + 1000 * Math.floor(p.z / SIZE); if (!beside.has(key)) beside.set(key, { x: (Math.floor(p.x / SIZE) + 0.5) * SIZE, z: (Math.floor(p.z / SIZE) + 0.5) * SIZE, key, runs: [], pools: [], sowed: [] }); return beside.get(key); };
 for (const pts of streams) for (let i = 2; i < Math.min(pts.length - 1, pts.joint ?? Infinity); i++) if (!pts[i].under && !pts[i].ford) square(pts[i]).runs.push([pts[i - 1], pts[i], pts[i + 1]]);      // the end that two streams have in common is planted once
 for (const p of pools) square(p).pools.push(p);
-for (const p of sowed) square(p).sowed.push(p);       // on the earth over a drain, which groundAt() does not know
+// On the earth over a drain, which groundAt() does not know: the places are worked out from the ground as drawn (crossings.js), so scene.js hands them in later.
+export function sow(places) { for (const p of places) square(p).sowed.push(p); }
 
 const free = (x, z) => Math.abs(x) < HALF + 60 && Math.abs(z) < HALF + 60 && trailEdge(x, z) > 0.8 && corridorDist(x, z) > 4 && !inBlock(x, z, 0.7) && !foxes.some(f => Math.hypot(f.x - x, f.z - z) < 2.5);
 const kindAt = (x, z, roll) => {
