@@ -322,6 +322,11 @@ See README.md for the file map.
   `high` is the full picture. Lower levels have fewer pixels, a smaller shadow square, thinner grass
   that reaches less far, and simple trees, undergrowth and ferns sooner; `low` has no glow, sun shafts
   or grading. The brush in a thicket is an obstacle and stays whole.
+- At `medium` and `low` the cut edges of leaves, grass and ferns are drawn soft where they are finer than a pixel (`calm` in `src/gfx/quality.js`, `uCalm` at the end of `dress()`; 0 at `high`, which draws as it would without it).
+  Cut sharp, thin blades come out as whole big pixels or not at all: that was the grain at `low`, more than the stretching (the browser's is smooth), the shadows, thinned trees or dissolves. The picture's alpha is then the share of a pixel's samples, in quarters,
+  and its colour is made lighter again by what black the smaller copies of a texture (mipmaps) have mixed in from between the leaves. Soft edges hide less of what is behind them, so they cost some 8 %, which slightly fewer `pixels` pay for.
+  To judge grain, compare with the same level drawn with 16 times the pixels and averaged down, at 1920 x 1080, and look at what changes when `player.yaw` turns by 0.0006.
+- Where the window's size times the pixel ratio is no whole number, three.js rounds the viewport and floors the canvas, so the finishing pass's copy is laid up to a pixel off and blurs a little, unevenly (`medium`; not `low`, which makes no copy).
 - The lower levels also pay for the stands with fewer trees far off (`thin`: `mesh.count` of a far patch, whose copies are sorted for it;
   one that comes in grows to its width over 8 m, in the shader of the far pictures) and fewer leaf cards on the near ones (`leaves`: the draw range of the shape, whose triangles
   `thinLeaves` in `src/gfx/plants.js` puts in order after the far pictures are taken: `needsUpdate`, or the old order is drawn and trees lose their tops). Trees block you, so all are drawn up to `full` metres: 46 at `low`, 60 at `medium`.

@@ -55,8 +55,10 @@ const NEEDLES = 0.5, BROAD = 1, LARCH = 0.8, BARK = 0;
 export const TILE_THROUGH = [NEEDLES, BROAD, BARK, BARK, BARK, BROAD, LARCH, BROAD, NEEDLES, NEEDLES, BARK, NEEDLES];
 const tileRow = row => `vec4(${TILE_THROUGH.slice(row * 4, row * 4 + 4).map(v => v.toFixed(2)).join(', ')})`;
 
+const uCalm = { value: 0 };
+follow(q => { uCalm.value = q.calm; });
 const shared = {
-  uCanopy: { value: canopyMap }, uCanopyScale: { value: 1 / (2 * EXT) }, uWind: clock,
+  uCalm, uCanopy: { value: canopyMap }, uCanopyScale: { value: 1 / (2 * EXT) }, uWind: clock,
   uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up }, uShadowHalf: shadowBox.half, uShadeLight: shadeLight, uLeafLight: leafLight, ...nookUniforms,
 };
 
@@ -216,7 +218,7 @@ export function dress(material, o = {}) {
         vThrough *= (leafTile.y > 1.5 ? ${tileRow(0)} : leafTile.y > 0.5 ? ${tileRow(1)} : ${tileRow(2)})[int(leafTile.x)];` : ''}
         vThrough *= mix(${DEEP_SHARE.toFixed(2)}, 1.0, ${o.volume || o.part ? 'smoothstep(-0.7, 0.5, dot(normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz), SUN_AT))' : 'smoothstep(0.0, 0.3, vCanopyH)'});` : ''}`);
     let fs = /* glsl */`
-      uniform float uNooks;
+      uniform float uNooks, uCalm;
       ${o.small ? 'varying vec2 vSmall;' : COVER + NOOKS}
       uniform float uShadowHalf, uShadeLight;
       uniform vec3 uShadowCentre, uShadowRight, uShadowUp;
@@ -308,6 +310,23 @@ export function dress(material, o = {}) {
         float sunPatch = smoothstep(0.42, 0.72, dressNoise(vCanopyPos.xz * 0.19) * 0.65 + dressNoise(vCanopyPos.xz * 0.47 + 31.0) * 0.35);
         gl_FragColor.rgb *= 1.0 - cover * (0.3 + beyond * 0.36 * (1.0 - 0.75 * sunPatch));
       }`);
+    // The edge of a cut-out picture. Drawn sharp, blades and leaves thinner than a pixel come out as whole pixels or not at all, which is grain where
+    // the pixels are big (`calm` in quality.js). Calm, the edge gets as wide as the picture's own points lie close here, up to where its alpha
+    // is simply how much of the pixel is filled: in steps of the antialiasing's samples, as for the far trees above.
+    fs = fs.replace('#include <alphatest_fragment>', /* glsl */`
+      #if defined( USE_ALPHATEST ) && defined( ALPHA_TO_COVERAGE ) && defined( USE_MAP )
+        if (uCalm > 0.0) {
+          vec2 dense = fwidth(vMapUv) * vec2(textureSize(map, 0));      // points of the picture to a pixel
+          diffuseColor.a = clamp((diffuseColor.a - alphaTest) / clamp(max(dense.x, dense.y) * 0.5, 0.1, uCalm) + 0.5, 0.0, 1.0);
+          diffuseColor.a = floor(diffuseColor.a * ${SAMPLES}.0 + 0.5) / ${SAMPLES}.0;
+          if (diffuseColor.a <= 0.0) discard;
+          diffuseColor.rgb /= pow(max(sampledDiffuseColor.a, 0.1), 0.6);         // between the leaves the picture is black, and its smaller copies have that mixed in
+        } else {
+          #include <alphatest_fragment>
+        }
+      #else
+        #include <alphatest_fragment>
+      #endif`);
     shader.fragmentShader = fs;
   };
   // Materials that differ only in what is a uniform share one shader. `key` stays, for what `before` puts in the text.
