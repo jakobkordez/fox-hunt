@@ -17,7 +17,8 @@
   read as live data by the rest. The start of the sky reflection's shaders leans on private parts of three.js's
   `PMREMGenerator` (it warns and waits as before if those change). Whether a race hitches when a new kind of thing first
   comes into view on Sprint was measured on a busy machine and is not settled, and nobody has timed a load on a slow
-  computer or in a browser other than Chromium.
+  computer. Firefox 148 (headless, a build, seed 336359053, the machine busy with other work) took 8 to 10 s to the first picture on Sprint and 9 to 13 s on Classic,
+  some four times as long as Chromium: on Sprint 3.3 s of it for `terrain: ground`, 1.2 s for the rest of the terrain, 1.3 s for `horizon` and 1.2 to 1.6 s for the textures. Why is not known.
 - **A tree can still dim or brighten a little as it turns into its far picture.** Each picture has its neighbours'
   shade, and numbers for each quality level (`src/gfx/plants.js`), measured anew for the trees of December 2026: facing the
   sun a single forest tree is typically 3 to 7 levels of green (of 255) off at the change-over, nine in ten under 9 to 19, and
