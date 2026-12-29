@@ -77,8 +77,8 @@ export function chooseMode(mode) {
 // The pause screen's one line on what the run counts as. While test mode is on, its own note says so.
 function sayRun() {
   $('modeNote').textContent = S.tested && !S.test ? tr('Test mode was on during this run, so it will not count.')
-    : !S.assisted ? tr('If you resume in Arcade, this run will count as Arcade.')
-    : chosen === 'sim' ? tr('Part of this run was in Arcade, so it counts as Arcade.') : '';
+    : !S.assisted ? tr('If you resume with help, this run will count as one with help.')
+    : chosen === 'sim' ? tr('Part of this run was with help, so it counts as one with help.') : '';
 }
 
 // The format and the band are only marked here. The course they ask for is made when its page is loaded, which the big button does (takeCourse(), below).
@@ -128,17 +128,17 @@ export function showLoading() {
 const chip = i => `<span class="chip" style="--fox:${FOX_COLORS[i]}">${i + 1}</span>`;
 // `run`: { found, time, over, mode (what it counts as), was (the best before it, or null), better }
 export function showResult({ found, time, over, mode, was, better }) {
-  const named = mode === 'sim' ? tr('Simulation') : tr('Arcade'), all = CFG.foxCount;
-  const best = { mode: named, band: bandName === '80m' ? '' : tr(' on {band}', { band: BANDS[bandName] }), all, found: was?.found, time: was && fmt(was.time) };
+  const named = mode === 'sim' ? tr('Without help') : tr('With help'), all = CFG.foxCount;
+  const best = { mode: mode === 'sim' ? tr('without help') : tr('with help'), band: bandName === '80m' ? '' : tr(' on {band}', { band: BANDS[bandName] }), all, found: was?.found, time: was && fmt(was.time) };
   $('title').textContent = over ? tr('Over the time limit') : !found ? tr('Not classified') : found === all ? tr('All foxes found') : tr('Finished');
   $('sub').textContent = `${FORMAT_NAMES[formatName]} · ${BANDS[bandName]} · ${named}${S.tested ? tr(' · test run') : ''} · ${tr('course {seed}', { seed })}`;
   $('result').innerHTML = `<div><b>${found}<small> / ${all}</small></b><span class="quiet">${tr('foxes found')}</span></div>`
     + ` <div><b>${fmt(time)}</b><span class="quiet">${tr('of {limit}:00', { limit: course.limitMin })}</span></div>`;
   $('overrun').textContent = over ? tr('A run over the time limit does not count.') : !found ? tr('No fox found: a run without one is not classified.') : '';
-  $('counted').textContent = mode === S.mode ? '' : tr('Part of this run was in Arcade, so it counts as Arcade.');
-  $('best').textContent = over || !found ? '' : S.tested ? tr('Test mode was on during this run, so it does not count.') : !was ? tr('This is your first {mode} result on this course{band}.', best)
-    : better ? tr('New {mode} best on this course{band}. It was {found} of {all} in {time}.', best)
-    : tr('Your {mode} best on this course{band}: {found} of {all} in {time}.', best);
+  $('counted').textContent = mode === S.mode ? '' : tr('Part of this run was with help, so it counts as one with help.');
+  $('best').textContent = over || !found ? '' : S.tested ? tr('Test mode was on during this run, so it does not count.') : !was ? tr('This is your first result on this course{band}, {mode}.', best)
+    : better ? tr('New best on this course{band}, {mode}. It was {found} of {all} in {time}.', best)
+    : tr('Your best on this course{band}, {mode}: {found} of {all} in {time}.', best);
   let before = 0;
   const leg = t => { const now = Math.floor(Math.max(0, t)), l = now - before; before = now; return `+${fmt(l)}`; };
   const rows = S.punches.map(({ code, t }) => `<tr><td>${chip(FOX_CODES.indexOf(code))}</td><td>${code}</td><td class="quiet">${leg(t)}</td><td>${fmt(t)}</td></tr>`);

@@ -10,7 +10,7 @@ const QUESTIONS = {
   course: { asks: tr('End this run and start a new course?'), says: LOST, yes: END, no: KEEP },
   again: { asks: tr('End this run and start this course again?'), says: LOST, yes: END, no: KEEP },
   lesson: { asks: tr('End this run and open the first lesson?'), says: tr('This browser cannot save the run, so it will be lost.'), yes: END, no: KEEP },
-  arcade: { asks: tr('Switch to Arcade?'), says: tr('This run will then count as Arcade, even if you switch back.'), yes: tr('Switch to Arcade'), no: tr('Stay in Simulation') },
+  arcade: { asks: tr('Turn on the help?'), says: tr('It shows the signal and where you are. This run will then count as one with help, even if you turn it off again.'), yes: tr('Turn on the help'), no: tr('Leave it off') },
   test: { asks: tr('Turn on test mode?'), says: tr('This run will then not count, even if you turn it off again.'), yes: tr('Turn on test mode'), no: tr('Leave it off') },
 };
 const LAPSE = 8000;                                  // ms a question stands in a race

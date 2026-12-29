@@ -141,7 +141,7 @@ export function updateHud(rx) {
   const tag = S.sense || (VHF && S.pitch);           // the tag over the panel: on 2 m it says that the pitch tone is on
   if (changed('sense', tag)) $('senseTag').classList.toggle('on', tag);
   if (VHF) text('senseTag', tr('Pitch tone'));
-  if (S.sense) text('senseTag', S.senseDir === 1 ? tr('Sense · loud if ahead') : tr('Sense · loud if behind'));
+  if (S.sense) text('senseTag', S.senseDir === 1 ? tr('Loud if ahead') : tr('Loud if behind'));
   style('stamina', 'transform', `scaleX(${Math.round(S.stamina * 200) / 200})`);
   style('stamina', 'background', S.exhausted ? '#e0573d' : S.stamina < CFG.lowStamina ? '#f0a92e' : '#7fd67f');
   if (S.mode !== 'arcade') return;                   // the rest is Arcade's, and hidden in Simulation

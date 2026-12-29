@@ -85,7 +85,7 @@ function wrongLine() {
   const last = drawn().at(-1);
   if (!last || now.before.has(last) || misses(last) < LINE) return null;
   return misses(last) > Math.PI - LINE
-    ? tr('That line points the wrong way: what you hear is behind you. Press Z to take the line away, turn round to the other null and press Space again.')
+    ? tr('That line points the wrong way: what you hear is behind you. Press Z to take the line away, turn round to the other quiet spot and press Space again.')
     : tr('That line misses. Press Z to take it away, turn until the tone almost fades, and press Space again.');
 }
 const drive = () => 10 ** (S.gainDb / 20) * CFG.refDistance / dist(heard(), player);         // how hard the receiver is driven: from 1 on it saturates
@@ -98,9 +98,9 @@ function tooFaint() {
   now.faint = drive() < (now.faint ? 0.2 : 0.12);
   return now.faint;
 }
-const TOO_LOUD = tr('The receiver is turned up too high for a clear null. Turn the gain down with the mouse wheel or Q until the tone fades again in the null.');
-const CLOSE = tr('You are getting close, and the tone is too loud for a clear null. Turn the gain down with the mouse wheel or Q.');
-const TOO_FAINT = tr('The tone is too faint. Turn the gain up with the mouse wheel or E.');
+const TOO_LOUD = tr('The receiver is turned up too high for a clear quiet spot. Turn it down (Gain, at the bottom left) with the mouse wheel or Q until the tone fades again there.');
+const CLOSE = tr('You are getting close, and the tone is too loud for a clear quiet spot. Turn the receiver down with the mouse wheel or Q.');
+const TOO_FAINT = tr('The tone is too faint. Turn the receiver up (Gain, at the bottom left) with the mouse wheel or E.');
 
 // ── the turns ──
 const sending = () => activeFox().index === next;
@@ -113,7 +113,7 @@ const counting = () => sending() ? tr('Its turn ends in {s}\u00a0s.', { s: secon
 function wrongTurn() {
   const last = bearings.at(-1), by = last && !now.before.has(last) ? FOX_COLORS.indexOf(last.color) : -1;
   if (by < 0) return null;
-  if (by !== next) return sending() ? tr('That was fox {by}: the line has its colour. Press Z to take it away. Now fox {next} is sending: find its null and press Space.', { by: by + 1, next: next + 1 })
+  if (by !== next) return sending() ? tr('That was fox {by}: the line has its colour. Press Z to take it away. Now fox {next} is sending: find its quiet spot and press Space.', { by: by + 1, next: next + 1 })
     : tr('That was fox {by}: the line has its colour. Press Z to take it away and wait for fox {next}.', { by: by + 1, next: next + 1 });
   return wrongLine();
 }
@@ -145,15 +145,15 @@ const steps = [
     hint: () => tr('If the mouse does not turn you, click in the picture. If you hear nothing, press + for more volume.'), wait: 20, read: 5,
     done() { now.turned += Math.abs(wrap(player.yaw - now.yaw)); now.yaw = player.yaw; return now.turned > Math.PI; } },      // half a circle has both a loud side and a null in it
 
-  { say: () => tr('Turn slowly until the tone almost fades, and stop there. This quiet spot is called the null.'),
+  { say: () => tr('Turn slowly until the tone almost fades, and stop there. This quiet spot gives you the direction.'),
     hint: () => tr('The Signal bar at the bottom left shows the same: stop where it is shortest. The ← → keys turn more slowly than the mouse.'), read: 5,
     done: resting },
 
   { say: () => now.behind ? tr('Louder with the right button: the fox is behind you. Turn round, half a circle, until the tone almost fades again.')
-      : offLine(off()) > TURNED_OFF ? tr('You have turned out of the null. Turn slowly until the tone almost fades again.')
-      : now.round ? `${tr('This is the other null, so the fox should now be ahead. Check it.')} ${HOLD}`
-      : `${tr('This is the null: the fox is straight ahead or straight behind. The two sense buttons tell which.')} ${HOLD}`,
-    hint: () => now.behind ? tr('There are two nulls, half a circle apart. Turn until the tone has been loud and fades again, and stop there.')
+      : offLine(off()) > TURNED_OFF ? tr('You have turned away from the quiet spot. Turn slowly until the tone almost fades again.')
+      : now.round ? `${tr('This is the other quiet spot, so the fox should now be ahead. Check it.')} ${HOLD}`
+      : `${tr('This is the quiet spot: the fox is straight ahead or straight behind. The two mouse buttons tell which.')} ${HOLD}`,
+    hint: () => now.behind ? tr('There are two quiet spots, half a circle apart. Turn until the tone has been loud and fades again, and stop there.')
       : tr('Hold one button at a time, for a second or two, without turning. The Signal bar shows which is louder.'),
     done(dt) {
       if (S.sense) { if (offLine(off()) < TURNED_OFF) now[S.senseDir === 1 ? 'left' : 'right'] += dt; now.still = 0; return false; }
@@ -168,14 +168,14 @@ const steps = [
     } },
 
   { say: () => wrongLine() ?? DRAW,
-    hint: () => tr('Stand in the null with the fox ahead, then press Space. The middle mouse button does the same.'),
+    hint: () => tr('Turn to the quiet spot with the fox ahead, then press Space. The middle mouse button does the same.'),
     done: () => good().some(b => !now.before.has(b)) && !wrongLine() },
 
   { say: () => wrongLine() ?? (!good().length ? DRAW
-      : aside() ? tr('That is far enough. Find the null again, check with the sense buttons that the fox is ahead, and press Space.')
-      : good().length > 1 ? tr('These two lines start too close together. Run further sideways (A or D), then find the null again and press Space.')
+      : aside() ? tr('That is far enough. Find the quiet spot again, check with the two mouse buttons that the fox is ahead, and press Space.')
+      : good().length > 1 ? tr('These two lines start too close together. Run further sideways (A or D), then find the quiet spot again and press Space.')
       : tr('The fox is somewhere along that line. A second line from another place shows where. Run {aside} for about 25 seconds.', { aside: ASIDE })),
-    hint: () => aside() ? tr('Turn until the tone almost fades. If it is louder with the right button, turn round to the other null. Then press Space.')
+    hint: () => aside() ? tr('Turn until the tone almost fades. If it is louder with the right button, turn round to the other quiet spot. Then press Space.')
       : `${YOU()} ${tr('Run away from the line, not along it.')}`, wait: 45,
     done() {
       if (!now.aside && aside()) { now.aside = true; now.time = 0; }
@@ -184,18 +184,18 @@ const steps = [
 
   { say: () => tooLoud() ? CLOSE
       : !crossing() && dist(fox, player) > 15 ? wrongLine() ?? tr('Your map no longer has two lines that cross at the fox. Draw them again: one here, and one from further to the side.')
-      : leaving() ? tr('The fox is getting further away. Stop, find the null and check with the sense buttons: the fox may be behind you.')
-      : tr('The fox is where the two lines cross. Run there, right up to its orange and white flag. Stop now and then to find the null again.'),
+      : leaving() ? tr('The fox is getting further away. Stop, find the quiet spot and check with the two mouse buttons: the fox may be behind you.')
+      : tr('The fox is where the two lines cross. Run there, right up to its orange and white flag. Stop now and then to find the quiet spot again.'),
     hint: () => `${YOU()} ${tr('Run to where the lines cross, then look for the flag.')}`, wait: 60,
     done: () => false },                             // finding the fox goes on from any step, see below
 
   { say: () => wrongTurn() ?? (now.phase === 'listen' ? tr('You found the fox. There {n:is|are} {count} on this course, and now they take turns, {s} seconds each. Listen: a long tone ends this turn, and another opens the next.',
         { n: CFG.foxCount, count: ['', '', tr('two'), tr('three'), tr('four'), tr('five')][CFG.foxCount], s: CFG.slotSeconds })
-      : tooFaint() ? sending() ? TOO_FAINT : tr('Next, a bearing on fox {next}. It is further away and will be faint: turn the gain up with the mouse wheel or E before its turn.', { next: next + 1 })
+      : tooFaint() ? sending() ? TOO_FAINT : tr('Next, a bearing on fox {next}. It is further away and will be faint: turn the receiver up with the mouse wheel or E before its turn.', { next: next + 1 })
       : sending() ? tooLoud() ? TOO_LOUD
-        : `${now.missed ? tr('That turn is over. Now fox {next} is sending: take the bearing on this one instead.', { next: next + 1 }) : tr('This is fox {next}.', { next: next + 1 })} ${tr('Find its null, check with the sense buttons and press Space.')}`
-      : now.phase === 'over' ? tr('That turn is over, and the fox you have found is sending again. Wait for fox {next}, and be ready to find its null.', { next: next + 1 })
-      : tr('Now take a bearing on fox {next}. Wait for its turn: “On air” at the bottom left shows which fox sends. Then find its null, check with the sense buttons and press Space.', { next: next + 1 })),
+        : `${now.missed ? tr('That turn is over. Now fox {next} is sending: take the bearing on this one instead.', { next: next + 1 }) : tr('This is fox {next}.', { next: next + 1 })} ${tr('Find its quiet spot, check with the two mouse buttons and press Space.')}`
+      : now.phase === 'over' ? tr('That turn is over, and the fox you have found is sending again. Wait for fox {next}, and be ready to find its quiet spot.', { next: next + 1 })
+      : tr('Now take a bearing on fox {next}. Wait for its turn: “On air” at the bottom left shows which fox sends. Then find its quiet spot, check with the two mouse buttons and press Space.', { next: next + 1 })),
     hint: () => now.phase === 'listen' || now.faint ? ''
       : now.phase === 'on' ? tr('There is no hurry: a turn is long. If you do not finish in this one, another fox comes after it.')
       : now.phase === 'over' ? tr('A long tone opens each turn. Begin to turn as soon as you hear it.')
@@ -217,14 +217,14 @@ const steps = [
     } },
 
   { say: () => tr('That is a bearing on fox {next}. In a run you would take a second one from elsewhere and go there. Here, only the finish is left: press B to hear the finish beacon.', { next: next + 1 }),
-    hint: () => tr('B switches the receiver between the foxes and the finish beacon.'), done: () => S.channel === 'beacon' },
+    hint: () => tr('The beacon is a transmitter near the finish that sends all the time. B switches the receiver between the foxes and it.'), done: () => S.channel === 'beacon' },
 
-  { say: () => wrongLine() ?? tr('The finish beacon is found in the same way. Turn to the null, check with the two sense buttons that the beacon is ahead, and press Space.'),
-    hint: () => tr('Louder with the left button: the beacon is ahead. Louder with the right: turn round to the other null.'), wait: 45,
+  { say: () => wrongLine() ?? tr('The finish beacon is found in the same way. Turn to the quiet spot, check with the two mouse buttons that the beacon is ahead, and press Space.'),
+    hint: () => tr('Louder with the left button: the beacon is ahead. Louder with the right: turn round to the other quiet spot.'), wait: 45,
     done: () => good().some(b => !now.before.has(b)) && !wrongLine() },
 
   { say: () => S.beacon !== null ? tr('The beacon is registered: it always comes last, after the foxes. Now run between the red and white tapes to the finish line.')
-      : leaving() ? tr('The beacon is getting further away. Stop, find the null and check with the sense buttons: the beacon may be behind you.')
+      : leaving() ? tr('The beacon is getting further away. Stop, find the quiet spot and check with the two mouse buttons: the beacon may be behind you.')
       : tr('Run along that line to the beacon, right up to its orange and white flag: that registers it. On the map it is the circle marked B.'),
     hint: () => S.beacon !== null ? `${YOU()} ${tr('The finish is the double circle.')}`
       : `${YOU()} ${tr('Run to the circle marked B.')}`, wait: 45,

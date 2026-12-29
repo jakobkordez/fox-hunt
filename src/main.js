@@ -35,7 +35,7 @@ function turnVolume(by) { setVolume(CFG.volume * by); showToast(tr('Volume {n}%'
 function plotBearing() {
   if (S.state !== 'running' || S.placing) return;
   if (S.mode === 'arcade') {
-    if (S.channel === 'foxes' && activeFox().heard === false) { showToast(tr('No fox heard here · turn the gain up, or go to a circle'), true, 3000); return; }      // foxoring
+    if (S.channel === 'foxes' && activeFox().heard === false) { showToast(tr('No fox heard here · turn the receiver up, or go to a circle'), true, 3000); return; }      // foxoring
     bearings.push({ x: player.x, z: player.z, yaw: player.yaw,
       color: S.channel === 'beacon' ? COURSE_COLOR : FOX_COLORS[activeFox().index] });
   } else {
@@ -84,7 +84,7 @@ mapEl.addEventListener('mousedown', e => {
 });
 
 // ───────────────────────── Keyboard and mouse ─────────────────────────
-const NOT_IN_LESSON = { KeyR: tr('No new course in the lesson · Esc to leave it'), KeyT: tr('The lesson stays in Arcade'), KeyX: tr('No test mode in the lesson') };
+const NOT_IN_LESSON = { KeyR: tr('No new course in the lesson · Esc to leave it'), KeyT: tr('The lesson always has the help on'), KeyX: tr('No test mode in the lesson') };
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement && e.target.type === 'text' && e.code !== 'Escape') return;    // typing a course number
   const running = S.state === 'running';

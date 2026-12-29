@@ -12,7 +12,7 @@ What the sport is, how bearings are taken on both bands, and what the game simpl
 
 ![A path out of a wood towards a meadow, against the morning sun, with mountains behind, the receiver in the hand, the clock, the compass and the map](docs/forest-trail.jpg)
 
-*A run in Arcade: fox 1 is on air, and the yellow bar shows how strongly the receiver hears it. Fox 4 has been found, and the small map has two bearings on fox 1.*
+*A run with help: fox 1 is on air, and the yellow bar shows how strongly the receiver hears it. Fox 4 has been found, and the small map has two bearings on fox 1.*
 
 ![The big map: two faint purple bearings cross at fox 4, which is circled, two orange ones cross where fox 5 must be, and there is one each for foxes 1 and 2](docs/map.jpg)
 
@@ -29,9 +29,9 @@ Foxes 1 and 2 need a second bearing, and fox 3 has none yet.*
 
 There are two modes:
 
-- **Arcade** helps you: it shows a signal meter, the antenna pattern, which fox is on air,
+- **With help**: the game shows a signal meter, the antenna pattern, which fox is on air,
   and your position and the foxes you have found on the map.
-- **Simulation** gives you a clock, a compass, a plain map and your ears.
+- **Without help**: as in a race, you have a clock, a compass, a plain map and your ears.
 
 Both show your stamina.
 
@@ -53,17 +53,17 @@ On the start screen a click on a format or a band only chooses it, and loads not
 Wear headphones: the game is played by ear. It needs a computer with a keyboard and a mouse; a phone or a tablet
 without them gets a screen that says so, with the address to open on a computer, and the game is not started.
 The first lesson, on the start screen, teaches all this step by step with one fox, in about ten minutes. It has a small course of its own (500 m across, three foxes,
-Classic's turns of a minute), always on 80 m and in Arcade.
+Classic's turns of a minute), always on 80 m and with help.
 
 1. **Listen.** Count the short beeps at the end of each call: one for fox 1, five for fox 5.
    In Foxoring, run to a circle first; the calls of foxes 6, 7 and 8 end in the Morse digit (−····, −−···, −−−··).
    Each fox also has a pitch of its own, a little off the others.
 2. **Turn until the tone fades.** The receiver turns with you. The tone is loud with the fox to your
-   side and nearly gone when it is straight ahead or straight behind. That quiet spot is the null.
-3. **Ahead or behind?** In the null, hold the left mouse button, then the right one. Louder with the
+   side and nearly gone when it is straight ahead or straight behind. That quiet spot is what you look for (radio amateurs call it the null).
+3. **Ahead or behind?** Stay turned to the quiet spot and hold the left mouse button, then the right one. Louder with the
    left: the fox is ahead. Louder with the right: it is behind.
 4. **Draw bearings.** Face the fox while it sends and press Space for a line on the map. Do it again
-   from another place: the fox is where the lines cross. In Simulation you click where you think you are.
+   from another place: the fox is where the lines cross. In a run without help you click where you think you are.
 5. **Find the foxes, then the finish.** Run up to a fox and it is found, in any order. In Classic it has an
    orange and white flag, in Sprint a stand with red and white stripes, in Foxoring only a small box with a short
    antenna and a stake with a red registering device; there you have to run right up to it. Then press B to hear the finish beacon, run up to its flag, and
@@ -78,14 +78,14 @@ you drew, with how many degrees they were off (the median).
 | Key | What it does |
 |---|---|
 | W A S D, Shift | run, sprint |
-| Mouse, ← → | look and turn; the arrows turn slowly, for a fine null |
-| Left mouse or F, right mouse or G | sense: loud if the fox is ahead, loud if it is behind |
-| Mouse wheel, Q E | gain: up when the tone is faint, down as you get close |
+| Mouse, ← → | look and turn; the arrows turn slowly, to find the exact direction |
+| Left mouse or F, right mouse or G | hold: louder if the fox is ahead, louder if it is behind |
+| Mouse wheel, Q E | gain, how sensitive the receiver is: up when the tone is faint, down as you get close |
 | B | listen to the foxes or to the finish beacon |
 | Space or middle mouse, Z | draw a bearing, undo the last one |
 | Delete or Backspace | rub out any bearing: click it on the big map |
-| 1 to 5 (Foxoring: 8) | Simulation: number the line being placed, or the last one, for its fox (again takes it off) |
-| B, right mouse | Simulation, while a line is being placed: B marks it for the beacon, a right-click on a line rubs it out |
+| 1 to 5 (Foxoring: 8) | Without help: number the line being placed, or the last one, for its fox (again takes it off) |
+| B, right mouse | Without help, while a line is being placed: B marks it for the beacon, a right-click on a line rubs it out |
 | Tab | big map; also on the start screen, where the map can be studied before the clock starts (not in Foxoring) |
 | Esc | close the map, or pause and resume |
 | H | show or hide the list of keys |
@@ -139,7 +139,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 |---|---|---|
 | `seed` | a whole number, 0 to 4294967295 | which course |
 | `course` | `classic` (default), `sprint`, `foxoring` | the format |
-| `mode` | `arcade` (default), `sim` | the mode |
+| `mode` | `arcade` (default), `sim` | the mode: with help, or without |
 | `band` | `80m` (default), `2m` | the band; only Classic has 2 m, Sprint and Foxoring are on 80 m whatever this says |
 | `lang` | `en`, `sl` | the language, English or Slovenian; without it the one chosen in the settings, else the browser's |
 | `quality` | `auto` (default), `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly |
