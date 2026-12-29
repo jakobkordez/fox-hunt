@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { rng, noise, FORMAT, VHF } from '../config.js';
-import { trees, GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernNoise, soilAt, trails, streams, streamDist, pools, poolAt, POOL, CHANNEL, foxes, beacon } from '../world.js';
+import { trees, GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernNoise, litterAt, trails, streams, streamDist, pools, poolAt, POOL, CHANNEL, foxes, beacon } from '../world.js';
 import { scene, camera, SKY_GLSL, skyUniforms, warmFor, drawReady } from './stage.js';
 import { dress, MEADOW, meadowAt, meadowTint, tawnyAt, canopyMap, GUST } from './shading.js';
 import { breathe } from '../breathe.js';
@@ -169,20 +169,20 @@ let drawnAt = null;                              // the height of the ground as 
     const benched = here !== null, y = baseAt(x, z) + (here ?? 0);
     if (benched) { sx += bx; sz += bz; bank = Math.sqrt(bx * bx + bz * bz); }      // how the bench tilts the ground here
     const cls = vegClass(x, z), l = Math.hypot(sx, 1, sz);
-    const wetland = marshAt(x, z);
+    const wetland = marshAt(x, z), lies = cls || wetland ? litterAt(x, z) : 0;      // what the trees there let fall
     const ferny = cls === 1 && !wetland && fernNoise(x, z);
     c.copy(wetland ? marsh : ferny ? fern : tint[cls]);
     if (wetland) c.lerp(bog, 0.6).lerp(sedge, 0.45 * tawnyAt(x, z));      // black wet ground, and drifts of tussocks with their straw
     else if (cls === 0) meadowTint(c, meadowAt(x, z));
     if (cls === 1) {                                 // the forest floor is a patchwork: moss here, old needles and leaves there
       const patch = noise(x / 22 + 60, z / 22 + 90), speck = noise(x / 7 + 13, z / 7 + 29);
-      const soil = soilAt(x, z), leafy = ramp(soil, 0.52, 0.36), piny = ramp(soil, 0.58, 0.74);
+      const leafy = Math.max(0, lies), piny = Math.max(0, -lies);
       under.copy(darkNeedles).lerp(leafFall, leafy).lerp(pineNeedles, piny);
       if (!wetland) c.lerp(under, ferny ? 0.4 : 0.8);
       c.lerp(moss, Math.max(0, Math.min(wetland ? 0.75 : 0.5 - 0.2 * leafy, (patch - 0.44) * 2.2)));
       c.lerp(litter, Math.max(0, Math.min(0.3, (speck - 0.52) * 1.6)));
     }
-    if (cls === 2 && !wetland) c.lerp(under.copy(darkNeedles).lerp(leafFall, ramp(soilAt(x, z), 0.52, 0.36)), 0.55).multiplyScalar(0.95);      // under brush it is the same soil, darker and damp
+    if (cls === 2 && !wetland) c.lerp(under.copy(darkNeedles).lerp(leafFall, Math.max(0, lies)), 0.55).multiplyScalar(0.95);      // under brush it is the same soil, darker and damp
     c.lerp(scree, Math.max(0, Math.min(0.35, (steep - 0.6) * 1.4)));
     c.lerp(earth, Math.max(0, Math.min(0.8, (bank - 0.15) * 2)));          // the cut and the fill of a bench are bare earth
     if (benched) {                                   // a stream's bed is gravel, and dark where it is wet; a pool's is black mud
@@ -197,7 +197,7 @@ let drawnAt = null;                              // the height of the ground as 
     }
     c.multiplyScalar(light);
     const n = count++, o = n * 3;
-    if (cls || wetland) { bed[n * 4] = wetland ? 215 : 255; bed[n * 4 + 1] = wetland ? 0 : 255 * ramp(soilAt(x, z), 0.52, 0.36); }
+    if (cls || wetland) { bed[n * 4] = wetland ? 215 : 255; bed[n * 4 + 1] = wetland ? 0 : 255 * Math.max(0, lies); }
     if (benched) bed[n * 4 + 2] = 255 * Math.max(0, 1 - streamDist(x, z) / NEAR);
     bed[n * 4 + 3] = 255 * (1 - (benched && here < 0 && streamDist(x, z) < 3.2 ? CHANNEL_CLOSED * Math.min(1, -here / CHANNEL.depth) : cls === 2 ? BRUSH_CLOSED : 0));
     pos[o] = x; pos[o + 1] = y; pos[o + 2] = z; nrm[o] = -sx / l; nrm[o + 1] = 1 / l; nrm[o + 2] = -sz / l;
@@ -816,10 +816,10 @@ const trailsNear = await (async () => {
       for (let k = 0; k < made.length; k += 2) idx.push((made[k] ? b : a).base + made[k + 1]);
     };
     const row = (i, x, z, nx, nz, over, strength) => {
-      const p = pts[i], forest = even(trees, i), soil = soilAt(p.x, p.z);
+      const p = pts[i], forest = even(trees, i), lies = litterAt(p.x, p.z);
       lookBeside(x, z, id);
       const worn = ramp(beside.gap, 0.6, 3.4) * (meets[0] ? 1 : ramp(i, 0, 6)) * (meets[1] ? 1 : ramp(n - 1 - i, 0, 6));
-      c.copy(darkNeedles).lerp(leafFall, ramp(soil, 0.52, 0.36)).lerp(pineNeedles, ramp(soil, 0.58, 0.74)).lerp(MEADOW, 1 - forest);
+      c.copy(darkNeedles).lerp(leafFall, Math.max(0, lies)).lerp(pineNeedles, Math.max(0, -lies)).lerp(MEADOW, 1 - forest);
       strength *= ramp(beside.wider, -0.55, -0.1);
       const here = put(finish({ x, z, nx, nz, over, run, strength, forest, worn, wet: even(marshy, i), r: c.r, g: c.g, b: c.b }));
       if (before) join(before, here, FINER);

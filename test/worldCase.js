@@ -2,6 +2,7 @@
 // of every module, so each case gets a world made from scratch. Sends back what it found (see run.js).
 
 import { createHash } from 'node:crypto';
+import * as nodeModule from 'node:module';
 import { parentPort, workerData } from 'node:worker_threads';
 import { streamEnds, banksAtJoins, lowestBanks } from './streams.js';
 import { trailsOffGround } from './trails.js';
@@ -11,8 +12,14 @@ import { corridorsRun } from './corridors.js';
 globalThis.location = { search: workerData.lesson ? '?lesson=1&mute=1' : `?seed=${workerData.seed}&course=${workerData.course}&mode=arcade&mute=1` };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
+// What src/world.js is told about its trees while it is being made is noted here, to be held against what the picture is told afterwards (Node from 22.15 on).
+const told = globalThis.toldOfTrees = [], woods = `import * as real from '${new URL('../src/woods.js', import.meta.url)}';
+  export const woodsOf = land => { const all = real.woodsOf(land); return { ...all, speciesOf: t => { const kind = all.speciesOf(t); globalThis.toldOfTrees?.push([t, kind]); return kind; } }; };`;
+nodeModule.registerHooks?.({ resolve: (name, context, next) => name === './woods.js' && context.parentURL?.endsWith('/src/world.js') ? { url: 'data:text/javascript,' + encodeURIComponent(woods), shortCircuit: true } : next(name, context) });
+
 const { CFG, FORMAT, HALF, rng } = await import('../src/config.js');
 const world = await import('../src/world.js');
+globalThis.toldOfTrees = null;
 const { heardFrom } = await import('../src/vhfPath.js');
 const next = rng();                                // first thing, before anything here could draw from it
 
@@ -157,6 +164,8 @@ for (const t of world.trees) {
   world.eachTreeNear(x, z, o => { if (o.x === x && o.z === z) own = o.data; });
   world.eachTreeNear(x, z, o => { if (o.x !== x || o.z !== z) narrowest = Math.min(narrowest, dist(o, t) - own - o.data); });
 }
+// Which kind a tree is, hangs on the streams: asked before those have their last lines, the answer could be another than the one it is drawn by, and low boughs would end up in boulders.
+for (const [t, kind] of told) rule('a tree stays of its kind', world.speciesOf(t) === kind, `a ${kind} at ${place(t)} is drawn as ${world.speciesOf(t)}`);
 rule('room between trunks', narrowest > 0.39, `only ${narrowest.toFixed(2)} m to spare between two trunks, once you are taken off`);
 // A stream is open water or it runs under a trail; what counts as water to step in is never the dry trail above or beside it.
 for (const pts of world.streams) pts.forEach((p, i) => {

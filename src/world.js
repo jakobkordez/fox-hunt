@@ -4,6 +4,7 @@
 import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, steadyNoise, lap, seed, mulberry32 } from './config.js';
 import { crosses } from './corridors.js';
 import { heardFrom } from './vhfPath.js';
+import { woodsOf } from './woods.js';
 
 // ───────────────────────── Terrain ─────────────────────────
 // The land is made of forms of several sizes, one laid on the other (heightAt; how high each is, is in CFG): the lie
@@ -257,7 +258,7 @@ class PointIndex {
   constructor(cell = 10) {
     this.cell = cell; this.half = Math.ceil((EXT + 50) / cell); this.n = 2 * this.half;
     this.cells = new Array(this.n * this.n).fill(null); this.last = null;
-    this.about = new Uint8Array(this.n * this.n);  // 1 where the cell or one of the eight round it has ever had a point: elsewhere there is nothing to look for at reach 1
+    this.about = new Uint8Array(this.n * this.n);  // 1 where the cell or one of the eight round it has ever had a point: elsewhere there is nothing to look for at reach 1, and at reach 2 where the four cells across the corners say so
   }
   at(cx, cz) { return cx >= -this.half && cz >= -this.half && cx < this.half && cz < this.half ? (cx + this.half) * this.n + cz + this.half : -1; }
   add(x, z, data) {
@@ -274,7 +275,8 @@ class PointIndex {
     const k = this.at(Math.floor(x / this.cell), Math.floor(z / this.cell));
     if (k >= 0) this.cells[k] = this.cells[k]?.filter(p => p.data !== data || p.x !== x || p.z !== z) ?? null;
   }
-  nothing(cx, cz, reach) { const k = reach === 1 ? this.at(cx, cz) : -1; return k >= 0 && this.about[k] === 0; }
+  empty(cx, cz) { const k = this.at(cx, cz); return k >= 0 && this.about[k] === 0; }
+  nothing(cx, cz, reach) { return reach === 1 ? this.empty(cx, cz) : reach === 2 && this.empty(cx - 1, cz - 1) && this.empty(cx + 1, cz - 1) && this.empty(cx - 1, cz + 1) && this.empty(cx + 1, cz + 1); }
   each(x, z, reach, fn) {
     const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
     if (this.nothing(cx, cz, reach)) return;
@@ -379,7 +381,7 @@ for (let i = 0; i < CFG.extraMarshes; i++) {                         // plus a f
   m.r = 16 + rng() * 16;
   marshes.push(m);
 }
-export const streamDist = (x, z) => streamIndex.dist(x, z);
+export const streamDist = (x, z, reach = 1) => streamIndex.dist(x, z, reach);       // exact up to 10 m, or `reach` times that
 // Is there open water here to step in? Not where the stream runs under a trail, nor up on the bank
 // of a trail that runs close beside it. (The 0.1 is for a stream that falls from one point to the next.)
 export function waterAt(x, z) {
@@ -896,9 +898,8 @@ export function vegClass(x, z) {
 // Fern patches: knee-high undergrowth in the forest that slows you a little.
 const fernPatch = steadyNoise();
 export const fernNoise = (x, z) => fernPatch(x / 60 + 700, z / 60 + 800) > 0.7;
-// What the soil is like, from rich (0) to poor (1). It decides which trees grow where (speciesOf in
-// gfx/plants.js), and so what lies on the ground under them.
-export const soilAt = (x, z) => noise(x / 90 + 900, z / 90 + 950);
+// Which trees grow where, and so what lies on the ground under them: src/woods.js. It asks for the streams as they are when it is asked, so only after "The streams' lines and ends" are its answers the last.
+export const { speciesOf, reigning, litterAt } = woodsOf({ baseAt, heights: GH.filter((_, i) => i % 13 === 0), streamDist, marshAt });
 export const fernAt = (x, z) => fernNoise(x, z) && vegClass(x, z) === 1 && !marshAt(x, z);
 
 lap('world: vegetation');
@@ -1786,13 +1787,13 @@ lap('world: trail benches');
 const between = (v, from, to) => Math.max(0, Math.min(1, (v - from) / (to - from)));
 // How far beyond a boulder's r a trunk has to stand, for its low branches not to run into the stone. The numbers come from the
 // shapes in src/gfx/plants.js: spruce, fir and larch, willows by the water and the young trees of a thicket have branches down to
-// the height of a boulder; beech, oak, pine and birch of the first planting do not. Which is which goes by the ground, as in speciesOf() there.
+// the height of a boulder; the other kinds of the first planting do not.
+const LOW_BRANCHES = new Set(['spruce', 'fir', 'larch', 'willow']);
 export function branchRoom(t, r) {
   if (t.pole !== undefined) return 1.5 + 1.5 * t.k * between(r, 0.9, 1.9);          // of the stands: any of them may have low branches, but they pass over a small boulder
   if (t.cls === 2) return 3 * t.k;
   if (r < 1.4) return 0;
-  const soil = soilAt(t.x, t.z) + (t.sat - 0.5) * 0.35;
-  return (soil >= 0.44 && soil <= 0.66) || streamDist(t.x, t.z) < 10 || marshAt(t.x, t.z) ? 3 * t.k : 0;
+  return LOW_BRANCHES.has(speciesOf(t)) ? 3 * t.k : 0;
 }
 // How far a place is on the way from a gap (0) by way of high forest to the thick of the poles (1).
 const standWide = steadyNoise(), standFine = steadyNoise();

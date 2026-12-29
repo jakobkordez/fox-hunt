@@ -366,19 +366,21 @@ function reflectSky() {
 
 // What the far trees' pictures are taken with (takePictures in plants.js, which puts the real atlas in). It is here so that its
 // shader, too, is built while the textures are painted; the pictures cannot be taken before it is there.
-// Bark has no holes, but it is in one atlas with the leaves (textures.js: tiles [2], [3], [4] and [10]). From afar the coarser copies of that are used, which have the see-through tiles
+// Bark has no holes, but it is in one atlas with the leaves (textures.js: the tiles in BARK_TILES, counted from the top left, ATLAS_ROWS rows of four). From afar the coarser copies of that are used, which have the see-through tiles
 // beside it mixed into its edges, and a pixel at the edge of a triangle may even look a little beyond the tile: cut as leaves are, a trunk had a gap at every join of its bark.
 // So bark is always whole, and has its colour from within its own tile. Which tile it is, each corner says (`vTile`: column, row from the bottom, 1 for bark): it is the same at all three.
+export const ATLAS_ROWS = 4, BARK_TILES = [2, 3, 4, 10, 15], IN_ATLAS = `vec2(4.0, ${ATLAS_ROWS}.0)`;
+export const tileAt = (u, v) => Math.floor(u * 4) + 4 * (ATLAS_ROWS - 1 - Math.floor(v * ATLAS_ROWS));        // the tile at a place of the texture
 export const WHOLE_BARK = {
   vertex: text => 'varying vec3 vTile;\n' + text.replace('#include <uv_vertex>', /* glsl */`#include <uv_vertex>
-    vTile.xy = floor(vMapUv * vec2(4.0, 3.0));
-    vTile.z = float(vTile.y > 1.5 ? vTile.x > 1.5 : vTile.y > 0.5 ? vTile.x < 0.5 : vTile.x > 1.5 && vTile.x < 2.5);`),
+    vTile.xy = floor(vMapUv * ${IN_ATLAS});
+    vTile.z = float(${BARK_TILES.map(n => `vTile.xy == vec2(${n % 4}.0, ${ATLAS_ROWS - 1 - Math.floor(n / 4)}.0)`).join(' || ')});`),
   // `seen`: what the texture has at this point
   fragment: seen => /* glsl */`
     bool isBark = vTile.z > 0.5;
     vec2 alongX = dFdx(vMapUv), alongY = dFdy(vMapUv);
     if (isBark && ${seen}.a < 0.99) {
-      ${seen} = textureGrad(map, (clamp(vMapUv * vec2(4.0, 3.0), floor(vTile.xy + 0.5) + 0.03, floor(vTile.xy + 0.5) + 0.97)) / vec2(4.0, 3.0), alongX, alongY);
+      ${seen} = textureGrad(map, (clamp(vMapUv * ${IN_ATLAS}, floor(vTile.xy + 0.5) + 0.03, floor(vTile.xy + 0.5) + 0.97)) / ${IN_ATLAS}, alongX, alongY);
       ${seen} = vec4(${seen}.rgb / max(${seen}.a, 0.1), 1.0);
     }`,
 };

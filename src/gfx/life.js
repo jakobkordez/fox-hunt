@@ -40,7 +40,7 @@ const nowhere = new THREE.Matrix4().makeScale(0, 0, 0);
 const thin = dress(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), { canopy: 'full' });       // leaves and butterflies: dark under trees
 
 // ── leaves ── let go by the broadleaves around you, more of them while a gust shakes the tree.
-const LEAVES = 24, BROADLEAF = new Set(['beech', 'oak', 'birch', 'willow']);
+const LEAVES = 24, BROADLEAF = new Set(['beech', 'oak', 'birch', 'willow', 'hornbeam', 'maple', 'ash', 'chestnut']);
 const leafMesh = copies(shape(fan([[0, -0.075], [0.047, 0], [0, 0.075], [-0.047, 0]])), thin, LEAVES);
 const leaves = Array.from({ length: LEAVES }, (_, n) => {
   leafMesh.setColorAt(n, tint.set([0xe6bd45, 0xd19c3c, 0xb4c052, 0xd67d35][n % 4]));
@@ -50,7 +50,7 @@ leafMesh.receiveShadow = true;
 function letGo(leaf) {
   const a = roll() * 6.283, d = between(2.5, 20), x = near.x + Math.cos(a) * d, z = near.z + Math.sin(a) * d;
   let tree = null;
-  eachTreeNear(x, z, t => { if (!tree && BROADLEAF.has(speciesOf({ x: t.x, z: t.z, cls: 1, sat: 0.5, hue: 0.5 }))) tree = t; });
+  eachTreeNear(x, z, t => { if (!tree && BROADLEAF.has(speciesOf(t))) tree = t; });
   if (!tree || roll() > 0.2 + 0.8 * gustAt(tree.x, tree.z, now)) return;
   const b = roll() * 6.283, out = between(0.8, 2.6);
   Object.assign(leaf, {

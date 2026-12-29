@@ -23,7 +23,8 @@
     "check:shaders": "node test/shaders.js",
     "stamina": "node test/stamina.js",
     "bearings": "node test/bearings.js",
-    "streams": "node test/streams.js"
+    "streams": "node test/streams.js",
+    "kinds": "node test/kinds.js"
   },
   "dependencies": {
     "three": "^0.188.0"

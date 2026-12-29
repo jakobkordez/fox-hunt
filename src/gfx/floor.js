@@ -123,7 +123,7 @@ WOOD.lay = (cx, cz) => {
 const MOSSY = new THREE.Color(0x9cc46a);
 
 // Drifts of whatever the trees let fall, thickest under the tree it fell from; and moss round the foot of some.
-const TILES = { beech: 0, birch: 0, oak: 1, spruce: 2, fir: 2, pine: 2, larch: 2 };
+const TILES = { beech: 0, hornbeam: 0, birch: 0, ash: 0, oak: 1, chestnut: 1, maple: 1, spruce: 2, fir: 2, pine: 2, larch: 2 };
 CARDS.trees = treesBySquare(CARDS.size);
 CARDS.lay = (cx, cz) => {
   const r = random(cx, cz, 0x51f3), list = [];
@@ -136,7 +136,7 @@ CARDS.lay = (cx, cz) => {
   const n = Math.round(CARDS.size / 1.3);           // and between the trees, whatever grows thereabouts
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const it = { x: (cx + (i + r()) / n) * CARDS.size, z: (cz + (j + r()) / n) * CARDS.size, turn: r() * 6.283, size: r(), hue: r() };
-    if (r() < 0.75) list.push({ ...it, wanted: TILES[speciesOf({ x: it.x, z: it.z, cls: 1, sat: 0.5, hue: 0.5 })] ?? 0 });
+    if (r() < 0.75) list.push({ ...it, wanted: TILES[speciesOf(it)] ?? 0 });
   }
   return put(CARDS, cx, cz, card, list.filter(it => free(it.x, it.z, 0.9)), (it, d, tint) => {
     lay(d, it, 0.015 + it.hue * 0.02);

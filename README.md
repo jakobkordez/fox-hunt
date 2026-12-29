@@ -129,6 +129,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `npm run bearings` | says how far bearings on 2 m lie over 20 Classic courses, and sends a runner round by ear: Classic on both bands, Sprint on 80 m (about a minute) |
 | `npm run stamina` | sends a runner round 100 courses a format and prints what the hills cost in stamina and time (a minute or two) |
 | `npm run streams` | counts where the streams of 300 courses a format end, how much joining streams overlap, and names any whose water rises on its way down |
+| `npm run kinds` | counts the trees of each kind over 30 courses a format, against the shares they have in Slovenia's forests (some 15 seconds); `npm run kinds -- <seed> <format>` prints where the woods of one course lie |
 
 ## Address parameters
 
@@ -196,6 +197,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/gfx/instancing.js` | patches of repeated shapes, hidden when out of range |
 | `src/receiver.js` | antenna patterns and signal strength |
 | `src/twoMetres.js` | 2 m: how a fox reaches you past hills, off slopes and off what stands close by, and the beam that hears it |
+| `src/woods.js` | which kind of tree grows where, and what lies on the ground under it |
 | `src/vhfPath.js` | what hills, forest and distance take from a 2 m transmitter, and whether one is heard at the start |
 | `src/audio.js` | Morse keying, receiver audio, footsteps, ambience |
 | `src/breath.js` | the runner's breath: noise through a throat and a mouth, faster and rougher with effort |
@@ -215,7 +217,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/lesson.js` | the first lesson: one fox, found step by step |
 | `src/analytics.js` | counts visits and a few events with Umami, if built with its two settings |
 | `src/main.js` | input, race flow, frame loop |
-| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner; `npm run streams`: where the streams end; `npm run bearings`: how far bearings on 2 m lie |
+| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner; `npm run streams`: where the streams end; `npm run kinds`: how many trees there are of each kind; `npm run bearings`: how far bearings on 2 m lie |
 | `.oxlintrc.json` | the rules of `npm run lint` (Oxlint), with the reason beside each that needs one |
 | `.github/workflows/ci.yml` | runs the linter, both checks and the build on GitHub |
 

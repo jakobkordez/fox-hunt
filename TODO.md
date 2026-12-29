@@ -21,12 +21,12 @@
   some four times as long as Chromium: on Sprint 3.3 s of it for `terrain: ground`, 1.2 s for the rest of the terrain, 1.3 s for `horizon` and 1.2 to 1.6 s for the textures. Why is not known.
 - **A tree can still dim or brighten a little as it turns into its far picture.** Each picture has its neighbours'
   shade, and numbers for each quality level (`src/gfx/plants.js`), measured anew for the trees of December 2026: facing the
-  sun a single forest tree is typically 3 to 7 levels of green (of 255) off at the change-over, nine in ten under 9 to 19, and
-  a pole 6 to 14, nine in ten under 22 to 27 (leafy poles at `low` differ most from course to course); seen from the other sides about half of that. What is left: the worst
-  single trees are 35 off and poles 50, for the shade is worked out from discs of leaves, not from the real shadows. And on
-  its way through the band facing the sun a tree is for some metres brighter than at either end, by 7 typically and 23 at
-  worst (measured with the trees before these), as its own shadow and those of its patch come in one tree after the other. With each shadow all there by the middle of its tree's turn (`fadingShadow()`) it
-  was 4, but that shifts shadows on the ground as near as 50 m where such a tree stands sunward, so it was left out.
+  sun a single tall tree is typically 3 to 6 levels of green (of 255) off at the change-over, nine in ten under 12 to 19, and
+  a pole 6 to 9, nine in ten under 20 to 25 (leafy poles at `low` differ most from course to course: 17, nine in ten under 34); seen from the other sides about half of that. What is left: the worst
+  single trees are 35 to 47 off and poles 50, for the shade is worked out from discs of leaves, not from the real shadows. And on
+  its way through the band facing the sun a tree is for some metres brighter than at either end, by 1 to 3 typically, nine in ten under 10 and 23 at
+  worst (ten broadleaf shapes, five trees each, at `high` and `medium`; at `low` hardly), as its own shadow and those of its patch come in one tree after the other. It goes by at most 10 levels a metre walked, typically 2 to 4.
+  With each shadow all there by the middle of its tree's turn (`fadingShadow()`) the brightening was half as much with the trees before these, but that shifts shadows on the ground as near as 50 m where such a tree stands sunward, so it was left out.
 
 ## Left from the fixes by the rules
 

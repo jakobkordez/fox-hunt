@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { noise } from '../config.js';
 import { EXT, trees } from '../world.js';
-import { clock, shadowBox, shadeLight, SAMPLES, SUN_DIR, WHOLE_BARK } from './stage.js';
+import { clock, shadowBox, shadeLight, SAMPLES, SUN_DIR, WHOLE_BARK, ATLAS_ROWS, IN_ATLAS } from './stage.js';
 import { follow } from './quality.js';
 import { NOOKS, DIM, nookUniforms } from './contact.js';
 
@@ -50,9 +50,9 @@ export const canopyMap = (() => {
 export const leafLight = { value: 2 };
 const LEAF_TINT = 'vec3(0.88, 1.12, 0.4)';        // what a leaf does to the colour of light that goes through it, over its own colour
 const DEEP_SHARE = 0.3;                          // what is left on the side of a crown away from the sun, and at the foot of a tuft: the light has been through other leaves before
-// The same for the tiles of the tree atlas, in its order: needles, broad leaves, larch between them, and bark, which lets nothing through.
-const NEEDLES = 0.5, BROAD = 1, LARCH = 0.8, BARK = 0;
-export const TILE_THROUGH = [NEEDLES, BROAD, BARK, BARK, BARK, BROAD, LARCH, BROAD, NEEDLES, NEEDLES, BARK, NEEDLES];
+// The same for the tiles of the tree atlas, in its order: needles, broad leaves, the thick ones of the maple and larch between them, and bark, which lets nothing through.
+const NEEDLES = 0.5, BROAD = 1, THICK = 0.8, LARCH = 0.8, BARK = 0;
+export const TILE_THROUGH = [NEEDLES, BROAD, BARK, BARK, BARK, BROAD, LARCH, BROAD, NEEDLES, NEEDLES, BARK, NEEDLES, THICK, BROAD, BROAD, BARK];
 const tileRow = row => `vec4(${TILE_THROUGH.slice(row * 4, row * 4 + 4).map(v => v.toFixed(2)).join(', ')})`;
 
 const uCalm = { value: 0 };
@@ -224,8 +224,8 @@ export function dress(material, o = {}) {
         float shadows = 1.0 - smoothstep(0.8, 0.98, max(abs(dot(fromMiddle, uShadowRight)), abs(dot(fromMiddle, uShadowUp))) / uShadowHalf), sunnier = (lets.y - uShaded.x) * shadows;
         vSunny = 1.0 + sunnier * uShaded.y;
         vThrough *= uLike[2 * int(lets.x)].w * mix(1.0, 0.45, shadows) * (1.0 + sunnier * uShaded.z);` : o.part === true ? /* glsl */`
-        vec2 leafTile = floor(vMapUv * vec2(4.0, 3.0));      // rows count from the bottom
-        vThrough *= (leafTile.y > 1.5 ? ${tileRow(0)} : leafTile.y > 0.5 ? ${tileRow(1)} : ${tileRow(2)})[int(leafTile.x)];` : ''}
+        vec2 leafTile = floor(vMapUv * ${IN_ATLAS});      // rows count from the bottom
+        vThrough *= (${[...Array(ATLAS_ROWS - 1)].map((_, row) => `leafTile.y > ${ATLAS_ROWS - 2 - row}.5 ? ${tileRow(row)} : `).join('')}${tileRow(ATLAS_ROWS - 1)})[int(leafTile.x)];` : ''}
         vThrough *= mix(${DEEP_SHARE.toFixed(2)}, 1.0, ${o.volume || o.part ? 'smoothstep(-0.7, 0.5, dot(normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz), SUN_AT))' : 'smoothstep(0.0, 0.3, vCanopyH)'});` : ''}`);
     let fs = /* glsl */`
       uniform float uNooks, uCalm;

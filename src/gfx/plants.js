@@ -1,11 +1,12 @@
-// Everything that grows: ten kinds of tree and shrub, most in several shapes, each with a detailed
+// Everything that grows: fourteen kinds of tree and shrub, most in several shapes, each with a detailed
 // and a simple version; ferns, marsh sedge, and the grass that is planted around you as you move.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
-import { groundAt, heightRange, vegClass, marshAt, fernNoise, soilAt, trailEdge, streamDist, midstream, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
-import { scene, ORDER, SAMPLES, clock, renderer, camera, drawn, beforeDrawing, warmUp, warmShadows, shadowShows, pictureMaterial, cutAfar, SUN_DIR } from './stage.js';
+import { groundAt, vegClass, marshAt, fernNoise, speciesOf, reigning, trailEdge, streamDist, midstream, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
+import { own, CONIFERS } from '../woods.js';
+import { scene, ORDER, SAMPLES, clock, renderer, camera, drawn, beforeDrawing, warmUp, warmShadows, shadowShows, pictureMaterial, cutAfar, SUN_DIR, ATLAS_ROWS, BARK_TILES, tileAt } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, BOUGH_CUT, SPRAYS, SPRAY_CARDS, DEAD_TWIG, BOUGHS, KITE, GABLE, CLUMP, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
 import { standing, nooks, onNooks } from './contact.js';
@@ -53,9 +54,9 @@ export function stem(from, to, r0, r1, shade, { tile = shade.tile ?? 2, span = 2
   return paint(atlasTile(g, tile), shade);
 }
 // A round stem that bends: through `points` from its foot to its tip, as thick at each as `radii` says. Its bark goes on from bend to bend, a tile once
-// every `span` metres, turned over each time so the joins match.
-export function tube(points, radii, shade, { tile = shade.tile ?? 2, span = 2, sides = 6 } = {}) {
-  const at = points.map(p => new THREE.Vector3(...p)), rings = [], p = [], n = [], uv = [], index = [];
+// every `span` metres, turned over each time so the joins match. `twist`: by how many radians a metre it is wrung, bark and all. `flutes`: { many, deep, upTo }: ridges and hollows that run up it, so deep at its foot, as a share of its radius, and gone `upTo` metres along it.
+export function tube(points, radii, shade, { tile = shade.tile ?? 2, span = 2, sides = 6, twist = 0, flutes = null } = {}) {
+  const at = points.map(p => new THREE.Vector3(...p)), rings = [], p = [], n = [], uv = [], hollow = [], index = [];
   let long = 0;
   for (let i = 0; i + 1 < at.length; i++) {        // a ring at every point, and one wherever the tile is turned over
     const len = at[i].distanceTo(at[i + 1]), way = (k, f) => rings.push({ i, f, along: k });
@@ -71,15 +72,24 @@ export function tube(points, radii, shade, { tile = shade.tile ?? 2, span = 2, s
     side.addScaledVector(way, -side.dot(way)).normalize(); other.crossVectors(way, side);       // carried on from ring to ring, so the bark does not twist
     const r = radii[i] + (radii[i + 1] - radii[i]) * f, turn = along / span % 2, v = turn > 1 ? 2 - turn : turn;
     for (let k = 0; k <= sides; k++) {
-      const a = k / sides * 6.283185, c = Math.cos(a), s = Math.sin(a), out = [0, 1, 2].map(j => side.getComponent(j) * c + other.getComponent(j) * s);
-      p.push(middle.x + out[0] * r, middle.y + out[1] * r, middle.z + out[2] * r); n.push(...out); uv.push(k / sides, v);
+      const a = k / sides * 6.283185 + twist * along, c = Math.cos(a), s = Math.sin(a), out = [0, 1, 2].map(j => side.getComponent(j) * c + other.getComponent(j) * s);
+      const [wave, slope] = flutes ? fluted(k / sides * 6.283185, along, flutes) : [0, 0], q = r * (1 + wave);
+      p.push(middle.x + out[0] * q, middle.y + out[1] * q, middle.z + out[2] * q); uv.push(k / sides, v); hollow.push(Math.max(0.2, 1 + (wave < 0 ? 3.2 : 0.5) * wave));
+      n.push(...(flutes ? unit(out.map((o, j) => o + slope * (side.getComponent(j) * s - other.getComponent(j) * c))) : out));
       if (ring && k < sides) { const b = ring * (sides + 1) + k, a = b - sides - 1; index.push(a, a + 1, b, a + 1, b + 1, b); }
     }
   });
   const g = new THREE.BufferGeometry();
   for (const [name, list, size] of [['position', p, 3], ['normal', n, 3], ['uv', uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
   g.setIndex(index);
-  return paint(atlasTile(g, tile), shade);
+  paint(atlasTile(g, tile), shade);
+  if (flutes) { const c = g.attributes.color; hollow.forEach((k, i) => c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k)); }       // the hollows are in the shade of the ridges
+  return g;
+}
+// How far a fluted stem stands out or in at the angle `a` round it, as a share of its radius, and how that changes with `a`: `many` broad ridges, no two alike, with narrow clefts between them. A stem needs four sides to a ridge, or they are not seen.
+function fluted(a, along, { many, deep, upTo }) {
+  const k = deep * Math.max(0, 1 - along / upTo), b = many - 1, c = Math.cos(many * a);
+  return [k * (0.7 * (1 - (1 - c) ** 2 / 2) + 0.3 * Math.cos(b * a + 1.7)), -k * (0.7 * (1 - c) * many * Math.sin(many * a) + 0.3 * b * Math.sin(b * a + 1.7))];
 }
 // A root of a thick tree: out from the foot at a low angle as far as it would show on level ground, then steeply down, so
 // that its end is in the ground on the steepest slope a tree stands on. It is open underneath, where nobody sees it.
@@ -398,9 +408,15 @@ function onLine(points, f) {
 }
 // A trunk through `points` (the first at the ground), as thick at each as `radii` says, that widens into the ground and goes on far below it, for the lower side on a slope;
 // with `roots`, so many of them show at its foot. It is one piece to its top: where it would be put together, an open end shows.
-function bole(points, radii, shade, { sides = 7, roots = 0, span = 2.6, tile = shade.tile } = {}) {
+function bole(points, radii, shade, { sides = 7, roots = 0, span = 2.6, tile = shade.tile, twist = 0, flutes = null, rings = 0 } = {}) {
+  if (rings) {                                     // a wrung or fluted one needs a ring every `rings` metres, up to where it divides
+    const [line, thick] = [points, radii], high = line[3][1], more = [];
+    for (let y = 1; y < high; y += rings) more.push(y);
+    const ys = [0, ...more, ...line.slice(3).map(p => p[1])];
+    points = ys.map(y => atHeight(line, y)); radii = ys.map(y => { let i = 1; while (i < line.length - 1 && line[i][1] < y) i++; return mix(thick[i - 1], thick[i], (y - line[i - 1][1]) / (line[i][1] - line[i - 1][1])); });
+  }
   const [foot, next] = points, r = radii[0], up = y => foot.map((v, k) => v + (next[k] - v) * y / next[1]);
-  const parts = [tube([[foot[0], -1.3, foot[2]], up(0.06), up(0.5), ...points.slice(1)], [r * 1.9, r * 1.38, r * 1.08, ...radii.slice(1)], shade, { sides, span, tile })];
+  const parts = [tube([[foot[0], -1.3, foot[2]], up(0.06), up(0.5), ...points.slice(1)], [r * 1.9, r * 1.38, r * 1.08, ...radii.slice(1)], shade, { sides, span, tile, twist, flutes })];
   for (let i = 0; i < roots; i++) {
     const a = (i + rnd() * 0.7) / roots * 6.283, c = Math.cos(a), s = Math.sin(a), from = r * 1.05, long = r * (3.4 + rnd() * 1.8) - from;
     parts.push(root(c, s, from, from + long * 0.3, from + long * 0.54, r * 1.15, shade));
@@ -447,16 +463,17 @@ function puff(tile, which, at, face, spin, size, { dome = 0.14, clump, crown, de
 }
 // The leaves of a crown made of round heads that run into one another, `list` of [middle, radius]: cards all over each head, `each` on one of a metre and the more the larger it is, but none where it lies inside another
 // head or looks into the crown. So the crown is one billowing surface with a few holes, not a bunch of balls. The cards stand a little in and out of it and lean any way, and one in `stray` stands out of it, or the rim would be smooth.
-function billows(tile, list, crown, size, { each = 7, stray = 6, whichs = [0, 1, 0, 2, 0, 3] } = {}) {
+// `flat`: how high a head is for its width; flat ones lie over one another in layers.
+function billows(tile, list, crown, size, { each = 7, stray = 6, whichs = [0, 1, 0, 2, 0, 3], flat = 1 } = {}) {
   const parts = [];
   let k = 0;
   for (const [c, r] of list) {
     const n = Math.round(each * r * r) + 3, turn = rnd() * 6.283, off = [0, 1, 2].map(j => (c[j] - crown[0][j]) / crown[1][j]), l = Math.hypot(...off) || 1;
     for (let i = 0; i < n; i++) {
-      const u = 1 - 1.9 * (i + 0.2 + rnd() * 0.6) / n, a = turn + i * 2.4 + (rnd() - 0.5) * 0.5, out = Math.sqrt(1 - u * u), dir = [Math.cos(a) * out, u, Math.sin(a) * out], at = c.map((v, j) => v + dir[j] * r * (0.74 + rnd() * 0.3));
-      if (dir[0] * off[0] + dir[1] * off[1] + dir[2] * off[2] < -0.3 * l || list.some(([o, q]) => o !== c && Math.hypot(at[0] - o[0], at[1] - o[1], at[2] - o[2]) < q * 0.68)) continue;
+      const u = 1 - 1.9 * (i + 0.2 + rnd() * 0.6) / n, a = turn + i * 2.4 + (rnd() - 0.5) * 0.5, out = Math.sqrt(1 - u * u), dir = [Math.cos(a) * out, u, Math.sin(a) * out], at = c.map((v, j) => v + dir[j] * r * (0.74 + rnd() * 0.3) * (j === 1 ? flat : 1));
+      if (dir[0] * off[0] + dir[1] * off[1] + dir[2] * off[2] < -0.3 * l || list.some(([o, q]) => o !== c && Math.hypot(at[0] - o[0], (at[1] - o[1]) / flat, at[2] - o[2]) < q * 0.68)) continue;
       const out1 = k++ % stray === stray - 1 && u < 0.45, lean = () => (rnd() - 0.5) * (out1 ? 1.8 : 0.9);
-      parts.push(puff(tile, out1 ? 3 : whichs[k % whichs.length], out1 ? at.map((v, j) => v + dir[j] * r * 0.16) : at, [dir[0] + lean(), dir[1] + lean() + 0.12, dir[2] + lean()], rnd() * 6.283, size * (0.88 + rnd() * 0.24), { dome: 0.18, clump: [c[0], c[1] - r * 0.3, c[2]], crown }));
+      parts.push(puff(tile, out1 ? 3 : whichs[k % whichs.length], out1 ? at.map((v, j) => v + dir[j] * r * 0.16) : at, [dir[0] + lean(), dir[1] / flat + lean() + 0.12, dir[2] + lean()], rnd() * 6.283, size * (0.88 + rnd() * 0.24), { dome: 0.18, clump: [c[0], c[1] - r * 0.3, c[2]], crown }));
     }
   }
   return parts;
@@ -547,6 +564,72 @@ const oak = {
   tall: apart(9045, 658, 1, () => {
     const line = [[0, 0, 0], [-0.12, 2.4, 0.08], [0.12, 4.8, -0.04], [0.02, 6.5, 0.12], [0.5, 8.1, 0], [0.45, 9.2, 0.15]], crown = [[0.4, 7.2, 0], [3.1, 3.3, 3.1], 1.05], list = heads(10, crown, -0.7, 1.5, { uneven: 0.24 });
     return mergeGeometries([...bole(line, [0.195, 0.17, 0.15, 0.12, 0.07, 0.015], oakBark, { sides: 6, roots: 4 }), ...carried(list, [line], oakBark, { every: 2, thick: 0.085, crook: 0.5, steep: 0.75, lo: 4.0, bow: 0.03 }), ...billows(7, list, crown, 2.95, { each: 5.8 })]);
+  }),
+};
+// Hornbeam: middling high, with a grey trunk that is never round: ridges run up it like muscles, wrung a little about it, with dark hollows between them. It divides low into many limbs that all climb steeply, and they carry a dense, closed crown,
+// an egg on its blunt end, or in the crowd a lopsided fan on a crooked, forked stem. Its leaves are the beech's, smaller and of a duller, deeper green.
+const hornbeamBark = plain(0x8a8e8f, SMOOTH), hornbeamTint = [0.6, 0.76, 0.74], hornbeamFoot = { sides: 16, rings: 0.7, twist: 0.8, flutes: { many: 4, deep: 0.36, upTo: 8 } };
+const hornbeam = {
+  oval: apart(9061, 0, 1, () => {
+    const line = [[0, 0, 0], [0.12, 1.2, 0.05], [0.02, 2.4, -0.06], [0.14, 3.6, 0.03], [0.02, 6.4, 0.1], [0.08, 9.2, 0]], crown = [[0, 5.9, 0], [2.3, 4.1, 2.25], 0.95, hornbeamTint], list = [...heads(19, crown, -0.85, 1.12, { uneven: 0.08 }), [[0.05, 9.1, 0], 0.8], [[0.3, 7.4, 0.2], 1.3], [[-0.2, 5.4, -0.1], 1.3]];
+    return mergeGeometries([...bole(line, [0.175, 0.155, 0.14, 0.12, 0.06, 0.012], hornbeamBark, hornbeamFoot), ...carried(list, [line], hornbeamBark, { every: 2, steep: 2.3, thick: 0.065, lo: 1.9, bow: 0.05, crook: 0.3 }), ...billows(1, list, crown, 2.1, { each: 8.5 })]);
+  }),
+  leaning: apart(9062, 0, 1, () => {
+    const line = [[0, 0, 0], [0.26, 1.3, 0.1], [0.24, 2.5, 0.22], [0.42, 3.6, 0.16], [0.8, 6.2, 0.3], [0.95, 9.0, 0.2]], two = [[0.24, 2.4, 0.2], [-0.2, 3.9, 0.05], [-0.72, 6.0, -0.3], [-0.7, 7.9, -0.35]], crown = [[0.1, 6.6, 0], [2.7, 3.4, 2.3], 0.95, hornbeamTint];
+    const list = [...heads(10, [[0.95, 6.9, 0.3], [1.7, 2.8, 1.8]], -0.8, 1.05, { uneven: 0.12 }), ...heads(8, [[-0.8, 6.1, -0.3], [1.5, 2.5, 1.6]], -0.8, 0.98, { uneven: 0.12 }), [[0.95, 8.8, 0.2], 0.8]];
+    return mergeGeometries([...bole(line, [0.16, 0.145, 0.13, 0.095, 0.05, 0.012], hornbeamBark, hornbeamFoot), tube(two, [0.085, 0.075, 0.045, 0.012], hornbeamBark, { sides: 5, span: 2.6 }), ...carried(list, [line, two], hornbeamBark, { every: 2, steep: 2, thick: 0.05, lo: 2.8, bow: 0.05 }), ...billows(1, list, crown, 2.1, { each: 8.5 })]);
+  }),
+};
+// Sycamore maple: tall, with a broad, dense dome of large dark leaves that lie in heavy layers, one over the other with shade between them, on a few strong limbs; its bark is grey-brown and comes off in flakes.
+const mapleBark = plain(0x8a857f, PLATES);
+const maple = {
+  dome: apart(9063, 0, 1, () => {
+    const line = [[0, 0, 0], [-0.05, 1.8, 0.03], [0.06, 3.2, 0], [0, 5.2, -0.1], [0.12, 7.4, 0.05], [0.02, 9.0, 0]], crown = [[0, 6.1, 0], [3.2, 3.6, 3.1], 1.02], list = [...heads(14, crown, -0.75, 1.5, { uneven: 0.12 }), [[0, 8.9, 0], 1.2]];
+    return mergeGeometries([...bole(line, [0.185, 0.165, 0.15, 0.115, 0.06, 0.015], mapleBark, { roots: 3 }), ...carried(list, [line], mapleBark, { every: 2, thick: 0.075, steep: 0.9, lo: 2.6 }), ...billows(12, list, crown, 2.75, { each: 4.4, flat: 0.62 })]);
+  }),
+  tall: apart(9064, 0, 1, () => {
+    const line = [[0, 0, 0], [0.1, 2.6, 0.04], [-0.05, 4.9, 0.08], [0.06, 7.0, 0], [0, 9.6, 0.06]], crown = [[0, 7.4, 0], [2.4, 2.9, 2.4], 1.06], list = [...heads(10, crown, -0.75, 1.3, { uneven: 0.14 }), [[0, 9.5, 0], 1.0], [[0, 7.8, 0], 1.2]];
+    return mergeGeometries([...bole(line, [0.155, 0.135, 0.115, 0.07, 0.015], mapleBark, { roots: 3 }), ...carried(list, [line], mapleBark, { every: 2, thick: 0.06, steep: 1.1, lo: 4.2 }), ...billows(12, list, crown, 2.6, { each: 5.6, flat: 0.62 })]);
+  }),
+};
+// Ash: tall and airy. A straight pale trunk with a net of ridges, and few limbs, which leave it steeply, bow outwards and turn up again at their ends; there, and on the upturned ends of their few thick side twigs, sit loose tufts of feathered leaves, with the
+// sky between one and the next. `limbs` are [height, which way, how long, climb at first].
+const ashBark = plain(0x93918b, 15);
+function ashTree(line, radii, limbs, crown, size, tufts) {
+  const parts = bole(line, radii, ashBark, { roots: 3 }), list = [], top = line.at(-1);
+  const bowed = (from, a, len, climb, r) => {      // out, bowing over, and up again
+    const points = [from];
+    for (const [f, c] of [[0.4, climb], [0.36, climb - 0.32], [0.3, climb + 0.45]]) { const p = points.at(-1), b = a + wild(0.16), l = len * f; points.push([p[0] + Math.cos(b) * Math.cos(c) * l, p[1] + Math.sin(c) * l, p[2] + Math.sin(b) * Math.cos(c) * l]); }
+    parts.push(tube(points, [r, r * 0.8, r * 0.55, 0.012], ashBark, { sides: r > 0.03 ? 5 : 3, span: 9 }));
+    return points;
+  };
+  for (const [y, a, len, climb] of limbs) {
+    const points = bowed(atHeight(line, y), a, len, climb, 0.026 + 0.012 * len), hand = rnd() < 0.5 ? 1 : -1;
+    list.push([points.at(-1), tufts * (0.95 + rnd() * 0.25)]);
+    for (const [f, k] of [[0.42, hand], [0.68, -hand], [0.88, hand]]) { const [from] = onLine(points, f), twig = bowed(from, a + k * (0.75 + rnd() * 0.4), len * (0.42 + rnd() * 0.14), climb - 0.2, 0.02); list.push([twig.at(-1), tufts * (0.75 + rnd() * 0.25)]); }
+  }
+  list.push([[top[0], top[1] + 0.1, top[2]], tufts], [[top[0] + 0.3, top[1] - 1.1, top[2] - 0.2], tufts * 0.9]);
+  const geo = mergeGeometries([...parts, ...billows(13, list, crown, size, { each: 7, flat: 1, stray: 3, whichs: [1, 2, 0, 3, 2, 1] })]);
+  geo.userData.sparse = share => mix(share, 1, 0.45);         // its tufts are small and stand alone: with as few cards left as a closed crown can do with, the ends of its limbs are bare
+  return geo;
+}
+const ash = {
+  airy: apart(9065, 0, 1, () => ashTree([[0, 0, 0], [0.05, 2.4, -0.03], [-0.04, 4.6, 0.04], [0.06, 7.0, 0], [0, 9.6, 0.05]], [0.165, 0.145, 0.12, 0.07, 0.015],
+    [[3.2, 0.4, 3.4, 0.82], [4.0, 2.7, 3.7, 0.9], [4.6, 4.7, 3.5, 0.95], [5.4, 1.5, 3.1, 1.0], [6.2, 3.6, 2.7, 1.0], [7.0, 5.7, 2.2, 1.05], [7.7, 2.2, 1.6, 1.1]], [[0, 7.0, 0], [2.8, 3.4, 2.8], 1.12], 2.2, 0.72)),
+  slim: apart(9066, 0, 1, () => ashTree([[0, 0, 0], [-0.08, 3.0, 0.04], [0.05, 5.8, 0], [-0.03, 8.0, 0.06], [0.04, 9.8, 0]], [0.14, 0.12, 0.095, 0.05, 0.014],
+    [[5.0, 1.0, 2.7, 1.0], [5.6, 3.1, 2.7, 1.0], [6.2, 5.2, 2.5, 1.05], [7.0, 1.9, 2.1, 1.05], [7.9, 4.1, 1.6, 1.1]], [[0, 8.0, 0], [2, 2.6, 2], 1.16], 2.2, 0.72)),
+};
+// Sweet chestnut: a stout trunk whose deep furrows are wrung round it like a rope, low heavy limbs, and a broad, rounded crown of long toothed leaves in stars, of a lighter, warmer green than its neighbours.
+const chestnutBark = plain(0x7a7064), chestnutFoot = { sides: 9, rings: 0.32, twist: 1.7 };
+const chestnut = {
+  broad: apart(9067, 0, 1, () => {
+    const line = [[0, 0, 0], [0.07, 1.1, 0.02], [0, 2.1, 0.05], [0.12, 3.0, 0.06], [0.45, 5.2, 0.3], [0.35, 7.2, 0.15], [0.4, 8.7, 0.2]], two = [[0.02, 2.0, 0.03], [-0.6, 3.5, -0.25], [-1.0, 5.2, -0.25], [-1.3, 6.8, -0.5]], crown = [[0, 5.7, 0], [3.7, 3.7, 3.6], 1.04];
+    const list = [...heads(13, crown, -0.72, 1.5, { uneven: 0.16 }), [[0.2, 7.0, 0], 1.6]];
+    return mergeGeometries([...bole(line, [0.25, 0.225, 0.205, 0.165, 0.1, 0.055, 0.015], chestnutBark, chestnutFoot), tube(two, [0.12, 0.115, 0.075, 0.025], chestnutBark, { sides: 6, span: 2.6, twist: 1.2 }), ...carried(list, [line, two], chestnutBark, { every: 2, thick: 0.09, crook: 0.35, steep: 0.7, lo: 2.2, bow: 0.06 }), ...billows(14, list, crown, 2.5, { each: 5 })]);
+  }),
+  tall: apart(9068, 0, 1, () => {
+    const line = [[0, 0, 0], [-0.1, 1.7, 0.05], [0.03, 3.2, 0.02], [0.1, 4.4, 0.1], [0, 6.6, 0], [0.2, 9.2, 0.1]], crown = [[0.1, 7.0, 0], [2.7, 3.2, 2.7], 1.06], list = [...heads(11, crown, -0.75, 1.35, { uneven: 0.18 }), [[0.15, 8.0, 0], 1.3]];
+    return mergeGeometries([...bole(line, [0.2, 0.175, 0.155, 0.13, 0.08, 0.015], chestnutBark, { ...chestnutFoot, rings: 0.4, sides: 8 }), ...carried(list, [line], chestnutBark, { every: 2, thick: 0.075, crook: 0.35, steep: 0.9, lo: 3.8, bow: 0.06 }), ...billows(14, list, crown, 2.45, { each: 5.6 })]);
   }),
 };
 // A weeping bough on one card (tile [5]): it leaves the wood at `from`, runs out `len` metres the way `a` points,
@@ -685,17 +768,17 @@ const snag = {
 // makes neighbours differ is that none is the same from two sides, and how each is stretched and leans (standPole).
 // Of a broadleaf's cards, the lower quality levels keep the top three and then the biggest third first (thinLeaves()), so that every twig has some.
 // The stem ends inside the topmost card, so that it never stands out bare.
-// Which one a pole takes, a patch of ground (POLES) decides as a whole: no patch shows both spruce and larch, nor both beech
-// and birch, so five shapes take no more draw calls than three did. The odd birch among beeches is drawn as one of them.
+// Which one a pole takes, a patch of ground (POLES) decides as a whole, by the wood at its middle: no patch shows both spruce and larch, nor both beech
+// and birch, so five shapes take no more draw calls than three did. The odd birch among beeches is drawn as one of them, and an oak, hornbeam, maple, ash or chestnut always is.
 const poleShapes = new Map();
 function poleShape(t, kind) {
   if (kind === 'pine') return 'pine';
   const { size } = POLES, cx = Math.floor(t.x / size), cz = Math.floor(t.z / size), key = cx + ',' + cz;
   if (!poleShapes.has(key)) {
-    const x = (cx + 0.5) * size, z = (cz + 0.5) * size;
-    poleShapes.set(key, [larchOn(x, z, noise(x / 60 + 500, z / 60 + 550)) ? 'larch' : 'dark', soilAt(x, z) > 0.55 ? 'birch' : 'leafy']);
+    const wood = reigning((cx + 0.5) * size, (cz + 0.5) * size);
+    poleShapes.set(key, [wood.kind === 'larch' ? 'larch' : 'dark', wood.birches ? 'birch' : 'leafy']);
   }
-  return poleShapes.get(key)[['beech', 'oak', 'birch'].includes(kind) ? 1 : 0];
+  return poleShapes.get(key)[CONIFERS.has(kind) ? 0 : 1];
 }
 // The conifers among them. Only the pine's stem bends, their dead branches are the pictures that tall conifers have (deadBranch()), and what the lower levels keep is not left to
 // the height: the cards say it themselves, by their rank (needleTree()).
@@ -865,7 +948,7 @@ function takePictures(kinds) {
 }
 // Which side of a far tree you see, and the card with the picture of it, in the tree's own directions: so its lean and how it is stretched hold for the
 // picture as for the shape. The pictures go by number (`lets.x`), up to MOST, the same on every course, or each would have shaders of its own.
-const MOST = 32;
+const MOST = 40;
 const FACING = /* glsl */`
   attribute vec4 box;
   attribute vec2 lets;
@@ -896,6 +979,7 @@ const ROUND = /* glsl */`
 // `r` is the tree's own number from 0 to 1), how far it may lean, and whether it is drawn from far away. `tall`: how many times as big as
 // its shape it stands in the wood, on top of its own size, so that a full-grown tree is 18 m high and more, and its shape still 10.5. What you run into
 // is a trunk of 0.24 m times the tree's size (world.js), so a shape's trunk has to be thinner by as much as `tall` makes it thicker.
+// `byPatch`: `r` is one number for a whole patch (any number of its own for the species), so that the trees of it inside a patch all have the same shape: a kind that stands among others would otherwise cost two draw calls a patch.
 const SPECIES = {
   spruce: { shapes: spruce, tall: 1.6, choose: (edge, r) => edge ? (r < 0.8 ? 'open' : 'old') : r < 0.6 ? 'forest' : r < 0.82 ? 'old' : 'open', lean: 0.04, far: true },
   young:  { shapes: young, choose: (edge, r) => r < 0.45 ? 'slim' : 'full', lean: 0.09, far: true },
@@ -904,6 +988,10 @@ const SPECIES = {
   pine:   { shapes: pine, tall: 1.5, choose: (edge, r) => r < 0.4 ? 'flat' : r < 0.7 ? 'umbrella' : 'crooked', lean: 0.13, far: true },
   beech:  { shapes: beech, tall: 1.5, choose: (edge, r) => edge ? (r < 0.7 ? 'broad' : 'forked') : r < 0.45 ? 'slender' : r < 0.7 ? 'forked' : 'broad', lean: 0.07, far: true },
   oak:    { shapes: oak, tall: 1.35, choose: (edge, r) => edge || r > 0.6 ? 'wide' : 'tall', lean: 0.06, far: true },
+  hornbeam: { shapes: hornbeam, tall: 1.25, choose: (edge, r) => edge || r > 0.55 ? 'oval' : 'leaning', byPatch: 41, lean: 0.12, far: true },
+  maple:  { shapes: maple, tall: 1.5, choose: (edge, r) => edge || r > 0.55 ? 'dome' : 'tall', byPatch: 42, lean: 0.05, far: true },
+  ash:    { shapes: ash, tall: 1.6, choose: (edge, r) => edge || r > 0.5 ? 'airy' : 'slim', byPatch: 43, lean: 0.05, far: true },
+  chestnut: { shapes: chestnut, tall: 1.35, choose: (edge, r) => edge || r > 0.5 ? 'broad' : 'tall', byPatch: 44, lean: 0.08, far: true },
   birch:  { shapes: birch, tall: 1.35, choose: (edge, r) => r < 0.3 ? 'twin' : 'single', lean: 0.15, turning: 0.12, far: true },
   willow: { shapes: willow, tall: 1.1, choose: (edge, r) => r < 0.35 ? 'upright' : 'weeping', lean: 0.2, far: true },
   hazel:  { shapes: hazel, choose: (edge, r) => r < 0.45 ? 'low' : 'tall', lean: 0.1, far: true },
@@ -911,31 +999,17 @@ const SPECIES = {
   snag:   { shapes: snag, tall: 1.25, choose: (edge, r) => r < 0.4 ? 'broken' : r < 0.75 ? 'spar' : 'stump', lean: 0.24, far: null },   // too thin to see from far away
 };
 
-// Which species a tree is. They grow in stands: broadleaves on one kind of ground, pine on
-// another, spruce and fir between, larch on the higher ground; willow keeps to the water,
-// thickets are young spruce with hazel and birch, and here and there a dead tree is left standing.
-// A tree's own numbers, from 0 to 1: the same every time, and a different one for each `n`.
-const own = (t, n) => { const v = Math.sin(t.x * (12.9898 + n * 7.31) + t.z * (78.233 - n * 3.17)) * 43758.5453; return v - Math.floor(v); };
-const larchOn = (x, z, mix) => mix + (groundAt(x, z) - heightRange.min) / (heightRange.max - heightRange.min) * 0.35 > 0.78;
-export function speciesOf(t) {
-  const { x, z } = t, roll = own(t, 0);
-  if (t.cls === 2) {
-    const patch = noise(x / 55 + 300, z / 55 + 350);
-    return patch > 0.6 ? 'hazel' : roll < (patch < 0.4 ? 0.3 : 0.06) ? 'birch' : 'young';
-  }
-  if (!t.pole && (streamDist(x, z) < 10 || marshAt(x, z)) && roll < 0.7) return 'willow';
-  if (!t.pole && roll > 0.982) return 'snag';
-  const ground = soilAt(x, z) + (t.sat - 0.5) * 0.35;      // rich to poor
-  const mix = noise(x / 60 + 500, z / 60 + 550) + (t.hue - 0.5) * 0.3;
-  if (ground < 0.44) return roll < 0.1 ? 'birch' : mix > 0.56 ? 'oak' : 'beech';
-  if (ground > 0.66) return roll < 0.16 ? 'birch' : 'pine';
-  return larchOn(x, z, mix) ? 'larch' : mix < 0.4 ? 'fir' : 'spruce';
-}
+// Which species a tree is, src/woods.js says.
+export { speciesOf };
 // A tree stands at the edge when there is open land within a few steps of it.
 const atEdge = ({ cls, x, z }) => cls === 1 && (vegClass(x + 9, z) === 0 || vegClass(x - 9, z) === 0 || vegClass(x, z + 9) === 0 || vegClass(x, z - 9) === 0);
 
 // A tree's species and which of its shapes it takes.
-export const shapeOf = t => { const kind = speciesOf(t); return t.pole ? ['pole', poleShape(t, kind)] : [kind, SPECIES[kind].choose(atEdge(t), own(t, 1))]; };
+export function shapeOf(t) {
+  const kind = speciesOf(t), { choose, byPatch } = SPECIES[kind], { size } = FOREST;
+  if (t.pole) return ['pole', poleShape(t, kind)];
+  return [kind, choose(atEdge(t), byPatch ? own({ x: Math.floor(t.x / size) + 0.5, z: Math.floor(t.z / size) + 0.5 }, byPatch) : own(t, 1))];
+}
 
 // ───────────────────────── Planting ─────────────────────────
 // No two trees of a shape stand alike: each has its own size, girth, lean and cast of green, and
@@ -975,35 +1049,47 @@ const POLES = { size: 40, mostly: 0.8, fine: 22, fade: [64, 20], reach: 'pole', 
 // one smooth front, where the shape is a thousand leaves that lie every way, half of them in each other's shade. So each has five numbers:
 // how much red, green and blue it has next to the shape; how much sun its leaves let through, as a share of the shape's; and how far it faces you (ROUND: 0 is
 // not at all, straight up; a crown that light goes through differs little from its bright side to its dark one, and has little or less than none).
-// Measured, thirty trees a shape, with both in the change-over band: change a crown or its light, and measure again. How, is in CLAUDE.md. Each level
+// Measured on some hundred trees a shape or more, with both in the change-over band: change a crown or its light, and measure again. How, is in CLAUDE.md. Each level
 // of quality has its own: at the lower ones a shape has fewer leaves, which let more sun in, and other shadows. A number that lets through less than nothing takes light away:
 // against the sun you see the side of a crown that is in its own shade.
 FOREST.like = {
   high: {
+    ash: { airy: [0.85, 0.92, 0.94, -0.29, -0.12], slim: [0.8, 0.86, 0.89, -0.26, -0.1] },
     beech: { broad: [0.85, 0.92, 0.98, -0.34, -0.13], forked: [0.86, 0.91, 0.97, -0.42, -0.13], slender: [0.83, 0.88, 1.01, -0.24, -0.07] },
     birch: { single: [0.81, 0.88, 0.98, -0.27, -0.11], twin: [0.77, 0.85, 0.89, -0.32, -0.12] },
+    chestnut: { broad: [0.87, 0.94, 0.98, -0.44, -0.17], tall: [0.85, 0.89, 0.99, -0.28, -0.13] },
     fir: { forest: [0.85, 0.88, 0.92, -0.81, -0.02], full: [0.91, 0.93, 0.96, -0.83, -0.07] },
+    hornbeam: { leaning: [0.85, 0.9, 0.97, -0.4, -0.13], oval: [0.87, 0.91, 0.96, -0.38, -0.13] },
     larch: { full: [0.9, 0.93, 1.07, -0.38, -0.15], open: [0.91, 0.94, 1.05, -0.37, -0.13] },
+    maple: { dome: [0.84, 0.9, 0.92, -0.43, -0.1], tall: [0.84, 0.89, 0.93, -0.43, -0.1] },
     oak: { tall: [0.86, 0.91, 0.93, -0.24, -0.11], wide: [0.86, 0.92, 0.94, -0.38, -0.15] },
-    pine: { crooked: [0.73, 0.83, 0.85, -1.23, 0.02], flat: [0.73, 0.83, 0.87, -0.92, 0.04], umbrella: [0.75, 0.82, 0.85, -0.93, 0.06] },
+    pine: { crooked: [0.73, 0.83, 0.85, -1.23, 0.02], flat: [0.73, 0.83, 0.87, -0.92, 0.04], umbrella: [0.74, 0.82, 0.83, -1.18, 0.09] },
     spruce: { forest: [0.85, 0.88, 0.93, -0.82, -0.04], old: [0.89, 0.92, 0.98, -0.92, -0.09], open: [0.9, 0.93, 0.96, -1.15, -0.16] },
     willow: { upright: [0.84, 0.89, 0.96, -0.25, -0.13], weeping: [0.85, 0.9, 0.98, -0.29, -0.16] },
   },
   medium: {
+    ash: { airy: [0.98, 1.03, 1.06, -0.07, -0.05], slim: [0.91, 0.98, 0.99, -0.09, -0.04] },
     beech: { broad: [0.97, 1.02, 1.11, -0.08, -0.07], forked: [0.99, 1.03, 1.12, -0.09, -0.06], slender: [0.96, 1, 1.14, 0.02, -0.04] },
     birch: { single: [0.92, 0.96, 1.1, -0.02, -0.06], twin: [0.87, 0.94, 1.01, -0.08, -0.07] },
+    chestnut: { broad: [0.94, 0.99, 1.06, -0.12, -0.1], tall: [0.89, 0.92, 1.03, 0.03, -0.1] },
     fir: { forest: [0.91, 0.94, 1, -0.33, 0.02], full: [1, 1.01, 1.04, -0.51, -0.02] },
+    hornbeam: { leaning: [0.96, 1, 1.08, -0.11, -0.09], oval: [1, 1.02, 1.11, -0.14, -0.08] },
     larch: { full: [1, 1.01, 1.19, -0.12, -0.09], open: [0.99, 1.02, 1.16, -0.16, -0.09] },
+    maple: { dome: [0.92, 0.97, 0.97, -0.03, -0.03], tall: [0.9, 0.94, 0.97, -0.14, -0.05] },
     oak: { tall: [0.92, 0.97, 0.99, 0.04, -0.07], wide: [0.91, 0.97, 0.98, 0.01, -0.09] },
-    pine: { crooked: [0.79, 0.91, 0.92, -0.73, 0], flat: [0.81, 0.89, 0.93, -0.03, 0.08], umbrella: [0.79, 0.87, 0.91, -0.22, 0.08] },
+    pine: { crooked: [0.79, 0.91, 0.92, -0.73, 0], flat: [0.81, 0.89, 0.93, -0.03, 0.08], umbrella: [0.78, 0.85, 0.89, -0.24, 0.13] },
     spruce: { forest: [0.94, 0.96, 1.04, -0.51, -0.04], old: [0.96, 0.98, 1.07, -0.52, -0.06], open: [0.97, 0.99, 1.07, -0.78, -0.14] },
     willow: { upright: [0.91, 0.94, 1.01, 0.11, -0.07], weeping: [0.92, 0.96, 1.04, 0.12, -0.1] },
   },
   low: {
+    ash: { airy: [0.99, 1, 1.04, 0.69, 0.13], slim: [0.94, 0.95, 0.99, 0.71, 0.14] },
     beech: { broad: [0.96, 0.96, 1.04, 0.73, 0.13], forked: [0.98, 0.99, 1.05, 0.71, 0.11], slender: [0.95, 0.96, 1.1, 0.56, 0.09] },
     birch: { single: [0.93, 0.94, 1.03, 0.7, 0.14], twin: [0.89, 0.91, 0.96, 0.67, 0.11] },
+    chestnut: { broad: [0.94, 0.94, 1.01, 0.71, 0.1], tall: [0.91, 0.91, 0.98, 0.7, 0.11] },
     fir: { forest: [0.96, 0.94, 1, 0.68, 0.17], full: [1, 0.97, 1.03, 0.68, 0.16] },
+    hornbeam: { leaning: [0.98, 0.98, 1.03, 0.67, 0.12], oval: [1, 0.99, 1.06, 0.58, 0.11] },
     larch: { full: [1.02, 1, 1.12, 0.55, 0.06], open: [1, 0.98, 1.1, 0.59, 0.06] },
+    maple: { dome: [0.92, 0.94, 0.96, 0.64, 0.1], tall: [0.92, 0.93, 0.95, 0.6, 0.14] },
     oak: { tall: [0.94, 0.95, 0.95, 0.68, 0.11], wide: [0.93, 0.93, 0.94, 0.74, 0.1] },
     pine: { crooked: [0.85, 0.89, 0.93, 0.75, 0.15], flat: [0.84, 0.88, 0.94, 1.1, 0.19], umbrella: [0.83, 0.87, 0.94, 1.15, 0.24] },
     spruce: { forest: [0.96, 0.95, 1.02, 0.49, 0.11], old: [0.99, 0.97, 1.03, 0.59, 0.1], open: [0.97, 0.96, 1.01, 0.51, 0.09] },
@@ -1056,20 +1142,20 @@ for (const lod of [FOREST, THICKET, POLES]) {
 // The shadow is cast by the first CASTS of the cards that are drawn: it is softened to a hand's breadth and falls on what is under leaves anyway, so the rest would hardly show in it, and in a spruce wood the shadow map
 // is most of what a tree costs.
 const TOP = 3, FEWEST = 7;                       // cards: so many at the top, and so many in all, are always kept
-const CASTS = 0.6;
-const CUT_TO = { 1: 0.75, 5: 0.59, 7: 0.75 };    // the share of the place it is painted in that a card has kept, by its tile (SPRAY_CARDS, BOUGH_CUT): what goes by a card's area counts the whole
+const CASTS = 0.6, CLUMPED = [1, 5, 7, 12, 13, 14];
+const CUT_TO = { 1: 0.75, 5: 0.59, 7: 0.75, 12: 0.77, 13: 0.94, 14: 0.91 };    // the share of the place it is painted in that a card has kept, by its tile (SPRAY_CARDS, BOUGH_CUT): what goes by a card's area counts the whole
 function thinLeaves(geo) {
   const index = geo.index.array, uv = geo.attributes.uv, piece = [...Array(uv.count).keys()], pieces = new Map(), always = [], cards = [];
   const of = v => { while (piece[v] !== v) v = piece[v] = piece[piece[v]]; return v; };
   for (let i = 0; i < index.length; i += 3) { piece[of(index[i + 1])] = of(index[i]); piece[of(index[i + 2])] = of(index[i]); }
   for (let i = 0; i < index.length; i += 3) { const p = of(index[i]); if (!pieces.has(p)) pieces.set(p, []); pieces.get(p).push(index[i], index[i + 1], index[i + 2]); }
   for (const p of pieces.values()) {
-    const [u, v] = ['getX', 'getY'].map(get => p.reduce((sum, i) => sum + uv[get](i), 0) / p.length), tile = Math.floor(u * 4) + 4 * (2 - Math.floor(v * 3));
-    (p.length > 8 * 3 || [2, 3, 4, 10].includes(tile) || (tile === 0 && v * 3 % 1 < DEAD_TWIG) ? always : cards).push(p);      // dead branches cost next to nothing
+    const [u, v] = ['getX', 'getY'].map(get => p.reduce((sum, i) => sum + uv[get](i), 0) / p.length), tile = tileAt(u, v);
+    (p.length > 8 * 3 || BARK_TILES.includes(tile) || (tile === 0 && v * ATLAS_ROWS % 1 < DEAD_TWIG) ? always : cards).push(p);      // dead branches cost next to nothing
   }
   const height = p => Math.max(...p.map(i => geo.attributes.position.getY(i)));
   if (!geo.userData.kept) cards.sort((a, b) => height(b) - height(a));     // the topmost stay longest, or the trunk would stand out of the crown as a bare spike
-  // Of the leaves that grow in clumps (tiles [1], [5] and [7]) the biggest third comes first: that is about one or two cards at the end of every limb, where any third would leave some limbs bare.
+  // Of the leaves that grow in clumps (those of the broadleaves, CLUMPED) the biggest third comes first: that is about one or two cards at the end of every limb, where any third would leave some limbs bare.
   const x = geo.attributes.position.array, area = p => {
     let sum = 0;
     for (let i = 0; i < p.length; i += 3) {
@@ -1078,8 +1164,8 @@ function thinLeaves(geo) {
     }
     return sum / (CUT_TO[tileOf(p)] ?? 1);
   };
-  const tileOf = p => Math.floor(uv.getX(p[0]) * 4) + 4 * (2 - Math.floor(uv.getY(p[0]) * 3)), sizes = cards.map(area), big = [...sizes].sort((a, b) => b - a)[Math.floor(sizes.length / 3)];
-  const inTurn = geo.userData.kept ? cards.map(p => [0, p]) : cards.map((p, i) => [i < TOP ? -1 : (i * 0.618034) % 1 + ([1, 5, 7].includes(tileOf(p)) && sizes[i] <= big ? 1 : 0), p]).sort((a, b) => a[0] - b[0]), ends = [always.flat().length];
+  const tileOf = p => tileAt(uv.getX(p[0]), uv.getY(p[0])), sizes = cards.map(area), big = [...sizes].sort((a, b) => b - a)[Math.floor(sizes.length / 3)];
+  const inTurn = geo.userData.kept ? cards.map(p => [0, p]) : cards.map((p, i) => [i < TOP ? -1 : (i * 0.618034) % 1 + (CLUMPED.includes(tileOf(p)) && sizes[i] <= big ? 1 : 0), p]).sort((a, b) => a[0] - b[0]), ends = [always.flat().length];
   for (const [, p] of inTurn) ends.push(ends.at(-1) + p.length);
   index.set([...always.flat(), ...inTurn.flatMap(c => c[1])]);
   return share => {
@@ -1110,8 +1196,8 @@ function nestle(geo) {
   const cube = (a, b, c) => { const i = Math.floor(a / SIDE) + WIDE / 2, j = Math.floor(b / SIDE), k = Math.floor(c / SIDE) + WIDE / 2; return i < 0 || j < 0 || k < 0 || i >= WIDE || j >= HIGH || k >= WIDE ? -1 : i + WIDE * (k + WIDE * j); };
   let over = 0;                                    // above it there are no leaves
   for (let t = 0; t < index.length; t += 3) {
-    const a = index[t], b = index[t + 1], c = index[t + 2], tile = Math.floor((uv.getX(a) + uv.getX(b) + uv.getX(c)) / 3 * 4) + 4 * (2 - Math.floor((uv.getY(a) + uv.getY(b) + uv.getY(c)) / 3 * 3));
-    if (tile === 2 || tile === 3 || tile === 4 || tile === 10) continue;      // bark
+    const a = index[t], b = index[t + 1], c = index[t + 2], tile = tileAt((uv.getX(a) + uv.getX(b) + uv.getX(c)) / 3, (uv.getY(a) + uv.getY(b) + uv.getY(c)) / 3);
+    if (BARK_TILES.includes(tile)) continue;      // bark
     leaf[a] = leaf[b] = leaf[c] = 1;
     const ax = x[a * 3], ay = x[a * 3 + 1], az = x[a * 3 + 2], ex = x[b * 3] - ax, ey = x[b * 3 + 1] - ay, ez = x[b * 3 + 2] - az, fx = x[c * 3] - ax, fy = x[c * 3 + 1] - ay, fz = x[c * 3 + 2] - az;
     const area = Math.hypot(ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx) / 2, takes = area / 4 * 0.3 / (CUT_TO[tile] ?? 1) / (SIDE * SIDE);      // the share of the light that one cube of them takes: they lie any way round, and are full of holes
@@ -1173,7 +1259,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
   const kinds = [...farLists.values()], shapes = [...new Set(kinds.map(f => f.geo = f.spec.built[f.shape]))];
   // How much light the leaves of a shape let through: the mean over its leaf tiles. Bark is told from leaves by its colour, in the shader.
   const letsThrough = new Map(shapes.map(geo => {
-    const uv = geo.attributes.uv, leaves = [...geo.index.array].map(i => TILE_THROUGH[Math.floor(uv.getX(i) * 4) + 4 * (2 - Math.floor(uv.getY(i) * 3))]).filter(v => v > 0);
+    const uv = geo.attributes.uv, leaves = [...geo.index.array].map(i => TILE_THROUGH[tileAt(uv.getX(i), uv.getY(i))]).filter(v => v > 0);
     return [geo, leaves.reduce((sum, v) => sum + v, 0) / Math.max(1, leaves.length)];
   }));
   // What its neighbours leave of the sun for each tree, 0 to 1. A picture takes no shadows, but the shape it stands for has them: so a picture in the shade of others has
@@ -1185,7 +1271,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     const p = geo.attributes.position, uv = geo.attributes.uv, index = geo.index.array, area = new Float64Array(8), out = new Float64Array(8);
     for (let i = 0; i < index.length; i += 3) {
       const [a, b, c] = [index[i], index[i + 1], index[i + 2]], mid = (of, get) => (of[get](a) + of[get](b) + of[get](c)) / 3;
-      if (!TILE_THROUGH[Math.floor(mid(uv, 'getX') * 4) + 4 * (2 - Math.floor(mid(uv, 'getY') * 3))]) continue;       // bark
+      if (!TILE_THROUGH[tileAt(mid(uv, 'getX'), mid(uv, 'getY'))]) continue;       // bark
       const [ax, ay, az] = [p.getX(a), p.getY(a), p.getZ(a)], [bx, by, bz] = [p.getX(b) - ax, p.getY(b) - ay, p.getZ(b) - az], [cx, cy, cz] = [p.getX(c) - ax, p.getY(c) - ay, p.getZ(c) - az];
       const size = Math.hypot(by * cz - bz * cy, bz * cx - bx * cz, bx * cy - by * cx) / 2, n = Math.max(0, Math.min(7, Math.floor(mid(p, 'getY') / LAYER)));
       area[n] += size; out[n] += size * Math.hypot(mid(p, 'getX'), mid(p, 'getZ'));
@@ -1249,7 +1335,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     g.boundingSphere = card.boundingSphere;
     mesh.geometry = g;
   };
-  const thinning = shapes.map(geo => { const thin = thinLeaves(geo), { kept } = geo.userData; return kept ? share => thin(kept(share)) : thin; });       // a conifer has a rule of its own
+  const thinning = shapes.map(geo => { const thin = thinLeaves(geo), { kept, sparse } = geo.userData, own = kept ?? sparse; return own ? share => thin(own(share)) : thin; });       // a conifer has a rule of its own, and the ash
   const pictures = takePictures(kinds);
   // Taken now, and again when the level has other leaves, or cuts them another way: that goes by the height of the view too, so also when that has changed by a quarter.
   let taken = '';
@@ -1342,7 +1428,7 @@ lap('plants: trees');
     })(),
   };
   const lists = Object.fromEntries(Object.keys(shapes).map(k => [k, []]));
-  const r = mulberry32((seed ^ 0x5eed1e55) >>> 0), CELL = 3, EDGE = HALF + 60, conifers = new Set(['spruce', 'fir', 'larch', 'pine']);
+  const r = mulberry32((seed ^ 0x5eed1e55) >>> 0), CELL = 3, EDGE = HALF + 60;
   for (let z = -EDGE; z < EDGE; z += CELL) for (let x = -EDGE; x < EDGE; x += CELL) {
     const it = { x: x + r() * CELL, z: z + r() * CELL, size: r(), turn: r() * 6.283 }, roll = r();
     if (roll > 0.2 || vegClass(it.x, it.z) !== 1 || marshAt(it.x, it.z)) continue;
@@ -1351,7 +1437,7 @@ lap('plants: trees');
     let room = true;
     eachTreeNear(it.x, it.z, t => { if (Math.hypot(t.x - it.x, t.z - it.z) < 0.9) room = false; });
     if (!room) continue;
-    if (roll < 0.1) lists[conifers.has(speciesOf({ x: it.x, z: it.z, cls: 1, sat: 0.5, hue: 0.5 })) ? 'seedling' : 'sapling'].push(it);
+    if (roll < 0.1) lists[CONIFERS.has(speciesOf(it)) ? 'seedling' : 'sapling'].push(it);
     else if (roll < 0.16) lists.bush.push(it);
     else if (roll < 0.172) lists.stump.push(it);
     else if (roll < 0.191) lists.stone.push(it);
