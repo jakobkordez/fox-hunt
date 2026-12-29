@@ -5,7 +5,7 @@ import { holdBody, crosses, past, crossesForward } from '../src/corridors.js';
 
 export async function corridorsRun(world, CFG) {
   const { runAlong, atOnce } = await import('../src/quickest.js'), { moveBody } = await import('../src/body.js'), { S, player, keys } = await import('../src/state.js');
-  const { corridors: [out, home], tapes, lines, beacon } = world, wrong = [], DT = 1 / 60;
+  const { corridors: [out, home], stakes, tapes, lines, beacon } = world, wrong = [], DT = 1 / 60;
   const at = p => `${p.x.toFixed(1)},${p.z.toFixed(1)}`, dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const step = dt => { S.stepDist = -99; const was = { x: player.x, z: player.z }; moveBody(dt, body => holdBody(world, was, body)); return was; };
   const run = line => {
@@ -14,6 +14,8 @@ export async function corridorsRun(world, CFG) {
       line.map(p => [p.x, p.z]), { corner: 0.5, near: 0.3, until: 90 }));
     return { ...r, over, torn, there: end && dist(end, line.at(-1)) < 0.4 };
   };
+  const open = stakes.length - 4 - tapes.length;     // two sides to each corridor, and a tape from every stake but a side's last to the next
+  if (open) wrong.push(`${open} pieces of tape are missing from the corridors' sides`);
   const beyond = (l, m) => ({ x: l.x + l.ux * m, z: l.z + l.uz * m });
   const thin = pts => pts.filter((p, i) => i % 3 === 0 || i === pts.length - 1);
   for (const [name, { pts, half }, line, metres] of [['start', out, lines.away, CFG.startCorridor], ['finish', home, lines.finish, CFG.finishCorridor]]) {

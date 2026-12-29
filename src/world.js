@@ -835,17 +835,34 @@ export const stakes = [], tapes = [];
 // you run, (ux, uz); `half` is half its length. The banners and posts stand on them (gfx/props.js), and src/corridors.js says what they and the tapes mean to a runner.
 export const lines = {};
 {
+  const bars = (a, b) => corridors.some(c => c.pts.some((q, j) => j && crosses(c.pts[j - 1], q, a, b)));
+  const nearest = (a, b) => {                        // how near a piece of tape comes to the way
+    const dx = b.x - a.x, dz = b.z - a.z, long = dx * dx + dz * dz || 1;
+    return Math.min(...corridors.flatMap(c => c.pts.map(q => { const f = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.z - a.z) * dz) / long)); return Math.hypot(a.x + dx * f - q.x, a.z + dz * f - q.z); })));
+  };
   const ends = corridors.map(({ pts, half }, k) => {
     const side = Math.max(2, half + 0.9), last = pts.length - 1;
     return [-side, side].map(s => {
-      let prev = null;
+      const stake = i => {
+        const a = pts[Math.max(0, i - 2)], b = pts[Math.min(last, i + 2)], len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        return { x: pts[i].x - (b.z - a.z) / len * s, z: pts[i].z + (b.x - a.x) / len * s };
+      };
+      let prev = null, from = 0;
       const first = stakes.length;
       for (let i = k ? Math.min(3, last - 1) : 0; i <= last; i += Math.min(5, Math.max(1, last - i))) {
-        const a = pts[Math.max(0, i - 2)], b = pts[Math.min(last, i + 2)], len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-        const p = { x: pts[i].x - (b.z - a.z) / len * s, z: pts[i].z + (b.x - a.x) / len * s };
-        stakes.push(p);
-        if (prev && !corridors.some(c => c.pts.some((q, j) => j && crosses(c.pts[j - 1], q, prev, p)))) tapes.push({ a: prev, b: p });      // none across the way itself, at a sharp bend
-        prev = p;
+        let round = [stake(i)];
+        if (prev && bars(prev, round[0])) {        // round the outside of a sharp bend it would lie across the way: there it goes round by the fewest stakes more that leave the way its width
+          for (let n = 2; n <= i - from; n++) {
+            const more = Array.from({ length: n }, (_, k) => stake(from + Math.round((i - from) * (k + 1) / n)));
+            if (more.every((p, k) => !bars(more[k - 1] ?? prev, p) && nearest(more[k - 1] ?? prev, p) > side * 0.75)) { round = more; break; }
+          }
+        }
+        for (const p of round) {
+          stakes.push(p);
+          if (prev && !bars(prev, p)) tapes.push({ a: prev, b: p });      // where that is not to be had, the side stays open
+          prev = p;
+        }
+        from = i;
         if (i === last) break;
       }
       return [stakes[first], prev];

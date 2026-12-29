@@ -18,7 +18,7 @@ See README.md for the file map.
   `run` (`save()`, `saved()`, `clear()`).
 - `window.ardf.drawMap()` draws the map if anything on it has changed (`render()` does not call it).
   Anything new drawn over its base must also be listed in `mapShows()` in `src/map.js`, or it will not
-  appear until something else changes.
+  appear until something else changes. Text goes through `label()`: give it other places to stand (`elsewhere`) for where the map's edge would cut it.
 - The map (`src/map.js`) has two bases, small and big, each painted at the screen's own pixels: both on
   the first `drawMap()`, and one again when its `size` in `layout()` changes (window or page zoom). `survey()` works out
   the land's outlines and contours once, in metres; `paintLand(c, v, f)` paints any piece of land.
@@ -38,7 +38,7 @@ See README.md for the file map.
   walk the player (W in `ardf.keys`, `update(1 / 60)`) to the mouth of the corridor within reach of the flag, then along `world.corridors[1].pts` and a metre past the line. A jump over the line does not count: it is the step of `update()` that has to cross it.
   `S.finalTime` is whole seconds, rounded down there once (29.4): the limit, the best and the result go by it. A run without a fox is not classified (30.1), and never kept as a best; an old best without one is passed over (`readBest()`).
 - The tapes hold the body (`holdBody()` in `src/corridors.js`, handed to `moveBody(dt, hold)` by `update()`), and so does the start line, but only backwards, or one step at the start would lead round the corridor (26.7); all other ends are open. `world.stakes`, `world.tapes` and
-  `world.lines` (`start`, `away`: the end of the start corridor, with its two posts, and `finish`) are what is drawn, too. No tape hangs where it would lie across a corridor, at a sharp bend. `npm run stamina` and `npm run bearings` run without the tapes.
+  `world.lines` (`start`, `away`: the end of the start corridor, with its two posts, and `finish`) are what is drawn, too. No tape hangs where it would lie across a corridor: at a sharp bend (Foxoring 15 has the only one of the seeds 1 to 300) the side goes round it by more stakes, and stays open only where that leaves the way too narrow. `npm run stamina` and `npm run bearings` run without the tapes.
   `npm test` runs both corridors with the game's body (`test/corridors.js`, "corridors can be run").
 - The result map also has the player's `bearings`, lowest of what is drawn over the base (`drawBearing` with the look `after`): one for a fox or the beacon ends a little past its distance, a pencil line goes right across.
   `tellBearings()` in `src/menu.js` writes the words under the map (`#bearingsButton`, their switch; hidden without lines, and the map is then larger). The median miss counts only lines whose colour names a fox.

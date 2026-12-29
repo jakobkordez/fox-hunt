@@ -325,15 +325,21 @@ function courseMarks(c, { q }, f) {
 function beaconMark(c, v, f) {
   c.beginPath(); c.arc(f.beacon.x, f.beacon.z, 12 * v.q, 0, 7); c.stroke();
   const away = f.finish && f.finish.x > f.beacon.x ? -1 : 1;          // its letter goes on the side away from the finish
-  label(c, v, 'B', f.beacon.x + away * 22 * v.q, f.beacon.z, 20, COURSE_COLOR);
+  const { x, z } = f.beacon, d = 22 * v.q, up = f.finish && f.finish.z < z ? 1 : -1;
+  label(c, v, 'B', x + away * d, z, 20, COURSE_COLOR, [x, z + up * d], [x, z - up * d]);
 }
 
-// Text on the map, with a light edge that keeps it readable over anything.
-function label(c, v, text, x, z, size, color) {
+// Text on the map, with a light edge that keeps it readable over anything. Where the map's edge would cut it, it goes to the first of the places
+// `elsewhere` that has room for all of it, or, if none has, to the one from which it has to be pushed in the least.
+function label(c, v, text, x, z, size, color, ...elsewhere) {
   c.save(); inPixels(c);
   c.font = `bold ${size * v.u}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.lineJoin = 'round'; c.lineWidth = 5 * v.u; c.strokeStyle = 'rgba(251,249,240,.9)'; c.fillStyle = color;
-  const px = v.cx + x * v.k, py = v.cy + z * v.k;
+  const { actualBoundingBoxLeft: l, actualBoundingBoxRight: r, actualBoundingBoxAscent: t, actualBoundingBoxDescent: b } = c.measureText(text), { W = Infinity, m = -Infinity } = v, from = m + 2.5 * v.u, to = W - from;      // a symbol's sample has no edge
+  const [px, py] = [[x, z], ...elsewhere].map(([x, z]) => {
+    const px = v.cx + x * v.k, py = v.cy + z * v.k, ix = Math.max(from + l, Math.min(to - r, px)), iy = Math.max(from + t, Math.min(to - b, py));
+    return [ix, iy, Math.hypot(ix - px, iy - py)];
+  }).reduce((a, b) => b[2] < a[2] ? b : a);
   c.strokeText(text, px, py); c.fillText(text, px, py);
   c.restore();
 }
@@ -391,7 +397,7 @@ function drawBearing(c, v, x, z, yaw, color, look, reach = CFG.worldSize * 2) {
   c.strokeStyle = c.fillStyle = color; c.lineWidth = wide; if (look === 'going') c.setLineDash([9 * u, 9 * u]); c.stroke(); c.setLineDash([]);
   c.beginPath(); c.arc(x0, y0, (after ? 4 : 5.5) * u, 0, 7);
   if (look === 'ghost' || look === 'going') c.stroke(); else c.fill();
-  if (name) label(c, v, name, x + dx * 46 * v.q, z + dy * 46 * v.q, after ? 18 : 22, color);        // on the line itself, clear of your own ring
+  if (name) label(c, v, name, x + dx * 46 * v.q, z + dy * 46 * v.q, after ? 18 : 22, color, [x - dx * 46 * v.q, z - dy * 46 * v.q]);        // on the line itself, clear of your own ring; behind its foot where it soon leaves the map
   c.restore();
 }
 function drawRing(c, v, f, found, edged) {                            // `edged`: on a light ring, to stand out from a map full of lines
@@ -403,7 +409,8 @@ function drawRing(c, v, f, found, edged) {                            // `edged`
 }
 function drawFox(c, v, f, name, found) {
   drawRing(c, v, f, found);
-  if (name) label(c, v, name, f.x + (18 + 7 * name.length) * v.q, f.z - 17 * v.q, 26, COURSE_COLOR);
+  const [x, z] = [(18 + 7 * name.length) * v.q, 17 * v.q];
+  if (name) label(c, v, name, f.x + x, f.z - z, 26, COURSE_COLOR, [f.x - x, f.z - z], [f.x + x, f.z + z], [f.x - x, f.z + z]);
 }
 // The way you ran: r as in S.route. Cyan with a dark edge, which nothing else on the map has. It is laid down piece
 // by piece, edge and all, so that where it crosses itself the later way goes over the earlier. The arrows say which way.
@@ -641,7 +648,8 @@ export function drawRoute(el, large, says, quickest, lines) {
       return sum * 20 + on * 20 * u * u;
     };
     const boxes = [[x + ring, y - high / 2], [x - ring - wide, y - high / 2], [x - wide / 2, y + ring], [x - wide / 2, y - ring - high]].map(([a, b]) => [a, b, a + wide, b + high]);
-    const box = boxes.map(b => [cost(b), b]).reduce((a, b) => b[0] < a[0] ? b : a)[1];
+    const box = boxes.map(b => [cost(b), b]).reduce((a, b) => b[0] < a[0] ? b : a)[1], into = (a, b) => Math.max(m + 2.5 * u - a, Math.min(W - m - 2.5 * u - b, 0));
+    const by = [into(box[0], box[2]), into(box[1], box[3])]; box.forEach((p, i) => { box[i] = p + by[i % 2]; });        // both lines together, where even the best place is cut
     taken.push(box);
     drawRing(c, v, f, !!says[i], true);
     const mx = (box[0] + box[2]) / 2, at = (y, size) => [(mx - v.cx) / k, (y - v.cy) / k, size / u];

@@ -38,11 +38,8 @@ position, and a pause stopping the clock. What the fixes left open:
   attenuation (the hiss and the tone stand differently to each other at the start than the owner approved). Sprint's
   hiss at the start is 6 dB louder with its higher starting gain. The beacon's beep is the fox's own. No finish was
   played by hand with the mouse held, and the lesson was played only to its second step on its new course.
-- **The start and the finish.** On Sprint 34 the finish corridor bends so sharply that one piece of tape is left out, a
-  small gap in its side.
 - **The map.** In Classic and Foxoring the finish corridor is 60 m, hardly longer than the marks at its ends: two short
-  dashes on the big map and none on the small one. The small map still draws every other contour. The label of a fox
-  near the east edge is cut off on the race's map.
+  dashes on the big map and none on the small one. The small map still draws every other contour.
 - **The transmitters.** Not looked at: whether the number plates shimmer while moving, how they look at `medium` and
   `low`, the ground wires on other courses.
 - **Sprint.** A run saved before the change would go on 6 dB fainter (all runs and bests saved before the Classic map
