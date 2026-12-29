@@ -46,13 +46,13 @@ And two bands. By the sport's rules only Classic is held on both, on the same co
 - **80 m** (3.5 MHz): you turn for the quiet spot, the null, and a bearing is true wherever you take it.
 - **2 m** (144 MHz): see [below](#on-2-m).
 
-On the start screen a click on a format or a band only chooses it, and loads nothing. The big button then says what it will load ("Load Sprint course, 80 m"); one press makes that course, and then it says "Start" again.
+The menu is quick to load, as only a small piece of forest stands behind it. Start then makes the course you have chosen and hands you its map with the distance and the time limit (in Foxoring you get the map after the start), and the clock runs from "Start the clock". "Back to the menu" in a pause keeps the run: the menu has the way back to it, until you start another.
 
 ## How to play
 
 Wear headphones: the game is played by ear. It needs a computer with a keyboard and a mouse; a phone or a tablet
 without them gets a screen that says so, with the address to open on a computer, and the game is not started.
-The first lesson, on the start screen, teaches all this step by step with one fox, in about ten minutes. It has a small course of its own (500 m across, three foxes,
+The first lesson, in the menu, teaches all this step by step with one fox, in about ten minutes. It has a small course of its own (500 m across, three foxes,
 Classic's turns of a minute), always on 80 m and in Assisted.
 
 1. **Listen.** Count the short beeps at the end of each call: one for fox 1, five for fox 5.
@@ -88,7 +88,7 @@ you drew, with how many degrees they were off (the median).
 | Delete or Backspace | rub out any bearing: click it on the big map |
 | 1 to 5 (Foxoring: 8) | Realistic: number the line being placed, or the last one, for its fox (again takes it off) |
 | B, right mouse | Realistic, while a line is being placed: B marks it for the beacon, a right-click on a line rubs it out |
-| Tab | big map; also on the start screen, where the map can be studied before the clock starts (not in Foxoring) |
+| Tab | big map; also before the start (or click the map there), where it can be studied before the clock runs (not in Foxoring), and with the result |
 | Esc | close the map, or pause and resume |
 | H | show or hide the list of keys |
 | Enter, Esc | yes and no, when the game asks before something that would end or change a run |
@@ -147,6 +147,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `quality` | `auto` (default), `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly |
 | `resolution` | `full` (default), `reduced` | every pixel of the screen, or fewer, enlarged and sharpened; without it, and as long as none is chosen in the settings, Auto reduces it if Low is still slow |
 | `rx` | `rod` (default), `loop` | which receiver you carry on 80 m; they differ in looks only |
+| `play` | `play=1` | the course itself, up to the start; without it the address opens the menu with that course chosen |
 | `mute` | `mute=1` | no sound, for automated checks |
 | `test` | `test=1` | test mode, for developing: endless stamina, a very fast sprint, every fox on the map, and the quickest way from where you are through those still to find, and on 2 m the ways by which the fox on air reaches you; the run does not count |
 
@@ -211,7 +212,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/boot.js` | where the page starts: brings the game in part by part and shows how far it is |
 | `src/breathe.js` | a short break in long work, for the browser |
 | `src/fail.js` | the screen that says why the game cannot run |
-| `src/menu.js` | start, pause and result screens, how to play, settings |
+| `src/menu.js` | the menu, the screens before the start, in a pause and at the end, how to play, settings |
 | `src/ask.js` | the questions before something that ends a run or changes what it counts as: a dialog over a menu, a prompt in a race |
 | `src/hud.js` | the HUD: clock, compass, receiver readouts, meters, list of keys |
 | `src/state.js` | everything that changes while you play |

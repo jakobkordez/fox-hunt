@@ -99,7 +99,7 @@ export function lowestBanks({ streams, pools, CHANNEL, POOL }, ground) {
 
 if (!isMainThread && workerData?.streams) {
   const { seed, course } = workerData;
-  globalThis.location = { search: `?seed=${seed}&course=${course}&mode=arcade&mute=1` };
+  globalThis.location = { search: `?seed=${seed}&course=${course}&mode=arcade&mute=1&play=1` };
   globalThis.localStorage = { getItem: () => null, setItem() {} };
   const { HALF } = await import('../src/config.js'), world = await import('../src/world.js');
   parentPort.postMessage({ ends: streamEnds(world, HALF), shared: world.streams.filter(s => s.into).map(s => s.length - s.joint), crossings: world.crossings.length, pools: world.pools.length });

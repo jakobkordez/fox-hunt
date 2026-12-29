@@ -22,7 +22,7 @@ async function runner() {
 }
 
 async function oneCourse({ seed, course: format, legs }) {
-  globalThis.location = { search: `?seed=${seed}&course=${format}&mode=arcade&mute=1` };
+  globalThis.location = { search: `?seed=${seed}&course=${format}&mode=arcade&mute=1&play=1` };
   globalThis.localStorage = { getItem: () => null, setItem() {} };
   const world = await import('../src/world.js'), { surfaceAt } = await import(BODY), { atOnce, findWay } = await import('../src/quickest.js'), run = await runner();
   const { start, finish, beacon, foxes, groundAt, course } = world;
@@ -43,7 +43,7 @@ async function oneCourse({ seed, course: format, legs }) {
 // another, and then runs a third further than straight to the fox. He stands LISTEN seconds for each bearing, and loses READ of his running time to the map.
 const LISTEN = 15, LEG = 20, READ = 0.15;
 async function searcher({ seed }) {
-  globalThis.location = { search: `?seed=${seed}&course=foxoring&mode=arcade&mute=1` };
+  globalThis.location = { search: `?seed=${seed}&course=foxoring&mode=arcade&mute=1&play=1` };
   globalThis.localStorage = { getItem: () => null, setItem() {} };
   const world = await import('../src/world.js'), { surfaceAt } = await import(BODY), { atOnce, findWay } = await import('../src/quickest.js'), run = await runner();
   const { foxes, circles, course } = world, [{ order, line, ends }] = atOnce(findWay({ ...world, foxes: circles }, surfaceAt));
@@ -62,7 +62,7 @@ async function searcher({ seed }) {
 
 // A made-up land, for what the flat and one even hillside cost: src/world.js is not made at all.
 async function bench() {
-  globalThis.location = { search: '?seed=1&course=classic&mute=1' };
+  globalThis.location = { search: '?seed=1&course=classic&mute=1&play=1' };
   globalThis.localStorage = { getItem: () => null, setItem() {} };
   const land = globalThis.benchLand = { high: () => 0, on: '' };
   const text = `const l = globalThis.benchLand, no = () => null; export const start = { x: 0, z: 0 }, startHeading = 0, foxes = [], beacon = {}, cabins = [], outbuildings = [], fenceLines = [], obstacles = [], blocks = [], groundAt = (x, z) => l.high(x),

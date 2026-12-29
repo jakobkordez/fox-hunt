@@ -1,6 +1,6 @@
 // Entry point: input, the race flow (start, pause, finish) and the frame loop.
 
-import { CFG, LAST_KEY, FOX_COLORS, COURSE_COLOR, PENCIL, LESSON, HOME, seed, formatName, bandName, VHF, query, stored, keep } from './config.js';
+import { CFG, LAST_KEY, FOX_COLORS, COURSE_COLOR, PENCIL, LESSON, MENU, MENU_VIEW, HOME, seed, formatName, bandName, VHF, query, stored, keep } from './config.js';
 import * as world from './world.js';
 import * as plants from './gfx/plants.js';
 import { FINISH } from './gfx/finish.js';
@@ -15,7 +15,7 @@ import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './m
 import { $, showToast, dropToast, standToast, toastIsUp, drawCompass, updateHud, toggleKeys } from './hud.js';
 import { asking, askInRace, askOnMenu, answerKey, dropQuestion } from './ask.js';
 import * as menu from './menu.js';
-import { showScreen, showLoading, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, wantedQuery, readBest, keepBest, setReceiver, setVolume } from './menu.js';
+import { showScreen, showLoading, showResult, HOME_SCREEN, mapKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, wantedQuery, rememberChoice, setNumber, readBest, keepBest, setReceiver, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
 import { moveBody, gaitNow, rest, surfaceAt } from './body.js';
 import { holdBody, past, crossesForward, crossesBack } from './corridors.js';
@@ -109,7 +109,7 @@ addEventListener('keydown', e => {
     case 'KeyZ': if (running) bearings.pop(); break;
     case 'Delete': case 'Backspace': rubOut(); break;      // a small keyboard may have only one of them
     case 'Tab':                                    // open and close the big map
-      if (!running) { if (routeKey(e.shiftKey)) e.preventDefault(); break; }
+      if (!running) { if (mapKey(e.shiftKey)) e.preventDefault(); break; }
       if (S.placing) endPlacing(true); else setMapLarge(!mapIsLarge());
       break;
     case 'KeyH': if (running) toggleKeys(); break;
@@ -119,7 +119,7 @@ addEventListener('keydown', e => {
     case 'Equal': case 'NumpadAdd': turnVolume(1.4); break;
     case 'KeyT':                                   // where there is a choice of mode on the screen, T presses the other button
       if (running) { if (S.mode === 'arcade') setMode('sim'); else if (S.assisted) setMode('arcade'); else askInRace('arcade', () => setMode('arcade')); }
-      else if (['menu', 'paused'].includes(screen())) $('modes').querySelector('[aria-pressed=false]').click();
+      else if (CHOOSES.includes(screen())) $('modes').querySelector('[aria-pressed=false]').click();
       break;
     case 'KeyR': if (!e.ctrlKey && !e.metaKey) askNewCourse(); break;
     case 'KeyV':                                   // on 2 m there is one receiver to carry
@@ -214,8 +214,10 @@ function escape() {
 }
 
 // ───────────────────────── Race flow ─────────────────────────
+const resting = () => S.state === 'menu' ? HOME_SCREEN : S.state;      // the screen that goes with the state
 const racing = () => S.state === 'running' || S.state === 'paused';
 const screen = () => $('overlay').dataset.screen;                 // the menu that is up; during a race, the last one that was
+const CHOOSES = ['menu', 'paused'];                      // those with a choice of mode
 function setMode(m) {
   if (LESSON) m = 'arcade';        // whatever asks for another
   if (S.placing) endPlacing(true);
@@ -224,14 +226,17 @@ function setMode(m) {
   document.body.classList.toggle('arcade', m === 'arcade');
   chooseMode(m);
   if (LESSON) return;              // its address holds the course to go back to
-  try { history.replaceState(null, '', query(seed, m)); } catch { /* file:// */ }
+  if (MENU) { rememberChoice(); return; }
+  try { history.replaceState(null, '', query(seed, m, formatName, bandName, true)); } catch { /* file:// */ }
 }
-const restored = run.restore();   // before the first picture, which then shows where you were
+const restored = !MENU && run.restore();   // before the first picture, which then shows where you were
+if (MENU) Object.assign(player, MENU_VIEW);
 setMode(S.mode);
 
-// The start screen may be up before the first picture (whenBuilt(), below). Start then waits for it behind the loading screen, and the clock with it. Esc, or leaving the page, takes it back.
+// The screen before the start may be up before the first picture (whenBuilt(), below). Start then waits for it behind the loading screen, and the clock with it. Esc, or leaving the page, takes it back.
 let lit = false, starting = null;                  // whether the picture is there and nothing holds it up any more; the mode a race waits to start in
 function start() {
+  if (MENU) { takeCourse(); return; }
   if (lit) { begin(chosenMode()); return; }
   starting = chosenMode();
   showLoading();
@@ -239,11 +244,12 @@ function start() {
 function dropStart() {
   if (!starting) return false;
   starting = null;
-  if (S.state !== 'lost') showScreen(S.state);
+  if (S.state !== 'lost') showScreen(resting());
   return true;
 }
 function begin(m, takeMouse = true) {
   if (S.state === 'lost') return;
+  if (MENU) { chooseMode(m); takeCourse(); return; }       // there is no course here: its page is opened
   if (S.state === 'finished') { newCourse(); return; }
   setMode(m);
   heldAt = takeMouse ? performance.now() : -Infinity;   // resumed by Esc: the mouse is not asked for, so say at once how to get it
@@ -295,9 +301,12 @@ function finishRace() {
 }
 // A run that ends here is not to come back. One saved on another course is left alone.
 function endRun() { if (racing()) run.clear(); }
-function newCourse() {               // in the format and the band chosen by now
+// In the format, the band and the mode chosen by now: a new number in the menu, which another page goes to.
+function newCourse() {
+  const number = (Math.random() * 1e9) >>> 0;
+  if (MENU) { setNumber(number); return; }
   endRun();
-  location.href = location.pathname + wantedQuery((Math.random() * 1e9) >>> 0);
+  location.href = location.pathname + wantedQuery(number);
 }
 // With the picture lost the page asks for a reload, and R is what one would press for it.
 function askNewCourse() {
@@ -315,13 +324,21 @@ function openLesson(e) {
   const go = () => { location.href = `${location.pathname}${wantedQuery()}&lesson=1`; };
   if (racing() && !run.save()) endingRun('lesson', go, byKeyboard(e)); else go();
 }
+// The run is saved and waits, and the menu, with another number, has the way back to it: with this one its address would open the run again.
+function backToMenu(e) {
+  const go = () => { location.href = location.pathname + wantedQuery((Math.random() * 1e9) >>> 0); };
+  if (run.save()) go(); else endingRun('menu', go, byKeyboard(e));
+}
+// The browser's Back may show the page as it was left. If the run went on elsewhere since, or another took its place, that is the one that counts.
+addEventListener('pageshow', e => { if (e.persisted && S.state === 'paused' && run.giveWay()) location.reload(); });
 const onClick = (selector, fn) => { for (const b of document.querySelectorAll(selector)) b.addEventListener('click', fn); };
-onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) start(); });     // the mouse and the sound may only be taken inside the click
+onClick('[data-start]', start);     // the mouse and the sound may only be taken inside the click
 onClick('[data-new]', e => endingRun('course', newCourse, byKeyboard(e)));
+onClick('[data-leave]', backToMenu);
 onClick('[data-lesson]', openLesson);
 onClick('[data-first-run]', () => { location.href = location.pathname + query((Math.random() * 1e9) >>> 0, 'arcade', 'classic', '80m'); });
 onClick('[data-home]', () => { if (S.state === 'paused') track('lesson-left', { step: stepNumber() }); location.href = location.pathname + HOME; });
-onClick('[data-again]', e => endingRun('again', () => { endRun(); location.href = location.pathname + query(seed, chosenMode()); }, byKeyboard(e)));
+onClick('[data-again]', e => endingRun('again', () => { endRun(); location.href = location.pathname + query(seed, chosenMode(), formatName, bandName, true); }, byKeyboard(e)));
 onClick('#modes button', () => { if (S.state === 'menu') setMode(chosenMode()); });
 
 // The picture lost (fail.js), now or already while loading (boot.js): there is no race without it.
@@ -467,7 +484,9 @@ function frame(now) {
   if (onScreen) drawReady(1);
   render();
   if (drawn) { lap('first frame: before drawing'); laps.at(-1)[1] = Math.round(drawn); stage.renderer.getContext().finish(); lap('first frame: drawing'); setTimeout(reportShaders, 3000); cardDone(true); whenDrawn(); countVisit(); }
-  if (S.placing || ++frameCount % 3 === 0 && onScreen) drawMap();   // at most 20 Hz, and only when something on it has changed
+  frameCount++;
+  if (MENU) return;
+  if (S.placing || frameCount % 3 === 0 && onScreen) drawMap();   // at most 20 Hz, and only when something on it has changed
   drawCompass();
 }
 
@@ -489,7 +508,7 @@ function whenBuilt() {
       count.textContent = says;
       $('lighting').textContent = tr('Letting in the light: ') + says;
     }
-    if (waited > SOON && !starting && screen() === 'loading') { $('overlay').classList.add('unlit'); showScreen(S.state); lap('start screen, before the picture'); }
+    if (waited > SOON && !starting && screen() === 'loading') { $('overlay').classList.add('unlit'); showScreen(resting()); lap('start screen, before the picture'); }
     drawReady(3);
     setTimeout(whenBuilt, 5);
     return;
@@ -507,7 +526,7 @@ function findSlopes() { if (VHF) inSlices(prepare()).then(() => lap('2 m: reflec
 // The start screen, or the pause screen of a run taken up again, comes up with the first picture, if it has not come before it. A page nobody is looking at has no frames, so there it does not wait for one.
 function ready() {
   $('overlay').classList.remove('unlit');
-  if (!starting && ['menu', 'paused'].includes(S.state) && screen() === 'loading') showScreen(S.state);
+  if (!starting && ['menu', 'paused'].includes(S.state) && screen() === 'loading') showScreen(resting());
   whenLit();
 }
 // Firefox still has the shaders to build of what the first picture does not show (buildRest() in stage.js). A race would stutter for as long: so Start waits for them, too.

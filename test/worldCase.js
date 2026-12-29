@@ -10,7 +10,7 @@ import { corridorsRun } from './corridors.js';
 import { overTrails, treesAsDrawn, wrongReach } from './branches.js';
 
 // What src/config.js reads from the browser. It has to be there before the module is imported.
-globalThis.location = { search: workerData.lesson ? '?lesson=1&mute=1' : `?seed=${workerData.seed}&course=${workerData.course}&mode=arcade&mute=1` };
+globalThis.location = { search: workerData.lesson ? '?lesson=1&mute=1' : `?seed=${workerData.seed}&course=${workerData.course}&mode=arcade&mute=1&play=1` };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
 // What src/world.js is told about its trees while it is being made is noted here, to be held against what the picture is told afterwards (Node from 22.15 on).

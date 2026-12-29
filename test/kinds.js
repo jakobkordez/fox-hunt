@@ -9,7 +9,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 const WORKERS = Math.min(6, availableParallelism());        // never the whole processor
 
 async function oneCourse({ seed, course, map }) {
-  globalThis.location = { search: `?seed=${seed}&course=${course}&mode=arcade&mute=1` };
+  globalThis.location = { search: `?seed=${seed}&course=${course}&mode=arcade&mute=1&play=1` };
   globalThis.localStorage = { getItem: () => null, setItem() {} };
   const { trees, speciesOf, reigning, litterAt, vegClass, marshAt } = await import('../src/world.js'), { HALF } = await import('../src/config.js');
   if (map) {
@@ -35,7 +35,7 @@ else {
   const make = data => new Promise((done, fail) => { const w = new Worker(new URL(import.meta.url), { workerData: data }); w.on('message', done); w.on('error', fail); });
   if (course) console.log(await make({ seed: +a, course, map: true }) + '\nS spruce  F fir  L larch  P pine  b beech  o oak  h hornbeam  c chestnut  m maple  a ash  i birch   : thicket  ~ marsh');
   else {
-    const { WANTED } = await (async () => { globalThis.location = { search: '?seed=1&mute=1' }; globalThis.localStorage = { getItem: () => null, setItem() {} }; return import('../src/woods.js'); })();
+    const { WANTED } = await (async () => { globalThis.location = { search: '?seed=1&mute=1&play=1' }; globalThis.localStorage = { getItem: () => null, setItem() {} }; return import('../src/woods.js'); })();
     const queue = ['classic', 'foxoring', 'sprint'].flatMap(format => Array.from({ length: +a }, (_, i) => ({ seed: i + 1, course: format }))), done = [];
     await Promise.all(Array.from({ length: Math.min(queue.length, WORKERS) }, async () => { for (let c; (c = queue.shift());) done.push(await make(c)); }));
     const total = by => Object.values(by).reduce((sum, v) => sum + v, 0), kinds = [...Object.keys(WANTED), 'willow', 'snag'], tidy = v => +v.toFixed(1);

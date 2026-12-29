@@ -1,8 +1,8 @@
-// Everything outside the race: the start, pause and result screens, and the panes beside them (how
-// to play, keys, map symbols, settings). The markup and its style are in index.html;
+// Everything outside the race: the menu (a page of its own, MENU in config.js), the screens of a course's page before its start, in a pause and
+// after the finish, and the panes (how to play, keys, map symbols, settings). The markup and its style are in index.html;
 // #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
 
-import { CFG, FORMATS, FOX_CODES, FOX_COLORS, COURSE_COLOR, LAST_KEY, MUTED, LESSON, RACES, isHome, seed, formatName, BANDS, bandName, bandFor, query, stored, keep, keepReceiver, keepPitch, keepBob, keepTest } from './config.js';
+import { CFG, FORMATS, FOX_CODES, FOX_COLORS, LAST_KEY, MUTED, LESSON, MENU, ASKED, RACES, isHome, seed, formatName, BANDS, bandName, bandFor, query, stored, keep, keepReceiver, keepPitch, keepBob, keepTest } from './config.js';
 import * as world from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
@@ -36,12 +36,18 @@ function choice(id, now, choose) {
   return show;
 }
 
-// ── the first lesson: the same screens, with other things on them (.inLesson, .notLesson). Until How to play
-// has been closed or a race started, once, the start screen suggests it before Start ──
+// ── the first lesson: the same screens, with other things on them (.inLesson, .notLesson). Until a race or the lesson
+// has been started, once, it is the menu's main button, before Start, with a line that says for whom ──
 document.body.classList.toggle('lesson', LESSON);
-const suggested = !LESSON && stored('guide') !== 'seen', startButton = overlay.querySelector('.onMenu[data-start]'), lessonButton = overlay.querySelector('.onMenu[data-lesson]');
-if (suggested) startButton.before(lessonButton);
-if (LESSON) startButton.before($('mapButton'));        // there is no course field there for it to stand beside
+const startButton = overlay.querySelector('.onMenu[data-start]'), lessonButton = overlay.querySelector('.onMenu[data-lesson]');
+let suggested = false;
+function suggestLesson() {
+  suggested = MENU && stored('guide') !== 'seen';
+  if (suggested) startButton.before(lessonButton); else startButton.after(lessonButton);
+  startButton.classList.toggle('go', !suggested); lessonButton.classList.toggle('go', suggested);
+  $('newHere').hidden = !suggested;
+}
+suggestLesson();
 // A run may be waiting on the course the lesson goes back to. Only one is kept, so a run started on a new course
 // would take its place: the way back then says so, and comes first at the end of the lesson.
 if (LESSON && isHome(saved())) {
@@ -51,28 +57,28 @@ if (LESSON && isHome(saved())) {
   fresh.classList.remove('go'); back.classList.add('go');
 }
 
-// Only one run is kept, so a run started here would take the place of one that waits on another course. The start
-// screen says so, and has the way back to it. (One on this course is taken up at load: then the pause screen is up.)
+// Only one run is kept, so a run started now would take the place of one that waits on another course. The menu and the screen before
+// the start say so, and have the way back to it. (A course's page takes up one on its own course at load: then the pause screen is up.)
 function sayWaiting() {
-  const run = LESSON ? null : saved(), elsewhere = !!run && (run.seed !== seed || run.format !== formatName);
+  const run = LESSON ? null : saved(), want = wanted(), elsewhere = !!run && (run.seed !== want.number || run.format !== want.format);
   $('waiting').hidden = !elsewhere;
   if (!elsewhere) return;
   const n = run.punches.length;
-  $('waitingSays').textContent = tr('A run is waiting on course {seed} ({format}, {band}): {time} run, {found} {n:fox|foxes} found. Starting here ends that run.',
+  $('waitingSays').textContent = tr('A run is waiting on course {seed} ({format}, {band}): {time} run, {found} {n:fox|foxes} found. Starting another ends it.',
     { seed: run.seed, format: FORMAT_NAMES[run.format], band: BANDS[run.band ?? '80m'], time: fmt(run.time), n, found: n || tr('no') });
 }
 $('waiting').querySelector('button').addEventListener('click', () => {
   const run = saved();                   // it may have ended in another tab since
-  if (run) other(query(run.seed, run.mode, run.format, run.band ?? '80m')); else sayWaiting();
+  if (run) other(query(run.seed, run.mode, run.format, run.band ?? '80m', true)); else sayWaiting();
 });
-addEventListener('pageshow', sayWaiting);        // after "back" the browser may show the page as it was left
+addEventListener('pageshow', () => { sayWaiting(); suggestLesson(); });        // after "back" the browser may show the page as it was left
 
 // ───────────────────────── The screens ─────────────────────────
 let chosen = S.mode;                     // the mode Start and Resume will use. In a pause, trying the other one here costs nothing until then
-const showModes = choice('modes', () => chosen, mode => { chosen = mode; sayRun(); });
+const showModes = choice('modes', () => chosen, mode => { chosen = mode; sayRun(); sayBest(); });
 export const chosenMode = () => chosen;
 export function chooseMode(mode) {
-  chosen = mode; showModes(); sayRun();
+  chosen = mode; showModes(); sayRun(); sayBest();
 }
 // The pause screen's one line on what the run counts as. While test mode is on, its own note says so.
 function sayRun() {
@@ -81,9 +87,9 @@ function sayRun() {
     : chosen === 'sim' ? tr('Part of this run was in Assisted, so it counts as Assisted.') : '';
 }
 
-// The format and the band are only marked here. The course they ask for is made when its page is loaded, which the big button does (takeCourse(), below).
-// The band stays as it was pressed while a format without it is chosen, and holds again when Classic is.
-let pick = { format: formatName, band: bandName };
+// The format and the band are only marked here. The course they ask for is made on its own page, which Start opens (takeCourse(), below).
+// The band stays as it was pressed while a format without it is chosen, and holds again when Classic is. On a course's page they are that course's.
+let pick = MENU ? { format: ASKED.format, band: ASKED.band } : { format: formatName, band: bandName };
 const showFormats = choice('formats', () => pick.format, format => { pick.format = format; sayChoice(); });
 const showBands = choice('bands', () => bandFor(pick.format, pick.band), band => { pick.band = band; sayChoice(); });
 // After the mouse the keyboard is at the big button, so that Enter goes on. Whoever goes through the buttons by the keyboard stays where they are.
@@ -91,28 +97,57 @@ for (const id of ['formats', 'bands']) $(id).addEventListener('click', e => { if
 if (LAST_KEY > 5) $('keysHint').querySelector('.lastKey').textContent = LAST_KEY;
 
 const HEADING = {
-  menu: () => LESSON ? [tr('First lesson'), tr('Find one fox, step by step')] : [tr('Fox Hunt'), FORMATS[pick.format].weak ? tr('Find {n} weak transmitters by map and ear', { n: FORMATS[pick.format].foxes }) : tr('Find five hidden transmitters by ear and map')],
-  paused: () => [tr('Paused'), LESSON ? $('lessonStep').textContent || tr('First lesson')
-    : `${tr('{found} of {all} foxes found · {time} of {limit}:00', { found: S.punches.length, all: CFG.foxCount, time: fmt(Math.max(0, clock() - S.raceStart)), limit: course.limitMin })}\n${FORMAT_NAMES[formatName]} · ${BANDS[bandName]} · ${tr('course {seed}', { seed })}`],
+  menu: () => [tr('Fox Hunt'), FORMATS[pick.format].weak ? tr('Find {n} weak transmitters by map and ear', { n: FORMATS[pick.format].foxes }) : tr('Find five hidden transmitters by ear and map')],
+  ready: () => LESSON ? [tr('First lesson'), tr('Find one fox, step by step')] : [`${FORMAT_NAMES[formatName]}, ${BANDS[bandName]}`, tr('Course {seed}', { seed })],
+  paused: () => [tr('Paused'), LESSON ? $('lessonStep').textContent || tr('First lesson') : ''],         // sayPause() tells the rest
   finished: LESSON ? () => [tr('Lesson done'), tr('You found a fox and the finish')] : null,      // of a race, showResult() writes it
 };
+const chip = (i, open) => `<span class="chip${open ? ' open' : ''}" style="--fox:${FOX_COLORS[i]}">${i + 1}</span>`;
+const chipB = open => `<span class="chip beacon${open ? ' open' : ''}">B</span>`;
+// How far the run has come: what the clock and the chips beside it show in a race, in either mode.
+function sayPause() {
+  if (LESSON) { $('pauseLesson').textContent = $('lessonSays').textContent; return; }
+  $('pauseTime').textContent = fmt(Math.max(0, clock() - S.raceStart));
+  $('pauseLimit').textContent = tr('of {limit}:00', { limit: course.limitMin });
+  $('pauseFoxes').innerHTML = world.foxes.map((f, i) => chip(i, !f.found)).join('') + chipB(S.beacon === null);
+  $('pauseFoxes').setAttribute('aria-label', tr('{found} of {all} foxes found', { found: S.punches.length, all: CFG.foxCount }));
+  $('pauseCourse').textContent = `${FORMAT_NAMES[formatName]} · ${BANDS[bandName]} · ${tr('course {seed}', { seed })}`;
+}
+// Before the start: what a runner is told there. The map beside it is showMap()'s.
+function sayReady() {
+  $('readyLength').textContent = tr('about {km} km', { km: num((course.length / 1000).toFixed(1)) });
+  $('readyLimit').textContent = tr('{min} min', { min: course.limitMin });
+  $('readyFoxes').textContent = CFG.foxCount;
+  sayBest();
+}
+function sayBest() {
+  if (LESSON || MENU) return;
+  $('readyMode').textContent = chosen === 'sim' ? tr('Realistic') : tr('Assisted');
+  const best = readBest(chosen);
+  $('readyBest').textContent = best ? tr('{found} of {all} in {time}', { found: best.found, all: CFG.foxCount, time: fmt(best.time) }) : tr('none yet');
+}
+export const HOME_SCREEN = MENU ? 'menu' : 'ready';                // what is up while no race is on
 export function showScreen(name) {
   overlay.dataset.screen = name;
   if (HEADING[name]) [$('title').textContent, $('sub').textContent] = HEADING[name]();
-  if (name === 'menu') { sayWaiting(); tabIsFree = true; }
+  if (name === HOME_SCREEN) { sayWaiting(); tabIsFree = true; }
+  if (name === 'ready') sayReady();
+  if (name === 'paused') sayPause();
+  if (['ready', 'finished'].includes(name)) $('sheet').append($('menuNav')); else $('ways').prepend($('menuNav'));          // there the tabs stand under all else, and Tab goes by what is seen
   chooseMode(S.mode);
   document.body.classList.add('menus');
   dropRaceToast();
+  overlay.classList.toggle('rises', overlay.classList.contains('hide'));
   overlay.classList.remove('hide');
-  if (name === 'finished') { tellBearings(); showRoute(); tellQuickest(); }
-  else leadFromHere();
+  if (name === 'finished') { tellBearings(); showMap(); tellQuickest(); }
+  else { showMap(); leadFromHere(); }
   // Enter goes on. Not after a race: a key still held down at the finish would press the button.
-  (name === 'finished' ? $('title') : name === 'menu' ? (suggested ? lessonButton : startButton) : overlay.querySelector('[data-start].onPaused')).focus({ preventScroll: true });
+  (name === 'finished' ? $('title') : name === 'menu' ? (suggested ? lessonButton : startButton) : overlay.querySelector(name === 'ready' ? '[data-start].onReady' : '[data-start].onPaused')).focus({ preventScroll: true });
 }
 export function hideMenus() {
   openPane(null);
-  resetCourse();                         // a script may start the race with another course chosen
-  if (LESSON) keep('guide', 'seen');
+  if (bigBox()) setMapBig(false);
+  keep('guide', 'seen');                 // a race or the lesson has begun: no newcomer any more
   document.body.classList.remove('menus');
   overlay.classList.add('hide');
   document.activeElement?.blur();        // or the button just pressed goes on hearing the keyboard
@@ -121,11 +156,11 @@ export function hideMenus() {
 // Start was pressed before the first picture: the loading screen again, until it is there (main.js).
 export function showLoading() {
   openPane(null);
+  if (bigBox()) setMapBig(false);
   overlay.dataset.screen = 'loading';
   document.activeElement?.blur();
 }
 
-const chip = i => `<span class="chip" style="--fox:${FOX_COLORS[i]}">${i + 1}</span>`;
 // `run`: { found, time, over, mode (what it counts as), was (the best before it, or null), better }
 export function showResult({ found, time, over, mode, was, better }) {
   const named = mode === 'sim' ? tr('Realistic') : tr('Assisted'), all = CFG.foxCount;
@@ -142,20 +177,27 @@ export function showResult({ found, time, over, mode, was, better }) {
   let before = 0;
   const leg = t => { const now = Math.floor(Math.max(0, t)), l = now - before; before = now; return `+${fmt(l)}`; };
   const rows = S.punches.map(({ code, t }) => `<tr><td>${chip(FOX_CODES.indexOf(code))}</td><td>${code}</td><td class="quiet">${leg(t)}</td><td>${fmt(t)}</td></tr>`);
-  world.foxes.forEach(({ code }, i) => { if (!S.punches.some(p => p.code === code)) rows.push(`<tr class="missed"><td>${chip(i)}</td><td>${code}</td><td></td><td>${tr('not found')}</td></tr>`); });
-  if (S.beacon !== null) rows.push(`<tr><td><span class="chip" style="--fox:${COURSE_COLOR}">B</span></td><td>MO</td><td class="quiet">${leg(S.beacon)}</td><td>${fmt(S.beacon)}</td></tr>`);
+  world.foxes.forEach(({ code }, i) => { if (!S.punches.some(p => p.code === code)) rows.push(`<tr class="missed"><td>${chip(i, true)}</td><td>${code}</td><td></td><td>${tr('not found')}</td></tr>`); });
+  if (S.beacon !== null) rows.push(`<tr><td>${chipB()}</td><td>MO</td><td class="quiet">${leg(S.beacon)}</td><td>${fmt(S.beacon)}</td></tr>`);
   $('splits').innerHTML = rows.join('') + `<tr><td colspan="2">${tr('Finish')}</td><td class="quiet">${leg(time)}</td><td>${fmt(time)}</td></tr>`;
 }
 
-// ── the map with the way you ran, beside the result; a click on it or Tab shows it as large as the window ──
-const routeBox = $('route'), routeButton = $('routeButton');
+// ── the map: before the start as it is handed out (IARU 26.5, S5.2), beside the result with the way you ran. A click on it or Tab shows it as large as
+// the window. Not before the start in Foxoring, where it is handed out after it (F26.5) ──
+const BOXES = { ready: $('handout'), finished: $('route') };          // the two places for it: a button with the map in it, and what is written round it
 const ORDER = [tr('1st'), tr('2nd'), tr('3rd'), tr('4th'), tr('5th'), tr('6th'), tr('7th'), tr('8th')];
-const routeShows = () => overlay.dataset.screen === 'finished' && !LESSON && !open;       // a pane takes its place while it is open
-const routeIsBig = () => routeBox.classList.contains('big');
-function showRoute() {
-  if (!routeShows()) return;
+// The one on the screen, or none: a pane takes its place while it is open.
+function mapBox() {
+  const name = overlay.dataset.screen;
+  return open || name === 'finished' && LESSON || name === 'ready' && CFG.circle ? null : BOXES[name] ?? null;
+}
+const isBig = box => !!box?.classList.contains('big'), bigBox = () => Object.values(BOXES).find(isBig);
+function showMap() {
+  const box = mapBox();
+  if (box === BOXES.ready) drawHandout($('handoutMap'), isBig(box));
+  if (box !== BOXES.finished) return;
   const says = code => { const i = S.punches.findIndex(p => p.code === code); return i < 0 ? '' : `${ORDER[i]} · ${fmt(S.punches[i].t)}`; };
-  drawRoute($('routeMap'), routeIsBig(), world.foxes.map(f => says(f.code)), quickestOn && quickest, bearingsOn ? bearings : []);
+  drawRoute($('routeMap'), isBig(box), world.foxes.map(f => says(f.code)), quickestOn && quickest, bearingsOn ? bearings : []);
 }
 // The quickest way, looked for a little between one picture and the next, one search at a time (`seeking`). `quickest` is the whole course's, whatever has
 // been found: worked out once, for the result. `ahead` is for the race's map in test mode: from where you are, through the foxes still to find.
@@ -178,7 +220,7 @@ const registered = () => S.beacon !== null;
 const isFor = left => way => way.order.length === left.length && way.order.every(i => left.includes(i)) && (registered() || !way.direct);      // `direct` leads past the beacon, to the line
 // Called at every step of a race, and when a menu comes up or test mode goes on: nearly always there is nothing to do.
 export function leadFromHere() {
-  if (LESSON || !S.test || seeking || !['menu', 'running', 'paused'].includes(S.state)) return;
+  if (LESSON || MENU || !S.test || seeking || !['menu', 'running', 'paused'].includes(S.state)) return;
   const left = stillLeft(), { x, z } = player;
   if (ahead && isFor(left)(ahead)) { const { off, along } = restOf(ahead, isFound, registered(), x, z); if (off <= OFF && along <= ALONG) return; }
   const atStart = left.length === CFG.foxCount && Math.hypot(x - world.start.x, z - world.start.z) < 1;      // then it is the whole course's
@@ -201,16 +243,16 @@ async function tellQuickest() {
   try { await seekQuickest(); } catch (error) { console.error(error); }
   kept = {};                               // no more searches on this page
   if (!quickest) { button.hidden = true; return; }
-  says.innerHTML = `${quickest.words.at(-1)}, ${km(quickest.length)} <span class="chips" role="img" aria-label="${tr('{n:fox|foxes} {order}', { n: quickest.order.length, order: quickest.order.map(i => i + 1).join(' ') })}">${quickest.order.map(chip).join('')}</span>`;
+  says.innerHTML = `${quickest.words.at(-1)}, ${km(quickest.length)} <span class="chips" role="img" aria-label="${tr('{n:fox|foxes} {order}', { n: quickest.order.length, order: quickest.order.map(i => i + 1).join(' ') })}">${quickest.order.map(i => chip(i)).join('')}</span>`;
   button.disabled = false;
   $('quickestSwitch').textContent = tr('Hide');
   button.addEventListener('click', () => {
     quickestOn = !quickestOn;
     button.setAttribute('aria-pressed', quickestOn);
     $('quickestSwitch').textContent = quickestOn ? tr('Hide') : tr('Show');
-    showRoute();
+    showMap();
   });
-  showRoute();
+  showMap();
 }
 // The words for your bearings, a switch like the one for the quickest way. How far off they were is said only of those whose number names a fox.
 let bearingsOn = true;
@@ -231,54 +273,41 @@ $('bearingsButton').addEventListener('click', () => {
   bearingsOn = !bearingsOn;
   $('bearingsButton').setAttribute('aria-pressed', bearingsOn);
   $('bearingsSwitch').textContent = bearingsOn ? tr('Hide') : tr('Show');
-  showRoute();
+  showMap();
 });
-function setRouteBig(on) {
-  routeBox.classList.toggle('big', on);
-  routeButton.setAttribute('aria-expanded', on);
-  routeButton.focus({ preventScroll: true });
-  showRoute();
+const mapButtonOf = box => box.querySelector('[data-map]');
+function setMapBig(on) {
+  const box = on ? mapBox() : bigBox(), button = mapButtonOf(box);
+  box.classList.toggle('big', on);
+  button.setAttribute('aria-expanded', on);
+  if (box === BOXES.finished) button.focus({ preventScroll: true });       // before the start the keyboard stays at the big button, so that Enter goes on
+  showMap();
 }
-routeButton.addEventListener('click', () => setRouteBig(!routeIsBig()));
-routeBox.addEventListener('click', e => { if (routeIsBig() && !routeButton.contains(e.target)) setRouteBig(false); });       // beside the big map
-addEventListener('resize', showRoute);
-$('routeMap').addEventListener('contextrestored', showRoute);
-// Tab opens the map from where the finish leaves the keyboard, and closes it from anywhere. The next one goes on to the buttons, as on any page.
-export function routeKey(shift) {
-  if (overlay.dataset.screen === 'menu') return handoutKey(shift);
-  if (!routeShows()) return false;
-  if (!routeIsBig() && ![document.body, $('title')].includes(document.activeElement)) return false;
-  setRouteBig(!routeIsBig());
-  return true;
+for (const box of Object.values(BOXES)) {
+  mapButtonOf(box).addEventListener('click', () => setMapBig(!isBig(box)));
+  box.addEventListener('click', e => { if (isBig(box) && !mapButtonOf(box).contains(e.target)) setMapBig(false); });       // beside the big map
 }
-
-// ── the map before the start (drawHandout in map.js), beside the course's number. Not in Foxoring, where it is handed out after the start (IARU F26.5).
-// Tab opens it from where the start screen leaves the keyboard, or from nowhere, and closes it from anywhere. After that Tab goes on through
-// the buttons, as on any page, until the mouse is next used ──
+addEventListener('resize', showMap);
+$('routeMap').addEventListener('contextrestored', showMap);
+$('handoutMap').addEventListener('contextrestored', e => { e.target.painted = null; showMap(); });
+// Tab opens the map from where the screen itself left the keyboard, or from nowhere, and closes it from anywhere. The next one goes on to the buttons,
+// as on any page. Before the start that holds until the mouse is next used: there the keyboard is left at a button.
 let tabIsFree = true;
 overlay.addEventListener('pointerdown', () => { tabIsFree = true; });
-const showHandout = () => { if (open === 'handout') drawHandout($('handoutMap')); };
-function handoutKey(shift) {
-  const at = document.activeElement, was = open === 'handout';
-  if (!was && (shift || CFG.circle || !isLoaded(wanted()) || !(at === document.body || tabIsFree && (at === startButton || at === lessonButton)))) { tabIsFree = false; return false; }
-  openPane(was ? null : 'handout');
-  if (was) tabIsFree = false;
-  if (at === document.body) startButton.focus({ preventScroll: true });
+export function mapKey(shift) {
+  const box = mapBox(), at = document.activeElement;
+  if (!box) return false;
+  if (isBig(box)) { setMapBig(false); tabIsFree = false; return true; }
+  if (at !== document.body && (box === BOXES.finished ? at !== $('title') : shift || !tabIsFree || !at.matches('[data-start]'))) { tabIsFree = false; return false; }
+  setMapBig(true);
   return true;
 }
-$('handout').addEventListener('click', () => openPane(null));
-addEventListener('resize', showHandout);
-$('handoutMap').addEventListener('contextrestored', e => { e.target.painted = null; showHandout(); });
 
-// ── the course: its number, typed or pasted (a whole link works too), with the format and the band chosen. Another course is another page:
-// as long as another is asked for the big button says that it loads it, and that, Go or Enter in the field opens that one's start screen, once ──
+// ── the course asked for: its number, typed or pasted (a whole link works too), with the format and the band chosen. Nothing of it is known here: it is made
+// on its own page, which Start, or Enter in the field, opens ──
 let open = null;                         // the pane that is up (openPane(), below)
 const seedField = $('courseSeed'), says = $('courseSays');
-const facts = tr('About {km} km by the shortest route. Time limit {min} min.', { km: (course.length / 1000).toFixed(1), min: course.limitMin });
-function resetCourse() { seedField.value = seed; pick = { format: formatName, band: bandName }; sayChoice(); }
-resetCourse();
-// Drawing the page anew after "back", the browser may put an old number in the field, or show the page with the choice that was made on it.
-addEventListener('pageshow', resetCourse);
+seedField.value = ASKED.seed;
 // What the field says: a number, and what else a link names; null if it makes no sense.
 function typedCourse() {
   const typed = seedField.value.trim(), inLink = typed.match(/[?&]seed=(\d+)/), number = inLink?.[1] ?? typed.match(/^#?\s*(\d+)$/)?.[1];
@@ -286,80 +315,74 @@ function typedCourse() {
   const part = (name, values) => { const v = typed.match(new RegExp(`[?&]${name}=(\\w+)`))?.[1]; return inLink && values.includes(v) ? v : undefined; };
   return { number: Number(number), format: part('course', RACES), band: part('band', ['80m', '2m']), mode: part('mode', ['arcade', 'sim']), inLink: !!inLink };
 }
-// The course asked for by now, and its address. A number that makes no sense counts as the loaded one here; `sane` says so.
+// The course asked for by now; on a course's page, that course. A number that makes no sense counts as the one the page came with here; `sane` says so.
 function wanted() {
-  const typed = typedCourse();
-  return { number: typed?.number ?? seed, format: pick.format, band: bandFor(pick.format, pick.band), sane: !!typed };
+  const typed = MENU ? typedCourse() : { number: seed };
+  return { number: typed?.number ?? ASKED.seed, format: pick.format, band: bandFor(pick.format, pick.band), sane: !!typed };
 }
-function isLoaded(want) { return want.sane && want.number === seed && want.format === formatName && want.band === bandName; }
+// The menu's address with what is chosen by now, or with another number.
 export function wantedQuery(number) { const want = wanted(); return query(number ?? want.number, chosen, want.format, want.band); }
-reload.address = () => isLoaded(wanted()) ? location.href : location.pathname + wantedQuery();       // another language loads the page anyway: then what has been chosen, at once
-// All on the start screen and in the panes that goes by what has been chosen. The facts and the map are of the loaded course only.
+if (MENU) reload.address = () => location.pathname + wantedQuery();       // another language loads the page anew
+// The menu keeps what is chosen in its address: for a reload, a link, and the way back from the course's page.
+export function rememberChoice() { if (MENU) try { history.replaceState(null, '', wantedQuery()); } catch { /* file://, or too often */ } }
+// All in the menu and in the panes that goes by what has been chosen, from FORMATS alone.
 function sayChoice() {
-  const want = wanted(), { format, band, number } = want, loaded = isLoaded(want), typed = !want.sane || number !== seed, { slotSeconds, foxes } = FORMATS[format];
+  const { format, band } = wanted(), { slotSeconds, foxes } = FORMATS[format];
   showFormats(); showBands();
-  $('bands').querySelector('[data-value="2m"]').disabled = bandFor(format, '2m') !== '2m';
   document.body.classList.toggle('on2', band === '2m');         // what belongs to the other band is hidden (.only2, .only80)
   for (const name of ['foxoring', 'sprint']) document.body.classList.toggle(name, format === name);     // and what belongs to another format (.onlyFoxoring, .notFoxoring, .onlySprint, .notSprint)
   $('slotLabel').textContent = slotSeconds;
+  $('contourStep').textContent = !MENU ? num(contourStep) : format === 'sprint' ? tr('2.5 or 5') : 5;          // Sprint's goes by the land (CONTOUR in map.js)
   for (const e of all('.lastKey')) e.textContent = Math.max(5, foxes);
   if (overlay.dataset.screen === 'menu') $('sub').textContent = HEADING.menu()[1];
-  startButton.textContent = LESSON ? tr('Start the lesson') : loaded ? tr('Start') : tr('Load {format} course, {band}', { format: FORMAT_NAMES[format], band: BANDS[band] });
-  startButton.classList.toggle('go', !suggested || !loaded); lessonButton.classList.toggle('go', suggested && loaded);
-  $('courseGo').hidden = !typed; $('mapButton').hidden = typed; $('mapButton').disabled = !loaded;
-  says.classList.remove('wrong');
-  says.textContent = loaded ? facts : want.sane ? tr('Not loaded yet: course {course} is made when you load it.', { course: number }) : tr('Type a course number, or paste a link to a course.');
-  if (!loaded && open === 'handout') openPane(null);
+  says.textContent = '';
+  if (MENU) { sayWaiting(); rememberChoice(); }
   if (open === 'legend') paintLegend();                         // a symbol of one format only may have come into view
 }
-// Says whether the course asked for is the one that is loaded. If it is another, that one's page is opened.
+sayChoice();
+// Opens the page of the course asked for, if the field makes sense.
 export function takeCourse() {
+  if (!wanted().sane) { says.textContent = tr('Type a course number up to 4294967295, or paste a link to a course.'); seedField.focus(); return; }
   const want = wanted();
-  if (!want.sane) { says.textContent = tr('Type a course number up to 4294967295, or paste a link to a course.'); says.classList.add('wrong'); seedField.focus(); return false; }
-  if (isLoaded(want)) { resetCourse(); return true; }
-  other(wantedQuery());
-  return false;
+  rememberChoice();                      // the way back leads to it
+  other(query(want.number, chosen, want.format, want.band, true));
 }
+export function setNumber(n) { seedField.value = n; sayChoice(); }
 seedField.addEventListener('focus', () => seedField.select());
 seedField.addEventListener('input', () => {
   const typed = typedCourse();
-  if (typed?.inLink) pick = { format: typed.format ?? formatName, band: typed.band ?? '80m' };          // what a link names is chosen where you can see it, its mode too
-  sayChoice();
+  if (typed?.inLink) pick = { format: typed.format ?? 'classic', band: typed.band ?? '80m' };          // what a link names is chosen where you can see it, its mode too
   if (typed?.mode && typed.mode !== chosen) $('modes').querySelector(`[data-value=${typed.mode}]`).click();
+  sayChoice();
 });
 $('courseForm').addEventListener('submit', e => { e.preventDefault(); takeCourse(); });
 
 // ───────────────────────── The panes ─────────────────────────
-// How to play stands open until it has been closed, or a race started, once.
-const navFor = id => overlay.querySelector(`#sheet [data-pane=${id}]`);
+const navFor = id => overlay.querySelector(`[data-pane=${id}]`);
 export function openPane(id) {
   if (id && overlay.dataset.screen === 'failed') return;           // nothing beside that screen, even if it came up while the game was loading
-  if (open === 'guide' && id !== 'guide') keep('guide', 'seen');
   if (open) { $(open).hidden = true; navFor(open).setAttribute('aria-expanded', false); }
   open = id;
   if (id === 'settings') showSettings();
   if (id) { $(id).hidden = false; $(id).scrollTop = 0; navFor(id).setAttribute('aria-expanded', true); }
   if (id === 'legend') paintLegend();
-  showHandout();
-  showRoute();
+  showMap();
 }
 const paintLegend = () => paintSymbols(all('#legend canvas'));
-$('contourStep').textContent = num(contourStep);
 addEventListener('resize', () => { if (open === 'legend') paintLegend(); });
 export function closePane() {            // Esc; says whether there was one to close
-  if (routeIsBig()) { setRouteBig(false); return true; }
+  if (bigBox()) { setMapBig(false); return true; }
   if (!open) return false;
-  const back = open === 'handout' && $('sheet').contains(document.activeElement) ? document.activeElement : navFor(open);     // Tab opened the map without moving the focus
+  const back = navFor(open);
   openPane(null);
   back.focus();
   return true;
 }
-for (const b of all('#sheet [data-pane]')) {
+for (const b of all('[data-pane]')) {
   b.setAttribute('aria-expanded', false); b.setAttribute('aria-controls', b.dataset.pane);
   b.addEventListener('click', () => openPane(open === b.dataset.pane ? null : b.dataset.pane));
 }
 for (const b of all('[data-close]')) b.addEventListener('click', closePane);
-if (suggested) openPane('guide');
 
 // ───────────────────────── Settings ─────────────────────────
 // Each takes effect at once and is remembered. The keys that change the same things come here too.
@@ -415,11 +438,11 @@ function setTest(on) {
 }
 const showTestSetting = choice('setTest', () => S.test ? 'on' : 'off', v => setTest(v === 'on'));
 function showTest() {
-  $('sheet').querySelector('.testNote').hidden = !S.test;
+  overlay.querySelector('.testNote').hidden = !S.test;
   sayRun();
   showTestSetting();
 }
-$('sheet').querySelector('[data-test-off]').addEventListener('click', () => setTest(false));
+overlay.querySelector('[data-test-off]').addEventListener('click', () => setTest(false));
 showTest();
 
 function showSettings() { showVolume(); showMouse(); showKeysSetting(); }

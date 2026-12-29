@@ -5,6 +5,7 @@
 // What draws from the world's one random source (`rng`: world.js, then terrain.js) has to stay in the order in which main.js would run
 // it by itself: a course looks the way it does by who draws first.
 
+import { MENU } from './config.js';
 import { tr, translatePage } from './i18n.js';
 import { explain, pictureLost, askForComputer } from './fail.js';
 
@@ -23,11 +24,11 @@ const onlyTouch = () => navigator.maxTouchPoints > 0 && is('(pointer: coarse)')
   && (!is('(any-pointer: fine)') || Math.min(screen.width, screen.height) < 500);
 
 const PARTS = [
-  [tr('Setting the course'), () => import('./gfx/textures.js'), () => import('./world.js')],
+  [MENU ? tr('Growing the trees') : tr('Setting the course'), () => import('./gfx/textures.js'), () => import('./world.js')],
   [tr('Growing the trees'), () => import('./gfx/plants.js'), () => import('./gfx/ahead.js')],
   [tr('Painting bark and leaves'), () => import('./gfx/paint.js')],
   [tr('Laying the ground'), () => import('./gfx/terrain.js')],
-  [tr('Hiding the foxes'), () => import('./gfx/crossings.js'), () => import('./main.js')],
+  [MENU ? tr('Laying the ground') : tr('Hiding the foxes'), () => import('./gfx/crossings.js'), () => import('./main.js')],
 ];
 const dots = document.querySelectorAll('#loadDots .chip');
 const early = () => pictureLost(false), view = document.getElementById('view');

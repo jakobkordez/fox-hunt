@@ -15,7 +15,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 const deg = 180 / Math.PI, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 async function oneCourse({ seed, course: format, band, tries, runOnly, tableOnly }) {
-  globalThis.location = { search: `?seed=${seed}&course=${format}&mode=arcade&mute=1${band === '2m' ? '&band=2m' : ''}` };
+  globalThis.location = { search: `?seed=${seed}&course=${format}&mode=arcade&mute=1&play=1${band === '2m' ? '&band=2m' : ''}` };
   globalThis.localStorage = { getItem: () => null, setItem() {} };
   const { CFG, HALF } = await import('../src/config.js');
   Object.assign(CFG.vhf, tries);

@@ -11,7 +11,7 @@ import { instances } from './instancing.js';
 import { dress, UNDERSIDE } from './shading.js';
 import { nooks, DIM } from './contact.js';
 import { behindBrush } from './brush.js';
-import { FORMAT, VHF, mulberry32, lap } from '../config.js';
+import { FORMAT, MENU, VHF, mulberry32, lap } from '../config.js';
 import { tr } from '../i18n.js';
 
 // They lie on the ground as it is drawn, which is only made after this file has run (see ahead.js): scene.js then lays them.
@@ -940,8 +940,8 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   }
 }
 
-// ── corridor tapes: stakes every 5 m down both sides of the trail, red-and-white tape sagging between them ──
-{
+// ── corridor tapes: stakes every 5 m down both sides of the trail, red-and-white tape sagging between them. None of what belongs to a course stands in the menu's picture ──
+if (!MENU) {
   const stakeG = new THREE.CylinderGeometry(0.018, 0.018, 1.1, 5); stakeG.translate(0, 0.55, 0);
   instances(stakeG, matte(0xdedede, { side: THREE.DoubleSide, shadowSide: THREE.BackSide }), stakes, (p, d) => { d.position.set(p.x, groundAt(p.x, p.z), p.z); }, { far: 250, shadow: true });
   // The tape: a strip five metres long before it is fitted between two stakes, hanging down in the
@@ -1091,7 +1091,7 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   };
   const foxG = marker === 'stand' ? transmitter(stand) : marker === 'stake' ? low() : flagged, smallG = marker === 'stake' && small();
   const desks = { true: desk(true), false: desk(false) };
-  [...foxes, beacon].forEach((p, i) => {
+  if (!MENU) [...foxes, beacon].forEach((p, i) => {
     const g = new THREE.Group(), mark = p === beacon ? 'flag' : marker, y = groundAt(p.x, p.z), turn = p.x, c = Math.cos(turn), s = Math.sin(turn);
     const level = (x, z) => groundAt(p.x + x * c + z * s, p.z - x * s + z * c) - y;
     if (mark === 'flag') { const one = place(new THREE.InstancedMesh(prismG, cloth, 1), 0, 1.0, 0); one.setMatrixAt(0, one.matrix); one.castShadow = one.receiveShadow = true; g.add(one); }
@@ -1110,7 +1110,7 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
 }
 
 // ── gates: a banner between two posts across each corridor, at the start line and the finish line ──
-{
+if (!MENU) {
   const banner = (text, colour) => {
     const c = document.createElement('canvas'); c.width = 512; c.height = 96;
     const ctx = c.getContext('2d');

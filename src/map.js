@@ -629,16 +629,17 @@ export function drawMap() {
 
 // ───────────────────────── Before the start ─────────────────────────
 // The map as it is handed out in the pre-start area (IARU 26.5, S5.2): the course's map and nothing else, the same in both modes. The canvas
-// keeps what was painted on it, so it needs no base; it is painted when it is first asked for (some 0.1 s), so that the start screen does not wait for it.
-export function drawHandout(el) {
-  const v = layout(el, 'handout'), c = el.getContext('2d'), hint = tr('Click, Tab or Esc closes the map');
-  if (el.painted === v.size) return;
+// keeps what was painted on it, so it needs no base (some 0.1 s, when the screen before the start first shows it). `large`: as large as the window, and it says how to close it.
+export function drawHandout(el, large) {
+  const v = layout(el, 'handout'), c = el.getContext('2d'), hint = tr('Click, Tab or Esc closes the big map'), says = `${v.size} ${large}`;
+  if (el.painted === says) return;
   el.width = el.height = v.W;
   paintLand(c, v, theLand());
   paintMargin(c, v);
+  el.painted = says;
+  if (!large) return;
   c.fillStyle = '#222'; c.font = `600 ${v.m * 0.62}px system-ui, sans-serif`; c.textAlign = 'right';
   c.fillText(hint, v.W - v.m, v.m / 2);
-  el.painted = v.size;
 }
 
 // ───────────────────────── After the finish ─────────────────────────

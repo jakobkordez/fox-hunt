@@ -14,7 +14,7 @@
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { CFG, VHF } from '../config.js';
+import { CFG, MENU, VHF } from '../config.js';
 import { EXT, groundAt, poolAt, waterAt } from '../world.js';
 import { S, player, tiredness } from '../state.js';
 import { strideNow } from '../body.js';
@@ -417,7 +417,7 @@ const beam = () => receiver({ salt: 2411, body: '#46503a', cap: '#2a2d2c', bare:
 
 const models = VHF ? { beam: beam() } : { rod: rod(), loop: loop() };
 holder.add(turn);
-camera.add(holder);
+if (!MENU) camera.add(holder);
 
 // ── how it moves in the arm that carries it. For the eye only: the antenna's direction is
 // `player.yaw` and S.rxAngle, whatever the model does (src/receiver.js), so the model may never look

@@ -8,7 +8,7 @@ See README.md for the file map.
 - Dev server: `npm run dev` (port 5173, also the `fox-hunt` entry in `.claude/launch.json`). An edit does not
   reload the open page (`hmr: false` in `vite.config.js`): reload by hand to see a change.
 - **Always test with `?mute=1`** when loading the game in the built-in Browser pane, and close the
-  tab when done. The game is all audio; the owner found unmuted test runs far too loud.
+  tab when done. The game is all audio; the owner found unmuted test runs far too loud. And with `&play=1`, or the page is the menu, without the course.
 - The Browser pane throttles animation frames when hidden, so do not time things with the frame
   loop. Step the simulation yourself: `window.ardf.update(1 / 60)` in a loop.
 - `window.ardf` exposes `CFG`, `S` (live state), `world`, `player`, `keys`, `bearings`, `begin(mode)`,
@@ -51,9 +51,9 @@ See README.md for the file map.
   takes some 0.1 to 0.6 s in Sprint and 0.5 to 2 s in Classic. Its running is most of that, so from `here` only orders within 3 % of the best by the net are run. The map draws what `restOf()` leaves of the line: from you by the nearest point of the leg to the next fox.
 - The course's marks are those of IARU 23.3. A corridor is one dashed line, the "marked route" of the orienteering maps, from mark to mark; the start's has it too, as the rules name no symbol for it. It is
   printed over its trail, which shows in the gaps. In Classic and Foxoring 60 m are hardly longer than the marks at their ends: two short dashes on the big map, the second inside the finish's outer circle, and none on the small one.
-- On the start screen the map lies ready, as a runner has it before the start (IARU 26.5, S5.2): the pane `#handout`, opened by `#mapButton` beside the course's number or by Tab, closed by Tab, Esc or a click (`handoutKey()` in `src/menu.js`).
-  `drawHandout()` in `src/map.js` paints it when first asked for (some 0.1 s, `survey()` with it if no map has been drawn yet), and it may show only the base: nothing that a race adds. Beside the sheet, or over everything where the window is narrower than 1.45 times its height. Foxoring has none (F26.5: the map comes after the start) and says so.
-  Tab opens it from the page or from the button the screen itself gave the focus, once; then Tab walks through the buttons as on any page until the mouse is next used. The lesson has the button over its Start.
+- Before the start the map is handed out, as a runner has it then (IARU 26.5, S5.2): on the ready screen of a course's page (below) it lies large in `#handout`, a button; a click or Tab (`mapKey()` in `src/menu.js`) lays it over everything, as on the result screen.
+  `drawHandout(el, large)` in `src/map.js` paints it, and it may show only the base: nothing that a race adds. Foxoring has none (F26.5: the map comes after the start) and says so in its place.
+  Tab opens it from the page or from the button the screen itself gave the focus, once; then Tab walks through the buttons as on any page until the mouse is next used.
 - The "Map symbols" pane is painted by the same code: a `<canvas data-symbol=…>` in `index.html` and an
   entry in `SAMPLES` (`src/map.js`) for each. A new or changed symbol needs both.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
@@ -79,10 +79,10 @@ See README.md for the file map.
   when all are asked for (`canAsk`, `stillBuilding()` in `src/gfx/stage.js`). More than a few fences or flushes in a row make Firefox wait too. After a change to the loading, time a load there as well: headless, by `--remote-debugging-port` (WebDriver BiDi) and `ardf.laps`.
 - So there the first picture waits only for the shaders of what is in it: what stands in the scene is asked for as ever, but what is only handed to `warmUp(more)` is held back until `firstShaders()` knows, and so is a material with `userData.rare` (water, drains, hunting stands, midges, motes). The rest, and the finishing passes of the other levels (`askLater()`),
   is asked for by `buildRest()` after the picture, one at a time, for some 1.5 s (`whenLit()` in `src/main.js`, lap `all shaders built`). Water is one mesh for the course: where no corner of it is in the first view it is hidden until then. Other browsers ask for everything at once, as ever.
-- Where the shaders take longer than `SOON` (0.4 s after the last module; Firefox always, others only when the shaders are new to them) the start screen, or the pause screen, comes up before the picture, on a plain ground (`#overlay.unlit`), and `#lighting` counts in the corner.
+- Where the shaders take longer than `SOON` (0.4 s after the last module; Firefox always, others only when the shaders are new to them) the menu, the ready screen or the pause screen comes up before the picture, on a plain ground (`#overlay.unlit`), and `#lighting` counts in the corner.
   A Start or Resume pressed then waits behind the loading screen (`start()`, `starting` in `src/main.js`), the clock with it, until all shaders are built (`whenLit()`); Esc, or leaving the page, takes it back. `ardf.begin()` in a script does not wait. So nothing a menu does may draw with a shader or read the picture back: in Firefox
   the page would stand still until all are built (a change of level therefore takes the far trees' pictures only before the next frame), and so would a test that takes a screenshot then.
-- The first frame waits in `whenBuilt()` (`src/main.js`) until the shaders it needs are there (`firstShaders()`: all but those of things out of view), and the loading screen counts them, each once it is built and has drawn (`drawnOf()`); it waits for the paintings of the worker too (`stillPainting()`). No second frame is drawn before the first is on the screen. The start screen comes
+- The first frame waits in `whenBuilt()` (`src/main.js`) until the shaders it needs are there (`firstShaders()`: all but those of things out of view), and the loading screen counts them, each once it is built and has drawn (`drawnOf()`); it waits for the paintings of the worker too (`stillPainting()`). No second frame is drawn before the first is on the screen. The menu or the ready screen comes
   when the graphics card is through with that frame (lap `first frame: on the screen`). The kinds left over are then drawn one a frame. A script that calls `ardf.begin()` or `ardf.render()` sooner does not wait.
   Anything that makes the page wait for the card on the way there (reading pixels, a new size for the canvas, drawing the 2D map) waits for all that work too.
 - To time loading without the browser's shader cache, wrap `gl.shaderSource` before the modules run and put a number of its own for each load into every `main()`, in a statement the compiler cannot leave out (`if (gl_FragCoord.x < -N.0) return;`, `if (gl_VertexID == -N) return;`), or the driver's own cache still knows it.
@@ -349,19 +349,28 @@ See README.md for the file map.
   `ardf.drawMap()` before a screenshot. The pane may hold back CSS fades and `resize` while hidden.
 - The keys for the first minutes are listed in a race (`#keysHint`) until H puts the list away; all of them are in the Keys pane, where a new key belongs. H, or the settings, shows or hides it for good
   (`foxhunt:keys` in localStorage); the first lesson begins without it, and H there stores nothing.
+- The menu is a page of its own (`MENU` in `src/config.js`), as the lesson is: any address without `play=1`, but for a saved run on its course, or a waiting run where it names no seed. Its seed, format, band and mode are only what is chosen there (`ASKED`), and no course is made: behind it stands `FORMATS.menu`, 240 m
+  across with a `margin` of 130 m round it (250 m in a race), without foxes, seen from `MENU_VIEW`. `MENU_SEED` and that view were chosen by eye: after a change to the land or to that format look again, at 2560x1080 and 1024x1100 too. The camera stands still; receiver, tapes and marks are left out, so 37 shaders are built and not 54 to 56.
+  `world.foxes` is empty there and the start, beacon and finish stand for nothing: ask `MENU` before going by them. `npm test` has no case for it, as the rules of a course do not fit.
+- Start (`takeCourse()` in `src/menu.js`) opens the course's page, the same address with `play=1`. After loading comes the ready screen (`data-screen="ready"`): the map, the course's numbers, and "Start the clock", which begins the race. No page may start sound or take the mouse by itself, so that click is needed.
+  "Start this course again" leads to that screen, "New course" on the result, and R, to the menu with a new number and the same choice. On the menu Random and R only put a number in the field. "Back to the menu" on the ready screen keeps the number. In a pause (`backToMenu()` in `src/main.js`) it saves the run and takes a new number, for with
+  its own the address would open the run again: the menu then has the way back to it (`#waiting`). It asks only where the run cannot be saved. A page the browser's Back shows as it was left gives way to a run saved since by another page (`giveWay()` in `src/run.js`).
+  The mode is chosen in the menu, and in a pause; the ready screen only names it. `ardf.begin()` on the menu opens the course's page; there it starts the race, as ever.
 - The menus are `#overlay` in `index.html`, driven by `src/menu.js`; `src/main.js` holds what their
-  buttons do to the race. `#overlay[data-screen]` is `loading`, `menu`, `paused`, `finished` or `failed`,
-  and `.onMenu`, `.onPaused`, `.onEither` (those two), `.onFinished` … mark what belongs to which. Beside
-  it, one `.pane` at a time: `guide`, `keyTable`, `legend`, `settings` (`[data-pane=…]` opens it, Esc closes it).
-  While a menu is up the HUD is hidden, all but its messages; one that is only about the running race
+  buttons do to the race. `#overlay[data-screen]` is `loading`, `menu`, `ready`, `paused`, `finished`, `failed` or `touch`; before a race `S.state` is `menu` on either page (`HOME_SCREEN` is the screen for it). `.onMenu`, `.onReady` (the lesson's too), `.onPaused`, `.onFinished`,
+  `.onBand` (menu and paused, which have the band), `.onHome` (menu and ready), `.onEither` (menu, ready and paused) and `.onAny` (all but loading, failed and touch) mark what belongs to which. On the menu and in a pause it is a grid of four rows: `#top` (heading, tabs, languages) on the picture, the place of the panes, `#notes` (`#waiting`, `.testNote`), and `#sheet`, the band along the bottom, `--slip` high.
+  One `.pane` at a time hangs from the tabs: `guide`, `keyTable`, `legend`, `settings` (`[data-pane=…]` opens it, Esc closes it); it scrolls where it is too long, and never covers the band. Ready and result fill the window: map or pane at the left, `#top` and `#sheet` in one column at the right
+  (`showScreen()` puts the tabs, `#menuNav`, where they are seen, so that Tab goes in that order).
+- All colours of the menus are variables at the top of their styles (`#overlay` in `index.html`): solid dark grey without a tint (the owner wants no green in it), off-white writing, and one accent, the HUD's yellow, for the main button of a screen, what is chosen, the open tab and the focus. Red only ends a run or warns, fox colours are only for foxes, and
+  the only light thing is a real map on its paper, with its purple. The owner turned down paper and purple for the menus. No see-through plates, corners of 2 px at the most, writing at 4.5:1 or more.
+- Nothing on the band may move when a choice is made: what is said of each choice (`.says`) lies in one cell of the grid, all of them at once and only the chosen one visible, so the longest holds the room. The band's part (`#bandCell`) is hidden but for Classic, and keeps its place. The main button (`.main`) has one place and size, in the menu and in a pause. A new text there has to fit in both languages at 800x600.
+  The length and time limit it gives for each format are rough numbers over 60 courses: count again if a format changes.
+- While a menu is up the HUD is hidden, all but its messages; one that is only about the running race
   (`showToast(text, true)`) goes too. `ardf.begin(mode)` starts or resumes a race
-  without clicking (on the result screen it loads a new course instead); by hand it is `[data-start]`, `[data-new]`, `[data-again]`. On the start screen
-  `[data-start]` first looks at what is asked for (`takeCourse()`): another course opens that
-  one's start screen, with nonsense in the field it says so, and neither starts a race. `begin()` does not look, and drops the choice.
-- A click on a format or a band loads nothing: it only sets `pick` (`src/menu.js`), and `sayChoice()` puts all on the start screen and in the panes that goes by it right, from `FORMATS` alone, with no world
-  (the classes on `body` behind `.only2`, `.onlyFoxoring` … too: so on the start screen they follow the choice, not the page). `wanted()` is the course asked for (field, format, band), `isLoaded()` whether it is this page's. While it is not, the big button says "Load Sprint course, 80 m",
-  the line under the field that the course is made when it is loaded, the Map button is off and Tab opens no map. One press loads it, once; New course, the first lesson and another language take the choice along (`wantedQuery()`). Whatever new the start screen shows of a format belongs in
-  `sayChoice()`, and what it says of the loaded course must go while another is chosen. A line that shows in one format only must take no row of its own, or the buttons jump. To see where a button leads without loading: `navigation.addEventListener('navigate', e => e.preventDefault())`.
+  without clicking (on the result screen it goes to the menu with a new number instead); by hand it is `[data-start]`, `[data-new]`, `[data-again]`, `[data-leave]`.
+- A click on a format or a band only sets `pick` (`src/menu.js`), and `sayChoice()` puts all on the menu and in its panes that goes by it right, from `FORMATS` alone (the classes on `body` behind `.only2`, `.onlyFoxoring` … too). `wanted()` is the course asked for (field, format, band); with nonsense in the field Start says so and stays.
+  The choice is written into the address as it is made (`rememberChoice()`), so Back, the first lesson and another language keep it. Whatever new the menu shows of a format belongs in `sayChoice()`. A line that shows in one format only must take no row of its own, or the buttons jump.
+  To see where a button leads without loading: `navigation.addEventListener('navigate', e => e.preventDefault())`.
 - Leaving the page pauses a running race: on `blur` of the window, and when the tab turns hidden. Only the
   event counts, not how the page is when it loads, so a pane that is hidden or unfocused all along runs on. A pane
   that had the focus (a `computer` click gives it) or was on screen can lose it half-way: then
@@ -369,27 +378,27 @@ See README.md for the file map.
   stands still. `ardf.begin(ardf.S.mode)` goes on. So does Esc on the pause screen, with no pane open and once the sound has been started
   on this page: Esc is no click to a browser, so it may not start the sound, and the mouse is not asked for (`begin(mode, false)`).
 - What a run counts as (`S.assisted`, `S.tested`) is marked only while `S.state` is `running`, or on Resume. T in a
-  pause or on the start screen presses the other mode button, and does nothing where those are not shown. In a running run the first T
+  pause or on the menu presses the other mode button, and does nothing where those are not shown. In a running run the first T
   from Simulation to Arcade asks, as R does (below); not where the run counts so already. Test mode has no key (the owner wanted none): it is switched in the settings only, so never while a race runs.
 - Messages the running race gives by itself: the time limit (`tellLimit` in `src/hud.js`, worked out from the run's time, so nothing is saved),
   what is asked at the finish (`tellFinish`; that foxes are missing is said in Arcade only), a tape pushed against (`tellHeld`), what tires you and why you only walk (`tellTired`: a sprint below `CFG.lowStamina`, and `S.exhausted`; once a browser each, never in test mode, and only when no other message is up), and "Click to look around" (`tellLook`, all in `src/main.js`), which stands as long as the mouse is
   not held: under automation that is always. `standToast()` is for such a standing message; any other covers it for its time.
 - Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `resolution` (only once chosen), `auto`, `volume`,
-  `mouse` (times `CFG.mouseSens`), `receiver`, `pitch`, `bob` (only once chosen), `keys`, `test`, `guide` (`seen` once How to play has been closed
-  or a race started; until then it stands open), `tired` and `spent` (`told` once `tellTired()` has said it), `run` (below), and `<format>:<seed>:<mode>` for a best run. The browser
+  `mouse` (times `CFG.mouseSens`), `receiver`, `pitch`, `bob` (only once chosen), `keys`, `test`, `guide` (`seen` once a race or the lesson has been
+  started; until then First lesson is the menu's main button, with a line for newcomers: `suggestLesson()`), `tired` and `spent` (`told` once `tellTired()` has said it), `run` (below), and `<format>:<seed>:<mode>` for a best run. The browser
   keeps them between test runs: clear what you changed, `foxhunt:test` above all.
 - The run in progress is saved as `foxhunt:run` (`src/run.js`): on a pause, when a fox is found, on `pagehide`, when the
-  picture is lost, and every 5 s of a race. A page that opens the same seed and format comes up `paused` in it, in the saved mode
+  picture is lost, and every 5 s of a race. A page that opens the same seed and format, with `play=1` or without, comes up `paused` in it, in the saved mode
   whatever the address says; `S.raceStart` is then minus the time run, until the first `begin()` starts the sound. It goes at the
-  finish, with a new course and with "Start this course again" in a pause; an address without a seed opens the
-  course of the waiting run (`waitingCourse()` in `src/config.js`), and another course's start screen offers the way back to it (`#waiting`) until a run started there takes its place. What a run gains that the player would miss has to be
+  finish, with a new course (R) and with "Start this course again" in a pause; an address without a seed opens the
+  course of the waiting run (`waitingCourse()` in `src/config.js`), and the menu, or another course's ready screen, offers the way back to it (`#waiting`) until a run started there takes its place. What a run gains that the player would miss has to be
   added to `save()`, `sound()` and `restore()`, and `VERSION` counted up. `ardf.run` has `save()`, `saved()` and `clear()` (which
   also stops the saving until the next `begin()`). A run also has `mark` (`COURSE_MARK` in `src/run.js`): a number made from where the foxes, the beacon, the finish and the trails are. Where the seed gives another course now than when the run was saved (the land or the format was changed),
-  it is dropped at load and the page comes up on the start screen; a best run has the mark too, and one with another or none is passed over and written over by the next. So such a change needs no new `VERSION`. Clear `foxhunt:run` after tests, or the next page starts in that run.
+  it is dropped at load and the page comes up as without it; a best run has the mark too, and one with another or none is passed over and written over by the next. So such a change needs no new `VERSION`. Clear `foxhunt:run` after tests, or the next page starts in that run.
 - What would end a run or change what it counts as asks first (`src/ask.js`; its texts are in `QUESTIONS`), and yes is never the same key or click again. In a race (R, T) that is a prompt, `#askRace`:
   Enter is yes; Esc is no and does not pause; a key that does something else (`ACTS`) is no and does its own work; moving, turning, listening and volume leave it standing; the same key asks anew; after 8 s (`LAPSE`) it is a no.
   With the mouse held Esc reaches the page as the mouse's release (`pointerlockchange` in `src/main.js`), which drops the question and leaves the mouse free, with "Click to look around".
-  In a pause (R, `[data-again]`, `[data-new]`, and `[data-lesson]` in How to play where the run cannot be saved) it is `#askMenu`, a modal `<dialog>` beside the sheet, never under the mouse that asked: two buttons, the focus on the one for no, Esc is no, Enter is yes.
+  In a pause (R, `[data-again]`, and where the run cannot be saved `[data-leave]` and `[data-lesson]` in How to play) it is `#askMenu`, a modal `<dialog>` in the middle of the picture, over the band, never under the mouse that asked: two buttons, the focus on the one for no, Esc is no, Enter is yes.
   Only where a button was pressed by the keyboard, or after Tab, does Enter press the button with the focus: a second Enter must not confirm. `element.click()` in a script counts as the keyboard. Nothing else hears a key while it is up.
   A pause, the finish, `begin()` and a lost picture take a question away (`dropQuestion()`). Where no run is on, R is immediate; on the screen for a lost picture it reloads the page.
 - The page starts at `src/boot.js`, which imports the game in five parts with a pause after each, so that the
@@ -407,7 +416,7 @@ See README.md for the file map.
 - The band is `bandName` (`80m`, `2m`) and `VHF` in `src/config.js`: `band=2m` in the address, fixed for a page, as the format is. A run saved on
   the page's own course decides it over the address; a saved run without `band` is on 80 m, so `VERSION` was not counted up for it (it is 4 since the run has the course's mark, and older ones are dropped). Bests on 2 m have `:2m` at the end of their key, those on 80 m the keys
   they always had. The course does not depend on it. Mark what the page shows on one band only `.only80` or `.only2`. The lesson is always on 80 m, and so are Sprint and Foxoring
-  (`bandFor()`: IARU part B, 14.1, has only Classic on 2 m too): `band=2m` does nothing there, and the start screen's 2 m button is disabled and says why (`.ifNot`). A run saved on 2 m in Sprint, from before that, is dropped at load (`sound()` in
+  (`bandFor()`: IARU part B, 14.1, has only Classic on 2 m too): `band=2m` does nothing there, and the menu shows the bands only while Classic is chosen (one chosen before is kept for then). A run saved on 2 m in Sprint, from before that, is dropped at load (`sound()` in
   `src/run.js`), and a best of that time (`sprint:<seed>:<mode>:2m`) stays in the storage and is never shown.
 - How strong a transmitter is on 80 m is `refDistance` (100; Sprint has 50 in `FORMATS`, the beacon too, for a quarter of Classic's power, 6 dB: IARU S6.1), and Sprint's `startGain` of 6 dB makes up for it at the start. Foxoring's foxes have `weak` instead.
 - 2 m was checked against published sources: `docs/two-metres.md` lists them, and says which numbers of `CFG.vhf` come from one and which are guesses. Keep it true.
@@ -518,18 +527,18 @@ See README.md for the file map.
   In code every text goes through `tr('Fox {n} found', { n })` (`src/i18n.js`), written out in the call; numbers in it get the language's decimal sign, others go through `num()`. `{n:fox|foxes}` is chosen by `n`: two forms in English, four in Slovenian
   (1, 2, 3 and 4, the rest). In `index.html` an element with text has `data-t`: its whole inside, tags too, is the key; `title` and `aria-label` are taken by themselves. What is seen before the JS file has come is `data-t="early"` (or `early('…')` there), put into the page by
   `earlyWords` in `vite.config.js`: a dictionary edited while the dev server runs shows there only after a restart. `npm test` (`test/words.js`) names each text without an entry, each entry nobody asks for, other values or tags than in the English, and unmarked words in `index.html`.
-- Which language is decided in the head of `index.html`, for as long as the page is there: `?lang=sl|en`, else `foxhunt:lang`, else the browser's. The settings and "EN SL" on the start screen store it and load the page again (a run comes back paused). To test: `&lang=sl`, which stays in the address, and stores nothing.
+- Which language is decided in the head of `index.html`, for as long as the page is there: `?lang=sl|en`, else `foxhunt:lang`, else the browser's. The settings and "EN SL" on the menu store it and load the page again (a run comes back paused). To test: `&lang=sl`, which stays in the address, and stores nothing.
   Look at both 1366x768 and 800x600: Slovenian is longer. `keys` in a dictionary says which printed keys go by their letter (Z and − are elsewhere on a Slovenian keyboard). The player is never "he" or "she". The compass's letters are one entry, `N NE E SE S SW W NW`.
   The receiver's print, Morse calls and `ardf.laps` are the same in every language. `public/sl/ardf/index.html` is the Slovenian page about the sport: change it with the English one.
 - For search engines: the head of `index.html` has the title, the description (also in the Open Graph and Twitter tags and in the JSON-LD: change all together) and the canonical address `https://ardf.jkob.cc/`, which holds for every
   address parameter, the lesson's too. A new parameter that shows a page of its own words would need another. `public/` is copied to the site's root: `robots.txt`, `sitemap.xml`, icons (all drawn from `favicon.svg`), `site.webmanifest`, and `ardf/index.html`,
   the page "What is ARDF?": static, no code of the game, with Umami's tag written out (address and id as in `.env.production`; it counts on `ardf.jkob.cc` only). A new public page goes into `sitemap.xml` with a canonical of its own, and a changed one gets a new `lastmod`.
-  What it says the game simplifies must stay true. The dev server serves it at `/ardf/` too (`publicPages` in `vite.config.js`: a folder of `public/` with an `index.html`; without it the link only loaded the game again). The start screen's link to it is `#about`; the phone's screen and `<noscript>` have one too.
+  What it says the game simplifies must stay true. The dev server serves it at `/ardf/` too (`publicPages` in `vite.config.js`: a folder of `public/` with an `index.html`; without it the link only loaded the game again). The menu's link to it is `#about`; the phone's screen and `<noscript>` have one too.
 - A phone or a tablet without a mouse gets a screen of its own (`#overlay[data-screen=touch]`, `askForComputer()` in `src/fail.js`) before
   any part of the game runs. `onlyTouch()` in `src/boot.js` decides, by the pointers and the size of the screen. To see it: `resize_window`
   preset `mobile` in the Browser pane, then reload. "Open it anyway" (`#openAnyway`) gets past it, and holds for the tab
   (`foxhunt:anyway` in sessionStorage: remove it to be asked again). Only on that screen is Umami's script added without a picture.
-- A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1`. Places on it (x, z, worked out from the
+- A fixed course for comparisons: `?seed=336359053&course=sprint&mode=arcade&mute=1&play=1`. Places on it (x, z, worked out from the
   world's data; they move when the terrain or the trails do):
   - Sprint: meadow 70, 110 · beech wood 200, 360 and -370, -190 · fir with beech -180, 90 · spruce wood 180, -220 · pine wood -70, 100 · larch among spruce -110, 170 · oak wood 290, 340 · chestnut 350, 350 · ash near a stream 270, 230 · thicket -170, -190 · pools at a stream's end -368, 271 and 305, 188 ·
     marshes those two, 322, -218 and 334, 314 · highest point 88 m at -200, 70 (in the wood) · open top -320, 40 · meadow under a high slope 70, 10 · lodge -324, 24 · hills -94, 34 and 157, 84 ·

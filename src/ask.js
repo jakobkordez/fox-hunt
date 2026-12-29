@@ -1,5 +1,5 @@
 // The questions before something that cannot be taken back. Yes is never the key or the click that raised the question:
-// over a menu it is a button of its own, or Enter, in a dialog beside the sheet that stays until it is answered; in a race it is
+// over a menu it is a button of its own, or Enter, in a slip of its own that stays until it is answered; in a race it is
 // Enter, by a prompt that takes neither the mouse nor the clock and lapses by itself. Esc is no in both.
 
 import { $ } from './hud.js';
@@ -10,6 +10,7 @@ const QUESTIONS = {
   course: { asks: tr('End this run and start a new course?'), says: LOST, yes: END, no: KEEP },
   again: { asks: tr('End this run and start this course again?'), says: LOST, yes: END, no: KEEP },
   lesson: { asks: tr('End this run and open the first lesson?'), says: tr('This browser cannot save the run, so it will be lost.'), yes: END, no: KEEP },
+  menu: { asks: tr('End this run and go to the menu?'), says: tr('This browser cannot save the run, so it will be lost.'), yes: END, no: KEEP },
   arcade: { asks: tr('Switch to Assisted?'), says: tr('It shows the signal and where you are. This run will then count as Assisted, even if you switch back.'), yes: tr('Switch to Assisted'), no: tr('Stay in Realistic') },
 };
 const LAPSE = 8000;                                  // ms a question stands in a race

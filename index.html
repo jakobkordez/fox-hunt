@@ -7,7 +7,7 @@
 <meta name="description" content="Radio fox hunt in your browser: a free 3D game about ARDF (amateur radio direction finding). Find five hidden transmitters by ear, on 80 m or 2 m.">
 <!-- The game writes the course into its address: for a search engine all of them are this one page -->
 <link rel="canonical" href="https://ardf.jkob.cc/">
-<meta name="theme-color" content="#101510">
+<meta name="theme-color" content="#18191b">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Fox Hunt">
 <meta property="og:locale" content="en_GB">
@@ -65,8 +65,8 @@
   }
 </script>
 <style>
-  html.untold #sheet { visibility: hidden; }      /* for the moment until its first words are in the page's language */
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #101510; color: #eef3e6;
+  html.untold #overlay { visibility: hidden; }      /* for the moment until its first words are in the page's language */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #18191b; color: #f4f4f2;
     font-family: system-ui, "Segoe UI", sans-serif; }
   canvas#view { display: block; width: 100vw; height: 100vh; }
 
@@ -194,212 +194,304 @@
     body.lesson #hud:has(#keysHint.show):not(:has(#map.large)) #lesson { width: max(17em, 100vw - 41.4em); }
   }
 
-  /* The menus: one sheet down the left side (the start, pause and result screens, and what is shown
-     while the game loads or when it cannot run), and beside it a pane for reading and settings.
-     #overlay[data-screen] says which screen is up, and .on… marks what belongs to which. Sized in em
-     by the same rule as the HUD (without its floor), whose plates they are the larger relatives of: off-white is what is
-     chosen or can be pressed, yellow shows where the keyboard is. */
-  #overlay { position: fixed; inset: 0; container-type: inline-size; display: flex; font-size: min(7px + .95vh, 4px + .86vw); line-height: 1.45;
-    background: linear-gradient(90deg, rgba(11,17,12,.55), rgba(11,17,12,.12) 70%);
-    --ink: #0b110c; --paper: #eef3e6; --quiet: rgba(238,243,230,.74); --line: rgba(238,243,230,.2); --signal: #ffd34d; --warn: #ff9a6b; --course: #e65bbd; }
-  #overlay[data-screen=paused] { background: rgba(11,17,12,.6); }
-  #overlay[data-screen=failed] { background: #101510; }                /* a lost picture is a white one */
-  #overlay:is([data-screen=menu], [data-screen=paused]) { transition: background-color .6s; }
-  #overlay.unlit { background: #101510; }                              /* the start screen came before the picture: the picture then shows through */
-  #lighting { position: absolute; z-index: -1; right: 1.6em; bottom: 1.3em; }        /* under a pane that reaches there */
+  /* The menus have the HUD's colours, solid, and one accent: all of them stand in the first lines of #overlay, but for the foxes' own.
+     In the menu and in a pause (and while the game loads) the name and the tabs stand on the picture, a band lies along the bottom (#sheet), cut into
+     columns, and a pane that is opened (.pane) lies between the two. Before the start and after the finish the window is the map, on its own paper, with a column beside it;
+     a failure is a sheet in the middle. #overlay[data-screen] says which screen is up, and .on… marks what belongs to which. Sized in em by the same rule as the HUD, without its floor. */
+  #overlay { position: fixed; inset: 0; container-type: inline-size; display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr);
+    --ground: #18191b; --raised: #2b2c2f;                                                                 /* what all lies on, and what is pointed at or typed into */
+    --ink: #f4f4f2; --quiet: #b5b6b8; --line: rgba(255,255,255,.16); --edge: rgba(255,255,255,.45);        /* writing, the quieter writing, hairlines, the outline of what can be pressed */
+    --accent: #ffd34d; --accent-high: #ffe081; --on-accent: #1a1812;                                       /* the main button, the chosen thing, the open tab, the keyboard; pointed at; writing on it */
+    --warn: #b23a24; --warn-high: #c94a32; --on-warn: #fff; --warn-ink: #ff9d88;                           /* what ends a run, and warnings: a ground, pointed at, writing on it, and as writing */
+    --dim: rgba(16,17,19,.72); --dimmer: rgba(16,17,19,.88); --shadow: 0 0 1.6em rgba(0,0,0,.45);          /* over the picture, over all else, and under a sheet */
+    font-size: min(7px + .95vh, 4px + .86vw); line-height: 1.4; color: var(--ink);
+    --din: Bahnschrift, "DIN Alternate", "Avenir Next Condensed", "Roboto Condensed", system-ui, sans-serif; --small: max(.92em, min(11px, 1em));
+    --side: max(1.6em, 50vw - 52.5em); --slip: 14.8em;
+    background: linear-gradient(var(--dim), color-mix(in srgb, var(--dim) 85%, transparent) 7.5em, transparent 15em); }
+  #overlay[data-screen=paused] { background-color: color-mix(in srgb, var(--dim) 60%, transparent); }
+  #overlay:is([data-screen=loading], [data-screen=failed], .unlit) { background: var(--ground); }      /* unlit: the menu came before the picture, which then shows through. Failed: a lost picture is a white one */
+  #lighting { grid-area: 2 / 1; place-self: end; margin: 0 var(--side) .9em !important; color: var(--quiet); font-variant-numeric: tabular-nums; }        /* under a pane that reaches there */
   #overlay:not(.unlit) #lighting { display: none; }
-  #overlay[data-screen=touch] { font-size: 17px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }   /* read on a phone: not sized from the window */
   #overlay.hide { display: none; }
   body.menus #hud { z-index: 1; }                                      /* only its messages show then, over the menus, and of those not the ones about the race */
   body.menus #hud > :not(#toast) { visibility: hidden; }
   body.menus #hud :is(#keysHint, #toast.ofRace) { visibility: hidden; transition: none; }  /* at once: their fade would show over the menu */
   #overlay:not([data-screen=loading]) .onLoading, #overlay:not([data-screen=menu]) .onMenu, #overlay:not([data-screen=paused]) .onPaused,
-  #overlay:not([data-screen=menu], [data-screen=paused]) .onEither,
-  #overlay:not([data-screen=finished]) .onFinished, #overlay:not([data-screen=failed]) .onFailed, #overlay:not([data-screen=touch]) .onTouch,
-  #overlay:is([data-screen=loading], [data-screen=failed], [data-screen=touch]) .onReady { display: none; }
+  #overlay:not([data-screen=ready]) .onReady, #overlay:not([data-screen=menu], [data-screen=ready]) .onHome, #overlay:not([data-screen=menu], [data-screen=ready], [data-screen=paused]) .onEither,
+  #overlay:not([data-screen=menu], [data-screen=paused]) .onBand, #overlay:not([data-screen=finished]) .onFinished, #overlay:not([data-screen=failed]) .onFailed, #overlay:not([data-screen=touch]) .onTouch,
+  #overlay:is([data-screen=loading], [data-screen=failed], [data-screen=touch]) .onAny { display: none; }
   #overlay p { margin: 0; }
   #overlay .quiet { color: var(--quiet); }
-  #overlay :is(button, input) { font: inherit; color: inherit; }
-  #overlay button { padding: .5em 1em; border: 0; border-radius: .4em; background: rgba(238,243,230,.12); font-weight: 600; cursor: pointer; }
-  #overlay button:hover { background: rgba(238,243,230,.22); }
-  #overlay button.go { background: var(--paper); color: var(--ink); }
-  #overlay button.go:hover { background: #fff; }
-  #overlay :is(button, input, h1, a):focus-visible { outline: .16em solid var(--signal); outline-offset: .16em; }
-  #overlay h1:focus-visible { outline: 0; }
+  #overlay :is(h1, h2, h3, button) { font-family: var(--din); }
+  #overlay h2 { margin: 0; font-size: 1.05em; line-height: 1.2; font-weight: 600; }
 
-  #sheet { flex: none; box-sizing: border-box; width: 30em; height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 1.25em;
-    padding: 2.2em 1.8em 1.4em; background: rgba(11,17,12,.92); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-  #title { margin: 0; font-size: 3em; line-height: 1.08; font-weight: 700; letter-spacing: -.02em; }
-  #sub { margin-top: .35em !important; white-space: pre-line; }
-  #overlay a { color: inherit; }
-  #overlay a:hover { color: #fff; }
-  #sheet > header { position: relative; }
-  #about { position: absolute; right: 0; top: 1.75em; font-size: .92em; color: var(--quiet) !important; }        /* beside the title: takes no row of its own */
-  #langs { position: absolute; right: 0; top: 0; display: flex; gap: .1em; font-size: .85em; }        /* above it, on the start screen and on a phone's */
+  /* what can be pressed: outlined; .go, the one main button of a screen, is all accent; .plain is underlined words */
+  #overlay :is(button, input) { font-size: inherit; line-height: inherit; color: inherit; }
+  #overlay button { box-sizing: border-box; margin: 0; padding: .45em .9em; border: 1px solid var(--edge); border-radius: 2px; background: none; font-weight: 600; cursor: pointer; }
+  #overlay button:hover { border-color: var(--ink); background: var(--raised); }
+  #overlay button.go { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+  #overlay button.go:hover { border-color: var(--accent-high); background: var(--accent-high); }
+  #overlay button.plain { padding: .3em 0; border: 0; background: none; text-decoration: underline; text-underline-offset: .22em; text-decoration-thickness: 1px; }
+  #overlay button.plain:hover { text-decoration-thickness: 2px; }
+  #overlay button.big { display: flex; align-items: center; justify-content: center; gap: .55em; width: 100%; padding: .4em .7em; font-size: 1.35em; line-height: 1.15; text-wrap: balance; }
+  .go:is([data-start], [data-lesson], [data-again], [data-first-run])::before { content: ''; flex: none; display: inline-block; width: .95em; height: .85em;       /* the map's sign for the start */
+    background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 17'%3E%3Cpath d='M9.5 2.4 16.8 15H2.2Z' fill='none' stroke='white' stroke-width='2.4'/%3E%3C/svg%3E") center / contain no-repeat; }
+  #overlay :is(button:not(.big), .side button).go::before { margin-right: .5em; vertical-align: -.05em; }
+  /* where the keyboard is: a line of the accent with a dark one inside it, so that it shows on the picture and round the main button too */
+  #overlay :is(button, input, h1, a):focus-visible { outline: .18em solid var(--accent); outline-offset: .16em; box-shadow: 0 0 0 .16em var(--ground); }
+  #overlay h1:focus-visible { outline: 0; box-shadow: none; }
+  #overlay a { color: inherit; text-underline-offset: .22em; }
+  #overlay kbd { display: inline; padding-block: .05em; background: none; box-shadow: inset 0 0 0 1px var(--edge); border-radius: 2px; }
+  #overlay .chip { border-radius: 2px; }
+  #overlay .chip.open { background: none; box-shadow: inset 0 0 0 .14em color-mix(in srgb, var(--fox) 60%, var(--ink)); color: var(--ink); }
+  #overlay .chip.beacon { --fox: var(--ink); }
+  #overlay .chip.beacon:not(.open) { color: var(--ground); }
+  .side { display: flex; flex-wrap: wrap; gap: .6em; }
+  .stack { display: flex; flex-direction: column; gap: .7em; }
+
+  /* a choice between a few things: open circles, and round the chosen one the ring that marks a fox on the map */
+  #overlay .list { display: flex; flex-direction: column; align-items: flex-start; }
+  #overlay :is(.list, .row) button { position: relative; padding: .28em .5em .28em 1.75em; border: 0; background: none; font-weight: 400; font-size: 1.12em; line-height: 1.35; text-align: left; }
+  #overlay :is(.list, .row) button::before { content: ''; position: absolute; left: .2em; top: 50%; box-sizing: border-box; width: 1.1em; height: 1.1em; transform: translateY(-50%); border: 1px solid var(--edge); border-radius: 50%; }
+  #overlay :is(.list, .row) button:hover::before { border: .12em solid var(--ink); }
+  #overlay :is(.list, .row) button[aria-pressed=true] { font-weight: 700; }
+  #overlay :is(.list, .row) button[aria-pressed=true]::before { border: .24em solid var(--accent); }
+  .row { display: flex; flex-wrap: wrap; gap: 0 .8em; }
+  /* What is chosen, in a few words. All of them stand in one place, so it is as high as the longest and nothing moves. */
+  .says { display: grid; text-wrap: balance; font-size: var(--small); line-height: 1.32; color: var(--quiet); }
+  .says > * { grid-area: 1 / 1; visibility: hidden; }
+  .says span { display: block; }
+  section:has([data-value=classic][aria-pressed=true]) > .says > .classic, section:has([data-value=sprint][aria-pressed=true]) > .says > .sprint, section:has([data-value=foxoring][aria-pressed=true]) > .says > .foxoring,
+  section:has([data-value="80m"][aria-pressed=true]) > .says > .on80m, section:has([data-value="2m"][aria-pressed=true]) > .says > .on2m,
+  #courseHint:has(+ :empty), #courseSays:not(:empty),
+  section:has([data-value=arcade][aria-pressed=true]) > .says > .arcade, section:has([data-value=sim][aria-pressed=true]) > .says > .sim { visibility: visible; }
+
+  /* on the picture: the name, or what screen this is, and the tabs */
+  #top { grid-area: 1 / 1; display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5em; box-sizing: border-box; min-height: 7.4em; padding: 1.3em var(--side) 0; text-shadow: 0 1px 3px rgba(0,0,0,.55); }
+  #overlay:is([data-screen=loading], [data-screen=menu], [data-screen=paused]) #sub { color: var(--ink); }
+  #brand { align-self: flex-start; padding-bottom: .75em; }
+  #title { margin: 0; font-size: 3.5em; line-height: 1.05; font-weight: 700; letter-spacing: -.015em; }
+  #sub { margin-top: .2em !important; font-size: 1.08em; }
+  #sub:empty { display: none; }
+  #ways, #menuNav { display: flex; align-items: flex-end; white-space: nowrap; }
+  #overlay :is(#menuNav button, #langs button, #about) { padding: .5em .8em .6em; border: 0; border-radius: 2px 2px 0 0; background: none; font: 600 1.06em/1.3 var(--din); text-decoration: none; }
+  #overlay :is(#menuNav button, #langs button, #about):hover { background: none; text-decoration: underline; text-decoration-thickness: 2px; }
+  #overlay #menuNav button[aria-expanded=true] { background: var(--ground); color: var(--accent); text-shadow: none; }          /* the open one is a tab on the pane's upper edge */
+  #about { display: block; }
+  #langs { display: flex; margin-left: .5em; }
+  #overlay #langs button { padding-inline: .35em; font-weight: 400; }
+  #overlay #langs [aria-pressed=true] { font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; }
   #overlay:not([data-screen=menu], [data-screen=touch]) #langs { display: none; }
-  #overlay #langs button { padding: .15em .45em; background: none; font-weight: 400; color: var(--quiet); }
-  #overlay #langs button:hover { color: #fff; }
-  #overlay #langs [aria-pressed=true] { background: none; box-shadow: none; font-weight: 700; color: var(--paper); }
-  noscript p + p { margin-top: .6em !important; }
-  #sheet h2 { margin: 0 0 .45em; font-size: .92em; font-weight: 600; color: var(--quiet); }
-  #sheet .end { margin-top: auto; }
-  .stack { display: flex; flex-direction: column; gap: .6em; }
-  .side { display: flex; gap: .5em; }
-  .side > * { flex: 1; }
-  #overlay button.big { width: 100%; padding: .55em 1em; font-size: 1.3em; }
 
-  /* a choice between a few things: the chosen one is outlined and has a mark */
-  #overlay .choice { position: relative; display: flex; flex-direction: column; padding: .55em .8em .65em; text-align: left; font-weight: 400; font-size: 1em; line-height: 1.35; }
-  .choice b { font-size: 1.12em; }
-  .choice span { font-size: .92em; color: var(--quiet); }
-  #overlay [aria-pressed=true] { background: rgba(238,243,230,.2); box-shadow: inset 0 0 0 .13em var(--paper); }
-  #formats .choice { flex: 1 1 0; min-width: 0; padding-left: .65em; padding-right: .5em; }        /* three in a row */
-  .choice:disabled .ifHeld, .choice:not(:disabled) .ifNot { display: none; }        /* 2 m, in a format that is not held on it */
-  #overlay .choice:disabled { opacity: .5; cursor: default; background: rgba(238,243,230,.06); }
-  .choice[aria-pressed=true]::after { content: ''; position: absolute; right: .85em; top: .8em; width: .7em; height: .32em; border: solid var(--paper); border-width: 0 0 .17em .17em; transform: rotate(-45deg); }
-
-  /* A question over a menu (ask.js). It stands beside the sheet, so that no button of it comes up under the mouse that asked. */
-  #askMenu { position: fixed; inset: 0 auto 0 31em; margin: auto 1em; box-sizing: border-box; width: min(29em, 100vw - 33em); height: fit-content; padding: 1.3em 1.5em 1.5em;
-    border: 0; border-radius: .4em; background: #131c14; color: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 .6em 3em rgba(0,0,0,.6); }
-  #askMenu::backdrop { background: rgba(11,17,12,.6); }
-  #askMenu h2 { margin: 0 0 .35em; font-size: 1.35em; line-height: 1.25; }
-  #askMenu .side { margin-top: 1.2em; }
-  #overlay #askYes { background: #a83722; }
-  #overlay #askYes:hover { background: #c04228; }
-  #askMenu kbd { margin-left: .3em; font-weight: 400; }
-  #askMenu .go kbd { background: rgba(11,17,12,.14); }
-  #askMenu:not(.byEnter) #askYes kbd { display: none; }
-  #overlay #askMenu.byEnter button:focus-visible { outline: 0; }         /* Enter does not press the button with the focus then: no mark that says so */
-
-  #courseForm { display: flex; gap: .5em; }
-  #overlay input[type=text] { flex: 1; min-width: 0; box-sizing: border-box; padding: .5em .7em; border: 0; border-radius: .4em; background: rgba(0,0,0,.4);
-    box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; user-select: text; }
-  #courseGo[hidden], #mapButton[hidden] { display: none; }
-  #courseSays, #mapLater { font-size: .92em; }
-  section:has(> #mapLater) { position: relative; }
-  #mapLater { position: absolute; right: 0; top: 0; }        /* beside the heading: takes no row, so nothing moves as the format changes */
-  #overlay #mapButton:disabled { opacity: .5; cursor: default; background: rgba(238,243,230,.06); }
-  #courseSays { margin-top: .4em !important; }
-  #courseSays.wrong { color: var(--warn); }
-  .testNote, #waiting { display: flex; align-items: center; justify-content: space-between; gap: .8em; padding: .35em .35em .35em .8em; border-radius: .4em; background: #a83722; font-size: .92em; }
-  #waiting { padding: .5em .35em .5em .8em; background: rgba(238,243,230,.12); font-variant-numeric: tabular-nums; }
-  #waiting button { flex: none; }
-  [data-screen=menu] #sheet:has(#waiting:not([hidden])) { gap: .65em; padding-block: 1.1em .7em; }        /* or, with the note on test mode too, the row at the foot is pushed out */
-  /* both notes at once: everything closer together, or the row at the foot is out of sight */
-  [data-screen=menu] #sheet:has(.testNote:not([hidden]) + #waiting:not([hidden])) { gap: .5em; padding-block: 1em .5em;
-    & h2 { margin-bottom: .25em; }
-    & button.big { padding-block: .4em; }
-    & #menuNav { padding-top: .4em; }
-  }
+  /* small ones tucked under the upper edge of the band */
+  #notes { grid-area: 3 / 1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: .4em .8em; padding: 0 var(--side); }
+  .testNote, #waiting { display: flex; align-items: center; gap: 1.2em; padding: .4em .9em; background: var(--ground); font-size: var(--small); font-variant-numeric: tabular-nums; border-radius: 2px 2px 0 0; }
+  .testNote { background: var(--warn); color: var(--on-warn); }
+  :is(.testNote, #waiting) button { flex: none; }
   .testNote[hidden], #waiting[hidden] { display: none !important; }
 
-  #menuNav { display: flex; border-top: 1px solid var(--line); padding-top: .8em; margin: 0 -.6em; }
-  #overlay #menuNav button { flex: auto; padding: .4em .6em; background: none; white-space: nowrap; font-size: .96em; }
-  #overlay #menuNav button:hover { background: rgba(238,243,230,.12); }
-  #overlay #menuNav button[aria-expanded=true] { background: rgba(238,243,230,.2); }
+  /* the band */
+  #sheet { grid-area: 4 / 1; box-sizing: border-box; display: flex; height: var(--slip); padding: 1.35em var(--side) 1.25em; background: var(--ground); box-shadow: var(--shadow); --gap: 1.4em; }
+  #sheet > :is(section, .pair), .pair > section { box-sizing: border-box; flex: 1 1 0; min-width: 0; }
+  #sheet > .pair { display: flex; gap: var(--gap); flex-grow: 2.1; }
+  body:is(.sprint, .foxoring) :is(#bandCell, #bandCell .says > *) { visibility: hidden; }          /* only Classic is held on 2 m too. The place stays, so nothing beside it moves */
+  #sheet > .cut { margin-left: var(--gap); padding-left: var(--gap); border-left: 1px solid var(--line); }
+  #sheet section > h2 { margin-bottom: .4em; }
+  .list + .says { margin-top: .55em; }
+  .starts { display: flex; flex-direction: column; gap: .7em; }
+  #sheet > .main { flex: 0 0 23.5%; margin-left: var(--gap); }          /* the main button has one place and one size, in the menu and in a pause */
+  #overlay .starts button { min-height: 2.9em; font-size: 1.12em; }
+  #overlay .starts button.go.big { min-height: 4.2em; font-size: 1.35em; }
+  @media (prefers-reduced-motion: no-preference) {
+    #overlay.rises #sheet { animation: rise .2s ease-out; }            /* after a race. While the game loads the band is there already */
+  }
+  @keyframes rise { from { transform: translateY(1.6em); opacity: .4; } }
+
+  /* the course: its number, the least of the choices */
+  #overlay #courseCell h2 { font-weight: 400; color: var(--quiet); }
+  #courseForm { display: flex; align-items: center; gap: .3em 1em; margin-bottom: .55em; }
+  #overlay #courseSeed { flex: 0 1 8em; padding: .25em .5em; font-size: 1em; }
+  #overlay #courseForm button { font-size: var(--small); }
+  #overlay input[type=text] { min-width: 0; width: 100%; box-sizing: border-box; padding: .4em .6em; border: 1px solid var(--edge); border-radius: 2px; background: var(--raised); font: 600 1.12em/1.35 var(--din); font-variant-numeric: tabular-nums; user-select: text; }
+  #overlay #courseSays { color: var(--warn-ink); }
+  #overlay #newHere { flex-basis: 100%; font-size: max(.68em, min(11px, 1em)); font-weight: 400; }
+  #newHere span { display: inline-block; }
+  #overlay button:has(#newHere:not([hidden])) { flex-wrap: wrap; align-content: center; row-gap: .25em; }
+  #sheet > .words { flex-grow: 3; max-width: 52em; }
 
   /* while the world is built: five foxes go out into the forest, one for each part of the work */
-  #loadDots { display: flex; gap: .4em; margin-bottom: .7em; }
-  #loadDots .chip { font-size: 1.1em; opacity: .28; }
+  #loadDots { display: flex; gap: .4em; margin-bottom: .8em; }
+  #loadDots .chip { font-size: 1.35em; opacity: .25; }
   #loadDots .chip.out { opacity: 1; }
   #loadDots .chip.now { animation: calling .5s ease-in-out infinite alternate; }        /* opacity only: it goes on while the page is busy */
-  @keyframes calling { from { opacity: .28; } to { opacity: 1; } }
+  @keyframes calling { from { opacity: .25; } to { opacity: 1; } }
+  #loadStage { font-size: 1.12em; font-variant-numeric: tabular-nums; }
+  noscript p { max-width: 70em; margin-top: .5em !important; }
 
-  .onFailed { gap: 1.2em !important; }
+  /* a pause: how far the run has come */
+  #sheet > #pauseCell { flex-grow: 1.5; }
+  #pauseTime { font: 600 3.4em/1 var(--din); font-variant-numeric: tabular-nums; }
+  #pauseLimit { margin-left: .4em; font-size: 1.1em; font-variant-numeric: tabular-nums; }
+  #pauseFoxes { display: flex; flex-wrap: wrap; gap: .35em; margin: .95em 0 .8em; font-size: 1.15em; }
+  #modeNote { margin-top: .5em !important; font-size: var(--small); line-height: 1.32; }
+  #modeNote:empty { display: none; }
+  [data-screen=paused] #sheet > section:has(> #modeNote) { flex-grow: 1.4; }
+
+  /* A question over a menu (ask.js): a sheet in the free part of the window, clear of every button that can raise it. */
+  #askMenu { position: fixed; inset: 0 0 var(--slip) 0; margin: auto; box-sizing: border-box; width: 31em; height: fit-content; padding: 1.4em 1.6em 1.5em;
+    border: 1px solid var(--line); border-radius: 2px; background: var(--ground); color: var(--ink); box-shadow: var(--shadow); }
+  #askMenu::backdrop { background: var(--dim); }
+  #overlay #askMenu h2 { margin: 0 0 .35em; font-size: 1.4em; }
+  #askMenu .side { margin-top: 1.3em; flex-wrap: nowrap; }
+  #askMenu .side > * { flex: 1; }
+  #overlay #askYes { border-color: var(--warn); background: var(--warn); color: var(--on-warn); }
+  #overlay #askYes:hover { border-color: var(--warn-high); background: var(--warn-high); }
+  #overlay #askMenu button kbd { margin-left: .3em; font-weight: 400; box-shadow: inset 0 0 0 1px currentColor; }
+  #askMenu:not(.byEnter) #askYes kbd { display: none; }
+  #overlay #askMenu.byEnter button:focus-visible { outline: 0; box-shadow: none; }         /* Enter does not press the button with the focus then: no mark that says so */
+
+  /* when the game cannot run, and at the end of the lesson: one sheet, laid under #top and #sheet together */
+  #overlay:is([data-screen=failed], [data-screen=touch]) { grid-template: auto auto / min(38em, 100%); place-content: center; }
+  body.lesson #overlay[data-screen=finished] { grid-template: auto auto / 34em; place-content: center end; padding-right: var(--side); background: color-mix(in srgb, var(--dim) 40%, transparent); }
+  #overlay[data-screen=failed]::before, body.lesson #overlay[data-screen=finished]::before { content: ''; grid-area: 1 / 1 / 3 / 2; background: var(--ground); border-radius: 2px; box-shadow: var(--shadow); }
+  #overlay:is([data-screen=failed], [data-screen=touch], [data-screen=ready], [data-screen=finished]) {
+    & #top { min-height: 0; padding: 2em 2em 0; text-shadow: none; }
+    & #brand { padding: 0; }
+    & #title { font-size: 2.5em; }
+    & #sheet { grid-row: 2; flex-direction: column; gap: 1.3em; height: auto; padding: 1.3em 2em 2em; background: none; box-shadow: none; }
+    & #sheet > section { flex: none; }
+  }
   #failText { font-size: 1.1em; }
   #failDetail { overflow-wrap: anywhere; }
+  #failDetail:empty { display: none; }
 
-  /* a phone or a tablet: what the game needs, and its address to take along */
-  #overlay[data-screen=touch] #sheet { width: 100%; max-width: 30em; }
-  #overlay[data-screen=touch] #langs { top: -1.6em; }          /* a phone is narrow: over the title, not beside it */
-  .onTouch { gap: .8em !important; }
+  /* a phone or a tablet: what the game needs, and its address to take along. Read on a phone: not sized from the window */
+  #overlay[data-screen=touch] { grid-template-columns: min(30em, 100%); place-content: start center; overflow: auto; background: var(--ground); font-size: 17px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+    & #top { flex-direction: column-reverse; align-items: stretch; gap: .6em; padding: .8em 1.3em 0; }
+    & #ways { justify-content: flex-end; margin-right: -.6em; }
+    & #langs button { min-width: 44px; min-height: 44px; }
+    & #sheet { padding: 1.2em 1.3em 2em; }
+  }
   .onTouch button { min-height: 44px; }
-  #overlay #openAnyway { background: none; box-shadow: inset 0 0 0 1px var(--line); font-weight: 400; }
-  #gameLink { padding: .6em .8em; border-radius: .4em; background: rgba(0,0,0,.4); box-shadow: inset 0 0 0 1px var(--line); overflow-wrap: anywhere;
-    -webkit-user-select: all; user-select: all; }
+  #gameLink { padding: .6em .8em; border: 1px solid var(--edge); background: var(--raised); overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
   #linkSays:empty { display: none; }
 
-  /* the result */
-  #result { display: flex; gap: 2.2em; font-variant-numeric: tabular-nums; }
-  #result b { display: block; font-size: 3em; line-height: 1.1; font-weight: 600; }
+  /* before the start, and the result: the map lies on the dark ground, and beside it stands what there is to say */
+  #overlay:is([data-screen=ready], [data-screen=finished]) { --side: max(1.6em, 50vw - 43em); grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 29em; column-gap: 2.4em; box-sizing: border-box; padding: 0 var(--side); background: var(--ground);
+    & #top { grid-area: 1 / 2; padding: 2.1em 0 0; }
+    & #notes { grid-area: 2 / 2; padding: 1em 0 0; }
+    & #sheet { grid-area: 3 / 2; min-height: 0; padding: 1.4em 0 1.4em; }
+    & #lighting { grid-area: 3 / 1; margin: 0 0 .9em !important; }
+  }
+  #overlay[data-screen=ready] {
+    & :is(.testNote, #waiting) { width: 100%; box-sizing: border-box; justify-content: space-between; border-radius: 2px; }
+    & #waiting { background: var(--raised); }
+    & .cut { margin: 0; padding: 0; border: 0; }
+  }
+  #overlay[data-screen=finished] {
+    & #title::before { content: ''; display: inline-block; width: .82em; height: .82em; margin-right: .35em; vertical-align: -.08em;        /* the map's sign for the finish */
+      background: var(--accent); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none' stroke='white' stroke-width='2.6'%3E%3Ccircle cx='14' cy='14' r='12.4'/%3E%3Ccircle cx='14' cy='14' r='7'/%3E%3C/svg%3E") center / contain no-repeat; }
+  }
+  #overlay:is([data-screen=ready], [data-screen=finished]) {
+    & #menuNav { margin: .3em -.6em 0; padding-top: .7em; border-top: 1px solid var(--line); }
+    & #menuNav button { padding: .4em .6em; }
+    & #menuNav button[aria-expanded=true] { text-decoration: underline 3px; text-underline-offset: .35em; }
+  }
+  body.lesson #overlay[data-screen=finished] { & :is(#top, #sheet) { grid-column: 1; padding-inline: 2em; } & #sheet { grid-row: 2; } }
+  #result { display: flex; gap: 2.6em; font-variant-numeric: tabular-nums; }
+  #result b { display: block; font: 600 3.7em/1 var(--din); }
   #result small { font-size: .5em; font-weight: 600; color: var(--quiet); }
-  #counted:empty, #best:empty, #overrun:empty, #modeNote:empty { display: none; }
-  #overrun { color: var(--warn); }
+  #result span { display: block; margin-top: .3em; }
+  #counted:empty, #best:empty, #overrun:empty { display: none; }
+  #overrun { color: var(--warn-ink); font-weight: 600; }
+  #facts { margin: 0; display: grid; grid-template-columns: 1fr auto; font-variant-numeric: tabular-nums; border-top: 1px solid var(--line); }
+  #facts > * { margin: 0; padding: .34em 0; border-bottom: 1px solid var(--line); }
+  #facts dt { color: var(--quiet); } #facts dd { font-weight: 600; text-align: right; }
   #splits { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  #splits td { padding: .22em 0; border-top: 1px solid var(--line); }
-  #splits td:first-child { width: 2.2em; }
+  #splits tr { border-bottom: 1px solid var(--line); }
+  #splits tr:first-child { border-top: 1px solid var(--line); }
+  #splits td { padding: .24em 0; }
+  #splits td:first-child { width: 2.4em; }
   #splits td:nth-last-child(-n+2) { text-align: right; }
+  #splits tr:last-child td { font-weight: 600; }
   #splits tr.missed td { color: var(--quiet); }
   #splits .chip { font-size: .92em; vertical-align: middle; }
-  #splits .missed .chip { background: none; box-shadow: inset 0 0 0 .14em var(--fox); }
 
-  /* the pane beside the sheet: one of four, over the view */
-  .pane { flex: 0 1 46em; box-sizing: border-box; max-height: calc(100% - 2em); margin: 1em; padding: 1.2em 1.6em 1.4em; align-self: flex-start; overflow: auto;
-    background: rgba(11,17,12,.88); border-radius: .4em; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-  .pane[hidden] { display: none; }
-  /* After a race: the map with the way you ran, a square as large as there is room for beside the sheet. A pane that is opened takes its
-     place. Big, it lies over everything. It comes before the sheet on the page, so that Tab goes from it to the buttons. */
-  #sheet { order: -1; }
-  #route { flex: none; --size: min(100vw - 30em - 4.4em, 100vh - 9.4em); }
-  #route > header { width: var(--size); gap: 1em; margin-bottom: .6em; }
-  #route h2 { white-space: nowrap; }
-  #overlay:has(.pane:not(#route, [hidden])) #route { display: none; }
-  #overlay #routeButton { display: block; padding: 0; background: none; border-radius: 0; cursor: zoom-in; }
-  #routeMap { display: block; width: var(--size); height: var(--size); background: #fbf9f0; }
-  #routeLength { margin-left: .3em; font-size: .72em; font-weight: 400; letter-spacing: 0; }
-  #route:has(#bearingsButton:not([hidden])) { --size: min(100vw - 30em - 4.4em, 100vh - 11.2em); }
+  /* The map is a square as large as there is room for. A pane that is opened takes its place. Big, it lies over everything. It comes before the
+     rest on the page, so that Tab goes from it to the buttons. */
+  .mapBox { grid-area: 1 / 1 / 4 / 2; place-self: start center; margin-top: 2em; --size: min(100vw - 2 * var(--side) - 31.4em, 100vh - 8.4em); }
+  .mapBox > header { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; width: var(--size); margin-bottom: .5em; }
+  #overlay .mapBox h2 { font-size: 1.4em; white-space: nowrap; }
+  #overlay:has(.pane:not([hidden])) .mapBox { display: none; }
+  #overlay [data-map] { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; }
+  .mapBox canvas { display: block; width: var(--size); height: var(--size); }
+  .noMap { box-sizing: border-box; width: var(--size); height: var(--size); display: grid; place-content: center; padding: 2em; border: 1px dashed var(--edge); color: var(--quiet); text-align: center; }
+  #routeLength { margin-left: .3em; font-size: .75em; font-weight: 400; }
+  #route:has(#bearingsButton:not([hidden])) { --size: min(100vw - 2 * var(--side) - 31.4em, 100vh - 10.2em); }
+  #handout { --size: min(100vw - 2 * var(--side) - 31.4em, 100vh - 6.6em); }
   /* the words for the quickest way, with a piece of its line, are the switch for it; those for the bearings likewise */
-  #overlay #quickestButton, #overlay #bearingsButton { display: flex; align-items: center; gap: .6em; box-sizing: border-box; width: var(--size); height: 2.2em; margin-top: .5em; padding: 0 .1em; background: none; box-shadow: none; font-weight: 400; color: inherit; text-align: left; white-space: nowrap; }
+  #overlay :is(#quickestButton, #bearingsButton) { display: flex; align-items: center; gap: .6em; width: var(--size); height: 2.2em; margin-top: .4em; padding: 0 .1em; border: 0; background: none; font-family: inherit; font-weight: 400; text-align: left; white-space: nowrap; }
   #overlay #bearingsButton { height: 1.8em; margin-top: 0; }
   #overlay #quickestButton:disabled { cursor: default; }
   #overlay #quickestButton[hidden], #route.big #quickestButton, #overlay #bearingsButton[hidden], #route.big #bearingsButton { display: none !important; }
   #quickestButton i, #bearingsButton i { flex: none; width: 2.3em; height: .42em; box-sizing: border-box; border: solid #0c2b33; border-width: .1em 0; background: repeating-linear-gradient(90deg, #ffdf3d 0 .62em, #0c2b33 .62em .8em); }
-  #bearingsButton i { height: .28em; border: 0; background: linear-gradient(90deg, #d62828 33%, #1d6fd6 33% 67%, #168a40 67%); box-shadow: 0 0 0 .1em rgba(251,249,240,.75); }
+  #bearingsButton i { height: .22em; border: 0; background: linear-gradient(90deg, #d62828 33%, #1d6fd6 33% 67%, #168a40 67%); }
   #quickestButton[aria-pressed=false] i, #bearingsButton[aria-pressed=false] i { opacity: .35; }
   #quickestButton .chips { display: inline-flex; gap: .2em; margin-left: .3em; vertical-align: middle; }
   #quickestButton .chip { font-size: .85em; }
   #quickestSays, #bearingsSays { font-variant-numeric: tabular-nums; }
   #quickestSwitch, #bearingsSwitch { margin-left: auto; text-decoration: underline; text-underline-offset: .2em; }
-  #route.pane { padding: 1em 1.2em .7em; }
-  #overlay #route.big { position: fixed; inset: 0; align-self: stretch; max-height: none; margin: 0; padding: 0; z-index: 1; display: flex; align-items: center; justify-content: center; border-radius: 0;
-    background: rgba(11,17,12,.88); cursor: zoom-out; --size: min(100vw - 1.4em, 100vh - 1.4em); }
-  #route.big > header { display: none; }
-  #overlay #route.big #routeButton { cursor: zoom-out; outline: 0; }
-  /* Before a race: the map as it is handed out, beside the sheet, or over everything in a window that is not wide enough for a large one there. */
-  #handout { flex: none; padding: 0; overflow: visible; background: none; border-radius: 0; cursor: zoom-out; --size: min(100vw - 32em, 100vh - 2em); }
-  #handoutMap { display: block; width: var(--size); height: var(--size); background: #fbf9f0; box-shadow: 0 .2em 1em rgba(0,0,0,.4); }
-  @media (max-aspect-ratio: 29/20) {
-    #overlay #handout:not([hidden]) { position: fixed; inset: 0; align-self: stretch; max-height: none; margin: 0; z-index: 1; display: flex; align-items: center; justify-content: center; background: rgba(11,17,12,.88); --size: min(100vw - 1.4em, 100vh - 1.4em); }
-  }
-  .pane > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: .8em; }
-  .pane h2 { margin: 0; font-size: 1.5em; line-height: 1.2; letter-spacing: -.01em; }
-  .pane h3 { margin: 0 0 .3em; font-size: 1em; }
-  #guide ol { margin: 0; padding: 0; list-style: none; display: grid; gap: .75em; }
-  #guide li { display: grid; grid-template-columns: 8.4em 1fr; gap: 1.2em; align-items: center; }
-  #guide svg { display: block; width: 100%; border-radius: .3em; background: rgba(238,243,230,.08); }
-  #guide .last { margin-top: .9em; }
-  #guide .lead { display: flex; align-items: center; gap: 1.2em; margin-bottom: 1.1em; }
-  #guide .lead button { flex: none; width: 8.4em; padding: .5em 0; }
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1em 2.4em; }
-  .cols dl { margin: 0; display: grid; grid-template-columns: 7.6em 1fr; gap: .4em .8em; }
+  #overlay .mapBox.big { position: fixed; inset: 0; z-index: 2; display: grid; place-self: stretch; place-content: center; max-height: none; margin: 0; padding: 0; background: var(--dimmer); cursor: zoom-out; --size: min(100vw - 1.4em, 100vh - 1.4em); }
+  .mapBox.big > header { display: none; }
+  #overlay .mapBox.big [data-map] { cursor: zoom-out; outline: 0; box-shadow: none; }
+
+  /* a pane: a sheet between the tabs and the band; before the start and after the finish it lies where the map was */
+  .pane { grid-area: 2 / 1; align-self: start; box-sizing: border-box; min-width: 0; max-height: calc(100% - 1em); margin: 0 var(--side); padding: 0 1.8em 1.5em; overflow: auto; background: var(--ground); box-shadow: var(--shadow); border-radius: 0 0 2px 2px;
+    scrollbar-width: thin; scrollbar-color: var(--edge) transparent; container-type: inline-size; }
+  .pane[hidden] { display: none; }
+  .pane > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: .9em 0 .6em; background: var(--ground); }
+  #overlay .pane h2 { font-size: 1.6em; }
+  .pane h3 { margin: 0 0 .35em; font-size: 1.12em; line-height: 1.2; font-weight: 700; }
+  :is([data-screen=ready], [data-screen=finished]) .pane { grid-area: 1 / 1 / 4 / 2; max-height: calc(100% - 3em); margin: 1.5em 0; box-shadow: 0 0 0 1px var(--line); }
+  body.lesson [data-screen=finished] .pane { grid-area: auto; position: absolute; inset: 0 calc(var(--side) + 36em) auto var(--side); box-shadow: var(--shadow); }
+  #guide ol { margin: 0; padding: 0; list-style: none; counter-reset: step; display: flex; gap: 1.2em 1.8em; }
+  #guide li { flex: 1 1 0; counter-increment: step; font-size: var(--small); }
+  #guide li:last-child { flex-grow: 1.6; }                              /* it has the most to say */
+  #guide li h3::before { content: counter(step); margin-right: .45em; color: var(--accent); }
+  #guide svg { display: block; height: 5em; margin-bottom: .6em; }
+  #guide .last { margin-top: 1.1em; font-size: var(--small); }
+  #guide .lead { display: flex; align-items: center; gap: 1.1em; margin-bottom: 1.2em; }
+  #guide .lead button { flex: none; }
+  .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.2em 2.2em; }
+  .cols dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .45em .9em; font-size: var(--small); line-height: 1.35; }
   .cols dt { white-space: nowrap; } .cols dd { margin: 0; }
-  #legend dl { grid-template-columns: 3em 1fr; align-items: center; }
-  #legend canvas { display: block; width: 3em; height: 1.7em; border-radius: .2em; }
-  #legend .last { margin-top: 1.1em; }
+  #legend dl { grid-template-columns: 3em minmax(0, 1fr); align-items: center; gap: .2em .8em; }
+  #legend canvas { display: block; width: 3em; height: 1.7em; }
+  #legend .last { margin-top: .9em; font-size: var(--small); }
 
-  .setting { display: grid; grid-template-columns: 9.5em 1fr; gap: .2em 1.2em; align-items: center; padding: .5em 0; border-top: 1px solid var(--line); }
-  .setting > .quiet { grid-column: 2; font-size: .92em; }
+  .settings { columns: 2; column-gap: 3em; }
+  .setting { break-inside: avoid; display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 0 1em; align-items: center; padding: .4em 0 .5em; border-top: 1px solid var(--line); }
+  .setting > .quiet { grid-column: 2; font-size: var(--small); line-height: 1.32; }
   .setting output { min-width: 4em; text-align: right; font-variant-numeric: tabular-nums; }
-  .setting .slide { display: flex; align-items: center; gap: .8em; }
-  .setting input[type=range] { flex: 1; height: 1.4em; margin: 0; accent-color: var(--paper); cursor: pointer; }
-  .developer { margin: .6em calc(-1em - 1px) 0; padding: .7em 1em; border: 1px dashed rgba(255,154,107,.6); border-radius: .4em; }
+  .setting .slide { display: flex; align-items: center; gap: .8em; min-height: 2em; }
+  .setting input[type=range] { flex: 1; min-width: 0; height: 1.4em; margin: 0; accent-color: var(--accent); cursor: pointer; }
 
-  /* a narrow window: what stood side by side in a pane goes one below the other */
-  @container (max-width: 66em) {
-    .cols, .setting { grid-template-columns: minmax(0, 1fr); }
-    .setting > .quiet { grid-column: 1; }
-    .setting .side { flex-wrap: wrap; }
-    .setting input[type=range] { min-width: 0; }
+  /* narrower: a pane has fewer columns, the band smaller ones */
+  @container (max-width: 74em) { .cols { display: block; columns: 3; column-gap: 2.2em; } .cols > section { break-inside: avoid; padding-bottom: 1em; } #guide ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @container (max-width: 52em) { .cols { columns: 2; } #guide ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } .settings { columns: 1; } }
+  @media (max-width: 1100px) {
+    #overlay { --slip: 15.4em; }
+    #sheet { --gap: 1em; }
+    #courseForm { column-gap: .6em; }
+    #overlay #courseSeed { padding-inline: .35em; }
+    #overlay #ways :is(button, #about) { padding-inline: .55em; }
+    #overlay #sheet h2 { font-stretch: 75%; white-space: nowrap; }
+    #overlay .starts button.go.big { min-height: 5.2em; font-size: 1.25em; }
+  }
+  @media (max-width: 640px) {            /* hardly a window to play in: the band's columns go on further rows */
+    #overlay:is([data-screen=menu], [data-screen=paused]) #sheet { flex-wrap: wrap; height: auto; max-height: 60vh; overflow: auto; row-gap: 1em; }
+    #sheet > :is(section, .pair, .main) { flex: 1 1 12em; }
+    #top { flex-wrap: wrap; }
   }
 </style>
 </head>
@@ -456,147 +548,53 @@
     <p id="askSays" data-ask="says"></p>
     <div class="side"><button id="askYes" data-yes><span data-ask="yes"></span> <kbd data-t>Enter</kbd></button><button class="go" data-no><span data-ask="no"></span> <kbd>Esc</kbd></button></div>
   </dialog>
-  <section class="pane onFinished notLesson" id="route" aria-label="Your route">
+  <section class="onReady mapBox" id="handout" aria-label="Map of the course">
+    <header class="notFoxoring"><h2 data-t>Your map</h2><span class="quiet" data-t>Click the map or press Tab for the big one</span></header>
+    <button class="notFoxoring" data-map aria-label="Map of the course: show it big, or small again" aria-expanded="false"><canvas id="handoutMap" width="16" height="16"></canvas></button>
+    <p class="onlyFoxoring noMap" data-t>You get the map after the start.</p>
+  </section>
+  <section class="onFinished notLesson mapBox" id="route" aria-label="Your route">
     <header><h2 data-t>Your route <span id="routeLength" class="quiet"></span></h2><span class="quiet" data-t>Click the map or press Tab for the big one</span></header>
-    <button id="routeButton" aria-label="Map with your route: show it big, or small again" aria-expanded="false"><canvas id="routeMap" width="16" height="16"></canvas></button>
+    <button data-map aria-label="Map with your route: show it big, or small again" aria-expanded="false"><canvas id="routeMap" width="16" height="16"></canvas></button>
     <button id="quickestButton" aria-pressed="true" disabled title="At a steady run, for someone who knows where the foxes are"><i></i><span id="quickestSays" data-t>Quickest way: working it out…</span><span id="quickestSwitch" class="quiet"></span></button>
     <button id="bearingsButton" aria-pressed="true" hidden title="The lines you drew. How far off is the angle between a line and the fox whose number it has"><i></i><span id="bearingsSays"></span><span id="bearingsSwitch" class="quiet" data-t>Hide</span></button>
   </section>
-  <p id="lighting" class="quiet onEither" aria-hidden="true"></p>
-  <main id="sheet">
-    <header>
+  <header id="top">
+    <div id="brand">
       <h1 id="title" tabindex="-1" data-t="early">Fox Hunt</h1>
       <p id="sub" class="quiet" data-t="early">Find five hidden transmitters by ear and map</p>
+    </div>
+    <div id="ways">
+      <nav id="menuNav" class="onAny">
+        <button data-pane="guide" data-t>How to play</button>
+        <button data-pane="keyTable" data-t>Keys</button>
+        <button data-pane="legend" data-t>Map symbols</button>
+        <button data-pane="settings" data-t>Settings</button>
+      </nav>
       <a id="about" class="onMenu notLesson" href="ardf/" data-t>What is ARDF?</a>
       <div id="langs" class="notLesson" role="group" aria-label="Language" data-languages="short"></div>
-    </header>
-
-    <div class="onLoading" role="status">
-      <div id="loadDots"><span class="chip now" style="--fox:#d62828">1</span><span class="chip" style="--fox:#1d6fd6">2</span><span class="chip" style="--fox:#168a40">3</span><span class="chip" style="--fox:#a3169a">4</span><span class="chip" style="--fox:#c77700">5</span></div>
-      <p id="loadStage" class="quiet" data-t="early">Fetching the game</p>
-      <noscript>
-        <p>Fox Hunt is a free 3D game about amateur radio direction finding (ARDF): you run through a forest and find five hidden transmitters by ear, with a receiver, a map and a compass. It needs JavaScript. Allow it for this page, then reload.</p>
-        <p>This page works without it: <a href="ardf/">What is ARDF?</a></p>
-        <p lang="sl">Igra potrebuje JavaScript. O športu lahko prebereš tudi brez njega: <a href="sl/ardf/">Kaj je ARG?</a></p>
-      </noscript>
     </div>
-    <script>
-      if (document.documentElement.classList.contains('untold')) {
-        for (const e of document.querySelectorAll('[data-t=early]')) e.textContent = early(e.textContent);
-        document.documentElement.classList.remove('untold');
-      }
-    </script>
-
-    <div class="onFailed stack">
-      <p id="failText"></p>
-      <button class="go big" onclick="location.reload()" data-t>Reload</button>
-      <p id="failDetail" class="quiet"></p>
-    </div>
-
-    <div class="onTouch stack">
-      <p data-t>You find five radio transmitters hidden in a forest, by ear. The game is played on a computer, with a keyboard, a mouse and headphones. It has no touch controls.</p>
-      <p data-t>Open this address on a computer:</p>
-      <p id="gameLink"></p>
-      <button class="go" id="copyLink" data-t>Copy the link</button>
-      <button id="sendLink" data-t>Send it to myself</button>
-      <p id="linkSays" class="quiet" role="status"></p>
-      <p data-t>To read here and now: <a href="ardf/">What is ARDF?</a></p>
-      <p class="quiet" data-t>If you do have a keyboard here, the game may still work.</p>
-      <button id="openAnyway" data-t>Open it anyway</button>
-    </div>
-
-    <div class="testNote onEither" hidden><span data-t>Test mode is on: this run will not count.</span><button data-test-off data-t>Turn off</button></div>
-    <div id="waiting" class="onMenu notLesson" hidden><span id="waitingSays"></span><button data-t>Back to that run</button></div>
-
-    <section class="onMenu inLesson stack">
-      <p data-t>About ten minutes on a small course of its own, with three foxes. The plate at the top of the screen says what to do, and goes on when you have done it. There is no time limit, and nothing you do can spoil it.</p>
-      <p data-t>Wear headphones: you find a fox by listening.</p>
-    </section>
-    <section class="onMenu notLesson">
-      <h2><label for="courseSeed" data-t>Course</label></h2>
-      <form id="courseForm">
-        <input type="text" id="courseSeed" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="courseSays">
-        <button id="courseGo" hidden data-t>Go</button>
-        <button type="button" id="mapButton" class="onMenu notFoxoring" data-pane="handout" title="Look at the map before you start"><span data-t>Map</span> <kbd>Tab</kbd></button>
-        <button type="button" data-new data-t>New course</button>
-      </form>
-      <p id="courseSays" class="quiet"></p>
-      <p id="mapLater" class="onlyFoxoring quiet" data-t>You get the map after the start.</p>
-    </section>
-    <section class="onMenu notLesson">
-      <h2 data-t>Format</h2>
-      <div class="side" id="formats">
-        <button class="choice" data-value="classic"><b data-t>Classic</b><span data-t>60 s a fox, 1700 m map</span></button>
-        <button class="choice" data-value="sprint"><b data-t>Sprint</b><span data-t>12 s a fox, 800 m map</span></button>
-        <button class="choice" data-value="foxoring"><b data-t>Foxoring</b><span data-t>8 weak foxes, 1200 m map</span></button>
-      </div>
-    </section>
-    <section class="onMenu notLesson">
-      <h2 data-t>Radio band</h2>
-      <div class="side" id="bands">
-        <button class="choice" data-value="80m"><b>80 m</b><span data-t>Turn for the quiet spot</span><span data-t>Easier: the direction is true</span></button>
-        <button class="choice" data-value="2m"><b>2 m</b><span class="ifHeld" data-t>Swing for the loudest</span><span class="ifHeld" data-t>Harder: reflections mislead</span><span class="ifNot" data-t>By the rules, only Classic is held on 2 m</span></button>
-      </div>
-    </section>
-
-    <button class="go big onPaused" data-start data-t>Resume</button>
-    <section class="onEither notLesson">
-      <h2 data-t>Mode</h2>
-      <div class="side" id="modes">
-        <button class="choice" data-value="arcade"><b data-t>Assisted</b><span data-t>Shows the signal and where you are</span></button>
-        <button class="choice" data-value="sim"><b data-t>Realistic</b><span data-t>Map, compass and ears, as in a race</span></button>
-      </div>
-    </section>
-    <p class="onPaused quiet notLesson" id="modeNote"></p>
-    <button class="go big onMenu" data-start data-t>Start</button>
-    <button class="big onMenu notLesson" data-lesson data-t>First lesson</button>
-    <div class="onPaused notLesson side"><button data-again data-t>Start this course again</button><button data-new data-t>New course</button></div>
-    <div class="onPaused inLesson"><button data-home data-t>Leave the lesson</button></div>
-    <div class="onMenu inLesson"><button data-home data-t>Back to the start screen</button></div>
-
-    <section class="onFinished inLesson stack">
-      <p data-t>In a run you do the same for all five foxes. Find as many as you can, in any order, and reach the finish before the time limit.</p>
-      <p data-t>Classic in Assisted is the one to begin with: the foxes take turns of a minute, as they did here, on a much larger map. Sprint is shorter and quicker: there each fox sends for only 12 seconds at a time. What the signs on the map mean is under Map symbols, below.</p>
-    </section>
-    <div class="onFinished inLesson side"><button class="go" data-first-run data-t>New course</button><button data-home data-t>Back to the start screen</button></div>
-
-    <section class="onFinished notLesson stack">
-      <div id="result"></div>
-      <p id="overrun"></p>
-      <p id="counted"></p>
-      <p id="best"></p>
-    </section>
-    <table class="onFinished notLesson" id="splits"></table>
-    <div class="onFinished notLesson side"><button class="go" data-again data-t>Start this course again</button><button data-new data-t>New course</button></div>
-
-    <nav id="menuNav" class="onReady end">
-      <button data-pane="guide" data-t>How to play</button>
-      <button data-pane="keyTable" data-t>Keys</button>
-      <button data-pane="legend" data-t>Map symbols</button>
-      <button data-pane="settings" data-t>Settings</button>
-    </nav>
-  </main>
-
-  <section class="pane onMenu notFoxoring" id="handout" aria-label="Map of the course" hidden><canvas id="handoutMap" width="16" height="16"></canvas></section>
+  </header>
+  <p id="lighting" class="onEither" aria-hidden="true"></p>
   <section class="pane" id="guide" aria-label="How to play" hidden>
-    <header><h2 data-t>How to play</h2><button data-close data-t>Close</button></header>
+    <header><h2 data-t>How to play</h2><button class="plain" data-close data-t>Close</button></header>
     <p class="lead notLesson"><button data-lesson data-t>First lesson</button><span data-t>Learn it by doing it: find one fox on a small map, step by step, in <span class="only80">about </span>ten minutes<span class="only2">, on 80&nbsp;m</span>.</span></p>
     <ol>
-      <li class="onlyFoxoring"><svg viewBox="0 0 120 62" aria-hidden="true"><g fill="none" stroke="#e65bbd" stroke-width="2.5"><circle cx="86" cy="31" r="22"/><path d="M8 50 30 38" stroke-dasharray="6 4"/></g><text x="58" y="18" fill="#e65bbd" font-size="13" font-weight="700" text-anchor="middle">3</text><g fill="none" stroke="#ffd34d" stroke-width="1.5"><circle cx="94" cy="37" r="11" stroke-opacity=".7"/><circle cx="94" cy="37" r="17" stroke-opacity=".3"/></g><rect x="87.5" y="30.5" width="13" height="13" rx="3" fill="#168a40"/><text x="94" y="40.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">3</text><path transform="translate(42 32) rotate(66)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/></svg><div><h3 data-t>Go to a circle, then listen</h3><p data-t>Eight weak transmitters, the foxes, send Morse code all the time. You hear one only from close by, some 100 m at most. Each stands somewhere in a numbered circle on the map, never quite in the middle: run to a circle by map and compass, turn the receiver up with the mouse wheel and listen.</p></div></li>
-      <li class="onlyFoxoring"><svg viewBox="0 0 120 62" aria-hidden="true"><rect x="5.5" y="24.5" width="13" height="13" rx="3" fill="#168a40"/><text x="12" y="34.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">3</text><rect x="39.5" y="24.5" width="13" height="13" rx="3" fill="#3214d2"/><text x="46" y="34.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">6</text><path d="M23 31h3m2 0h3m2 0h3" stroke="#ffd34d" stroke-width="3.5"/><path d="M57 31h9m2 0h3m2 0h3m2 0h3m2 0h3" stroke="#ffd34d" stroke-width="3.5"/></svg><div><h3 data-t>Which fox is it?</h3><p data-t>The end of the call says which fox it is: one to five short beeps for 1 to 5. After that long ones come first: one long and four short for 6, two long and three short for 7, three long and two short for 8.</p></div></li>
-      <li class="notFoxoring"><svg viewBox="0 0 120 62" aria-hidden="true"><g opacity="0.45"><rect x="9" y="16" width="18" height="18" rx="4" fill="#d62828"/><text x="18" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">1</text></g><g opacity="0.45"><rect x="30" y="16" width="18" height="18" rx="4" fill="#1d6fd6"/><text x="39" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">2</text></g><g opacity="1"><rect x="51" y="16" width="18" height="18" rx="4" fill="#168a40"/><text x="60" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">3</text></g><g opacity="0.45"><rect x="72" y="16" width="18" height="18" rx="4" fill="#a3169a"/><text x="81" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">4</text></g><g opacity="0.45"><rect x="93" y="16" width="18" height="18" rx="4" fill="#c77700"/><text x="102" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">5</text></g><path d="M32 46h9m4 0h9" stroke="#ffd34d" stroke-width="3.5"/><path d="M61 46h9m4 0h9m4 0h9" stroke="#ffd34d" stroke-width="3.5" opacity=".6"/><path d="M103 46h3m3 0h3m3 0h3" stroke="#ffd34d" stroke-width="3.5"/></svg><div><h3 data-t>Listen</h3><p data-t><span class="notLesson">Five hidden radio transmitters, the foxes, take turns sending Morse code, <span id="slotLabel">12</span> seconds each.</span><span class="inLesson">In a run five hidden radio transmitters, the foxes, take turns sending Morse code: 12 seconds each in Sprint, 60 in Classic.</span> Count the short beeps at the end of each call: one for fox&nbsp;1, five for fox&nbsp;5. In Classic a fox begins and ends its minute with a long tone.</p></div></li>
-      <li class="only80"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60 16V56" stroke="#fff" stroke-opacity=".35" stroke-dasharray="2 3"/><circle cx="45" cy="38" r="15" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><circle cx="75" cy="38" r="15" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(60 38) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Turn until the tone fades</h3><p data-t>The receiver turns with you. The tone is loud with the fox to your side and nearly gone when the fox is straight ahead or straight behind. That quiet spot is what you look for. (Radio amateurs call it the null.)</p></div></li>
-      <li class="only80"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60.0 25.0L65.6 25.9L70.5 28.4L74.4 32.2L76.7 36.9L77.5 41.9L76.8 46.5L74.8 50.4L72.0 53.3L68.9 54.9L65.8 55.4L63.3 55.0L61.5 54.1L60.5 53.1L60.1 52.3L60.0 52.0L59.9 52.3L59.5 53.1L58.5 54.1L56.7 55.0L54.2 55.4L51.1 54.9L48.0 53.3L45.2 50.4L43.2 46.5L42.5 41.9L43.3 36.9L45.6 32.2L49.5 28.4L54.4 25.9Z" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(60 52) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Ahead or behind?</h3><p data-t>Stay turned to the quiet spot and hold the left mouse button, then the right one. Louder with the left: the fox is ahead. Louder with the right: it is behind.</p></div></li>
-      <li class="only2"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60.0 18.0L65.4 19.5L69.6 23.5L72.0 29.3L72.2 35.4L70.8 41.0L68.4 45.2L65.8 47.9L63.7 49.3L62.4 50.0L61.8 50.3L61.6 50.6L61.5 50.9L61.5 51.2L61.4 51.7L61.2 52.2L60.9 52.6L60.5 52.9L60.0 53.0L59.5 52.9L59.1 52.6L58.8 52.2L58.6 51.7L58.5 51.2L58.5 50.9L58.4 50.6L58.2 50.3L57.6 50.0L56.3 49.3L54.2 47.9L51.6 45.2L49.2 41.0L47.8 35.4L48.0 29.3L50.4 23.5L54.6 19.5Z" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(60 50) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Swing for the loudest</h3><p data-t>The antenna points where you look. Turn slowly past the loudest spot and back, and face the middle of it: the fox is that way. The antenna hears almost nothing from behind.</p></div></li>
-      <li class="only2"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M46 40Q50 14 60 14T74 40Z" fill="#8a7a4c" fill-opacity=".55" stroke="#c9a65a" stroke-width="1.5"/><path d="M28 0H96L80 9H46Z" fill="#8a7a4c" stroke="#c9a65a" stroke-width="1.5"/><path d="M106 30 62 9 24 42" fill="none" stroke="#ffd34d" stroke-width="2" stroke-dasharray="4 3"/><path d="M37.8 28.7L39.7 32.1L39.7 36.1L38.0 40.0L35.1 43.1L31.7 45.0L28.5 45.9L25.9 45.9L24.3 45.6L23.4 45.4L22.9 45.4L22.6 45.5L22.4 45.7L22.1 46.0L21.8 46.4L21.2 46.7L20.6 46.8L20.0 46.7L19.5 46.4L19.2 45.9L19.2 45.3L19.3 44.7L19.6 44.2L20.0 43.8L20.3 43.5L20.6 43.3L20.7 43.0L20.6 42.6L20.4 41.7L20.2 40.0L20.4 37.5L21.3 34.3L23.4 31.0L26.5 28.2L30.5 26.6L34.5 26.8Z" fill="#ffd34d" fill-opacity=".35" stroke="#ffd34d" stroke-width="1.5"/><path transform="translate(22 44) rotate(46)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="99.5" y="23.5" width="13" height="13" rx="3" fill="#d62828"/><text x="106" y="33.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Is it true?</h3><p data-t>Hills hide a fox, and things reflect it. The edge of a wood, a house or a fence close by makes the loudest direction jump within a few steps: take several bearings as you run, and go by the middle. A steep slope far off is harder to tell: its direction stays, and only shifts slowly. In a valley do not trust it: climb to high ground and look again.</p></div></li>
+      <li class="onlyFoxoring"><svg viewBox="0 0 120 62" aria-hidden="true"><g fill="none" stroke="var(--ink)" stroke-width="2.5"><circle cx="86" cy="31" r="22"/><path d="M8 50 30 38" stroke-dasharray="6 4"/></g><text x="58" y="18" fill="var(--ink)" font-size="13" font-weight="700" text-anchor="middle">3</text><g fill="none" stroke="var(--accent)" stroke-width="1.5"><circle cx="94" cy="37" r="11" stroke-opacity=".7"/><circle cx="94" cy="37" r="17" stroke-opacity=".3"/></g><rect x="87.5" y="30.5" width="13" height="13" rx="3" fill="#168a40"/><text x="94" y="40.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">3</text><path transform="translate(42 32) rotate(66)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/></svg><div><h3 data-t>Go to a circle, then listen</h3><p data-t>Eight weak transmitters, the foxes, send Morse code all the time. You hear one only from close by, some 100 m at most. Each stands somewhere in a numbered circle on the map, never quite in the middle: run to a circle by map and compass, turn the receiver up with the mouse wheel and listen.</p></div></li>
+      <li class="onlyFoxoring"><svg viewBox="0 0 120 62" aria-hidden="true"><rect x="5.5" y="24.5" width="13" height="13" rx="3" fill="#168a40"/><text x="12" y="34.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">3</text><rect x="39.5" y="24.5" width="13" height="13" rx="3" fill="#3214d2"/><text x="46" y="34.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">6</text><path d="M23 31h3m2 0h3m2 0h3" stroke="var(--accent)" stroke-width="3.5"/><path d="M57 31h9m2 0h3m2 0h3m2 0h3m2 0h3" stroke="var(--accent)" stroke-width="3.5"/></svg><div><h3 data-t>Which fox is it?</h3><p data-t>The end of the call says which fox it is: one to five short beeps for 1 to 5. After that long ones come first: one long and four short for 6, two long and three short for 7, three long and two short for 8.</p></div></li>
+      <li class="notFoxoring"><svg viewBox="0 0 120 62" aria-hidden="true"><g opacity="0.45"><rect x="9" y="16" width="18" height="18" rx="4" fill="#d62828"/><text x="18" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">1</text></g><g opacity="0.45"><rect x="30" y="16" width="18" height="18" rx="4" fill="#1d6fd6"/><text x="39" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">2</text></g><g opacity="1"><rect x="51" y="16" width="18" height="18" rx="4" fill="#168a40"/><text x="60" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">3</text></g><g opacity="0.45"><rect x="72" y="16" width="18" height="18" rx="4" fill="#a3169a"/><text x="81" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">4</text></g><g opacity="0.45"><rect x="93" y="16" width="18" height="18" rx="4" fill="#c77700"/><text x="102" y="29.5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">5</text></g><path d="M32 46h9m4 0h9" stroke="var(--accent)" stroke-width="3.5"/><path d="M61 46h9m4 0h9m4 0h9" stroke="var(--accent)" stroke-width="3.5" opacity=".6"/><path d="M103 46h3m3 0h3m3 0h3" stroke="var(--accent)" stroke-width="3.5"/></svg><div><h3 data-t>Listen</h3><p data-t><span class="notLesson">Five hidden radio transmitters, the foxes, take turns sending Morse code, <span id="slotLabel">12</span> seconds each.</span><span class="inLesson">In a run five hidden radio transmitters, the foxes, take turns sending Morse code: 12 seconds each in Sprint, 60 in Classic.</span> Count the short beeps at the end of each call: one for fox&nbsp;1, five for fox&nbsp;5. In Classic a fox begins and ends its minute with a long tone.</p></div></li>
+      <li class="only80"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60 16V56" stroke="#fff" stroke-opacity=".35" stroke-dasharray="2 3"/><circle cx="45" cy="38" r="15" fill="var(--accent)" fill-opacity=".35" stroke="var(--accent)" stroke-width="1.5"/><circle cx="75" cy="38" r="15" fill="var(--accent)" fill-opacity=".35" stroke="var(--accent)" stroke-width="1.5"/><path transform="translate(60 38) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Turn until the tone fades</h3><p data-t>The receiver turns with you. The tone is loud with the fox to your side and nearly gone when the fox is straight ahead or straight behind. That quiet spot is what you look for. (Radio amateurs call it the null.)</p></div></li>
+      <li class="only80"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60.0 25.0L65.6 25.9L70.5 28.4L74.4 32.2L76.7 36.9L77.5 41.9L76.8 46.5L74.8 50.4L72.0 53.3L68.9 54.9L65.8 55.4L63.3 55.0L61.5 54.1L60.5 53.1L60.1 52.3L60.0 52.0L59.9 52.3L59.5 53.1L58.5 54.1L56.7 55.0L54.2 55.4L51.1 54.9L48.0 53.3L45.2 50.4L43.2 46.5L42.5 41.9L43.3 36.9L45.6 32.2L49.5 28.4L54.4 25.9Z" fill="var(--accent)" fill-opacity=".35" stroke="var(--accent)" stroke-width="1.5"/><path transform="translate(60 52) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Ahead or behind?</h3><p data-t>Stay turned to the quiet spot and hold the left mouse button, then the right one. Louder with the left: the fox is ahead. Louder with the right: it is behind.</p></div></li>
+      <li class="only2"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M60.0 18.0L65.4 19.5L69.6 23.5L72.0 29.3L72.2 35.4L70.8 41.0L68.4 45.2L65.8 47.9L63.7 49.3L62.4 50.0L61.8 50.3L61.6 50.6L61.5 50.9L61.5 51.2L61.4 51.7L61.2 52.2L60.9 52.6L60.5 52.9L60.0 53.0L59.5 52.9L59.1 52.6L58.8 52.2L58.6 51.7L58.5 51.2L58.5 50.9L58.4 50.6L58.2 50.3L57.6 50.0L56.3 49.3L54.2 47.9L51.6 45.2L49.2 41.0L47.8 35.4L48.0 29.3L50.4 23.5L54.6 19.5Z" fill="var(--accent)" fill-opacity=".35" stroke="var(--accent)" stroke-width="1.5"/><path transform="translate(60 50) rotate(0)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="53.5" y="3.5" width="13" height="13" rx="3" fill="#d62828"/><text x="60" y="13.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Swing for the loudest</h3><p data-t>The antenna points where you look. Turn slowly past the loudest spot and back, and face the middle of it: the fox is that way. The antenna hears almost nothing from behind.</p></div></li>
+      <li class="only2"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M46 40Q50 14 60 14T74 40Z" fill="#8a7a4c" fill-opacity=".55" stroke="#c9a65a" stroke-width="1.5"/><path d="M28 0H96L80 9H46Z" fill="#8a7a4c" stroke="#c9a65a" stroke-width="1.5"/><path d="M106 30 62 9 24 42" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 3"/><path d="M37.8 28.7L39.7 32.1L39.7 36.1L38.0 40.0L35.1 43.1L31.7 45.0L28.5 45.9L25.9 45.9L24.3 45.6L23.4 45.4L22.9 45.4L22.6 45.5L22.4 45.7L22.1 46.0L21.8 46.4L21.2 46.7L20.6 46.8L20.0 46.7L19.5 46.4L19.2 45.9L19.2 45.3L19.3 44.7L19.6 44.2L20.0 43.8L20.3 43.5L20.6 43.3L20.7 43.0L20.6 42.6L20.4 41.7L20.2 40.0L20.4 37.5L21.3 34.3L23.4 31.0L26.5 28.2L30.5 26.6L34.5 26.8Z" fill="var(--accent)" fill-opacity=".35" stroke="var(--accent)" stroke-width="1.5"/><path transform="translate(22 44) rotate(46)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="99.5" y="23.5" width="13" height="13" rx="3" fill="#d62828"/><text x="106" y="33.6" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Is it true?</h3><p data-t>Hills hide a fox, and things reflect it. The edge of a wood, a house or a fence close by makes the loudest direction jump within a few steps: take several bearings as you run, and go by the middle. A steep slope far off is harder to tell: its direction stays, and only shifts slowly. In a valley do not trust it: climb to high ground and look again.</p></div></li>
       <li><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M20 50 112 4M98 54 62 2" stroke="#d62828" stroke-width="2"/><path transform="translate(20 50) rotate(63)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><path transform="translate(98 54) rotate(-35)" d="M0-7 5 6 0 3-5 6Z" fill="#fff"/><rect x="71.0" y="15.0" width="13" height="13" rx="3" fill="#d62828"/><text x="77.5" y="25.1" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">1</text></svg><div><h3 data-t>Draw a bearing, then another</h3><p data-t>Face the fox while it sends and press <kbd>Space</kbd>: a line on the map (<kbd>Tab</kbd>) shows the way you look, your bearing. Do it again from another place: the fox is where the lines cross. In Realistic, click where you think you are, and press <kbd>1</kbd> to <kbd class="lastKey">5</kbd> to number the line for its fox.</p></div></li>
-      <li><svg viewBox="0 0 120 62" aria-hidden="true"><g fill="none" stroke="#e65bbd" stroke-width="2.5"><circle cx="24" cy="34" r="9"/><path d="M36 33 76 26" stroke-dasharray="6 4"/><circle cx="94" cy="24" r="8"/><circle cx="94" cy="24" r="14"/></g><text x="24" y="38.5" fill="#e65bbd" font-size="12" font-weight="700" text-anchor="middle">B</text></svg><div><h3 data-t>Find the foxes, then the finish</h3><p data-t><span class="notSprint notFoxoring">Run up to a fox’s orange and white flag and it is found.</span><span class="onlySprint">Run up to a fox and it is found: beside it is a stand with red and white stripes.</span><span class="onlyFoxoring">Run right up to a fox and it is found. Look closely: it is a small box on the ground with a short antenna, and beside it a stake with a red registering device.</span> Any order will do. Then press <kbd>B</kbd> to hear the finish beacon, a transmitter near the finish, marked B on the map. Run up to its flag, and follow the tapes from it to the finish line. The beacon has to be the last: after another fox, register there again. More foxes beat a faster time, but a run over the time limit, or without a fox, does not count.</p></div></li>
+      <li><svg viewBox="0 0 120 62" aria-hidden="true"><g fill="none" stroke="var(--ink)" stroke-width="2.5"><circle cx="24" cy="34" r="9"/><path d="M36 33 76 26" stroke-dasharray="6 4"/><circle cx="94" cy="24" r="8"/><circle cx="94" cy="24" r="14"/></g><text x="24" y="38.5" fill="var(--ink)" font-size="12" font-weight="700" text-anchor="middle">B</text></svg><div><h3 data-t>Find the foxes, then the finish</h3><p data-t><span class="notSprint notFoxoring">Run up to a fox’s orange and white flag and it is found.</span><span class="onlySprint">Run up to a fox and it is found: beside it is a stand with red and white stripes.</span><span class="onlyFoxoring">Run right up to a fox and it is found. Look closely: it is a small box on the ground with a short antenna, and beside it a stake with a red registering device.</span> Any order will do. Then press <kbd>B</kbd> to hear the finish beacon, a transmitter near the finish, marked B on the map. Run up to its flag, and follow the tapes from it to the finish line. The beacon has to be the last: after another fox, register there again. More foxes beat a faster time, but a run over the time limit, or without a fox, does not count.</p></div></li>
     </ol>
     <p class="last quiet only2" data-t>Wear headphones. The attenuator makes the receiver less sensitive: with the mouse wheel, put more in as you get close, or every direction is as loud, and take it out when the tone is faint. The hiss falls as the signal rises. If loudness is hard to judge, the settings can add a second tone, whose pitch rises with the signal.</p>
     <p class="last quiet only80" data-t>Wear headphones. Gain is how sensitive the receiver is: with the mouse wheel, turn it up when the tone is faint, and down as you get close, or the quiet spot disappears.</p>
   </section>
   <section class="pane" id="keyTable" aria-label="Keys" hidden>
-    <header><h2 data-t>Keys</h2><button data-close data-t>Close</button></header>
+    <header><h2 data-t>Keys</h2><button class="plain" data-close data-t>Close</button></header>
     <div class="cols">
       <section><h3 data-t>Running</h3>
         <dl>
@@ -616,7 +614,7 @@
         </dl></section>
       <section><h3 data-t>Map</h3>
         <dl>
-          <dt><kbd>Tab</kbd></dt><dd data-t>big map<span class="notFoxoring">; also on the start screen</span></dd>
+          <dt><kbd>Tab</kbd></dt><dd data-t>big map<span class="notFoxoring">; also before the start</span></dd>
           <dt><kbd data-t>Space</kbd></dt><dd data-t>draw a bearing: a line the way you look; also the middle mouse button</dd>
           <dt><kbd>Z</kbd></dt><dd data-t>undo the last bearing</dd>
           <dt><kbd>Del</kbd> <kbd>Backspace</kbd></dt><dd data-t>rub out any bearing: click it on the map</dd>
@@ -636,7 +634,7 @@
     </div>
   </section>
   <section class="pane" id="legend" aria-label="Map symbols" hidden>
-    <header><h2 data-t>Map symbols</h2><button data-close data-t>Close</button></header>
+    <header><h2 data-t>Map symbols</h2><button class="plain" data-close data-t>Close</button></header>
     <div class="cols">
       <section><h3 data-t>Ground</h3>
         <dl>
@@ -689,18 +687,136 @@
     <p class="quiet last" data-t>North is up. The small map shows the same land with every other contour; some small things are only on the big map (<kbd>Tab</kbd>).</p>
   </section>
   <section class="pane" id="settings" aria-label="Settings" hidden>
-    <header><h2 data-t>Settings</h2><button data-close data-t>Close</button></header>
-    <div class="setting"><span data-t>Graphics</span><div class="side" id="setQuality"><button data-value="auto" data-t>Auto</button><button data-value="high" data-t>High</button><button data-value="medium" data-t>Medium</button><button data-value="low" data-t>Low</button></div><span class="quiet" id="qualityNow"></span></div>
-    <div class="setting"><span data-t>Resolution</span><div class="side" id="setResolution"><button data-value="full" data-t>Full</button><button data-value="reduced" data-t>Reduced</button></div><span class="quiet" id="resolutionNow"></span></div>
-    <div class="setting"><span data-t>Language</span><div class="side" id="setLanguage" data-languages></div><span class="quiet inLesson" data-t>Another language starts the lesson again.</span><span class="quiet onFinished notLesson" data-t>Another language closes this result.</span></div>
+    <header><h2 data-t>Settings</h2><button class="plain" data-close data-t>Close</button></header>
+    <div class="settings">
+    <div class="setting"><span data-t>Graphics</span><div class="row" id="setQuality"><button data-value="auto" data-t>Auto</button><button data-value="high" data-t>High</button><button data-value="medium" data-t>Medium</button><button data-value="low" data-t>Low</button></div><span class="quiet" id="qualityNow"></span></div>
+    <div class="setting"><span data-t>Resolution</span><div class="row" id="setResolution"><button data-value="full" data-t>Full</button><button data-value="reduced" data-t>Reduced</button></div><span class="quiet" id="resolutionNow"></span></div>
+    <div class="setting"><span data-t>Language</span><div class="row" id="setLanguage" data-languages></div><span class="quiet inLesson" data-t>Another language starts the lesson again.</span><span class="quiet onFinished notLesson" data-t>Another language closes this result.</span></div>
     <div class="setting"><label for="setVolume" data-t>Volume</label><div class="slide"><input type="range" id="setVolume" min="0" max="100" step="1"><output id="volumeNow" for="setVolume"></output></div><span class="quiet" id="volumeNote"></span></div>
     <div class="setting"><label for="setMouse" data-t>Mouse sensitivity</label><div class="slide"><input type="range" id="setMouse" min="-2" max="2" step="0.125"><output id="mouseNow" for="setMouse"></output></div></div>
-    <div class="setting"><span data-t>View bob</span><div class="side" id="setBob"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>The view goes up and down a little with your steps.</span></div>
-    <div class="setting only80"><span data-t>Receiver</span><div class="side" id="setReceiver"><button data-value="rod" data-t>Ferrite rod</button><button data-value="loop" data-t>Loop</button></div><span class="quiet" data-t>They look different but work the same.</span></div>
-    <div class="setting only2"><span data-t>Pitch tone</span><div class="side" id="setPitch"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>A second tone beside the Morse: the stronger the signal, the higher it is.</span></div>
-    <div class="setting"><span data-t>Key list</span><div class="side" id="setKeys"><button data-value="on" data-t>Show</button><button data-value="off" data-t>Hide</button></div><span class="quiet" data-t>On the screen during a race. H shows or hides it at any time.</span></div>
-    <div class="setting developer notLesson"><span data-t>Test mode</span><div class="side" id="setTest"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>For developing the game: endless stamina, a very fast sprint, every fox and the quickest way on the map<span class="only2">, and the ways by which the fox on air reaches you</span>. A run with it does not count.</span></div>
+    <div class="setting"><span data-t>View bob</span><div class="row" id="setBob"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>The view goes up and down a little with your steps.</span></div>
+    <div class="setting only80"><span data-t>Receiver</span><div class="row" id="setReceiver"><button data-value="rod" data-t>Ferrite rod</button><button data-value="loop" data-t>Loop</button></div><span class="quiet" data-t>They look different but work the same.</span></div>
+    <div class="setting only2"><span data-t>Pitch tone</span><div class="row" id="setPitch"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>A second tone beside the Morse: the stronger the signal, the higher it is.</span></div>
+    <div class="setting"><span data-t>Key list</span><div class="row" id="setKeys"><button data-value="on" data-t>Show</button><button data-value="off" data-t>Hide</button></div><span class="quiet" data-t>On the screen during a race. H shows or hides it at any time.</span></div>
+    <div class="setting notLesson"><span data-t>Test mode</span><div class="row" id="setTest"><button data-value="off" data-t>Off</button><button data-value="on" data-t>On</button></div><span class="quiet" data-t>For developing the game: endless stamina, a very fast sprint, every fox and the quickest way on the map<span class="only2">, and the ways by which the fox on air reaches you</span>. A run with it does not count.</span></div>
+    </div>
   </section>
+  <div id="notes">
+    <div class="testNote onEither" hidden><span data-t>Test mode is on: this run will not count.</span><button class="plain" data-test-off data-t>Turn off</button></div>
+    <div id="waiting" class="onHome notLesson" hidden><span id="waitingSays"></span><button class="plain" data-t>Back to that run</button></div>
+  </div>
+  <main id="sheet">
+    <div class="onLoading" role="status">
+      <div id="loadDots"><span class="chip now" style="--fox:#d62828">1</span><span class="chip" style="--fox:#1d6fd6">2</span><span class="chip" style="--fox:#168a40">3</span><span class="chip" style="--fox:#a3169a">4</span><span class="chip" style="--fox:#c77700">5</span></div>
+      <p id="loadStage" data-t="early">Fetching the game</p>
+      <noscript>
+        <p>Fox Hunt is a free 3D game about amateur radio direction finding (ARDF): you run through a forest and find five hidden transmitters by ear, with a receiver, a map and a compass. It needs JavaScript. Allow it for this page, then reload.</p>
+        <p>This page works without it: <a href="ardf/">What is ARDF?</a></p>
+        <p lang="sl">Igra potrebuje JavaScript. O športu lahko prebereš tudi brez njega: <a href="sl/ardf/">Kaj je ARG?</a></p>
+      </noscript>
+    </div>
+    <script>
+      if (document.documentElement.classList.contains('untold')) {
+        for (const e of document.querySelectorAll('[data-t=early]')) e.textContent = early(e.textContent);
+        document.documentElement.classList.remove('untold');
+      }
+    </script>
+
+    <div class="onFailed stack">
+      <p id="failText"></p>
+      <button class="go big" onclick="location.reload()" data-t>Reload</button>
+      <p id="failDetail" class="quiet"></p>
+    </div>
+
+    <div class="onTouch stack">
+      <p data-t>You find five radio transmitters hidden in a forest, by ear. The game is played on a computer, with a keyboard, a mouse and headphones. It has no touch controls.</p>
+      <p data-t>Open this address on a computer:</p>
+      <p id="gameLink"></p>
+      <button class="go" id="copyLink" data-t>Copy the link</button>
+      <button id="sendLink" data-t>Send it to myself</button>
+      <p id="linkSays" class="quiet" role="status"></p>
+      <p data-t>To read here and now: <a href="ardf/">What is ARDF?</a></p>
+      <p class="quiet" data-t>If you do have a keyboard here, the game may still work.</p>
+      <button id="openAnyway" data-t>Open it anyway</button>
+    </div>
+
+    <div class="pair onMenu">
+      <section>
+        <h2 data-t>Format</h2>
+        <div class="list" id="formats"><button data-value="classic" aria-describedby="saysClassic" data-t>Classic</button><button data-value="sprint" aria-describedby="saysSprint" data-t>Sprint</button><button data-value="foxoring" aria-describedby="saysFoxoring" data-t>Foxoring</button></div>
+        <div class="says"><p class="classic" id="saysClassic"><span data-t>5 foxes, 60 s each in turn</span><span data-t>Some 4 km, 45 to 65 min</span></p><p class="sprint" id="saysSprint"><span data-t>5 foxes, 12 s each in turn</span><span data-t>Some 1.6 km, 20 to 30 min</span></p><p class="foxoring" id="saysFoxoring"><span data-t>8 weak foxes, all at once</span><span data-t>Some 3.4 km, 40 to 50 min</span></p></div>
+      </section>
+      <section id="bandCell">
+        <h2 data-t>Radio band</h2>
+        <div class="list" id="bands"><button data-value="80m" aria-describedby="says80m">80 m</button><button data-value="2m" aria-describedby="says2m">2 m</button></div>
+        <div class="says"><p class="on80m" id="says80m"><span data-t>Turn for the quiet spot</span><span data-t>Easier: the direction is true</span></p><p class="on2m" id="says2m"><span data-t>Swing for the loudest</span><span data-t>Harder: reflections mislead</span></p></div>
+      </section>
+    </div>
+    <dl id="facts" class="onReady notLesson">
+      <dt data-t>Shortest route</dt><dd id="readyLength"></dd>
+      <dt data-t>Time limit</dt><dd id="readyLimit"></dd>
+      <dt data-t>Foxes</dt><dd id="readyFoxes"></dd>
+      <dt data-t>Mode</dt><dd id="readyMode"></dd>
+      <dt data-t>Your best</dt><dd id="readyBest"></dd>
+    </dl>
+    <section class="words onReady inLesson stack">
+      <p data-t>About ten minutes on a small course of its own, with three foxes. The plate at the top of the screen says what to do, and goes on when you have done it. There is no time limit, and nothing you do can spoil it.</p>
+      <p data-t>Wear headphones: you find a fox by listening.</p>
+    </section>
+    <section id="pauseCell" class="onPaused notLesson">
+      <p><b id="pauseTime"></b><span id="pauseLimit" class="quiet"></span></p>
+      <div id="pauseFoxes" role="img"></div>
+      <p id="pauseCourse" class="quiet"></p>
+    </section>
+    <section class="words onPaused inLesson"><p id="pauseLesson"></p></section>
+
+    <section class="cut onBand notLesson">
+      <h2 data-t>Mode</h2>
+      <div class="list" id="modes"><button data-value="arcade" aria-describedby="saysArcade" data-t>Assisted</button><button data-value="sim" aria-describedby="saysSim" data-t>Realistic</button></div>
+      <div class="says"><p class="arcade" id="saysArcade" data-t>Shows the signal and where you are</p><p class="sim" id="saysSim" data-t>Map, compass and ears, as in a race</p></div>
+      <p class="onPaused" id="modeNote"></p>
+    </section>
+    <section id="courseCell" class="cut onMenu">
+      <h2><label for="courseSeed" data-t>Course number</label></h2>
+      <form id="courseForm">
+        <input type="text" id="courseSeed" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="courseSays courseHint" title="A course number, or a link to a course">
+        <button type="button" class="plain" data-new title="Another number: another forest, another course" data-t>Random</button>
+      </form>
+      <div class="says"><p id="courseHint" data-t>The same number gives the same forest. Send it to a friend, or paste a link here.</p><p id="courseSays" role="status"></p></div>
+    </section>
+    <section class="cut starts main onMenu">
+      <button class="go big onMenu" data-start data-t>Start</button>
+      <button class="big onMenu" data-lesson><span data-t>First lesson</span> <small id="newHere" data-t hidden>New here? <span>Ten minutes, step by step.</span></small></button>
+    </section>
+    <section class="starts onReady">
+      <button class="go big onReady notLesson" data-start data-t>Start the clock</button>
+      <button class="go big onReady inLesson" data-start data-t>Start the lesson</button>
+      <button data-home data-t>Back to the menu</button>
+    </section>
+    <section class="cut starts onPaused">
+      <button class="notLesson" data-again data-t>Start this course again</button>
+      <button class="notLesson" data-leave data-t>Back to the menu</button>
+      <button class="inLesson" data-home data-t>Leave the lesson</button>
+    </section>
+    <section class="cut starts main onPaused">
+      <button class="go big onPaused" data-start data-t>Resume</button>
+    </section>
+
+    <section class="onFinished inLesson stack">
+      <p data-t>In a run you do the same for all five foxes. Find as many as you can, in any order, and reach the finish before the time limit.</p>
+      <p data-t>Classic in Assisted is the one to begin with: the foxes take turns of a minute, as they did here, on a much larger map. Sprint is shorter and quicker: there each fox sends for only 12 seconds at a time. What the signs on the map mean is under Map symbols, below.</p>
+    </section>
+    <div class="onFinished inLesson side"><button class="go" data-first-run data-t>New course</button><button data-home data-t>Back to the menu</button></div>
+
+    <section class="onFinished notLesson stack">
+      <div id="result"></div>
+      <p id="overrun"></p>
+      <p id="counted"></p>
+      <p id="best"></p>
+    </section>
+    <table class="onFinished notLesson" id="splits"></table>
+    <div class="onFinished notLesson side"><button class="go" data-again data-t>Start this course again</button><button data-new data-t>New course</button></div>
+  </main>
 </div>
 
 <script type="module" src="/src/boot.js"></script>

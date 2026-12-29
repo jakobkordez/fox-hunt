@@ -16,6 +16,7 @@ export const COURSE_MARK = [...foxes, beacon, finish, ...corridors.map(c => c.pt
 
 let on = false;                 // whether there is a run here to keep. Once it has ended, leaving the page must not save it again
 let last = 0;                   // the run time at the last save
+let wrote = null;               // what this page last wrote, or took up
 const runTime = () => Math.max(0, clock() - S.raceStart);
 
 // The route: a point every few metres gone, so that a line through them follows a trail's bends. Only the
@@ -50,7 +51,16 @@ export function save() {
     assisted: S.assisted, tested: S.tested, punches: S.punches, beacon: S.beacon, bearings, route: packed(S.route),
   });
   keep('run', text);
-  return stored('run') === text;
+  if (stored('run') !== text) return false;
+  wrote = text;
+  return true;
+}
+// Whether another run has been saved over this one, on another page: then this page may not save its own again.
+export function giveWay() {
+  const now = stored('run');
+  if (!on || now === null || now === wrote) return false;
+  on = false;
+  return true;
 }
 export function saveNowAndThen() { if (Math.abs(runTime() - last) >= EVERY) save(); }
 
@@ -88,6 +98,6 @@ export function restore() {
   bearings.push(...r.bearings);
   // There is no sound yet, and without it the clock stands at 0: the run began that long before.
   S.raceStart = -r.time;
-  last = r.time; on = true;
+  last = r.time; on = true; wrote = stored('run');
   return true;
 }

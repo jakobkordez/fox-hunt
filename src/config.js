@@ -2,7 +2,7 @@
 
 import { mulberry32 } from './random.js';
 
-// ── URL: ?seed=…&mode=arcade|sim&course=classic|sprint|foxoring&band=80m|2m&lang=en|sl (see i18n.js), plus ?mute=1 to keep the page silent for automated checks ──
+// ── URL: ?seed=…&mode=arcade|sim&course=classic|sprint|foxoring&band=80m|2m&play=1&lang=en|sl (see i18n.js), plus ?mute=1 to keep the page silent for automated checks ──
 const params = new URLSearchParams(location.search);
 export const RACES = ['classic', 'sprint', 'foxoring'];          // the formats of a race, as in FORMATS below (which has the lesson's too)
 // What the player has chosen is remembered in localStorage, under foxhunt:<name>. Where there is a
@@ -35,7 +35,15 @@ const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 // What else the lesson needs to know it works out from the world. (A change to the land or to that format gives the seed another course: look for a new one then.)
 export const LESSON = params.has('lesson');
 const LESSON_SEED = 872;
-export const seed = LESSON ? LESSON_SEED : askedSeed;
+// Without ?play=1 the page is the menu: seed, format, band and mode in the address are then only what is chosen there (ASKED, below), and none of it is made into a world. What
+// stands behind the menu is a very small piece of forest of its own (FORMATS.menu), with one seed and one place to look from, `MENU_VIEW`, both chosen by eye (a change to the land or to that format
+// asks for new ones). With ?play=1, and where a run waits on the course asked for, it is the page of that course.
+const askedFormat = waiting?.format ?? (RACES.includes(params.get('course')) ? params.get('course') : 'classic');      // Classic unless the address asks for another
+const runOnIt = LESSON ? null : runHere(askedSeed, askedFormat);
+export const MENU = !LESSON && !params.has('play') && !runOnIt;
+const MENU_SEED = 59;
+export const MENU_VIEW = { x: -40, z: -30, yaw: 3.4, pitch: -0.17 };
+export const seed = LESSON ? LESSON_SEED : MENU ? MENU_SEED : askedSeed;
 export const initialMode = LESSON ? 'arcade' : askedMode;
 export const MUTED = params.has('mute');
 const storedNumber = (name, min, max, otherwise) => { const v = parseFloat(stored(name)); return v >= min && v <= max ? v : otherwise; };
@@ -136,18 +144,24 @@ export const FORMATS = {
     longTone: [1, 1.5, 0.2],
     cabins: 2, boulders: 6, junctions: 4, links: 3, spurs: 3, streams: 1, marshes: 1, fences: 1, hills: 1, gullies: 0, stands: 1, logStacks: 2, landmarks: 0,
   },
+  // What stands behind the menu: no course, only what is seen from one place. The land ends 130 m past the map, not 250: from there on the wood hides it.
+  menu: {
+    foxes: 0, worldSize: 240, margin: 130, slotSeconds: 0, foxFromStart: 0, foxApart: 0, foxFromBeacon: 0,
+    cabins: 0, boulders: 5, junctions: 2, links: 0, spurs: 0, streams: 0, marshes: 0, fences: 0, hills: 0, gullies: 0, stands: 0, logStacks: 0, landmarks: 0,
+  },
 };
-const askedFormat = waiting?.format ?? (RACES.includes(params.get('course')) ? params.get('course') : 'classic');      // Classic unless the address asks for another
-export const formatName = LESSON ? 'lesson' : askedFormat;
-const bandOf = name => name === '2m' ? '2m' : '80m', runOnIt = LESSON ? null : runHere(askedSeed, askedFormat);
+export const formatName = LESSON ? 'lesson' : MENU ? 'menu' : askedFormat;
+const bandOf = name => name === '2m' ? '2m' : '80m';
 export const bandFor = (format, band) => format === 'classic' ? band : '80m';       // only Classic is held on 2 m too (IARU part B, 14.1)
 const askedBand = bandFor(askedFormat, bandOf(runOnIt ? runOnIt.band : params.get('band')));
-export const bandName = LESSON ? '80m' : askedBand;                // the first lesson is about the null, so it stays on 80 m
+export const bandName = LESSON || MENU ? '80m' : askedBand;        // the first lesson is about the null, so it stays on 80 m
+export const ASKED = { seed: askedSeed, format: askedFormat, band: askedBand, mode: askedMode };      // the menu starts from it
 export const VHF = bandName === '2m';
 export const FORMAT = FORMATS[formatName];
 // The language stays in the address only if it came in it: a link to a course does not choose one for whoever gets it.
 const langInUrl = /^\w+$/.test(params.get('lang') ?? '') ? `&lang=${params.get('lang')}` : '';
-export const query = (s, m, c = formatName, b = bandName) => `?seed=${s}&mode=${m}&course=${c}${bandFor(c, b) === '2m' ? '&band=2m' : ''}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}${langInUrl}`;
+// The address of the menu with a course chosen; `play`: of that course's own page.
+export const query = (s, m, c, b, play = false) => `?seed=${s}&mode=${m}&course=${c}${bandFor(c, b) === '2m' ? '&band=2m' : ''}${play ? '&play=1' : ''}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}${langInUrl}`;
 export const HOME = query(askedSeed, askedMode, askedFormat, askedBand);
 export const isHome = run => run?.seed === askedSeed && run.format === askedFormat;      // whether a saved run (run.js) is on that course
 
