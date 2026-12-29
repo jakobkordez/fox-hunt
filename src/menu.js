@@ -10,7 +10,7 @@ import { saved, GAP, COURSE_MARK } from './run.js';
 import { moveBody, surfaceAt } from './body.js';
 import { holdBody } from './corridors.js';
 import { quickestWay, restOf, inSlices } from './quickest.js';
-import { $, fmt, showToast, keysAtStart, setKeysAtStart, dropRaceToast } from './hud.js';
+import { $, fmt, showToast, keysListed, listKeys, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
 import { paintSymbols, contourStep, drawRoute, setQuickest, drawHandout } from './map.js';
 import { tr, num, reload } from './i18n.js';
@@ -405,7 +405,7 @@ export function setPitch(on) { S.pitch = on; keepPitch(on); showPitch(); if (S.s
 const showPitch = choice('setPitch', () => S.pitch ? 'on' : 'off', v => setPitch(v === 'on'));
 choice('setBob', () => S.bob ? 'on' : 'off', v => { S.bob = v === 'on'; keepBob(S.bob); });
 
-const showKeysSetting = choice('setKeys', () => keysAtStart() ? 'on' : 'off', v => setKeysAtStart(v === 'on'));
+const showKeysSetting = choice('setKeys', () => keysListed() ? 'on' : 'off', v => listKeys(v === 'on'));
 
 function setTest(on) {
   S.test = on;

@@ -11,10 +11,11 @@ const QUESTIONS = {
   again: { asks: tr('End this run and start this course again?'), says: LOST, yes: END, no: KEEP },
   lesson: { asks: tr('End this run and open the first lesson?'), says: tr('This browser cannot save the run, so it will be lost.'), yes: END, no: KEEP },
   arcade: { asks: tr('Switch to Assisted?'), says: tr('It shows the signal and where you are. This run will then count as Assisted, even if you switch back.'), yes: tr('Switch to Assisted'), no: tr('Stay in Realistic') },
+  test: { asks: tr('Turn on test mode?'), says: tr('This run will then not count, even if you turn it off again.'), yes: tr('Turn on test mode'), no: tr('Leave it off') },
 };
 const LAPSE = 8000;                                  // ms a question stands in a race
 // The keys that do something in a race, and so say no to a question there. Moving, turning, listening and the volume do not.
-const ACTS = /^(?:Space|Tab|Delete|Backspace|Key[HRTVZ]|(?:Digit|Numpad)[1-5])$/, ENTER = /^(?:Numpad)?Enter$/;
+const ACTS = /^(?:Space|Tab|Delete|Backspace|Key[HRTVXZ]|(?:Digit|Numpad)[1-5])$/, ENTER = /^(?:Numpad)?Enter$/;
 
 const dialog = $('askMenu'), prompt = $('askRace');
 let now = null, timer = 0;                           // now: { name, yes, box, byEnter }
@@ -63,7 +64,7 @@ export function answerKey(e, code, held) {
     if (enter) { e.preventDefault(); sayYes(); return true; }
     if (esc && !held) { dropQuestion(); return true; }
     // The key that asked, pressed again, asks anew (main.js): it says neither yes nor no.
-    if (ACTS.test(code) && code !== { course: 'KeyR', arcade: 'KeyT' }[now.name]) dropQuestion();
+    if (ACTS.test(code) && code !== { course: 'KeyR', arcade: 'KeyT', test: 'KeyX' }[now.name]) dropQuestion();
     return false;
   }
   if (esc) { e.preventDefault(); if (!e.repeat) dropQuestion(); }

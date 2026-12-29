@@ -15,7 +15,7 @@ import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './m
 import { $, showToast, dropToast, standToast, toastIsUp, drawCompass, updateHud, toggleKeys } from './hud.js';
 import { asking, askInRace, askOnMenu, answerKey, dropQuestion } from './ask.js';
 import * as menu from './menu.js';
-import { showScreen, showLoading, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, wantedQuery, readBest, keepBest, setReceiver, setVolume } from './menu.js';
+import { showScreen, showLoading, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, wantedQuery, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
 import { moveBody, gaitNow, rest, surfaceAt } from './body.js';
 import { holdBody, past, crossesForward, crossesBack } from './corridors.js';
@@ -84,7 +84,7 @@ mapEl.addEventListener('mousedown', e => {
 });
 
 // ───────────────────────── Keyboard and mouse ─────────────────────────
-const NOT_IN_LESSON = { KeyR: tr('No new course in the lesson · Esc to leave it'), KeyT: tr('The lesson is always Assisted') };
+const NOT_IN_LESSON = { KeyR: tr('No new course in the lesson · Esc to leave it'), KeyT: tr('The lesson is always Assisted'), KeyX: tr('No test mode in the lesson') };
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement && e.target.type === 'text' && e.code !== 'Escape') return;    // typing a course number
   const running = S.state === 'running';
@@ -122,6 +122,10 @@ addEventListener('keydown', e => {
       else if (['menu', 'paused'].includes(screen())) $('modes').querySelector('[aria-pressed=false]').click();
       break;
     case 'KeyR': if (!e.ctrlKey && !e.metaKey) askNewCourse(); break;
+    case 'KeyX':                                   // where the page shows what it did: the mark in a race, the note under Start and Resume, the switch in the settings
+      if (running && !S.test && !S.tested) { askInRace('test', () => setTest(true)); break; }
+      if (running || ['menu', 'paused'].includes(screen()) || !$('settings').hidden) setTest(!S.test);
+      break;
     case 'KeyV':                                   // on 2 m there is one receiver to carry
       if (VHF) break;
       setReceiver(S.rx === 'rod' ? 'loop' : 'rod'); showToast(S.rx === 'rod' ? tr('Receiver: ferrite rod') : tr('Receiver: loop')); break;

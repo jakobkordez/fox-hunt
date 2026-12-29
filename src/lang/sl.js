@@ -413,8 +413,8 @@ const words = {
     'Ton, ki se sliši ob Morsejevih znakih: čim močnejši je signal, tem višji je.',
   'View bob': 'Zibanje kamere',
   'The view goes up and down a little with your steps.': 'Kamera se s koraki rahlo dviga in spušča.',
-  'Key list at the start': 'Seznam tipk na začetku',
-  'Up for the first 25 seconds of a run. H shows or hides it at any time.': 'Viden je prvih 25 sekund teka. Tipka H ga kadarkoli pokaže ali skrije.',
+  'Key list': 'Seznam tipk',
+  'On the screen during a race. H shows or hides it at any time.': 'Med tekom je na zaslonu. Tipka H ga kadarkoli pokaže ali skrije.',
   'Test mode': 'Testni način',
   'For developing the game: endless stamina, a very fast sprint, every fox and the quickest way on the map<span class="only2">, and the ways by which the fox on air reaches you</span>. A run with it does not count.':
     'Za razvoj igre: neomejena energija, zelo hiter šprint, na karti pa vse lisice in najhitrejša pot<span class="only2"> ter poti, po katerih te doseže signal lisice, ki oddaja</span>. Tek v tem načinu ne šteje.',

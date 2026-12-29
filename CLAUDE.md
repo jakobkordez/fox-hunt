@@ -347,8 +347,8 @@ See README.md for the file map.
   its `text()` and `style()` helpers. It is sized in em from the window, but stops at 11.5 px (its small writing, `--small`, at 11) down to about 770 x 575. `updateHud` runs in `update()`;
   the compass and map are drawn by `frame()`, so after stepping call `ardf.drawCompass()` and
   `ardf.drawMap()` before a screenshot. The pane may hold back CSS fades and `resize` while hidden.
-- H lists the keys for the first minutes in a race (`#keysHint`); all of them are in the Keys pane, where a new key belongs. The list also shows for the first 25 s, unless it was once put away
-  with H in that time, or in the settings (`foxhunt:keys` in localStorage).
+- The keys for the first minutes are listed in a race (`#keysHint`) until H puts the list away; all of them are in the Keys pane, where a new key belongs. H, or the settings, shows or hides it for good
+  (`foxhunt:keys` in localStorage); the first lesson begins without it, and H there stores nothing.
 - The menus are `#overlay` in `index.html`, driven by `src/menu.js`; `src/main.js` holds what their
   buttons do to the race. `#overlay[data-screen]` is `loading`, `menu`, `paused`, `finished` or `failed`,
   and `.onMenu`, `.onPaused`, `.onEither` (those two), `.onFinished` … mark what belongs to which. Beside

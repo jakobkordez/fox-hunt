@@ -49,17 +49,16 @@ const changed = (name, value) => shown[name] !== value && (shown[name] = value, 
 export const text = (id, value) => { if (changed(id, value)) $(id).textContent = value; };
 const style = (id, prop, value) => { if (changed(id + prop, value)) $(id).style.setProperty(prop, value); };
 
-// The list of keys: up for the start of a race, then only when H asks for it. Putting it away with
-// H during that time is remembered, so whoever knows the keys is not shown them on every course.
-// The settings have a switch for the same thing. In the first lesson only H brings it up.
-const KEYS_SECONDS = 25;
-export const keysAtStart = () => stored('keys') !== 'off';
-let keysWanted = keysAtStart() ? null : false;       // null: by the clock; true or false once H has been pressed
-export function setKeysAtStart(on) { keep('keys', on ? 'on' : 'off'); keysWanted = on ? null : false; }
+// The list of keys: up for the whole race, until H puts it away. That is remembered, so whoever knows
+// the keys is not shown them on every course; H again brings it back for good. The settings have a switch
+// for the same thing. The first lesson begins without it, and what H does there holds for the lesson only.
+export const keysListed = () => stored('keys') !== 'off';
+let keysUp = keysListed() && !LESSON;
+export function listKeys(on) { keep('keys', on ? 'on' : 'off'); keysUp = on; }
 const showKeys = on => { if (changed('keys', on)) $('keysHint').classList.toggle('show', on); };
 export function toggleKeys() {
-  if (keysWanted === null && shown.keys) keep('keys', 'off');
-  showKeys(keysWanted = !shown.keys);
+  if (LESSON) keysUp = !keysUp; else listKeys(!keysUp);
+  showKeys(keysUp);
 }
 
 // Compass: the card turns so that N points north; the white mark at the top is where you are looking.
@@ -132,7 +131,7 @@ export function updateHud(rx) {
   if (!LESSON) tellLimit(time);
   style('testTag', 'display', S.test || S.tested ? 'block' : 'none');
   text('testTag', S.test ? tr('Test mode') : tr('Test run · does not count'));
-  showKeys(keysWanted ?? (time < KEYS_SECONDS && !LESSON));
+  showKeys(keysUp);
   text('heading', `${String(deg).padStart(3, '0')}° ${CARDINALS[Math.round(deg / 45) % 8]}`);
   text('gain', gainText());
   style('gainMark', 'transform', `translateX(${(S.gainDb - CFG.gainMin) / (CFG.gainMax - CFG.gainMin) * 100}%)`);
