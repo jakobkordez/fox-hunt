@@ -215,12 +215,14 @@ export function* findWay(world, surfaceAt, { strict = false, easy = false, best 
 
   // Between two stops: straight on wherever that is quicker than by the places of the net, up to AHEAD of them at a time.
   const AHEAD = 30, STEP = 1.2;             // STEP, metres: a fence is asked about within 0.7 m to either side
-  function straight([ax, az], [bx, bz]) {
+  // Seconds from a to b, or Infinity where the way is shut, or as soon as it is no quicker than what is known: `before` seconds to a, `most` to b by the best way so far.
+  function straight([ax, az], [bx, bz], before, most) {
     const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(len / STEP)), d = len / n;
     let t = 0;
     for (let i = 0, was = groundAt(ax, az); i < n; i++) {
       const f = (i + 0.5) / n, x = ax + (bx - ax) * f, z = az + (bz - az) * f, now = groundAt(ax + (bx - ax) * (i + 1) / n, az + (bz - az) * (i + 1) / n);
       t += d / (CFG.runSpeed * surfaceAt(x, z).speed * slopeSpeed((now - was) / d) * (fenceDist(x, z) < 0.7 ? 0.3 : 1));
+      if (before + t >= most) return Infinity;
       was = now;
     }
     return things.some(o => nearLine(o, ax, az, bx, bz) < o.r + 1) && blocked(ax, az, bx, bz) ? Infinity : t;
@@ -231,7 +233,7 @@ export function* findWay(world, surfaceAt, { strict = false, easy = false, best 
       t[j] = Infinity;
       for (let i = j - 1; i >= Math.max(0, j - AHEAD); i--) {
         if (t[i] + Math.hypot(line[j][0] - line[i][0], line[j][1] - line[i][1]) / (CFG.runSpeed * 1.4) >= t[j]) continue;      // not even on a road downhill
-        const e = t[i] + straight(line[i], line[j]);
+        const e = t[i] + straight(line[i], line[j], t[i], t[j]);
         if (e < t[j] || back[j] === undefined) { t[j] = e; back[j] = i; }
         yield;
       }
