@@ -22,6 +22,7 @@
     "test": "node test/run.js",
     "test:update": "node test/run.js --update",
     "check:shaders": "node test/shaders.js",
+    "race": "node test/race.js",
     "stamina": "node test/stamina.js",
     "bearings": "node test/bearings.js",
     "streams": "node test/streams.js",

@@ -25,3 +25,20 @@ jobs:
       - run: npm test
       - run: npm run check:shaders
       - run: npm run build
+
+  # Whole races in a browser, without a graphics card: some minutes each, so side by side. The names are parts of those in test/race.js.
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        race: ['sprint, assisted', 'classic', 'foxoring', 'without a fox']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run race -- "${{ matrix.race }}" soft

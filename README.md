@@ -136,6 +136,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `npm run types` | checks the files that begin with `// @ts-check` against the types of the game's data: fields misspelt, arguments left out |
 | `npm test` | checks that a seed still gives the same course, that the course is sound, and that every text has its translation (no browser needed) |
 | `npm run test:update` | takes the courses as they are now for the right ones, after a change that was meant |
+| `npm run race` | plays whole races in Chrome or Edge without a window, from the menu to the result and back (some 35 seconds; one of the two has to be installed) |
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
 | `npm run bearings` | says how far bearings on 2 m lie over 20 Classic courses, and sends a runner round by ear: Classic on both bands, Sprint on 80 m (about a minute) |
 | `npm run stamina` | sends a runner round 100 courses a format and prints what the hills cost in stamina and time (a minute or two) |

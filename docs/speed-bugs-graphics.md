@@ -200,6 +200,10 @@ So the game stays with `WebGLRenderer`. What the trial does not say:
 
 It is worth another look when Three.js's WebGPU renderer has caught up, or when Firefox has WebGPU everywhere. The pitfall that costs most time then: that renderer draws a shadow map once for each frame of the browser, not at each `render()`, so whoever steps it by hand measures too little.
 
+## What came after
+
+`npm run race` plays whole races in a real browser and stops at any error on the page, which neither `npm test` nor the types can see. Tried with four planted faults, among them the missing import that once broke every finish on the live site: it found each.
+
 ## Order
 
 1. The three lines in `src/quickest.js`: done.

@@ -113,6 +113,9 @@ See README.md for the file map.
 - `npm test` also builds the ground and the trails (`test/trails.js` runs `src/gfx/terrain.js` in Node, with stand-ins for the
   modules that need a browser: a new import there needs one too) and fails where a trail is drawn more than 8 cm off the ground ("no trail floats").
 - New data exported by `src/world.js` has to be added to `pieces` in `test/worldCase.js`; the test says so.
+- `npm run race` (`test/race.js`, some 35 seconds) builds the game and plays four whole races in Chrome or Edge without a window, muted: menu, start, foxes, a pause and a reload, the finish on foot, the result, the analysis, the menu again. Run it after a change to `src/main.js`, `src/menu.js`, `src/run.js`,
+  `src/review.js` or `index.html`. It presses buttons by real clicks, so one that is covered fails, and so does any error on the page. It does not judge the picture or the sound, sets the player down beside each fox, and does not know the lesson. `-- classic` plays only the races with that in their name.
+  With `soft` it does without a graphics card, as on GitHub (a job for each race there, `race` in `ci.yml`): the shaders are built but nothing is drawn in 3D, and it takes three minutes. A script that finds a fox before the race clock has begun (0.05 s after the start) makes a run that is dropped at the next load.
 - `npm run check:shaders` checks that the JS and the GLSL wind (below) still give the same numbers, and the clouds too.
 - Do not `import()` a source module from the page yourself: after an edit the dev server hands
   out a second copy, and everything it builds (every tree, for one) is then in the scene twice.
