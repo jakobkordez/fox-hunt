@@ -66,8 +66,8 @@ Classic's turns of a minute), always on 80 m and in Assisted.
    from another place: the fox is where the lines cross. In Realistic you click where you think you are.
 5. **Find the foxes, then the finish.** Run up to a fox and it is found, in any order. In Classic it has an
    orange and white flag, in Sprint a stand with red and white stripes, in Foxoring only a small box with a short
-   antenna and a stake with a red registering device; there you have to run right up to it. Then press B to hear the finish beacon, run up to its flag, and
-   follow the tapes from it to the finish line. The beacon has to be the last: after another fox, register there again. More foxes
+   antenna and a stake with a red registering device; there you have to run right up to it. Then press B to hear the finish beacon, run up to its flag, go in
+   between the tapes there and follow them to the finish line: that ends your run, so find your foxes first. More foxes
    beat a faster time, but a run over the time limit, or without a fox, does not count.
 
 You start between two tapes and run to the two posts at their end before you can go where you like. No tape can be crossed.

@@ -1,7 +1,7 @@
 // Whether the two corridors of a course can be run, with the game's own body and its tapes: straight down the middle, close along either tape, and out again
 // from wherever someone ends up who runs about between them. Used by every case of `npm test`. Gives a list of what is wrong.
 
-import { holdBody, crosses, past, crossesForward } from '../src/corridors.js';
+import { holdBody, crosses, past, crossesForward, mouthOf, homeAfter } from '../src/corridors.js';
 
 export async function corridorsRun(world, CFG) {
   const { runAlong, atOnce } = await import('../src/quickest.js'), { moveBody } = await import('../src/body.js'), { S, player, keys } = await import('../src/state.js');
@@ -48,6 +48,18 @@ export async function corridorsRun(world, CFG) {
     }
   }
   // The beacon stands at the entrance (27.8), clear of stakes and tapes on every side (27.10), and nothing is hung between it and whoever comes up to it.
+  // Whoever comes in at the mouth is on the way home up to the finish line, along either tape too; whoever comes in over the line is not, until out and in again at the mouth.
+  const door = mouthOf(world), side = Math.max(2, home.half + 0.9) - 0.45, ahead = home.pts.slice(4);
+  const isHome = line => {
+    let is = false, end = false;
+    atOnce(runAlong(dt => { const was = step(dt), over = crossesForward(lines.finish, was, player); is = homeAfter(is, door, lines.finish, was, player); if (over) end = is; }, line.map(p => [p.x, p.z]), { corner: 0.5, near: 0.3, until: 120 }));
+    return { is, end };
+  };
+  const inFront = { x: door.x - door.ux * 2, z: door.z - door.uz * 2 }, back = [beyond(lines.finish, 2), ...thin(ahead).reverse()];
+  for (const s of [-1, 0, 1]) if (!isHome([inFront, { x: door.x - door.uz * side * s, z: door.z + door.ux * side * s }, ...thin(ahead), beyond(lines.finish, 0.5)]).end) wrong.push(`the finish does not count for one who comes in at the mouth (${s})`);
+  if (isHome([...back, ...thin(ahead), beyond(lines.finish, 0.5)]).end) wrong.push('the finish counts for one who came in over its line');
+  if (!isHome([...back, inFront, ...thin(ahead), beyond(lines.finish, 0.5)]).end) wrong.push('the finish does not count for one who went out and in again at the mouth');
+  if (isHome([inFront, ...thin(ahead).slice(0, 3), inFront]).is) wrong.push('one who has left the finish corridor at its mouth is still taken to be in it');
   const mouth = home.pts[0], off = Math.min(...tapes.map(({ a, b }) => { const dx = b.x - a.x, dz = b.z - a.z, f = Math.max(0, Math.min(1, ((beacon.x - a.x) * dx + (beacon.z - a.z) * dz) / (dx * dx + dz * dz))); return Math.hypot(a.x + dx * f - beacon.x, a.z + dz * f - beacon.z); }));
   if (off < 2) wrong.push(`a tape hangs ${off.toFixed(1)} m from the beacon`);
   if (dist(beacon, mouth) > 4) wrong.push(`the beacon is ${dist(beacon, mouth).toFixed(1)} m from the mouth of the finish corridor`);

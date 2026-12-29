@@ -2,7 +2,7 @@
 // Generation runs once, top to bottom, drawing from the seeded rng, so a seed fixes the course.
 
 import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, steadyNoise, lap, seed, mulberry32 } from './config.js';
-import { crosses } from './corridors.js';
+import { crosses, stakeBeside, mouthAt } from './corridors.js';
 import { heardFrom } from './vhfPath.js';
 import { woodsOf, stanceOf, GROWTH, LOW_UP, SUNK } from './woods.js';
 
@@ -851,16 +851,13 @@ export const lines = {};
     const dx = b.x - a.x, dz = b.z - a.z, long = dx * dx + dz * dz || 1;
     return Math.min(...corridors.flatMap(c => c.pts.map(q => { const f = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.z - a.z) * dz) / long)); return Math.hypot(a.x + dx * f - q.x, a.z + dz * f - q.z); })));
   };
-  const ends = corridors.map(({ pts, half }, k) => {
-    const side = Math.max(2, half + 0.9), last = pts.length - 1;
-    return [-side, side].map(s => {
-      const stake = i => {
-        const a = pts[Math.max(0, i - 2)], b = pts[Math.min(last, i + 2)], len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-        return { x: pts[i].x - (b.z - a.z) / len * s, z: pts[i].z + (b.x - a.x) / len * s };
-      };
+  const ends = corridors.map((corridor, k) => {
+    const { pts, half } = corridor, side = Math.max(2, half + 0.9), last = pts.length - 1;
+    return [-1, 1].map(s => {
+      const stake = i => stakeBeside(corridor, i, s);
       let prev = null, from = 0;
       const first = stakes.length;
-      for (let i = k ? Math.min(3, last - 1) : 0; i <= last; i += Math.min(5, Math.max(1, last - i))) {
+      for (let i = k ? mouthAt(pts) : 0; i <= last; i += Math.min(5, Math.max(1, last - i))) {
         let round = [stake(i)];
         if (prev && bars(prev, round[0])) {        // round the outside of a sharp bend it would lie across the way: there it goes round by the fewest stakes more that leave the way its width
           for (let n = 2; n <= i - from; n++) {

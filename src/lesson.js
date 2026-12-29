@@ -132,6 +132,8 @@ function leaving() {
   return now.leaving;
 }
 
+const atHome = () => S.home || dist(beacon, player) < 5;                             // at the beacon, or in the corridor that begins there
+
 // ── the steps. `done(dt)` is asked in every step of the game; `wait` is how many seconds until the hint shows ──
 const HOLD = tr('Hold the left mouse button (or F), then the right (or G). Which is louder?');
 const DRAW = tr('Louder with the left button: the fox is ahead. Press Space to draw a line on the map from you towards it. This line is called a bearing.');
@@ -223,19 +225,19 @@ const steps = [
     hint: () => tr('Louder with the left button: the beacon is ahead. Louder with the right: turn round to the other quiet spot.'), wait: 45,
     done: () => good().some(b => !now.before.has(b)) && !wrongLine() },
 
-  { say: () => S.beacon !== null ? tr('The beacon is registered: it always comes last, after the foxes. Now run between the red and white tapes to the finish line.')
+  { say: () => atHome() ? tr('The corridor to the finish begins here, at the beacon. Run between the red and white tapes to the finish line: that ends a run.')
       : leaving() ? tr('The beacon is getting further away. Stop, find the quiet spot and check with the two mouse buttons: the beacon may be behind you.')
-      : tr('Run along that line to the beacon, right up to its orange and white flag: that registers it. On the map it is the circle marked B.'),
-    hint: () => S.beacon !== null ? `${YOU()} ${tr('The finish is the double circle.')}`
+      : tr('Run along that line to the beacon, up to its orange and white flag. On the map it is the circle marked B.'),
+    hint: () => atHome() ? `${YOU()} ${tr('The finish is the double circle.')}`
       : `${YOU()} ${tr('Run to the circle marked B.')}`, wait: 45,
-    done() { if (now.there !== (S.beacon !== null)) { now.there = !now.there; now.time = 0; } return false; } },      // crossing the finish line ends the lesson (main.js)
+    done() { if (now.there !== atHome()) { now.there = !now.there; now.time = 0; } return false; } },      // crossing the finish line ends the lesson (main.js)
 ];
 const TURNS = 7, BEACON = 8;                         // the first step after the fox, and the one that asks for the beacon
 
 const READ = 2.5;                                    // seconds a step stays up at the least, so that it can be read: `read` says more for one that can be passed by chance
 let step = 0, now;
 export const stepNumber = () => step + 1;            // as the plate shows it
-export const wantsBeacon = () => step > BEACON;      // before that, passing its flag registers nothing
+export const wantsFinish = () => step > BEACON;      // before that, the finish line ends nothing
 function go(to) {
   if (now) $('lesson').animate({ boxShadow: ['0 0 0 .25em #eef3e6', '0 0 0 .25em transparent'] }, 1200);
   step = to;
@@ -247,13 +249,13 @@ go(0);
 // Once per step of the game.
 export function teach(dt) {
   if (fox.found && step < TURNS) { takeTurns(); go(TURNS); }
-  if (S.beacon !== null && step > BEACON && step < steps.length - 1) go(steps.length - 1);      // run up to without a bearing
+  if (atHome() && step > BEACON && step < steps.length - 1) go(steps.length - 1);      // run up to without a bearing
   // On the wrong frequency nothing counts but coming back.
   const wrong = step < BEACON ? S.channel === 'beacon' && (step < TURNS ? tr('This is the finish beacon, which comes later. Press B to go back to the fox.') : tr('This is the finish beacon, which comes later. Press B to go back to the foxes.'))
     : step > BEACON && S.channel === 'foxes' && tr('These are the foxes again. Press B to go back to the finish beacon.');
   // Nor does it with a tone that can hardly be heard. Before the fox is near, one that is too loud is only spoken of.
   // While the foxes take turns the step sees to that itself: waiting goes on all the same.
-  const faint = !wrong && step !== TURNS && step !== BEACON && S.beacon === null && tooFaint() && TOO_FAINT;
+  const faint = !wrong && step !== TURNS && step !== BEACON && !atHome() && tooFaint() && TOO_FAINT;
   if (!wrong && !faint) {
     now.time += dt;
     now.ok ||= steps[step].done(dt);

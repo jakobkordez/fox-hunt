@@ -16,8 +16,7 @@ export const fmt = seconds => {                       // the race clock starts a
 const CARDINALS = tr('N NE E SE S SW W NW').split(' ');            // on the compass, beside its degrees and at the map's north arrow
 export const NORTH = CARDINALS[0];
 
-$('foxDots').innerHTML = foxes.map((f, i) => `<span class="chip dot" id="dot${i}" style="--fox:${f.color}">${i + 1}</span>`).join('')
-  + `<span class="chip dot" id="dotB" style="--fox:${COURSE_COLOR}">B</span>`;          // the finish beacon, which is registered last
+$('foxDots').innerHTML = foxes.map((f, i) => `<span class="chip dot" id="dot${i}" style="--fox:${f.color}">${i + 1}</span>`).join('');
 
 // Messages show over the menus too, as some keys work in both. One that is only about the running race
 // (`ofRace`) goes at once when a menu comes up, and does not come back on Resume.

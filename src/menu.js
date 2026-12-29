@@ -103,13 +103,12 @@ const HEADING = {
   finished: LESSON ? () => [tr('Lesson done'), tr('You found a fox and the finish')] : null,      // of a race, showResult() writes it
 };
 const chip = (i, open) => `<span class="chip${open ? ' open' : ''}" style="--fox:${FOX_COLORS[i]}">${i + 1}</span>`;
-const chipB = open => `<span class="chip beacon${open ? ' open' : ''}">B</span>`;
 // How far the run has come: what the clock and the chips beside it show in a race, in either mode.
 function sayPause() {
   if (LESSON) { $('pauseLesson').textContent = $('lessonSays').textContent; return; }
   $('pauseTime').textContent = fmt(Math.max(0, clock() - S.raceStart));
   $('pauseLimit').textContent = tr('of {limit}:00', { limit: course.limitMin });
-  $('pauseFoxes').innerHTML = world.foxes.map((f, i) => chip(i, !f.found)).join('') + chipB(S.beacon === null);
+  $('pauseFoxes').innerHTML = world.foxes.map((f, i) => chip(i, !f.found)).join('');
   $('pauseFoxes').setAttribute('aria-label', tr('{found} of {all} foxes found', { found: S.punches.length, all: CFG.foxCount }));
   $('pauseCourse').textContent = `${FORMAT_NAMES[formatName]} · ${BANDS[bandName]} · ${tr('course {seed}', { seed })}`;
 }
@@ -178,7 +177,6 @@ export function showResult({ found, time, over, mode, was, better }) {
   const leg = t => { const now = Math.floor(Math.max(0, t)), l = now - before; before = now; return `+${fmt(l)}`; };
   const rows = S.punches.map(({ code, t }) => `<tr><td>${chip(FOX_CODES.indexOf(code))}</td><td>${code}</td><td class="quiet">${leg(t)}</td><td>${fmt(t)}</td></tr>`);
   world.foxes.forEach(({ code }, i) => { if (!S.punches.some(p => p.code === code)) rows.push(`<tr class="missed"><td>${chip(i, true)}</td><td>${code}</td><td></td><td>${tr('not found')}</td></tr>`); });
-  if (S.beacon !== null) rows.push(`<tr><td>${chipB()}</td><td>MO</td><td class="quiet">${leg(S.beacon)}</td><td>${fmt(S.beacon)}</td></tr>`);
   $('splits').innerHTML = rows.join('') + `<tr><td colspan="2">${tr('Finish')}</td><td class="quiet">${leg(time)}</td><td>${fmt(time)}</td></tr>`;
 }
 
@@ -216,19 +214,18 @@ async function seekQuickest() {
 }
 const OFF = 30, ALONG = 60;               // metres off the line, or gone along it, after which it is worked out again
 const isFound = i => world.foxes[i].found, stillLeft = () => world.foxes.map((f, i) => i).filter(i => !isFound(i));
-const registered = () => S.beacon !== null;
-const isFor = left => way => way.order.length === left.length && way.order.every(i => left.includes(i)) && (registered() || !way.direct);      // `direct` leads past the beacon, to the line
+const isFor = left => way => way.order.length === left.length && way.order.every(i => left.includes(i)) && (S.home || !way.direct);      // `direct` leads from inside the corridor to the line
 // Called at every step of a race, and when a menu comes up or test mode goes on: nearly always there is nothing to do.
 export function leadFromHere() {
   if (LESSON || MENU || !S.test || seeking || !['menu', 'running', 'paused'].includes(S.state)) return;
   const left = stillLeft(), { x, z } = player;
-  if (ahead && isFor(left)(ahead)) { const { off, along } = restOf(ahead, isFound, registered(), x, z); if (off <= OFF && along <= ALONG) return; }
+  if (ahead && isFor(left)(ahead)) { const { off, along } = restOf(ahead, isFound, S.home, x, z); if (off <= OFF && along <= ALONG) return; }
   const atStart = left.length === CFG.foxCount && Math.hypot(x - world.start.x, z - world.start.z) < 1;      // then it is the whole course's
   seeking = (async () => {
     if (atStart) await seekQuickest();
-    const way = (atStart ? quickest : await search({ here: [x, z], left, direct: !left.length && registered() })) ?? { order: left, line: [[x, z]], ends: left.map(() => 0).concat(0, 0), none: true };
+    const way = (atStart ? quickest : await search({ here: [x, z], left, direct: !left.length && S.home })) ?? { order: left, line: [[x, z]], ends: left.map(() => 0).concat(0, 0), none: true };
     // Out of date by now? Then it is thrown away, and the next one begun. (Gone far along it is no reason: it is nearer to the truth than the one before.)
-    if (isFor(stillLeft())(way) && restOf(way, isFound, registered(), player.x, player.z).off <= OFF) setQuickest(ahead = { ...way, words: way.none ? [] : wordsFor(tr('Quickest way from here'), way) });
+    if (isFor(stillLeft())(way) && restOf(way, isFound, S.home, player.x, player.z).off <= OFF) setQuickest(ahead = { ...way, words: way.none ? [] : wordsFor(tr('Quickest way from here'), way) });
   })().then(() => { seeking = null; leadFromHere(); }, error => { console.error(error); seeking = Promise.resolve(); });      // after an error no more of them
 }
 // On the result screen: the words under the map, which switch its line off and on.

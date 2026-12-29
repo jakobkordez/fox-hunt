@@ -25,6 +25,22 @@ export function crossesBack(line, p, q) {
   return s >= 0 && t < 0 && over(line, p, q, s / (s - t));
 }
 
+// Where the stakes of a corridor stand: beside its point i, to the side s (-1 or 1). The first two of the finish corridor are its mouth: beside point MOUTH, some 3 m past the
+// beacon, which so stands clear of the tapes.
+export function stakeBeside({ pts, half }, i, s) {
+  const a = pts[Math.max(0, i - 2)], b = pts[Math.min(pts.length - 1, i + 2)], len = Math.hypot(b.x - a.x, b.z - a.z) || 1, side = Math.max(2, half + 0.9) * s;
+  return { x: pts[i].x - (b.z - a.z) / len * side, z: pts[i].z + (b.x - a.x) / len * side };
+}
+export const mouthAt = pts => Math.min(3, pts.length - 2);
+// The mouth as a line like those of the world: from stake to stake, across the way you run.
+export function mouthOf({ corridors: [, home] }) {
+  const i = mouthAt(home.pts), a = stakeBeside(home, i, 1), b = stakeBeside(home, i, -1), long = Math.hypot(b.x - a.x, b.z - a.z);
+  return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, ux: (a.z - b.z) / long, uz: (b.x - a.x) / long, half: long / 2, a, b };
+}
+// Whether you are in the finish corridor by its mouth, after a step from p to q: `home` is what it was before. The tapes shut its sides, so there are only two ways in,
+// and whoever comes in over the finish line, from behind, is not on the way home (29.3), until they have been out and in again at the mouth.
+export const homeAfter = (home, mouth, finish, p, q) => crossesBack(mouth, p, q) || crossesBack(finish, p, q) ? false : home || crossesForward(mouth, p, q);
+
 // What the corridors do to a step of the body, from `was` to where it is now (moved in place). The tapes hold it: it slides along them and round their ends.
 // The start line holds as well, but only whoever would step back over it: or one step at the start would lead round all of the corridor.
 // Every other end is open both ways. Gives what held: 'tape', 'start', or ''.

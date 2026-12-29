@@ -48,7 +48,7 @@ export function save() {
     version: VERSION, seed, mark: COURSE_MARK, format: formatName, band: bandName, mode: S.mode, time: last,
     player: { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch },
     stamina: S.stamina, exhausted: S.exhausted, gain: S.gainDb, channel: S.channel,
-    assisted: S.assisted, tested: S.tested, punches: S.punches, beacon: S.beacon, bearings, route: packed(S.route),
+    assisted: S.assisted, tested: S.tested, punches: S.punches, home: S.home, bearings, route: packed(S.route),
   });
   keep('run', text);
   if (stored('run') !== text) return false;
@@ -76,7 +76,7 @@ const sound = r => r?.version === VERSION && within(r.seed, 0, 0xffffffff) && Nu
   && [r.exhausted, r.assisted, r.tested].every(v => typeof v === 'boolean')
   && Array.isArray(r.punches) && r.punches.every(p => FOX_CODES.slice(0, FORMATS[r.format].foxes).includes(p?.code) && within(p.t, 0, r.time + 1))
   && new Set(r.punches.map(p => p.code)).size === r.punches.length
-  && ((r.beacon ?? null) === null || within(r.beacon, Math.max(0, ...r.punches.map(p => p.t)), r.time + 1))        // registered after every fox, or not at all
+  && [undefined, true, false].includes(r.home)                       // none: saved when the beacon had still to be registered
   && Array.isArray(r.bearings) && r.bearings.every(b => [b?.x, b?.z, b?.yaw].every(Number.isFinite) && [PENCIL, COURSE_COLOR, ...FOX_COLORS].includes(b.color))      // the colour is the line's number too
   && soundRoute(r.route, r.time);
 export function saved() {
@@ -93,7 +93,7 @@ export function restore() {
   const at = v => Math.max(-HALF, Math.min(HALF, v));
   Object.assign(player, { x: at(r.player.x), z: at(r.player.z), yaw: r.player.yaw, pitch: r.player.pitch });
   Object.assign(S, { state: 'paused', mode: r.mode, stamina: r.stamina, exhausted: r.exhausted, gainDb: r.gain, channel: r.channel,
-    assisted: r.assisted, tested: r.tested, punches: r.punches, beacon: r.beacon ?? null, route: unpacked(r.route) });
+    assisted: r.assisted, tested: r.tested, punches: r.punches, home: r.home ?? false, route: unpacked(r.route) });
   for (const p of r.punches) foxes.find(f => f.code === p.code).found = true;
   bearings.push(...r.bearings);
   // There is no sound yet, and without it the clock stands at 0: the run began that long before.

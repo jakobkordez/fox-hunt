@@ -26,7 +26,7 @@ export const S = {
   assisted: false,       // the assists were on at some point in this run, so it counts as Arcade
   left: false,           // this pause came of leaving the page (the window lost focus, or the tab was hidden)
   punches: [],           // { code, t } in the order you found them
-  beacon: null,          // when the finish beacon was registered; null if it is not, or a fox was found after it: it has to be the last
+  home: false,           // in the finish corridor, and come in at its mouth, by the beacon: only then the finish line counts
   route: [],             // the way you ran, for the map after the finish: x, z, t of one point after the other, in whole tenths of a metre and of a second
   // the big map with a cursor: a bearing waiting to be drawn (Simulation) or lines being rubbed out, and where the cursor is
   placing: null, ghost: null,         // { yaw, color } or { rubs: true }, and { x, z }

@@ -11,7 +11,7 @@
 
 import { CFG, HALF } from './config.js';
 import { S, player, keys } from './state.js';
-import { crosses, crossesBack } from './corridors.js';
+import { crosses, crossesBack, mouthOf } from './corridors.js';
 
 export function atOnce(work) { for (;;) { const { value, done } = work.next(); if (done) return value; } }
 const SLICE = 5, IN_RACE = 1.5;            // ms at a time: in a race so few that no frame comes late for it
@@ -74,11 +74,11 @@ export function* runAlong(moveBody, line, { held = ['KeyW'], fresh = true, near 
 
 // The best order and the line for it. As `npm run stamina` has always asked it: by way of the beacon, from one place of
 // the net below to the next, whatever lies between two of them. `strict`, for the map, as the race asks it: out of the start corridor, by
-// the foxes, then to the beacon and down the finish corridor to its line; never through a boulder, a building or a pool, nor over a tape; and the corners of the net cut off.
+// the foxes, then in at the mouth of the finish corridor, by the beacon, and down it to its line; never through a boulder, a building or a pool, nor over a tape; and the corners of the net cut off.
 // `easy`: also the lines that leave the trails only where it saves two thirds of the time.
-// `here`: [x, z] to set out from instead of the start, `left`: the indices of the foxes still to find, `direct`: the beacon is registered and none is left, so only the finish line is. `net`: what netOf() gave, to use it
+// `here`: [x, z] to set out from instead of the start, `left`: the indices of the foxes still to find, `direct`: none is left and you have come in at the mouth, so only the finish line is. `net`: what netOf() gave, to use it
 // again: it also keeps the ways from each fox and the legs between two, so another search from `here` has only the way to the next stop to find.
-// Gives the `best` best orders, the best first, each as { t: seconds by the net, order: the foxes' indices, line, ends: where in the line each stop is (with `strict` the beacon and the finish too), easyLine };
+// Gives the `best` best orders, the best first, each as { t: seconds by the net, order: the foxes' indices, line, ends: where in the line each stop is (with `strict` the mouth and the finish too), easyLine };
 // null if there is no way to one of them.
 const CELL = 5;
 export function* netOf(world, surfaceAt, strict = false) {
@@ -161,11 +161,9 @@ export function* netOf(world, surfaceAt, strict = false) {
   }
   return { at, own, px, pz, links, M, high, speed, trail, shut, close, blocked, things, setOut, ways: [], legs: new Map() };
 }
-// The last two stops of a race: where you register the beacon, at the mouth of the finish corridor between its tapes, an arm's length from the flag; and the end of the corridor, half a metre before the line.
-export function homeward({ corridors: [, { pts, half }], beacon, lines: { finish } }) {
-  const a = pts[0], b = pts[Math.min(2, pts.length - 1)], long = Math.hypot(b.x - a.x, b.z - a.z) || 1, ux = (b.x - a.x) / long, uz = (b.z - a.z) / long;
-  const aside = (Math.max(2, half + 0.9) - 0.6) * (Math.sign((beacon.z - a.z) * ux - (beacon.x - a.x) * uz) || 1);
-  return [{ x: a.x - uz * aside - ux * 0.5, z: a.z + ux * aside - uz * 0.5 }, { x: finish.x - finish.ux * 0.5, z: finish.z - finish.uz * 0.5 }];
+// The last two stops of a race, each half a metre before a line, in its middle: outside the mouth of the finish corridor, and at the end of it.
+export function homeward(world) {
+  return [mouthOf(world), world.lines.finish].map(l => ({ x: l.x - l.ux * 0.5, z: l.z - l.uz * 0.5 }));
 }
 export function* findWay(world, surfaceAt, { strict = false, easy = false, best = 1, here = null, left = world.foxes.map((f, i) => i), direct = false, net = null } = {}) {
   const { finish, groundAt, fenceDist } = world;
@@ -286,11 +284,11 @@ export function* quickestWay(world, { moveBody, surfaceAt }, { here, left, direc
   return quickest;
 }
 
-// What is left of a way for someone at (x, z): from the point nearest to them on the leg to its first fox not yet `found`, to the beacon, or to the finish once that
-// is `registered`, as they have not been further. { line: from (x, z) by that point to the end, off: how far it is to it, along: how far it lies from the way's beginning }
-export function restOf({ order, direct, line, ends }, found, registered, x, z) {
+// What is left of a way for someone at (x, z): from the point nearest to them on the leg to its first fox not yet `found`, to the mouth of the finish corridor, or to the finish once they are
+// `home` (in at the mouth), as they have not been further. { line: from (x, z) by that point to the end, off: how far it is to it, along: how far it lies from the way's beginning }
+export function restOf({ order, direct, line, ends }, found, home, x, z) {
   let leg = 0; while (leg < order.length && found(order[leg])) leg++;
-  if (leg === order.length && registered && !direct) leg++;
+  if (leg === order.length && home && !direct) leg++;
   let off = Infinity, along = 0, next = 0, point = null;
   for (let i = 1, gone = 0; i <= ends[leg]; i++) {
     const [ax, az] = line[i - 1], dx = line[i][0] - ax, dz = line[i][1] - az, long = Math.hypot(dx, dz);

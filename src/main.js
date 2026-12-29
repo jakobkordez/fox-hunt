@@ -18,15 +18,15 @@ import * as menu from './menu.js';
 import { showScreen, showLoading, showResult, HOME_SCREEN, mapKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, wantedQuery, rememberChoice, setNumber, readBest, keepBest, setReceiver, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
 import { moveBody, gaitNow, rest, surfaceAt } from './body.js';
-import { holdBody, past, crossesForward, crossesBack } from './corridors.js';
+import { holdBody, past, crossesForward, crossesBack, mouthOf, homeAfter } from './corridors.js';
 import * as run from './run.js';
-import { teach, stepNumber, wantsBeacon } from './lesson.js';
+import { teach, stepNumber, wantsFinish } from './lesson.js';
 import { prepare } from './twoMetres.js';
 import { inSlices } from './quickest.js';
 import { countVisit, track } from './analytics.js';
 import { tr, codeOf } from './i18n.js';
 
-const { foxes, beacon, finish, course, corridors, lines } = world;
+const { foxes, finish, course, corridors, lines } = world;
 
 // ───────────────────────── Receiver controls, map plotting ─────────────────────────
 const setGain = d => { S.gainDb = Math.max(CFG.gainMin, Math.min(CFG.gainMax, S.gainDb + d)); };
@@ -353,55 +353,38 @@ canvas.addEventListener('webglcontextlost', () => {
 });
 
 const showFound = i => $('dot' + i).classList.add('found');
-const showBeacon = () => $('dotB').classList.toggle('found', S.beacon !== null);
 if (restored) {
-  showBeacon();
   foxes.forEach((f, i) => { if (f.found) showFound(i); });
   updateHud(receiverLevel());                      // hidden behind the pause screen, but right from the first moment of Resume
 }
 
-// The way home, by the rules of IARU Region 1 (part B, 2026). The finish beacon is registered like a fox, and as the last of them (27.7, 27.8): a fox found after it
-// takes its registration away, so you may pass it early, and no fox found is ever lost. The run ends where you cross the finish line in the direction from the beacon (29.3),
-// with the beacon registered. Whoever comes into the corridor over the line, from behind, has not run it from the beacon, and has to register there again as well.
-let homeTold = false, finishTold = false;             // for tellFinish(), below; what it asks for changes with the beacon
-function registerBeacon() {
-  if (S.beacon !== null || LESSON && !wantsBeacon() || Math.hypot(beacon.x - player.x, beacon.z - player.z) > CFG.punchRadius) return;
-  S.beacon = Math.max(0, clock() - S.raceStart);
-  homeTold = false;
-  showBeacon();
-  run.save();
-  beep(1760, 0.12);
-  showToast(tr('Beacon registered · follow the tapes to the finish line'), true, 3000);
-}
-function loseBeacon() { S.beacon = null; homeTold = false; showBeacon(); run.save(); }
+// The way home: the run ends where you cross the finish line in the direction from the beacon, by the rules of IARU Region 1 (part B, 2026, 29.3), if you came into the
+// corridor at its mouth (`S.home`). The beacon only leads you there. In a race it is registered too, as the last of the transmitters (27.7, 27.8): left out, by the owner's wish.
+const mouth = mouthOf(world);
+let homeTold = false, finishTold = false;             // for tellFinish(), below
 // What is asked at the finish is said in both modes, as a marshal would: once each time you come near, and again whenever you cross the line in vain.
 // That foxes are missing is said in Arcade only.
-const FIRST = tr('First the beacon: register at its flag, then run between the tapes to the finish line');
 function tellFinish(was, crossed) {
-  if (LESSON && !wantsBeacon()) return;
+  if (LESSON && !wantsFinish()) return;
   const d = Math.hypot(finish.x - player.x, finish.z - player.z), left = CFG.foxCount - S.punches.length;
   if (crossesBack(lines.finish, was, player)) {
-    showToast(S.beacon === null ? FIRST : tr('Wrong way: the corridor is run from the beacon to the finish line. Register at the beacon again'), true, 5000);
-    if (S.beacon !== null) loseBeacon();
+    showToast(tr('Wrong way: the corridor is run from the beacon to the finish line. Go in at the beacon'), true, 5000);
     homeTold = true;
     return;
   }
-  if (crossed) { showToast(FIRST, true, 5000); homeTold = true; return; }       // with the beacon the run would have ended
   if (d > 100) homeTold = finishTold = false;
-  if (d > 60) return;
-  const inside = between(1);
-  if (!homeTold && (S.beacon === null ? d < 12 || inside && Math.hypot(beacon.x - player.x, beacon.z - player.z) > 8 : d < 12 && !inside)) {
+  if (crossed || !homeTold && d < 12 && !S.home) {     // from the mouth it would have ended the run
     homeTold = true;
-    showToast(S.beacon === null ? FIRST : tr('The finish line counts only from the corridor: go in at the beacon and run between the tapes'), true, 5000);
-  } else if (!finishTold && d < 25 && inside && S.beacon !== null && left && !LESSON && S.mode === 'arcade') {
+    showToast(tr('The finish line counts only from the corridor: go in at the beacon and run between the tapes'), true, 5000);
+  } else if (!finishTold && d < 25 && S.home && left && !LESSON && S.mode === 'arcade') {
     finishTold = true;
     showToast(tr('The finish ends your run · {n} {n:fox|foxes} left', { n: left }), true, 4000);
   }
 }
-// Whether you are between the tapes of the start corridor (0) or the finish corridor (1).
-function between(i) {
-  const { pts, half } = corridors[i];
-  return past(i ? lines.finish : lines.away, player) < 0 && pts.some(p => Math.hypot(p.x - player.x, p.z - player.z) < Math.max(2, half + 0.9));
+// Whether you are between the tapes of the start corridor.
+function inStart() {
+  const { pts, half } = corridors[0];
+  return past(lines.away, player) < 0 && pts.some(p => Math.hypot(p.x - player.x, p.z - player.z) < Math.max(2, half + 0.9));
 }
 // Whoever goes on pushing against a tape, or back over the start line, is told, every eight seconds at the most.
 let heldFor = 0, heldTold = -Infinity;
@@ -409,7 +392,7 @@ function tellHeld(held, dt) {
   heldFor = held ? heldFor + dt : 0;
   if (heldFor < 0.4 || clock() - heldTold < 8) return;
   heldTold = clock();
-  showToast(held === 'start' || between(0) ? tr('Run between the tapes to the two posts at the end') : tr('The tapes may not be crossed: go round them'), true, 3000);
+  showToast(held === 'start' || inStart() ? tr('Run between the tapes to the two posts at the end') : tr('The tapes may not be crossed: go round them'), true, 3000);
 }
 // What the stamina bar means is said when it first matters, once a browser each: that sprinting is what tires you, and why you only walk.
 // Neither covers another message, which may be gone for good: it waits, for as long as it is still true.
@@ -452,14 +435,13 @@ function update(dt) {
     showFound(i);
     run.save();
     beep(1760, 0.12);
-    const says = S.mode === 'arcade' ? tr('Fox {n} ({code}) found', { n: i + 1, code: f.code }) : tr('Fox found'), again = S.beacon !== null;
-    if (again) loseBeacon();                       // it is the last of the transmitters, or not registered
-    showToast(again ? `${says}${tr(' · the beacon comes last: register it again')}` : says, true, again ? 4000 : undefined);
+    showToast(S.mode === 'arcade' ? tr('Fox {n} ({code}) found', { n: i + 1, code: f.code }) : tr('Fox found'), true);
   });
-  registerBeacon();
+  S.home = homeAfter(S.home, mouth, lines.finish, was, player);
   if (LESSON) teach(dt);
   const crossed = crossesForward(lines.finish, was, player);
-  if (crossed && S.beacon !== null) { finishRace(); return; }
+  if (crossed && S.home && (!LESSON || wantsFinish())) { finishRace(); return; }
+  if (crossed) S.home = false;                     // out of the corridor, too soon in the lesson
 
   tellFinish(was, crossed);
   tellHeld(held, dt);
