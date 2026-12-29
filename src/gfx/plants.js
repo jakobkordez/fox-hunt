@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
-import { groundAt, vegClass, marshAt, fernNoise, speciesOf, reigning, trailEdge, streamDist, midstream, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
-import { own, CONIFERS } from '../woods.js';
+import { groundAt, vegClass, marshAt, fernNoise, speciesOf, shapeOf, trailEdge, streamDist, midstream, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
+import { own, stanceOf, CONIFERS, GROWTH, PATCH, POLE_PATCH, SUNK } from '../woods.js';
 import { scene, ORDER, SAMPLES, clock, renderer, camera, drawn, beforeDrawing, warmUp, warmShadows, shadowShows, pictureMaterial, cutAfar, SUN_DIR, ATLAS_ROWS, BARK_TILES, tileAt } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, BOUGH_CUT, SPRAYS, SPRAY_CARDS, DEAD_TWIG, BOUGHS, KITE, GABLE, CLUMP, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
@@ -765,21 +765,10 @@ const snag = {
 // The thin young trees of a dense stand. There are three times as many of them as of all others, and most stand behind
 // each other, so they are made of few triangles and, above all, of little leaf: the area of the cards is what a frame
 // in a wood costs. Hence few and long sprays. One shape for each look of the wood; what
-// makes neighbours differ is that none is the same from two sides, and how each is stretched and leans (standPole).
+// makes neighbours differ is that none is the same from two sides, and how each is stretched and leans (stanceOf()).
 // Of a broadleaf's cards, the lower quality levels keep the top three and then the biggest third first (thinLeaves()), so that every twig has some.
 // The stem ends inside the topmost card, so that it never stands out bare.
-// Which one a pole takes, a patch of ground (POLES) decides as a whole, by the wood at its middle: no patch shows both spruce and larch, nor both beech
-// and birch, so five shapes take no more draw calls than three did. The odd birch among beeches is drawn as one of them, and an oak, hornbeam, maple, ash or chestnut always is.
-const poleShapes = new Map();
-function poleShape(t, kind) {
-  if (kind === 'pine') return 'pine';
-  const { size } = POLES, cx = Math.floor(t.x / size), cz = Math.floor(t.z / size), key = cx + ',' + cz;
-  if (!poleShapes.has(key)) {
-    const wood = reigning((cx + 0.5) * size, (cz + 0.5) * size);
-    poleShapes.set(key, [wood.kind === 'larch' ? 'larch' : 'dark', wood.birches ? 'birch' : 'leafy']);
-  }
-  return poleShapes.get(key)[CONIFERS.has(kind) ? 0 : 1];
-}
+// Which one a pole takes, a patch of ground (POLES) decides as a whole: poleShape() in src/woods.js.
 // The conifers among them. Only the pine's stem bends, their dead branches are the pictures that tall conifers have (deadBranch()), and what the lower levels keep is not left to
 // the height: the cards say it themselves, by their rank (needleTree()).
 function needlePole(line, thick, bark, dead, cards, kept) {
@@ -975,75 +964,50 @@ const ROUND = /* glsl */`
   eyeward = normalize(eyeward);
   vec2 bulge = vec2(eyeward.y, -eyeward.x) * aside * 0.15 + eyeward * frame.x;
   vec3 objectNormal = normalize(vec3(bulge.x, 0.55, bulge.y));`;
-// Each species: its shapes, which of them a tree takes (`edge` is true at the edge of the forest,
-// `r` is the tree's own number from 0 to 1), how far it may lean, and whether it is drawn from far away. `tall`: how many times as big as
-// its shape it stands in the wood, on top of its own size, so that a full-grown tree is 18 m high and more, and its shape still 10.5. What you run into
-// is a trunk of 0.24 m times the tree's size (world.js), so a shape's trunk has to be thinner by as much as `tall` makes it thicker.
-// `byPatch`: `r` is one number for a whole patch (any number of its own for the species), so that the trees of it inside a patch all have the same shape: a kind that stands among others would otherwise cost two draw calls a patch.
+// Each species: its shapes, and whether it is drawn from far away. Which of them a tree takes, how tall it stands and how far it leans, is GROWTH in src/woods.js, for src/world.js asks that too.
 const SPECIES = {
-  spruce: { shapes: spruce, tall: 1.6, choose: (edge, r) => edge ? (r < 0.8 ? 'open' : 'old') : r < 0.6 ? 'forest' : r < 0.82 ? 'old' : 'open', lean: 0.04, far: true },
-  young:  { shapes: young, choose: (edge, r) => r < 0.45 ? 'slim' : 'full', lean: 0.09, far: true },
-  fir:    { shapes: fir, tall: 1.6, choose: (edge, r) => edge || r > 0.65 ? 'full' : 'forest', lean: 0.03, far: true },
-  larch:  { shapes: larch, tall: 1.55, choose: (edge, r) => edge || r > 0.5 ? 'full' : 'open', lean: 0.05, turning: 0.1, far: true },
-  pine:   { shapes: pine, tall: 1.5, choose: (edge, r) => r < 0.4 ? 'flat' : r < 0.7 ? 'umbrella' : 'crooked', lean: 0.13, far: true },
-  beech:  { shapes: beech, tall: 1.5, choose: (edge, r) => edge ? (r < 0.7 ? 'broad' : 'forked') : r < 0.45 ? 'slender' : r < 0.7 ? 'forked' : 'broad', lean: 0.07, far: true },
-  oak:    { shapes: oak, tall: 1.35, choose: (edge, r) => edge || r > 0.6 ? 'wide' : 'tall', lean: 0.06, far: true },
-  hornbeam: { shapes: hornbeam, tall: 1.25, choose: (edge, r) => edge || r > 0.55 ? 'oval' : 'leaning', byPatch: 41, lean: 0.12, far: true },
-  maple:  { shapes: maple, tall: 1.5, choose: (edge, r) => edge || r > 0.55 ? 'dome' : 'tall', byPatch: 42, lean: 0.05, far: true },
-  ash:    { shapes: ash, tall: 1.6, choose: (edge, r) => edge || r > 0.5 ? 'airy' : 'slim', byPatch: 43, lean: 0.05, far: true },
-  chestnut: { shapes: chestnut, tall: 1.35, choose: (edge, r) => edge || r > 0.5 ? 'broad' : 'tall', byPatch: 44, lean: 0.08, far: true },
-  birch:  { shapes: birch, tall: 1.35, choose: (edge, r) => r < 0.3 ? 'twin' : 'single', lean: 0.15, turning: 0.12, far: true },
-  willow: { shapes: willow, tall: 1.1, choose: (edge, r) => r < 0.35 ? 'upright' : 'weeping', lean: 0.2, far: true },
-  hazel:  { shapes: hazel, choose: (edge, r) => r < 0.45 ? 'low' : 'tall', lean: 0.1, far: true },
-  pole:   { shapes: pole, tall: 1.2, lean: 0.07, far: true, stand: standPole },
-  snag:   { shapes: snag, tall: 1.25, choose: (edge, r) => r < 0.4 ? 'broken' : r < 0.75 ? 'spar' : 'stump', lean: 0.24, far: null },   // too thin to see from far away
+  spruce: { shapes: spruce, far: true },
+  young:  { shapes: young, far: true },
+  fir:    { shapes: fir, far: true },
+  larch:  { shapes: larch, turning: 0.1, far: true },
+  pine:   { shapes: pine, far: true },
+  beech:  { shapes: beech, far: true },
+  oak:    { shapes: oak, far: true },
+  hornbeam: { shapes: hornbeam, far: true },
+  maple:  { shapes: maple, far: true },
+  ash:    { shapes: ash, far: true },
+  chestnut: { shapes: chestnut, far: true },
+  birch:  { shapes: birch, turning: 0.12, far: true },
+  willow: { shapes: willow, far: true },
+  hazel:  { shapes: hazel, far: true },
+  pole:   { shapes: pole, far: true },
+  snag:   { shapes: snag, far: null },             // too thin to see from far away
 };
+for (const kind in SPECIES) SPECIES[kind].tall = GROWTH[kind].tall ?? 1;
 
-// Which species a tree is, src/woods.js says.
-export { speciesOf };
-// A tree stands at the edge when there is open land within a few steps of it.
-const atEdge = ({ cls, x, z }) => cls === 1 && (vegClass(x + 9, z) === 0 || vegClass(x - 9, z) === 0 || vegClass(x, z + 9) === 0 || vegClass(x, z - 9) === 0);
-
-// A tree's species and which of its shapes it takes.
-export function shapeOf(t) {
-  const kind = speciesOf(t), { choose, byPatch } = SPECIES[kind], { size } = FOREST;
-  if (t.pole) return ['pole', poleShape(t, kind)];
-  return [kind, choose(atEdge(t), byPatch ? own({ x: Math.floor(t.x / size) + 0.5, z: Math.floor(t.z / size) + 0.5 }, byPatch) : own(t, 1))];
-}
+// Which species a tree is, and which of its shapes it takes, src/woods.js says.
+export { speciesOf, shapeOf };
 
 // ───────────────────────── Planting ─────────────────────────
-// No two trees of a shape stand alike: each has its own size, girth, lean and cast of green, and
+// No two trees of a shape stand alike: each has its own size, girth, lean (stanceOf()) and cast of green, and
 // neighbours share a little of their colour, so a stand reads as a stand.
-let poleStand = null;
-const standFor = spec => (t, d, tint) => {
-  const lean = spec.lean * own(t, 3) ** 2, toward = own(t, 4) * 6.283, girth = 0.84 + 0.34 * own(t, 5);
-  d.position.set(t.x, groundAt(t.x, t.z) - 0.15, t.z);
-  d.rotation.set(Math.cos(toward) * lean, t.rot, Math.sin(toward) * lean);
-  const size = t.k * (spec.tall ?? 1);
-  d.scale.set(size * girth, size * (0.88 + t.sat * 0.28), size * girth);
+const standFor = kind => (t, d, tint) => {
+  const { wide, high, deep, tiltX, tiltZ } = stanceOf(t, kind), { turning } = SPECIES[kind];
+  d.position.set(t.x, groundAt(t.x, t.z) - SUNK, t.z);
+  d.rotation.set(tiltX, t.rot, tiltZ);
+  d.scale.set(wide, high, deep);
   tint.setHSL(0.17 + noise(t.x / 140 + 40, t.z / 140 + 80) * 0.09 + t.hue * 0.08, 0.15 + 0.17 * own(t, 6), 0.66 + t.lit * 0.32);
-  if (spec.turning && own(t, 7) < spec.turning) { tint.r *= 1.14; tint.b *= 0.7; }      // a few are already yellowing
+  if (turning && own(t, 7) < turning) { tint.r *= 1.14; tint.b *= 0.7; }      // a few are already yellowing
+  if (kind === 'pole' && own(t, 13) < 0.035) tint.setRGB(1.15, 0.84, 0.62);                  // here and there one has died, its needles or leaves still on it, brown
   return true;
 };
-// The poles of a stand have few shapes among them, so each is also stretched its own way: tall and thin or short and
-// broad, wider one way than the other, most nearly upright and a few well out of true; and here and there one has died,
-// its needles or leaves still on it, brown. (A function, for the table of species above already names it.)
-function standPole(t, d, tint) {
-  poleStand ??= standFor(SPECIES.pole);
-  poleStand(t, d, tint);
-  const bent = 0.02 + 0.2 * own(t, 9) ** 4, wide = 0.72 + 0.44 * own(t, 10), flat = 0.84 + 0.32 * own(t, 11);
-  d.rotation.x += Math.cos(t.rot * 7) * bent; d.rotation.z += Math.sin(t.rot * 7) * bent;
-  d.scale.x *= wide * flat; d.scale.z *= wide / flat; d.scale.y *= 0.82 + 0.24 * own(t, 12);
-  if (own(t, 13) < 0.035) tint.setRGB(1.15, 0.84, 0.62);
-  return true;
-}
 // Trees are detailed inside `near` and simple from there out to FAR, in patches of `size` metres.
 // Thicket growth is far too dense to draw in detail at any distance, so it turns simple sooner.
 // Between the two, across `fade` (a distance and a band round it), one dissolves into the other,
 // a whole patch at a time.
 // `mostly`: how big a tree there is, its shape being 1 (and a species' `tall` on top of it); `fine`: how many pixels of its picture go to a metre of the shape.
-const FAR = 460, FOREST = { size: 100, mostly: 1.13, fine: 16, fade: [138, 30], reach: 'forest', thin: ['trees', it => it.t.pole === false ? 0.7 + 0.3 * own(it.t, 8) : 0.7 * own(it.t, 8)] }, THICKET = { size: 80, mostly: 0.55, fine: 12, fade: [115, 30], reach: 'thicket' };
-const POLES = { size: 40, mostly: 0.8, fine: 22, fade: [64, 20], reach: 'pole', far: 300, thin: ['poles', it => own(it.t, 8)] };        // thin, and many: pictures from much nearer by, and none in the far haze, where the tall trees make the wood
+const FAR = 460, FOREST = { size: PATCH, mostly: 1.13, fine: 16, fade: [138, 30], reach: 'forest', thin: ['trees', it => it.t.pole === false ? 0.7 + 0.3 * own(it.t, 8) : 0.7 * own(it.t, 8)] }, THICKET = { size: 80, mostly: 0.55, fine: 12, fade: [115, 30], reach: 'thicket' };
+const POLES = { size: POLE_PATCH, mostly: 0.8, fine: 22, fade: [64, 20], reach: 'pole', far: 300, thin: ['poles', it => own(it.t, 8)] };        // thin, and many: pictures from much nearer by, and none in the far haze, where the tall trees make the wood
 // `thin` is the order in which the far ones are left out at the lower levels (see instances()): of the tall trees, those of the stands first.
 // What makes a picture as bright as its shape and of the same colour, seen against the sun, across it and with it behind you. A picture is lit as
 // one smooth front, where the shape is a thousand leaves that lie every way, half of them in each other's shade. So each has five numbers:
@@ -1240,15 +1204,15 @@ for (const t of trees) {
   if (!lists) {
     const spec = SPECIES[kind], key = kind + shape + lod.size;
     ofKind.set(shape, lists = { near: [], far: spec.far ? [] : null });
-    nearLists.set(key, { spec, shape, lod, list: lists.near });
+    nearLists.set(key, { kind, spec, shape, lod, list: lists.near });
     if (spec.far) farLists.set(key, { spec, shape, lod, list: lists.far, like: Object.fromEntries(Object.entries(lod.like).map(([level, by]) => [level, by[kind]?.[shape] ?? UNMEASURED])) });
     treeCount[kind + ' ' + shape] ??= 0;
   }
   lists.near.push(t); lists.far?.push(t);
 }
 for (const shapes of kinds.values()) for (const [kind, ofKind] of shapes) for (const [shape, lists] of ofKind) treeCount[kind + ' ' + shape] += lists.near.length;
-for (const { spec, shape, lod, list } of nearLists.values()) {
-  spec.stand ??= standFor(spec);
+for (const { kind, spec, shape, lod, list } of nearLists.values()) {
+  spec.stand ??= standFor(kind);
   spec.built ??= {};
   instances(spec.built[shape] ??= ballAbove(nestle(spec.shapes[shape]())), spec.far ? lod.detailed : foliage, list, spec.stand,
     spec.far ? { far: lod.to, exact: true, size: lod.size, shadow: lod.shadow, crowd: true, order: lod === POLES ? ORDER.poles : ORDER.trees } : { far: lod.to + 80, size: lod.size, shadow: true, crowd: true, order: ORDER.trees });

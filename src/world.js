@@ -4,7 +4,7 @@
 import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, steadyNoise, lap, seed, mulberry32 } from './config.js';
 import { crosses } from './corridors.js';
 import { heardFrom } from './vhfPath.js';
-import { woodsOf } from './woods.js';
+import { woodsOf, stanceOf, GROWTH, LOW_UP, SUNK } from './woods.js';
 
 // ───────────────────────── Terrain ─────────────────────────
 // The land is made of forms of several sizes, one laid on the other (heightAt; how high each is, is in CFG): the lie
@@ -909,7 +909,7 @@ export function vegClass(x, z) {
 const fernPatch = steadyNoise();
 export const fernNoise = (x, z) => fernPatch(x / 60 + 700, z / 60 + 800) > 0.7;
 // Which trees grow where, and so what lies on the ground under them: src/woods.js. It asks for the streams as they are when it is asked, so only after "The streams' lines and ends" are its answers the last.
-export const { speciesOf, reigning, litterAt } = woodsOf({ baseAt, heights: GH.filter((_, i) => i % 13 === 0), streamDist, marshAt });
+export const { speciesOf, shapeOf, reigning, litterAt } = woodsOf({ baseAt, heights: GH.filter((_, i) => i % 13 === 0), streamDist, marshAt, vegClass });
 const LOW_BRANCHES = new Set(['spruce', 'fir', 'larch', 'willow']);      // for branchRoom(), far below, which the landmarks ask before that
 export const fernAt = (x, z) => fernNoise(x, z) && vegClass(x, z) === 1 && !marshAt(x, z);
 
@@ -2102,3 +2102,65 @@ lap('world: trees by the streams');
   }
 }
 lap('world: fences at the pools');
+// ───────────────────────── Trails clear of branches ─────────────────────────
+// Trees were planted by where their trunks stand, 1.6 m or more from a trail's edge. Some kinds have branches from the ground up that reach further than that (spruces at the forest's
+// edge, firs, hazels), and any tree below a trail holds its higher ones out over it. Such a tree is moved to the nearest place where it leaves the trail free from your knees to over
+// your head, as good as the one it had and in the same wood, so that it stays of its kind; or it is taken away where there is none. Its shape goes by the place too, so a step may do that gives it
+// a higher crown: those stay as near as they were, and close over the trail. Last of all, so that nothing else about a seed's world depends on it.
+(() => {
+  const KNEE = 0.3, OVERHEAD = 2.4, SIDE = 0.2, STEEP = 1.2;       // metres: above the trail, from and to; free beside it; and no slope is steeper
+  const rocks = new PointIndex(8), radius = t => (t.pole ? 0.15 : 0.24) * t.k + 0.3;
+  for (const b of boulders) rocks.add(b.x, b.z, b);
+  // Whether the low branches of a tree would hang into a trail, or between the tapes of a corridor. They are taken for equally long all round, at each height.
+  const overTrail = t => {
+    const edge = trailEdge(t.x, t.z);
+    if (edge > (t.pole || t.cls === 2 ? 5 : 10)) return false;               // none has low branches as long as that. (The corridors follow trails)
+    const [kind, shape] = shapeOf(t), { wide, high, deep, tiltX, tiltZ } = stanceOf(t, kind), low = GROWTH[kind].low[shape], across = Math.max(wide, deep), tilt = Math.hypot(tiltX, tiltZ);
+    const reach = (from, to) => {                  // of its branches at the heights in between
+      let far = 0;
+      for (let i = 0; i < low.length && (i === 0 || LOW_UP[i - 1] * high < to); i++) if (LOW_UP[i] * high > from && low[i] > far) far = low[i];
+      return far * across + tilt * to + SIDE;
+    };
+    const most = reach(0, OVERHEAD + SUNK + STEEP * (edge + 2)), taped = corridorDist(t.x, t.z) < most + 3;       // how the ground lies is asked only where it can matter: that takes long
+    if (edge > most && !taped) return false;
+    const foot = groundAt(t.x, t.z) - SUNK;
+    const over = (x, z, half) => {
+      const free = Math.hypot(x - t.x, z - t.z) - half;
+      if (free > most) return false;
+      const up = groundAt(x, z) - foot;
+      return free < reach(up + KNEE, up + OVERHEAD);
+    };
+    let hit = false;
+    trailIndex.each(t.x, t.z, 1, ({ x, z, data }) => { hit ||= over(x, z, data.half); });
+    return hit || taped && corridors.some(({ pts, half }) => pts.some(p => over(p.x, p.z, Math.max(2, half + 0.9))));
+  };
+  // A place that would have done for it when it was planted.
+  const isFree = (q, t) => {
+    const { x, z } = q, r = radius(t);
+    if (vegClass(x, z) !== t.cls || trailEdge(x, z) < 1.6 || laidDist(x, z) < 2 || streamDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || atFox(x, z) || atBoulder(x, z) || inBlock(x, z, 1.3) || inRuin(x, z)
+      || poolAt(x, z) || marshAt(x, z) && !marshAt(t.x, t.z) || speciesOf(q) !== speciesOf(t)) return false;
+    let room = true;
+    if (t.cls === 1) treeIndex.each(x, z, 1, o => { if ((o.x !== t.x || o.z !== t.z) && within(x, z, o, r + o.data + 0.4)) room = false; });
+    rocks.each(x, z, 1, ({ data: b }) => { if (within(x, z, b, b.r + branchRoom(q, b.r))) room = false; });
+    return room;
+  };
+  let kept = 0;
+  for (const t of trees) {
+    if (overTrail(t)) {
+      let near = null, to = null;                  // the point of a trail that is nearest: away from there
+      trailIndex.each(t.x, t.z, 1, p => { const d = Math.hypot(p.x - t.x, p.z - t.z) - p.data.half; if (!near || d < near.d) near = { x: p.x, z: p.z, d }; });
+      const way = Math.atan2(t.z - near.z, t.x - near.x);
+      for (const far of [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3, 3.5, 4]) for (let turn = 0; turn < 7 && !to; turn++) {       // straight away, or up to a right angle to either side
+        const a = way + (turn % 2 ? 1 : -1) * Math.ceil(turn / 2) * Math.PI / 6, q = { ...t, x: t.x + Math.cos(a) * far, z: t.z + Math.sin(a) * far };
+        if (isFree(q, t) && !overTrail(q)) to = q;
+      }
+      if (t.cls === 1) treeIndex.remove(t.x, t.z, radius(t));
+      if (!to) continue;
+      t.x = to.x; t.z = to.z;
+      if (t.cls === 1) treeIndex.add(t.x, t.z, radius(t));
+    }
+    trees[kept++] = t;
+  }
+  trees.length = kept;
+})();
+lap('world: trails clear of branches');

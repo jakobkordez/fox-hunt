@@ -7,13 +7,14 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { streamEnds, banksAtJoins, lowestBanks } from './streams.js';
 import { trailsOffGround } from './trails.js';
 import { corridorsRun } from './corridors.js';
+import { overTrails, treesAsDrawn, wrongReach } from './branches.js';
 
 // What src/config.js reads from the browser. It has to be there before the module is imported.
 globalThis.location = { search: workerData.lesson ? '?lesson=1&mute=1' : `?seed=${workerData.seed}&course=${workerData.course}&mode=arcade&mute=1` };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
 // What src/world.js is told about its trees while it is being made is noted here, to be held against what the picture is told afterwards (Node from 22.15 on).
-const told = globalThis.toldOfTrees = [], woods = `import * as real from '${new URL('../src/woods.js', import.meta.url)}';
+const told = globalThis.toldOfTrees = [], woods = `import * as real from '${new URL('../src/woods.js', import.meta.url)}'; export * from '${new URL('../src/woods.js', import.meta.url)}';
   export const woodsOf = land => { const all = real.woodsOf(land); return { ...all, speciesOf: t => { const kind = all.speciesOf(t); globalThis.toldOfTrees?.push([t, kind]); return kind; } }; };`;
 nodeModule.registerHooks?.({ resolve: (name, context, next) => name === './woods.js' && context.parentURL?.endsWith('/src/world.js') ? { url: 'data:text/javascript,' + encodeURIComponent(woods), shortCircuit: true } : next(name, context) });
 
@@ -205,6 +206,12 @@ for (const t of world.trees) {
 // Which kind a tree is, hangs on the streams: asked before those have their last lines, the answer could be another than the one it is drawn by, and low boughs would end up in boulders.
 for (const [t, kind] of told) rule('a tree stays of its kind', world.speciesOf(t) === kind, `a ${kind} at ${place(t)} is drawn as ${world.speciesOf(t)}`);
 rule('room between trunks', narrowest > 0.39, `only ${narrowest.toFixed(2)} m to spare between two trunks, once you are taken off`);
+// No branch in a runner's way: over a trail all is free up to over your head, as the trees are drawn (see branches.js). And their low branches are as long as src/world.js takes them to be.
+const standing = await treesAsDrawn();
+if (standing) {
+  for (const { tree, inside, at } of overTrails(world, standing)) rule('no branch in a trail', false, `a ${world.speciesOf(tree)} at ${place(tree)} hangs ${inside.toFixed(2)} m into a trail or a corridor at ${place(at)}`);
+  if (workerData.course === 'classic') for (const { kind, shape, now } of await wrongReach(standing, world.shapeOf)) rule('low branches as measured', false, `the ${kind} shape ${shape} has another reach than in GROWTH, src/woods.js: now [${now.join(', ')}]`);
+}
 // A stream is open water or it runs under a trail; what counts as water to step in is never the dry trail above or beside it.
 for (const pts of world.streams) pts.forEach((p, i) => {
   if (!p.under) rule('streams open', groundAt(p.x, p.z) < p.y + 0.1, `the ground is ${(groundAt(p.x, p.z) - p.y).toFixed(2)} m above the water at ${place(p)}`);

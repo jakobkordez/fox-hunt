@@ -197,7 +197,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/gfx/instancing.js` | patches of repeated shapes, hidden when out of range |
 | `src/receiver.js` | antenna patterns and signal strength |
 | `src/twoMetres.js` | 2 m: how a fox reaches you past hills, off slopes and off what stands close by, and the beam that hears it |
-| `src/woods.js` | which kind of tree grows where, and what lies on the ground under it |
+| `src/woods.js` | which kind of tree grows where, which of its shapes it takes and how it stands, and what lies on the ground under it |
 | `src/vhfPath.js` | what hills, forest and distance take from a 2 m transmitter, and whether one is heard at the start |
 | `src/audio.js` | Morse keying, receiver audio, footsteps, ambience |
 | `src/breath.js` | the runner's breath: noise through a throat and a mouth, faster and rougher with effort |

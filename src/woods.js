@@ -1,5 +1,6 @@
 // Which kind of tree grows where. The one place that says so: src/world.js asks it which trees have low branches, the picture
 // (gfx/plants.js, gfx/floor.js, gfx/life.js) which tree to draw and what lies under it, and gfx/terrain.js what colour the ground is.
+// Which of its kind's shapes a tree takes, and how it stands, is here too (GROWTH): the trails ask how far its branches reach.
 //
 // The woods are those of Slovenia. How much of each kind there is, WANTED below; where each grows, the ground says: how poor it is, how
 // high it lies on this course, and whether a stream is near. That gives a place its wood (WOODS), and the wood has its kinds, in groups and
@@ -47,8 +48,89 @@ const smooth = t => t * t * (3 - 2 * t), clamp01 = v => Math.max(0, Math.min(1, 
 // A tree's own numbers, from 0 to 1: the same every time, and a different one for each `n`.
 export const own = (t, n) => { const v = Math.sin(t.x * (12.9898 + n * 7.31) + t.z * (78.233 - n * 3.17)) * 43758.5453; return v - Math.floor(v); };
 
-// `land` is what src/world.js knows: baseAt(x, z) and `heights`, a list of heights from all over it; streamDist(x, z, reach); marshAt(x, z).
-export function woodsOf({ baseAt, heights, streamDist, marshAt }) {
+// ── how each kind grows ──
+// `choose`: which of its shapes (src/gfx/plants.js) a tree takes. `edge` is true at the edge of the forest, `r` is the tree's own number from 0 to 1; with `byPatch` it is one number for a whole
+// patch (any number of its own for the species), so that the trees of it inside a patch all have the same shape: a kind that stands among others would otherwise cost two draw calls a patch.
+// `lean`: how far it may lean. `tall`: how many times as big as its shape it stands in the wood, on top of its own size, so that a full-grown tree is 18 m high and more, and its shape still 10.5. What you run into
+// is a trunk of 0.24 m times the tree's size (world.js), so a shape's trunk has to be thinner by as much as `tall` makes it thicker.
+// `low`: how far the wood and the leaves of each shape reach from its stem, in the shape's own metres, up to each of the heights in LOW_UP and down to the one before. Measured from the shapes: `npm test` holds
+// them against it, and says what the new numbers are when a shape has changed.
+export const LOW_UP = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8];
+export const GROWTH = {
+  spruce: { tall: 1.6, choose: (edge, r) => edge ? (r < 0.8 ? 'open' : 'old') : r < 0.6 ? 'forest' : r < 0.82 ? 'old' : 'open', lean: 0.04, low: {
+    open: [2.3, 2.3, 2.4, 2.2, 2.5, 2.5, 2, 1.9, 2, 1.7, 1.7],
+    forest: [0.4, 0.9, 1.3, 1.3, 1.1, 1.1, 1.5, 1.7, 1.8, 1.7, 1.6],
+    old: [1.8, 2.4, 2.8, 2.6, 2.3, 2.4, 3, 2.4, 2, 1.7, 1.8] } },
+  young: { choose: (edge, r) => r < 0.45 ? 'slim' : 'full', lean: 0.09, low: {
+    full: [2.8, 3.1, 2.3, 2.2, 2.4, 2.4, 2.5, 2.3, 2.5, 2.5, 1.4],
+    slim: [2.1, 2.2, 2.5, 2.9, 2.8, 1.9, 1.9, 1.7, 2, 1.6, 1.4] } },
+  fir: { tall: 1.6, choose: (edge, r) => edge || r > 0.65 ? 'full' : 'forest', lean: 0.03, low: {
+    full: [1.1, 1.5, 1.7, 1.5, 1.7, 2, 1.9, 2.1, 2.1, 1.9, 1.9],
+    forest: [0.4, 0.3, 1.1, 1.1, 0.7, 1.2, 1.2, 1.2, 1.6, 2, 2] } },
+  larch: { tall: 1.55, choose: (edge, r) => edge || r > 0.5 ? 'full' : 'open', lean: 0.05, low: {
+    open: [0.4, 0.3, 0.2, 1.1, 0.9, 0.7, 1.3, 1.6, 2.1, 2.2, 2],
+    full: [0.4, 0.3, 1.4, 1.7, 1.9, 2.3, 2.6, 2.3, 2.2, 2, 1.6] } },
+  pine: { tall: 1.5, choose: (edge, r) => r < 0.4 ? 'flat' : r < 0.7 ? 'umbrella' : 'crooked', lean: 0.13, low: {
+    crooked: [0.4, 0.3, 0.3, 0.4, 0.5, 0.5, 0.6, 1.1, 2.3, 2.3, 2.3],
+    flat: [0.4, 0.3, 0.2, 0.2, 0.3, 0.8, 0.3, 1, 1, 1.9, 2.5],
+    umbrella: [0.5, 0.3, 0.2, 0.3, 0.3, 0.9, 0.6, 0.9, 1.1, 0.8, 2.7] } },
+  beech: { tall: 1.5, choose: (edge, r) => edge ? (r < 0.7 ? 'broad' : 'forked') : r < 0.45 ? 'slender' : r < 0.7 ? 'forked' : 'broad', lean: 0.07, low: {
+    slender: [0.3, 0.2, 0.2, 0.3, 0.3, 0.3, 0.3, 0.3, 0.2, 1.7, 2.2],
+    forked: [0.5, 0.3, 0.3, 0.3, 0.3, 2.5, 3, 3.1, 3.4, 3.7, 4],
+    broad: [0.5, 0.2, 0.2, 0.2, 0.2, 1.6, 2.2, 3.3, 3.9, 3.8, 3.7] } },
+  oak: { tall: 1.35, choose: (edge, r) => edge || r > 0.6 ? 'wide' : 'tall', lean: 0.06, low: {
+    tall: [0.5, 0.3, 0.3, 0.3, 0.4, 0.3, 0.3, 0.2, 3, 4.4, 4.7],
+    wide: [0.6, 0.3, 0.4, 0.4, 0.3, 0.4, 2.7, 4.2, 5, 5.2, 5.2] } },
+  hornbeam: { tall: 1.25, choose: (edge, r) => edge || r > 0.55 ? 'oval' : 'leaning', byPatch: 41, lean: 0.12, low: {
+    leaning: [0.3, 0.4, 0.5, 0.5, 0.5, 0.5, 0.7, 1.8, 2.8, 3.2, 3.5],
+    oval: [0.4, 0.3, 0.3, 0.3, 1.9, 2.5, 2.5, 2.9, 2.9, 3.1, 3.1] } },
+  maple: { tall: 1.5, choose: (edge, r) => edge || r > 0.55 ? 'dome' : 'tall', byPatch: 42, lean: 0.05, low: {
+    tall: [0.4, 0.2, 0.3, 0.3, 0.3, 0.3, 0.3, 0.2, 0.3, 2.8, 3.6],
+    dome: [0.5, 0.3, 0.3, 0.3, 0.2, 0.3, 3.1, 3.6, 4, 4, 4] } },
+  ash: { tall: 1.6, choose: (edge, r) => edge || r > 0.5 ? 'airy' : 'slim', byPatch: 43, lean: 0.05, low: {
+    airy: [0.5, 0.2, 0.2, 0.2, 0.2, 0.2, 0.4, 0.9, 2.7, 4.1, 4.2],
+    slim: [0.4, 0.2, 0.2, 0.2, 0.2, 0.3, 0.3, 0.2, 0.2, 0.8, 3.1] } },
+  chestnut: { tall: 1.35, choose: (edge, r) => edge || r > 0.5 ? 'broad' : 'tall', byPatch: 44, lean: 0.08, low: {
+    tall: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 2.7, 3.1, 3.4],
+    broad: [0.4, 0.3, 0.3, 0.3, 1.8, 3.2, 3.3, 4.4, 4.5, 4.5, 4.2] } },
+  birch: { tall: 1.35, choose: (edge, r) => r < 0.3 ? 'twin' : 'single', lean: 0.15, low: {
+    single: [0.2, 0.2, 0.2, 1.6, 1.6, 1.6, 1.9, 2.2, 2.3, 2.4, 2.7],
+    twin: [0.3, 0.3, 0.4, 0.7, 1.7, 1.8, 2.3, 2.4, 2.4, 2.6, 3] } },
+  willow: { tall: 1.1, choose: (edge, r) => r < 0.35 ? 'upright' : 'weeping', lean: 0.2, low: {
+    weeping: [0.7, 0.5, 0.5, 2.6, 3.3, 3.4, 3.5, 3.4, 3.5, 3.5, 2.9],
+    upright: [0.6, 0.4, 0.4, 0.5, 0.5, 0.5, 2.1, 2.5, 2.8, 2.7, 2.8] } },
+  hazel: { choose: (edge, r) => r < 0.45 ? 'low' : 'tall', lean: 0.1, low: {
+    tall: [0.5, 1.7, 2.3, 3.2, 3.7, 4.3, 4.5, 4.8, 5, 4.5, 4.2],
+    low: [1.5, 2, 2.5, 3, 3.4, 3.8, 3.7, 3.7, 3.7, 3, 0] } },
+  pole: { tall: 1.2, lean: 0.07, low: {                                                       // which shape: poleShape()
+    leafy: [0.1, 0.2, 0.2, 0.2, 1.3, 1.1, 1.3, 1.2, 1.8, 1.4, 1.5],
+    dark: [0.2, 0.9, 0.9, 0.8, 1.1, 1.4, 1.3, 1.5, 1.5, 1.4, 1.3],
+    pine: [0.2, 0.2, 0.7, 0.2, 0.2, 0.3, 0.5, 0.9, 1.6, 1.5, 1.9],
+    birch: [0.2, 0.2, 0.2, 0.2, 0.8, 1.1, 1.4, 1.4, 1.4, 1.5, 1.7],
+    larch: [0.1, 0.8, 0.5, 0.9, 1.2, 1.1, 1.1, 1.2, 1.2, 1.2, 0.9] } },
+  snag: { tall: 1.25, choose: (edge, r) => r < 0.4 ? 'broken' : r < 0.75 ? 'spar' : 'stump', lean: 0.24, low: {
+    stump: [0.4, 0.3, 0.3, 0.3, 0.3, 0.2, 0, 0, 0, 0, 0],
+    broken: [0.5, 0.3, 0.3, 0.3, 0.5, 0.9, 0.4, 0.3, 1.5, 1.2, 1.4],
+    spar: [0.5, 0.3, 1.2, 1.5, 1.5, 1.3, 1.2, 1, 1.1, 1.1, 0.9] } },
+};
+export const PATCH = 100, POLE_PATCH = 40;         // metres: the patches of ground in which the tall trees are drawn (and `byPatch` has one shape), and the poles
+export const SUNK = 0.15;                          // how deep a tree's foot is in the ground
+
+// How a tree stands: how many times as big as its shape it is, across (`wide`, `deep`) and up (`high`), and how it is tilted, in radians about the x and the z axis. No two of a shape stand alike.
+// The poles of a stand have few shapes among them, so each is also stretched its own way: tall and thin or short and broad, wider one way than the other, most nearly upright and a few well out of true.
+export function stanceOf(t, kind) {
+  const { tall = 1, lean: most } = GROWTH[kind], lean = most * own(t, 3) ** 2, toward = own(t, 4) * 6.283, girth = 0.84 + 0.34 * own(t, 5), size = t.k * tall;
+  const stance = { wide: size * girth, high: size * (0.88 + t.sat * 0.28), deep: size * girth, tiltX: Math.cos(toward) * lean, tiltZ: Math.sin(toward) * lean };
+  if (kind === 'pole') {
+    const bent = 0.02 + 0.2 * own(t, 9) ** 4, wide = 0.72 + 0.44 * own(t, 10), flat = 0.84 + 0.32 * own(t, 11);
+    stance.tiltX += Math.cos(t.rot * 7) * bent; stance.tiltZ += Math.sin(t.rot * 7) * bent;
+    stance.wide *= wide * flat; stance.deep *= wide / flat; stance.high *= 0.82 + 0.24 * own(t, 12);
+  }
+  return stance;
+}
+
+// `land` is what src/world.js knows: baseAt(x, z) and `heights`, a list of heights from all over it; streamDist(x, z, reach); marshAt(x, z); vegClass(x, z).
+export function woodsOf({ baseAt, heights, streamDist, marshAt, vegClass }) {
   // How much of the land lies lower than this, 0 to 1. By that and not by metres: on one course half of the land lies in the lowest fifth of its heights, on another in the highest third.
   const sorted = Float32Array.from(heights).sort(), low = sorted[0], step = (sorted.at(-1) - low) / 64;
   const below = Float32Array.from({ length: 66 }, (_, i) => { let from = 0, to = sorted.length; while (from < to) { const m = (from + to) >> 1; if (sorted[m] < low + i * step) from = m + 1; else to = m; } return from / sorted.length; });
@@ -94,6 +176,26 @@ export function woodsOf({ baseAt, heights, streamDist, marshAt }) {
   }
   // What a wood looks like as a whole, where one answer has to do for a piece of it: the kind that reigns at its middle, and whether its broadleaves are birches.
   const reigning = (x, z) => { const wood = woodAt(x, z, 0, 0); return { kind: kindIn(wood, x, z, 0), birches: wood.of.birch > 0 && !(wood.of.beech > 0) }; };
+  // Which shape a pole takes, a patch of ground decides as a whole, by the wood at its middle: no patch shows both spruce and larch, nor both beech
+  // and birch, so five shapes take no more draw calls than three did. The odd birch among beeches is drawn as one of them, and an oak, hornbeam, maple, ash or chestnut always is.
+  const poleShapes = new Map();
+  function poleShape(t, kind) {
+    if (kind === 'pine') return 'pine';
+    const cx = Math.floor(t.x / POLE_PATCH), cz = Math.floor(t.z / POLE_PATCH), key = cx + ',' + cz;
+    if (!poleShapes.has(key)) {
+      const wood = reigning((cx + 0.5) * POLE_PATCH, (cz + 0.5) * POLE_PATCH);
+      poleShapes.set(key, [wood.kind === 'larch' ? 'larch' : 'dark', wood.birches ? 'birch' : 'leafy']);
+    }
+    return poleShapes.get(key)[CONIFERS.has(kind) ? 0 : 1];
+  }
+  // A tree stands at the edge when there is open land within a few steps of it.
+  const atEdge = ({ cls, x, z }) => cls === 1 && (vegClass(x + 9, z) === 0 || vegClass(x - 9, z) === 0 || vegClass(x, z + 9) === 0 || vegClass(x, z - 9) === 0);
+  // A tree's species and which of its shapes it takes. A pole is a `pole` here, whatever its species.
+  function shapeOf(t) {
+    const kind = speciesOf(t), { choose, byPatch } = GROWTH[kind];
+    if (t.pole) return ['pole', poleShape(t, kind)];
+    return [kind, choose(atEdge(t), byPatch ? own({ x: Math.floor(t.x / PATCH) + 0.5, z: Math.floor(t.z / PATCH) + 0.5 }, byPatch) : own(t, 1))];
+  }
   // What lies on the ground: 1 leaves, 0 the needles of spruce and fir, -1 those of pine. Leaves end where the broadleaves do; where they stand among fir and spruce, it goes by the groups.
   const EASE = 0.06;                               // half as wide as the way from one to the other, as a share of the land
   function litterAt(x, z) {
@@ -107,5 +209,5 @@ export function woodsOf({ baseAt, heights, streamDist, marshAt }) {
     if (mixed) above += 0.8 * mixed * (1 - ramp(smooth(group(x / 52 + 500, z / 52 + 550)), BEECHES - 0.18, BEECHES + 0.18) - above);
     return under + (above - under) * hill;
   }
-  return { speciesOf, reigning, litterAt };
+  return { speciesOf, shapeOf, reigning, litterAt };
 }
