@@ -573,7 +573,7 @@ See README.md for the file map.
 - No image or model files: textures are painted in `src/gfx/textures.js`, shapes are built in code. (What is in `public/` is no game asset: `share.jpg` is the `og:image` for links shared elsewhere, the rest is for search engines, below.)
 - The installed Three.js is r188. Check `node_modules/three/src` before relying on an API from
   memory (for example `PCFSoftShadowMap` is still exported, but only gives a warning and `PCFShadowMap`).
-- Texts are for people who know neither radio nor games: the player reads "With help" for Arcade and "Without help" for Simulation (those two names, `arcade` and `sim` stay in the code, the address, the storage and this file), "quiet spot" for null, "the two mouse buttons" for sense.
+- Texts are for people who know neither radio nor games: the player reads "Assisted" for Arcade and "Realistic" for Simulation ("S pomočjo", "Realistično"; the owner's choice) (those two names, `arcade` and `sim` stay in the code, the address, the storage and this file), "quiet spot" for null, "the two mouse buttons" for sense.
   The words of the trade that stay (bearing, gain, attenuator, beacon) are explained where a player first needs them; "null" stands once, in brackets, in How to play.
 - Two modes must keep working: Arcade (assists) and Simulation (clock, compass, the stamina bar and audio only:
   no signal meter, no on-air display, no position or found foxes on the map; the owner asked for the stamina bar there).

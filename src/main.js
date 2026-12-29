@@ -84,7 +84,7 @@ mapEl.addEventListener('mousedown', e => {
 });
 
 // ───────────────────────── Keyboard and mouse ─────────────────────────
-const NOT_IN_LESSON = { KeyR: tr('No new course in the lesson · Esc to leave it'), KeyT: tr('The lesson always has the help on'), KeyX: tr('No test mode in the lesson') };
+const NOT_IN_LESSON = { KeyR: tr('No new course in the lesson · Esc to leave it'), KeyT: tr('The lesson is always Assisted'), KeyX: tr('No test mode in the lesson') };
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement && e.target.type === 'text' && e.code !== 'Escape') return;    // typing a course number
   const running = S.state === 'running';

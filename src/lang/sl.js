@@ -26,7 +26,7 @@
 //   sense                 not said: (glasneje, če je) spredaj ali zadaj, gumba miške (own)
 //   gain, attenuator      ojačenje, slabilnik (own)
 //   pitch tone            dodatni ton (own)
-//   with, without help    s pomočjo, brez pomoči (own); test mode: testni način (own)
+//   Assisted, Realistic   s pomočjo, realistično (own); test mode: testni način (own)
 //   stamina               energija (own)
 //   course                proga (OZS)
 //   contour, boulder      plastnica, balvan (OZS)
@@ -50,10 +50,8 @@ const words = {
   'Sprint': 'Sprint',
   'Classic': 'Klasika',
   'Foxoring': 'Foxoring',
-  'With help': 'S pomočjo',
-  'Without help': 'Brez pomoči',
-  'with help': 's pomočjo',
-  'without help': 'brez pomoči',
+  'Assisted': 'S pomočjo',
+  'Realistic': 'Realistično',
   'First lesson': 'Prva lekcija',
   'Beacon': 'Svetilnik',
   'Fox {n}': 'Lisica {n}',
@@ -125,7 +123,7 @@ const words = {
   'Pitch tone on: the higher, the stronger': 'Dodatni ton: čim višji, tem močnejši signal',
   'Pitch tone off': 'Dodatni ton je izklopljen',
   'No new course in the lesson · Esc to leave it': 'V lekciji ni nove proge · Esc za izhod',
-  'The lesson always has the help on': 'V lekciji je pomoč vedno vklopljena',
+  'The lesson is always Assisted': 'Lekcija je vedno s pomočjo',
   'No test mode in the lesson': 'V lekciji ni testnega načina',
 
   // ── the questions, in a race and over a menu ──
@@ -136,9 +134,10 @@ const words = {
   'This browser cannot save the run, so it will be lost.': 'Brskalnik teka ne more shraniti, zato bo izgubljen.',
   'End this run': 'Končaj tek',
   'Keep this run': 'Prekliči',
-  'Turn on the help?': 'Želiš vklopiti pomoč?',
-  'It shows the signal and where you are. This run will then count as one with help, even if you turn it off again.': 'Pokaže signal in tvoj položaj. Ta tek bo potem štel kot tek s pomočjo, tudi če jo spet izklopiš.',
-  'Turn on the help': 'Vklopi pomoč',
+  'Switch to Assisted?': 'Želiš vklopiti pomoč?',
+  'It shows the signal and where you are. This run will then count as Assisted, even if you switch back.': 'Pokaže signal in tvoj položaj. Ta tek bo potem štel kot tek s pomočjo, tudi če jo spet izklopiš.',
+  'Switch to Assisted': 'Vklopi pomoč',
+  'Stay in Realistic': 'Ostani pri realističnem',
   'Turn on test mode?': 'Želiš vklopiti testni način?',
   'This run will then not count, even if you turn it off again.': 'Ta tek potem ne bo štel, tudi če način spet izklopiš.',
   'Turn on test mode': 'Vklopi testni način',
@@ -216,8 +215,8 @@ const words = {
   'Resume': 'Nadaljuj',
   '{found} of {all} foxes found · {time} of {limit}:00': 'Najdene lisice: {found} od {all} · {time} od {limit}:00',
   'course {seed}': 'proga {seed}',
-  'If you resume with help, this run will count as one with help.': 'Če nadaljuješ s pomočjo, bo ta tek štel kot tek s pomočjo.',
-  'Part of this run was with help, so it counts as one with help.': 'Del tega teka je bil s pomočjo, zato šteje kot tek s pomočjo.',
+  'If you resume in Assisted, this run will count as Assisted.': 'Če nadaljuješ s pomočjo, bo ta tek štel kot tek s pomočjo.',
+  'Part of this run was in Assisted, so it counts as Assisted.': 'Del tega teka je bil s pomočjo, zato šteje kot tek s pomočjo.',
   'Test mode was on during this run, so it will not count.': 'Med tem tekom je bil vklopljen testni način, zato ne bo štel.',
   'Start this course again': 'Ponovi to progo',
   'Leave the lesson': 'Zapusti lekcijo',
@@ -234,9 +233,9 @@ const words = {
   'No fox found: a run without one is not classified.': 'Nobena lisica ni najdena, zato tek ni uvrščen.',
   'Test mode was on during this run, so it does not count.': 'Med tem tekom je bil vklopljen testni način, zato ne šteje.',
   ' on {band}': ', {band}',
-  'This is your first result on this course{band}, {mode}.': 'To je tvoj prvi rezultat na tej progi ({mode}{band}).',
-  'New best on this course{band}, {mode}. It was {found} of {all} in {time}.': 'Nov rekord na tej progi ({mode}{band})! Prejšnji: {found} od {all} v {time}.',
-  'Your best on this course{band}, {mode}: {found} of {all} in {time}.': 'Tvoj rekord na tej progi ({mode}{band}): {found} od {all} v {time}.',
+  'This is your first {mode} result on this course{band}.': 'To je tvoj prvi rezultat na tej progi ({mode}{band}).',
+  'New {mode} best on this course{band}. It was {found} of {all} in {time}.': 'Nov rekord na tej progi ({mode}{band})! Prejšnji: {found} od {all} v {time}.',
+  'Your {mode} best on this course{band}: {found} of {all} in {time}.': 'Tvoj rekord na tej progi ({mode}{band}): {found} od {all} v {time}.',
   'Finish': 'Cilj',
   '1st': '1.',
   '2nd': '2.',
@@ -268,7 +267,7 @@ const words = {
   'You found a fox and the finish': 'Lisica in cilj sta najdena',
   'In a run you do the same for all five foxes. Find as many as you can, in any order, and reach the finish before the time limit.':
     'V pravem teku narediš enako za vseh pet lisic. Poišči jih čim več, v poljubnem vrstnem redu, in pridi na cilj, preden poteče čas.',
-  'Classic with help is the one to begin with: the foxes take turns of a minute, as they did here, on a much larger map. Sprint is shorter and quicker: there each fox sends for only 12 seconds at a time. What the signs on the map mean is under Map symbols, below.':
+  'Classic in Assisted is the one to begin with: the foxes take turns of a minute, as they did here, on a much larger map. Sprint is shorter and quicker: there each fox sends for only 12 seconds at a time. What the signs on the map mean is under Map symbols, below.':
     'Za začetek je najboljša Klasika s pomočjo: lisice oddajajo po eno minuto, tako kot tukaj, karta pa je precej večja. Sprint je krajši in hitrejši: tam vsaka lisica oddaja le po 12 sekund. Kaj pomenijo znaki na karti, piše spodaj pod »Znaki na karti«.',
 
   // ── how to play ──
@@ -297,8 +296,8 @@ const words = {
   'Hills hide a fox, and things reflect it. The edge of a wood, a house or a fence close by makes the loudest direction jump within a few steps: take several bearings as you run, and go by the middle. A steep slope far off is harder to tell: its direction stays, and only shifts slowly. In a valley do not trust it: climb to high ground and look again.':
     'Hribi signal zaslonijo, marsikaj pa ga odbije. Ob gozdnem robu, hiši ali ograji najglasnejša smer v nekaj korakih preskoči: med tekom določi več smeri in upoštevaj srednjo. Odboj od oddaljenega strmega pobočja je težje prepoznati, saj se smer premika le počasi. V dolini ji ne zaupaj: povzpni se višje in preveri znova.',
   'Draw a bearing, then another': 'Vriši smer, nato še eno',
-  'Face the fox while it sends and press <kbd>Space</kbd>: a line on the map (<kbd>Tab</kbd>) shows the way you look, your bearing. Do it again from another place: the fox is where the lines cross. In a run without help, click where you think you are, and press <kbd>1</kbd> to <kbd class="lastKey">5</kbd> to number the line for its fox.':
-    'Obrni se proti lisici, ko oddaja, in pritisni <kbd>preslednico</kbd>: črta na karti (<kbd>Tab</kbd>) pokaže smer tvojega pogleda. Ponovi z drugega mesta: lisica je tam, kjer se črti sekata. V teku brez pomoči klikni, kjer misliš, da si, in s tipkami <kbd>1</kbd> do <kbd class="lastKey">5</kbd> črti daj številko lisice.',
+  'Face the fox while it sends and press <kbd>Space</kbd>: a line on the map (<kbd>Tab</kbd>) shows the way you look, your bearing. Do it again from another place: the fox is where the lines cross. In Realistic, click where you think you are, and press <kbd>1</kbd> to <kbd class="lastKey">5</kbd> to number the line for its fox.':
+    'Obrni se proti lisici, ko oddaja, in pritisni <kbd>preslednico</kbd>: črta na karti (<kbd>Tab</kbd>) pokaže smer tvojega pogleda. Ponovi z drugega mesta: lisica je tam, kjer se črti sekata. V realističnem načinu klikni, kjer misliš, da si, in s tipkami <kbd>1</kbd> do <kbd class="lastKey">5</kbd> črti daj številko lisice.',
   'Find the foxes, then the finish': 'Poišči lisice, nato cilj',
   '<span class="notSprint notFoxoring">Run up to a fox’s orange and white flag and it is found.</span><span class="onlySprint">Run up to a fox and it is found: beside it is a stand with red and white stripes.</span><span class="onlyFoxoring">Run right up to a fox and it is found. Look closely: it is a small box on the ground with a short antenna, and beside it a stake with a red registering device.</span> Any order will do. Then press <kbd>B</kbd> to hear the finish beacon, a transmitter near the finish, marked B on the map. Run up to its flag, and follow the tapes from it to the finish line. The beacon has to be the last: after another fox, register there again. More foxes beat a faster time, but a run over the time limit, or without a fox, does not count.':
     '<span class="notSprint notFoxoring">Steci do oranžno-bele zastavice in lisica je najdena.</span><span class="onlySprint">Ko pritečeš do lisice, je najdena: ob njej je rdeče-belo črtasto stojalo.</span><span class="onlyFoxoring">Ko pritečeš čisto do lisice, je najdena. Dobro poglej: to je majhna škatla na tleh s kratko anteno, ob njej pa količek z rdečo napravo za registracijo.</span> Vrstni red je poljuben. Nato pritisni <kbd>B</kbd>, da slišiš ciljni svetilnik, oddajnik blizu cilja, na karti označen z B. Steci do njegove zastavice in od tam sledi trakovom do ciljne črte. Svetilnik mora biti zadnji: če zatem najdeš še kakšno lisico, se pri njem registriraj znova. Več lisic šteje več kot boljši čas, tek čez časovno omejitev ali brez lisice pa ne šteje.',
@@ -329,13 +328,13 @@ const words = {
   'undo the last bearing': 'razveljavi zadnjo smer',
   'rub out any bearing: click it on the map': 'izbriši katerokoli smer: klikni jo na karti',
   '<kbd>1</kbd> to <kbd class="lastKey">5</kbd>': '<kbd>1</kbd> do <kbd class="lastKey">5</kbd>',
-  'Without help: number your last bearing, or the one you are placing; again to take it off': 'Brez pomoči: številka za zadnjo smer ali za tisto, ki jo vrisuješ; ponovni pritisk jo odstrani',
-  'Without help, while placing: for the beacon': 'Brez pomoči, med vrisovanjem: smer do svetilnika',
-  'Without help, while placing: rub out the line under the cursor': 'Brez pomoči, med vrisovanjem: izbriši črto pod kazalcem',
+  'Realistic: number your last bearing, or the one you are placing; again to take it off': 'Realistično: številka za zadnjo smer ali za tisto, ki jo vrisuješ; ponovni pritisk jo odstrani',
+  'Realistic, while placing: for the beacon': 'Realistično, med vrisovanjem: smer do svetilnika',
+  'Realistic, while placing: rub out the line under the cursor': 'Realistično, med vrisovanjem: izbriši črto pod kazalcem',
   'Game': 'Igra',
   'close the map; pause, or resume': 'zapri karto; premor ali nadaljevanje',
   'show / hide the key list': 'pokaži / skrij seznam tipk',
-  'with help / without help': 's pomočjo / brez pomoči',
+  'Assisted / Realistic': 's pomočjo / realistično',
   'volume': 'glasnost',
   'yes, when the game asks; Esc is no': 'potrditev, ko igra kaj vpraša; Esc prekliče',
   'new course (in a run, it asks first)': 'nova proga (med tekom te prej vpraša)',
@@ -375,11 +374,11 @@ const words = {
   'after the finish: the way you ran': 'po prihodu na cilj: tvoja pot',
   'after the finish, and in test mode: the quickest way': 'po prihodu na cilj in v testnem načinu: najhitrejša pot',
   'During a run': 'Med tekom',
-  'a bearing, that is a direction you have drawn, with the fox’s number, or B for the beacon; without help the number is what you gave it': 'vrisana smer s številko lisice ali B (svetilnik); brez pomoči številko daš ti',
+  'a bearing, that is a direction you have drawn, with the fox’s number, or B for the beacon; in Realistic the number is what you gave it': 'vrisana smer s številko lisice ali B (svetilnik); v realističnem načinu številko daš ti',
   'a fox is somewhere in this circle, with its number': 'nekje v tem krogu je lisica s to številko',
   'a bearing for a fox you have found; after the finish, every bearing': 'smer do že najdene lisice; po prihodu na cilj vsaka smer',
-  'without help: a bearing without a number': 'brez pomoči: smer brez številke',
-  'with help: you, and where you look': 's pomočjo: ti in smer tvojega pogleda',
+  'Realistic: a bearing without a number': 'Realistično: smer brez številke',
+  'Assisted: you, and where you look': 'S pomočjo: ti in smer tvojega pogleda',
   'a fox you have found': 'najdena lisica',
   'North is up. The small map shows the same land with every other contour; some small things are only on the big map (<kbd>Tab</kbd>).':
     'Sever (N) je zgoraj. Mala karta kaže isti teren z vsako drugo plastnico; nekateri manjši objekti so le na veliki karti (<kbd>Tab</kbd>).',
