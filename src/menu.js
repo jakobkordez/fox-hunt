@@ -12,6 +12,7 @@ import { holdBody } from './corridors.js';
 import { quickestWay, restOf, inSlices } from './quickest.js';
 import { $, fmt, showToast, keysListed, listKeys, dropRaceToast } from './hud.js';
 import { quality, follow } from './gfx/quality.js';
+import { showMenuFox } from './gfx/props.js';
 import { paintSymbols, contourStep, drawRoute, setQuickest, drawHandout } from './map.js';
 import { tr, num, reload } from './i18n.js';
 
@@ -325,7 +326,7 @@ export function rememberChoice() { if (MENU) try { history.replaceState(null, ''
 // All in the menu and in the panes that goes by what has been chosen, from FORMATS alone.
 function sayChoice() {
   const { format, band } = wanted(), { slotSeconds, foxes } = FORMATS[format];
-  showFormats(); showBands();
+  showFormats(); showBands(); showMenuFox(format, band);
   document.body.classList.toggle('on2', band === '2m');         // what belongs to the other band is hidden (.only2, .only80)
   for (const name of ['foxoring', 'sprint']) document.body.classList.toggle(name, format === name);     // and what belongs to another format (.onlyFoxoring, .notFoxoring, .onlySprint, .notSprint)
   $('slotLabel').textContent = slotSeconds;

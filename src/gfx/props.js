@@ -11,12 +11,16 @@ import { instances } from './instancing.js';
 import { dress, UNDERSIDE } from './shading.js';
 import { nooks, DIM } from './contact.js';
 import { behindBrush } from './brush.js';
-import { FORMAT, MENU, VHF, mulberry32, lap } from '../config.js';
+import { FORMAT, FORMATS, MENU, MENU_FOXES, VHF, mulberry32, lap } from '../config.js';
 import { tr } from '../i18n.js';
 
 // They lie on the ground as it is drawn, which is only made after this file has run (see ahead.js): scene.js then lays them.
 const wires = [];
 export function layGroundWires(wireGround) { for (const lay of wires.splice(0)) lay(wireGround); }
+
+// Behind the menu stands fox 1 of the format and the band chosen there, one of these. On a course's page there are none, and this does nothing.
+const onMenu = [];
+export function showMenuFox(format, band) { for (const fox of onMenu) fox.g.visible = fox.format === format && fox.band === band; }
 
 // A flag, a stand or a stake is not drawn while brush that is too far off to be drawn would hide it. The antenna stays: it reaches up out of the thicket.
 const marks = [], SEEN = 400, AGAIN = 2;         // metres: beyond SEEN a flag is less than a pixel; asked again every AGAIN metres you go
@@ -1001,7 +1005,7 @@ if (!MENU) {
     (two ? pair : device)(gear, 0.7);               // low enough to read the number over it
     return gear.merged()[0][1];
   };
-  const transmitter = foot => {
+  const transmitter = (foot, vhf) => {
     const gear = kit();
     gear.frame();
     foot(gear);
@@ -1011,7 +1015,7 @@ if (!MENU) {
     gear.put(strap, box(0.262, 0.008, 0.182), 0, 0.107, 0);
     for (const x of [-0.08, 0.08]) gear.put(strap, box(0.022, 0.2, 0.198), x, 0.045, 0);
     gear.beam(strap, [-0.04, 0.14, 0], [-0.04, 0.165, 0], 0.012); gear.beam(strap, [0.04, 0.14, 0], [0.04, 0.165, 0], 0.012); gear.beam(strap, [-0.046, 0.17, 0], [0.046, 0.17, 0], 0.012);
-    if (VHF) {                                     // the mast behind the case, its cable, and the two dipoles with a gap in the middle of each
+    if (vhf) {                                     // the mast behind the case, its cable, and the two dipoles with a gap in the middle of each
       const top = 2.5, z = -0.12, tube = new THREE.Color(0x9da1a4);     // as high as the receiver takes it to be: SENDER in twoMetres.js
       gear.put(new THREE.Color(0x5c5f61), new THREE.CylinderGeometry(0.01, 0.013, top + 0.25, 6), 0, (top - 0.25) / 2, z);
       gear.beam(strap, [0, 0.03, -0.08], [0, 0.2, z + 0.014], 0.007); gear.beam(strap, [0, 0.2, z + 0.014], [0, top, z + 0.012], 0.007);
@@ -1039,17 +1043,18 @@ if (!MENU) {
     gear.put(metal, new THREE.CylinderGeometry(0.0015, 0.0025, 0.3, 4), 0.04, 0.23, 0);
     return gear.merged()[0][1];
   };
-  const flagged = transmitter(flagStake), marker = FORMAT.marker ?? 'flag', hidden = marker === 'stake';
-  // The signs: one picture for all, in squares of 128: 1 to 8, then MO, the band (two squares wide) and an empty one. It has one ground colour throughout, so that from far off, where
-  // it is drawn very small, no sign takes on a neighbour's. Black on white; in Foxoring pale on the brown of the stake, for there nothing may catch the eye from afar.
-  const c = document.createElement('canvas'), ctx = c.getContext('2d'), CELL = 128; c.width = 8 * CELL; c.height = 2 * CELL;
-  ctx.fillStyle = hidden ? '#5b4c38' : '#eeeeea'; ctx.fillRect(0, 0, c.width, c.height);
-  ctx.fillStyle = hidden ? '#c9c2ae' : '#111'; ctx.textAlign = 'center';
-  const write = (text, size, col, row, wide) => { ctx.font = `bold ${size}px system-ui, sans-serif`; ctx.fillText(text, (col + wide / 2) * CELL, (row + 0.5) * CELL + size * 0.36, wide * CELL - 14); };
-  for (let i = 0; i < 8; i++) write(i + 1, 140, i, 0, 1);
-  write('MO', 100, 0, 1, 1); write(VHF ? '2 m' : '80 m', 116, 1, 1, 2);
-  const picture = new THREE.CanvasTexture(c); picture.colorSpace = THREE.SRGBColorSpace; picture.anisotropy = 8;
-  const signs = matte(0xffffff, { map: picture });
+  // The signs: one picture for all of a course, in squares of 128: 1 to 8, then MO, the band (two squares wide) and an empty one. It has one ground colour throughout, so that from far off, where
+  // it is drawn very small, no sign takes on a neighbour's. Black on white; in Foxoring (`hidden`) pale on the brown of the stake, for there nothing may catch the eye from afar.
+  const signsOf = (hidden, vhf) => {
+    const c = document.createElement('canvas'), ctx = c.getContext('2d'), CELL = 128; c.width = 8 * CELL; c.height = 2 * CELL;
+    ctx.fillStyle = hidden ? '#5b4c38' : '#eeeeea'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = hidden ? '#c9c2ae' : '#111'; ctx.textAlign = 'center';
+    const write = (text, size, col, row, wide) => { ctx.font = `bold ${size}px system-ui, sans-serif`; ctx.fillText(text, (col + wide / 2) * CELL, (row + 0.5) * CELL + size * 0.36, wide * CELL - 14); };
+    for (let i = 0; i < 8; i++) write(i + 1, 140, i, 0, 1);
+    write('MO', 100, 0, 1, 1); write(vhf ? '2 m' : '80 m', 116, 1, 1, 2);
+    const picture = new THREE.CanvasTexture(c); picture.colorSpace = THREE.SRGBColorSpace; picture.anisotropy = 8;
+    return matte(0xffffff, { map: picture });
+  };
   // Two sleeves of four sides round a stake, the number (`which`: 8 for MO) and under it the band. `w` is how wide, `y` where the upper one ends.
   const sleeve = (w, h, y, col, row, wide) => {
     const g = new THREE.BoxGeometry(w, h, w).translate(0, y - h / 2, 0), { uv } = g.attributes;
@@ -1089,24 +1094,37 @@ if (!MENU) {
     }
     return gear.merged()[0][1];
   };
-  const foxG = marker === 'stand' ? transmitter(stand) : marker === 'stake' ? low() : flagged, smallG = marker === 'stake' && small();
   const desks = { true: desk(true), false: desk(false) };
-  if (!MENU) [...foxes, beacon].forEach((p, i) => {
-    const g = new THREE.Group(), mark = p === beacon ? 'flag' : marker, y = groundAt(p.x, p.z), turn = p.x, c = Math.cos(turn), s = Math.sin(turn);
-    const level = (x, z) => groundAt(p.x + x * c + z * s, p.z - x * s + z * c) - y;
-    if (mark === 'flag') { const one = place(new THREE.InstancedMesh(prismG, cloth, 1), 0, 1.0, 0); one.setMatrixAt(0, one.matrix); one.castShadow = one.receiveShadow = true; g.add(one); }
-    add(g, mark === 'flag' ? flagged : foxG, painted, 0, 0, 0);
-    add(g, plates(p === beacon ? 8 : i, mark === 'stake' ? 0.06 : 0.11, mark === 'stake' ? 0.66 : mark === 'stand' ? 0.86 : 0.74), signs, 0, 0, 0);
-    if (mark === 'flag') add(g, desks[p !== beacon || !!FORMAT.marker], painted, -0.45, level(-0.45, 0.1), 0.1);      // one device only at Classic's beacon and the lesson's, the two formats without a `marker`
-    if (marker === 'stand' && !VHF) wires.push(lies => { add(g, radials(p, turn, 0.3, 0.1, lies), painted, 0, 0, 0).castShadow = false; });
-    if (mark === 'stake') {
-      const x = 0.55, z = 0.2;
-      add(g, smallG, painted, x, level(x, z), z);
-    } else if (!VHF) add(g, wireG, steel, 0.3, 3.6, 0.1).castShadow = false;
-    marks.push({ p, parts: g.children.filter(part => part.geometry !== wireG) });
-    g.position.set(p.x, y, p.z); g.rotation.y = turn;
-    scene.add(g);
-  });
+  // All that marks the transmitters of a format (its `marker`) on a band: gives a function that sets one up at p, `turn`ed, with the code number `which` (8: MO, the beacon).
+  const controls = (marker = 'flag', vhf) => {
+    const flagged = transmitter(flagStake, vhf), signs = signsOf(marker === 'stake', vhf);
+    const foxG = marker === 'stand' ? transmitter(stand, vhf) : marker === 'stake' ? low() : flagged, smallG = marker === 'stake' && small();
+    return (p, which, turn) => {
+      const g = new THREE.Group(), isFox = which < 8, mark = isFox ? marker : 'flag', y = groundAt(p.x, p.z), c = Math.cos(turn), s = Math.sin(turn);
+      const level = (x, z) => groundAt(p.x + x * c + z * s, p.z - x * s + z * c) - y;
+      if (mark === 'flag') { const one = place(new THREE.InstancedMesh(prismG, cloth, 1), 0, 1.0, 0); one.setMatrixAt(0, one.matrix); one.castShadow = one.receiveShadow = true; g.add(one); }
+      add(g, mark === 'flag' ? flagged : foxG, painted, 0, 0, 0);
+      add(g, plates(which, mark === 'stake' ? 0.06 : 0.11, mark === 'stake' ? 0.66 : mark === 'stand' ? 0.86 : 0.74), signs, 0, 0, 0);
+      if (mark === 'flag') add(g, desks[isFox || marker !== 'flag'], painted, -0.45, level(-0.45, 0.1), 0.1);      // one device only at Classic's beacon and the lesson's, the two formats that mark their foxes with flags
+      if (marker === 'stand' && !vhf) wires.push(lies => { add(g, radials(p, turn, 0.3, 0.1, lies), painted, 0, 0, 0).castShadow = false; });
+      if (mark === 'stake') {
+        const x = 0.55, z = 0.2;
+        add(g, smallG, painted, x, level(x, z), z);
+      } else if (!vhf) add(g, wireG, steel, 0.3, 3.6, 0.1).castShadow = false;
+      marks.push({ p, parts: g.children.filter(part => part.geometry !== wireG) });
+      g.position.set(p.x, y, p.z); g.rotation.y = turn;
+      scene.add(g);
+      return g;
+    };
+  };
+  if (!MENU) {
+    const setUp = controls(FORMAT.marker, VHF);
+    [...foxes, beacon].forEach((p, i) => setUp(p, p === beacon ? 8 : i, p.x));
+  } else for (const p of MENU_FOXES) {             // all of them from the start, so that none has to wait for anything when it is chosen
+    const g = controls(FORMATS[p.format].marker, p.band === '2m')(p, 0, p.turn);
+    g.visible = false;
+    onMenu.push({ ...p, g });
+  }
 }
 
 // ── gates: a banner between two posts across each corridor, at the start line and the finish line ──

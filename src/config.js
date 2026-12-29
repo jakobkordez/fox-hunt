@@ -36,13 +36,20 @@ const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 export const LESSON = params.has('lesson');
 const LESSON_SEED = 872;
 // Without ?play=1 the page is the menu: seed, format, band and mode in the address are then only what is chosen there (ASKED, below), and none of it is made into a world. What
-// stands behind the menu is a very small piece of forest of its own (FORMATS.menu), with one seed and one place to look from, `MENU_VIEW`, both chosen by eye (a change to the land or to that format
+// stands behind the menu is a very small piece of forest of its own (FORMATS.menu), with one seed and one place to look from, `MENU_VIEW` (`eyes`: how high above the ground), both chosen by eye (a change to the land or to that format
 // asks for new ones). With ?play=1, and where a run waits on the course asked for, it is the page of that course.
 const askedFormat = waiting?.format ?? (RACES.includes(params.get('course')) ? params.get('course') : 'classic');      // Classic unless the address asks for another
 const runOnIt = LESSON ? null : runHere(askedSeed, askedFormat);
 export const MENU = !LESSON && !params.has('play') && !runOnIt;
 const MENU_SEED = 59;
-export const MENU_VIEW = { x: -40, z: -30, yaw: 3.4, pitch: -0.17 };
+export const MENU_VIEW = { x: -41, z: -31, yaw: 3.4, pitch: -0.25, eyes: 1.2 };
+// Where the fox of each format and band stands in that picture, and how it is turned: by eye too. props.js makes them all and shows the one that is chosen.
+export const MENU_FOXES = [
+  { format: 'classic', band: '80m', x: -39.71, z: -27.41, turn: 1.36 },
+  { format: 'classic', band: '2m', x: -39.71, z: -27.41, turn: 1.05 },
+  { format: 'sprint', band: '80m', x: -39.75, z: -27.56, turn: 1.36 },
+  { format: 'foxoring', band: '80m', x: -39.8, z: -28.03, turn: 3.5 },
+];
 export const seed = LESSON ? LESSON_SEED : MENU ? MENU_SEED : askedSeed;
 export const initialMode = LESSON ? 'arcade' : askedMode;
 export const MUTED = params.has('mute');

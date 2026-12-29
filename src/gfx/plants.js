@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, seed, mulberry32, noise } from '../config.js';
+import { HALF, MENU, MENU_VIEW, MENU_FOXES, seed, mulberry32, noise } from '../config.js';
 import { groundAt, vegClass, marshAt, fernNoise, speciesOf, shapeOf, trailEdge, streamDist, midstream, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
 import { own, stanceOf, CONIFERS, GROWTH, PATCH, POLE_PATCH, SUNK } from '../woods.js';
 import { scene, ORDER, SAMPLES, clock, renderer, camera, drawn, beforeDrawing, warmUp, warmShadows, canAsk, shadowShows, pictureMaterial, cutAfar, SUN_DIR, ATLAS_ROWS, BARK_TILES, tileAt } from './stage.js';
@@ -1636,6 +1636,16 @@ function meadowTuft(t) {
   if (rough > 0.56 && land.mown < 0.5) { tint.multiplyScalar(0.88); return { kind: KIND.coarse, w: 0.8 + size * 0.4, h: h * 1.4 }; }       // tufts the cows leave
   return { kind: KIND.sward, w: 0.76 + size * 0.4, h };
 }
+// Behind the menu the meadow is trodden down where a fox may stand and on the side towards you, or the small things would be hidden in it: how far a place is from there.
+const TOWARDS = 0.9;
+function fromMenuFox(x, z) {
+  let far = Infinity;
+  for (const p of MENU_FOXES) {
+    const dx = MENU_VIEW.x - p.x, dz = MENU_VIEW.z - p.z, d = Math.hypot(dx, dz), along = Math.max(0, Math.min(TOWARDS, ((x - p.x) * dx + (z - p.z) * dz) / d));
+    far = Math.min(far, Math.hypot(p.x + dx / d * along - x, p.z + dz / d * along - z));
+  }
+  return far;
+}
 // A marsh is cushions of grass, with last year's straw on them, and black wet ground between.
 const cushionAt = (x, z) => noise(x / 1.5 + 11, z / 1.5 + 5), CUSHION = 0.5;
 function marshTuft(t, sx, sz) {
@@ -1677,6 +1687,7 @@ function* plantSquare(cx, cz) {
       herb = true;
     }
     if (trailEdge(px, pz) < 0.15 || streamDist(px, pz) < 1.5 || midstream(px, pz) || inBlock(px, pz, 0.1)) continue;      // nothing grows in the water
+    if (MENU && fromMenuFox(px, pz) < 0.35 + size * 0.75) continue;
     const t = { px, pz, size, hue, roll, tall: marshAt(px, pz), flower: undefined };
     if (t.tall && roll > 0.12 && poolAt(px, pz)) continue;                               // a pool is open water with a few sedges standing in it
     if (herb) { herbs.push(t); continue; }
@@ -1714,6 +1725,7 @@ function* plantSquare(cx, cz) {
       else {
         if (list === grass || t.thin) { kind = KIND.thin; w = 0.4 + t.size * 0.4; h = 0.12 + t.size * 0.14; tint.copy(SHADE_GRASS).multiplyScalar(0.88 + t.hue * 0.24); }        // the canopy's shade does the rest
         else ({ kind, w, h } = t.tall ? marshTuft(t, sx, sz) : meadowTuft(t));
+        if (MENU) h *= THREE.MathUtils.lerp(0.3, 1, THREE.MathUtils.smoothstep(fromMenuFox(t.px, t.pz), 0.7, 1.7));
         if (list === open && !t.thin) w *= Math.sqrt(1 + sx * sx + sz * sz);       // there is more ground to cover on a slope than the planting points, laid out on the level, allow for
         if (list === open) { tint.r += kind[0]; tint.g += kind[1]; tint.b += kind[2]; }
       }

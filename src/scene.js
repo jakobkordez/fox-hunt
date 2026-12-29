@@ -17,7 +17,7 @@ import { updateLife, life } from './gfx/life.js';
 import { poseReceiver } from './gfx/receiverModel.js';
 import { cull } from './gfx/instancing.js';
 import { finishFrame } from './gfx/finish.js';
-import { lap } from './config.js';
+import { MENU, MENU_VIEW, lap } from './config.js';
 
 layGroundWires(wireGround);
 sow(sowed);
@@ -31,7 +31,7 @@ export { canvas, resize, reportShaders, firstShaders, countReady, cardDone, draw
 // ── the view bob: your eyes go down as a foot lands and up between, with the receiver and the footsteps. Up and down only: a turn, a
 // tilt or a step aside would move what is far away, and a direction is judged by that. It is the same on all ground: the lurch in brush
 // and water is the receiver's alone. Moved on in update(), only read in arrange().
-const EYES = 1.7, BOB = [0, 0.017, 0.0225, 0.026];         // metres above the ground, and metres each way standing, at a walk, a run and a sprint, before the easing: it leaves 1.1, 1.8 and 2.2 cm
+const EYES = MENU ? MENU_VIEW.eyes : 1.7, BOB = [0, 0.017, 0.0225, 0.026];         // metres above the ground, and metres each way standing, at a walk, a run and a sprint, before the easing: it leaves 1.1, 1.8 and 2.2 cm
 const EASE = 5.5, REST = 22;                       // it follows the steps by the metre, or slow ground would make more of it, and comes to rest by the second
 let bob = 0, stepped = 0, moved = 0;
 export function moveEyes(dt) {
