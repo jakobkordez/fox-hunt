@@ -16,6 +16,7 @@ import { $, showToast, dropToast, standToast, toastIsUp, drawCompass, updateHud,
 import { asking, askInRace, askOnMenu, answerKey, dropQuestion } from './ask.js';
 import * as menu from './menu.js';
 import { showScreen, showLoading, showResult, HOME_SCREEN, mapKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, wantedQuery, rememberChoice, setNumber, readBest, keepBest, setReceiver, setVolume } from './menu.js';
+import { reviewKey } from './review.js';
 import { pictureLost } from './fail.js';
 import { moveBody, gaitNow, rest, surfaceAt } from './body.js';
 import { holdBody, past, crossesForward, crossesBack, mouthOf, homeAfter } from './corridors.js';
@@ -34,13 +35,14 @@ function turnVolume(by) { setVolume(CFG.volume * by); showToast(tr('Volume {n}%'
 
 function plotBearing() {
   if (S.state !== 'running' || S.placing) return;
+  const t = Math.round(run.runTime() * 10) / 10;
   if (S.mode === 'arcade') {
     if (S.channel === 'foxes' && activeFox().heard === false) { showToast(tr('No fox heard here · turn the receiver up, or go to a circle'), true, 3000); return; }      // foxoring
     bearings.push({ x: player.x, z: player.z, yaw: player.yaw,
-      color: S.channel === 'beacon' ? COURSE_COLOR : FOX_COLORS[activeFox().index] });
+      color: S.channel === 'beacon' ? COURSE_COLOR : FOX_COLORS[activeFox().index], t });
   } else {
     // Simulation: the compass gives the direction, the runner has to say where they are.
-    openForCursor({ yaw: player.yaw, color: PENCIL });
+    openForCursor({ yaw: player.yaw, color: PENCIL, t });       // the time of the direction, not of the click
   }
 }
 // Both modes: the big map with a cursor that only rubs lines out. The same key closes it. A line being placed is left alone: there a right-click rubs out.
@@ -92,6 +94,7 @@ addEventListener('keydown', e => {
   // repeats of a held key too, or the browser moves keyboard focus off the page on the first repeat.
   if (running && ['Tab', 'Space', 'Backspace', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   if (!running && (e.ctrlKey || e.metaKey || e.altKey)) return;      // in a menu, Ctrl+V and the like are the browser's
+  if (reviewKey(e)) return;
   if (asking() && answerKey(e, codeOf(e), document.pointerLockElement === canvas)) { keys.add(e.code); return; }
   if (e.repeat) { if (running && e.code === 'KeyQ') setGain(-CFG.gainStep); if (running && e.code === 'KeyE') setGain(CFG.gainStep); return; }
   keys.add(e.code);

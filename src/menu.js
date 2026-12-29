@@ -14,6 +14,7 @@ import { $, fmt, showToast, keysListed, listKeys, dropRaceToast } from './hud.js
 import { quality, follow } from './gfx/quality.js';
 import { showMenuFox } from './gfx/props.js';
 import { paintSymbols, contourStep, drawRoute, setQuickest, drawHandout } from './map.js';
+import { openReview } from './review.js';
 import { tr, num, reload } from './i18n.js';
 
 const { course } = world;
@@ -139,6 +140,7 @@ export function showScreen(name) {
   dropRaceToast();
   overlay.classList.toggle('rises', overlay.classList.contains('hide'));
   overlay.classList.remove('hide');
+  $('reviewButton').hidden = S.route.length < 6;       // two points
   if (name === 'finished') { tellBearings(); showMap(); tellQuickest(); }
   else { showMap(); leadFromHere(); }
   // Enter goes on. Not after a race: a key still held down at the finish would press the button.
@@ -195,9 +197,11 @@ function showMap() {
   const box = mapBox();
   if (box === BOXES.ready) drawHandout($('handoutMap'), isBig(box));
   if (box !== BOXES.finished) return;
-  const says = code => { const i = S.punches.findIndex(p => p.code === code); return i < 0 ? '' : `${ORDER[i]} · ${fmt(S.punches[i].t)}`; };
-  drawRoute($('routeMap'), isBig(box), world.foxes.map(f => says(f.code)), quickestOn && quickest, bearingsOn ? bearings : []);
+  drawRoute($('routeMap'), isBig(box), foundSays(), quickestOn && quickest, bearingsOn ? bearings : []);
 }
+const foundSays = () => world.foxes.map(({ code }) => { const i = S.punches.findIndex(p => p.code === code); return i < 0 ? '' : `${ORDER[i]} · ${fmt(S.punches[i].t)}`; });
+// The analysis of the run (review.js) is a view of its own over the result, which comes back as it was.
+$('reviewButton').addEventListener('click', () => { openPane(null); openReview(foundSays(), () => { showMap(); $('reviewButton').focus({ preventScroll: true }); }); });
 // The quickest way, looked for a little between one picture and the next, one search at a time (`seeking`). `quickest` is the whole course's, whatever has
 // been found: worked out once, for the result. `ahead` is for the race's map in test mode: from where you are, through the foxes still to find.
 export let quickest = null, ahead = null;

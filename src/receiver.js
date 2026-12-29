@@ -12,31 +12,30 @@
 // In Foxoring all foxes send at once, and are so weak that each is heard only from near (`fieldOf`): what
 // comes in is the sum of them, and with none in range there is only the hiss.
 
-import { CFG, CYCLE, VHF } from './config.js';
+import { CFG, VHF } from './config.js';
 import { foxes, beacon } from './world.js';
 import { S, player, forward } from './state.js';
 import { heardAt, arrivals, beamPattern } from './twoMetres.js';
+import { turnAt } from './analysis.js';
 
 // The race clock is the audio clock, so the transmitter cycle and the sound never drift apart.
 export const clock = () => S.audio ? S.audio.ctx.currentTime : 0;
 
-// Foxoring: how strong a fox is `d` metres away, as part of the level at 0 dB; and which one is strongest where you stand, by the place alone
-// and not by which way you look. `heard`: whether it can be, turned the right way and with the gain as it is.
+// Foxoring: how strong a fox is `d` metres away, as part of the level at 0 dB; and which one is strongest at a place, whichever way
+// you look there. `heard`: whether it can be, turned the right way and with that gain.
 const { near, range, heard } = CFG.weak ?? {};
 export const fieldOf = d => near / d / (1 + (d / range) ** 3);
 const away = f => Math.max(1, Math.hypot(f.x - player.x, f.z - player.z));
-function strongest() {
-  const all = foxes.map(away), least = Math.min(...all);
-  return { index: all.indexOf(least), remaining: Infinity, heard: 10 ** (S.gainDb / 20) * fieldOf(least) >= heard };
+export function strongestAt({ x, z }, gainDb) {
+  const all = foxes.map(f => Math.max(1, Math.hypot(f.x - x, f.z - z))), least = Math.min(...all);
+  return { index: all.indexOf(least), remaining: Infinity, heard: 10 ** (gainDb / 20) * fieldOf(least) >= heard };
 }
 
 // The cycle starts with the race, so it goes by the run's time: after a refresh the same fox is on air.
 export function activeFox() {
-  if (CFG.weak) return strongest();
+  if (CFG.weak) return strongestAt(player, S.gainDb);
   if (S.onlyFox !== null) return { index: S.onlyFox, remaining: Infinity };
-  const t = (((clock() - S.raceStart) % CYCLE) + CYCLE) % CYCLE;
-  const index = Math.min(CFG.foxCount - 1, Math.floor(t / CFG.slotSeconds));
-  return { index, remaining: CFG.slotSeconds - (t - index * CFG.slotSeconds) };
+  return turnAt(clock() - S.raceStart, CFG.slotSeconds, CFG.foxCount);
 }
 
 // `s` is the sine of the transmitter's bearing off the rod axis, positive on the red-arrow side.

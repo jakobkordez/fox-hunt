@@ -17,7 +17,7 @@ export const COURSE_MARK = [...foxes, beacon, finish, ...corridors.map(c => c.pt
 let on = false;                 // whether there is a run here to keep. Once it has ended, leaving the page must not save it again
 let last = 0;                   // the run time at the last save
 let wrote = null;               // what this page last wrote, or took up
-const runTime = () => Math.max(0, clock() - S.raceStart);
+export const runTime = () => Math.max(0, clock() - S.raceStart);
 
 // The route: a point every few metres gone, so that a line through them follows a trail's bends. Only the
 // result screen shows it. Longer steps than one frame can take (a test that moves you) are not joined by a line.
@@ -77,7 +77,8 @@ const sound = r => r?.version === VERSION && within(r.seed, 0, 0xffffffff) && Nu
   && Array.isArray(r.punches) && r.punches.every(p => FOX_CODES.slice(0, FORMATS[r.format].foxes).includes(p?.code) && within(p.t, 0, r.time + 1))
   && new Set(r.punches.map(p => p.code)).size === r.punches.length
   && [undefined, true, false].includes(r.home)                       // none: saved when the beacon had still to be registered
-  && Array.isArray(r.bearings) && r.bearings.every(b => [b?.x, b?.z, b?.yaw].every(Number.isFinite) && [PENCIL, COURSE_COLOR, ...FOX_COLORS].includes(b.color))      // the colour is the line's number too
+  && Array.isArray(r.bearings) && r.bearings.every(b => [b?.x, b?.z, b?.yaw].every(Number.isFinite) && [PENCIL, COURSE_COLOR, ...FOX_COLORS].includes(b.color)      // the colour is the line's number too
+    && (b.t === undefined || within(b.t, 0, r.time + 1)))              // none: drawn before lines had a time
   && soundRoute(r.route, r.time);
 export function saved() {
   try { const r = JSON.parse(stored('run')); return sound(r) ? r : null; } catch { return null; }

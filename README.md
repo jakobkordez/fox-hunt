@@ -75,6 +75,13 @@ You start between two tapes and run to the two posts at their end before you can
 The result screen then shows your time to each fox and a map with the way you ran, the quickest way round, and the bearings
 you drew, with how many degrees they were off (the median).
 
+**Analysis of the run**, a button there, goes through it second by second. On its map your way has the colour of the fox that
+was sending as you ran each piece of it, and a ring is a stop, divided among the foxes that sent meanwhile. The timeline below has
+a row for each fox with its turns, your finds and bearings, and your speed; point at it, or at the way, to see where you were at
+that moment, which fox was on air and how far off it was, or play the whole run in under a minute. A table compares the legs from fox
+to fox: time, metres, how much longer than the straight line, speed, time standing, and how many turns the fox you ran to had.
+In Foxoring, where all send all the time, the colour is the fox that could be heard best there with the receiver turned fully up.
+
 | Key | What it does |
 |---|---|
 | W S or ↑ ↓ | run forward, the way you look, and back |
@@ -91,6 +98,7 @@ you drew, with how many degrees they were off (the median).
 | Tab | big map; also before the start (or click the map there), where it can be studied before the clock runs (not in Foxoring), and with the result |
 | Esc | close the map, or pause and resume |
 | H | show or hide the list of keys |
+| Space, ← →, Shift with ← → | in the analysis of a run: play or pause, 5 seconds back or on, to the change of fox before or after |
 | Enter, Esc | yes and no, when the game asks before something that would end or change a run |
 
 ### On 2 m
@@ -208,6 +216,8 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/body.js` | movement, collisions, stamina |
 | `src/corridors.js` | the start and the finish corridor: what the tapes hold, and when a line is crossed |
 | `src/map.js` | the orienteering map, and after the finish the way you ran |
+| `src/analysis.js` | what there is to say about a run: which fox was on air where, stops, legs; numbers only |
+| `src/review.js` | the analysis of a run on the screen: its map, timeline and table |
 | `src/quickest.js` | the quickest way round a course, for the result's map, test mode and `npm run stamina` |
 | `src/boot.js` | where the page starts: brings the game in part by part and shows how far it is |
 | `src/breathe.js` | a short break in long work, for the browser |
@@ -221,7 +231,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/lesson.js` | the first lesson: one fox, found step by step |
 | `src/analytics.js` | counts visits and a few events with Umami, if built with its two settings |
 | `src/main.js` | input, race flow, frame loop |
-| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner; `npm run streams`: where the streams end; `npm run kinds`: how many trees there are of each kind; `npm run bearings`: how far bearings on 2 m lie |
+| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be), and that made-up runs are analysed right; `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner; `npm run streams`: where the streams end; `npm run kinds`: how many trees there are of each kind; `npm run bearings`: how far bearings on 2 m lie |
 | `.oxlintrc.json` | the rules of `npm run lint` (Oxlint), with the reason beside each that needs one |
 | `.github/workflows/ci.yml` | runs the linter, both checks and the build on GitHub |
 

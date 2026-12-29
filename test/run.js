@@ -1,11 +1,13 @@
 // npm test: does a seed still give the same course?
 // Makes the world for a fixed set of seeds in Sprint and Classic, for two in Foxoring, and the first lesson's course, without a browser, and compares every
-// piece of it with test/snapshots.json. `npm run test:update` writes that file anew. Before that, test/words.js looks at the dictionaries.
+// piece of it with test/snapshots.json. `npm run test:update` writes that file anew. Before that, test/words.js looks at the dictionaries and
+// test/analysis.js at what is made of a run after the finish.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { checkWords } from './words.js';
+import { checkAnalysis } from './analysis.js';
 
 const SEEDS = [336359053, 109747996, 1001, 2024, 7], COURSES = ['sprint', 'classic'], FOXORING = [336359053, 2024];
 const FILE = new URL('./snapshots.json', import.meta.url);
@@ -26,7 +28,7 @@ const make = c => new Promise((done, fail) => {
   worker.on('exit', code => result ? done(result) : fail(new Error(`${c.name}: the worker ended (${code}) without a result`)));
 });
 
-const badWords = await checkWords();
+const badWords = await checkWords(), badAnalysis = checkAnalysis();
 const results = {}, queue = [...cases];
 await Promise.all(Array.from({ length: Math.min(cases.length, availableParallelism()) }, async () => {
   for (let c; (c = queue.shift());) results[c.name] = await make(c).catch(error => ({ error }));
@@ -63,4 +65,4 @@ if (update && !cases.some(c => results[c.name].error)) {
 } else if (changed) console.log(`\n${changed} differences from test/snapshots.json. If they are intended, run npm run test:update.`);
 if (broken) console.log(`\n${broken} problems besides the snapshot (see above).`);
 if (!update && !changed && !broken) console.log(`\nAll ${cases.length} courses are as they were. ${seconds} s`);
-process.exitCode = badWords || broken || (changed && !update) ? 1 : 0;
+process.exitCode = badWords || badAnalysis || broken || (changed && !update) ? 1 : 0;

@@ -52,15 +52,15 @@ export function setMapLarge(on) { mapEl.classList.toggle('large', on); drawMap()
 // How the map lies on its canvas, in pixels of the screen: `m` the paper margin round the big map,
 // `k` pixels per metre, `u` pixels per symbol unit, `q` metres per symbol unit, (cx, cy) the middle.
 // `size` names all that the rest follows from: zooming the page can change the margin and leave `W` as it was.
-// `name` says which map it is: small and large are the race's, result and resultLarge the one after the finish.
+// `name` says which map it is: small and large are the race's, result and resultLarge the one after the finish, resultReview the one of its analysis (review.js).
 const marginOf = (css, small) => small ? 0 : Math.round(18 + Math.max(0, css - 540) * 0.015);
-function layout(el = mapEl, name = mapIsLarge() ? 'large' : 'small') {
+export function layout(el = mapEl, name = mapIsLarge() ? 'large' : 'small') {
   const small = name === 'small', css = el.clientWidth || 256, dpr = Math.min(devicePixelRatio || 1, 2800 / css), W = Math.round(css * dpr), m = marginOf(css, small) * dpr;
   const k = (W - 2 * m) / CFG.worldSize, u = small ? W * (BIG_LAND ? 0.0015 : 0.0019) : Math.max(W - 2 * m, 570 * dpr) / 1024;
   return { name, W, m, k, u, q: u / k, cx: W / 2, cy: W / 2, small, dpr, size: small ? `${W}` : `${W} ${m} ${dpr}` };
 }
 const inMetres = (c, v) => c.setTransform(v.k, 0, 0, v.k, v.cx, v.cy);
-const inPixels = c => c.setTransform(1, 0, 0, 1, 0, 0);
+export const inPixels = c => c.setTransform(1, 0, 0, 1, 0, 0);
 export const mapToWorld = e => {
   const r = mapEl.getBoundingClientRect(), v = layout(), perPixel = v.W / r.width;     // the canvas is whole pixels, its box on the page need not be
   const at = p => Math.max(-HALF, Math.min(HALF, (p * perPixel - v.m) / v.k - HALF));  // a click in the margin counts as one on the map's edge
@@ -397,7 +397,7 @@ function paintMargin(c, v) {
 const TOO_SMALL = { boulders: [], stands: [], logStacks: [], fences: [] };       // on the small map of the larger land these are specks that hide the paths
 const bases = {};
 const theLand = () => land ??= { ...survey(), north: true };
-function baseFor(v) {
+export function baseFor(v) {
   const { name } = v;
   if (bases[name]?.painted === v.size) return bases[name];
   const first = !('small' in bases || 'large' in bases), base = bases[name] = document.createElement('canvas');      // a new one each time: the browser warns when one canvas is read (below) twice
@@ -489,8 +489,8 @@ function writeWords(c, v, { words }, taken = 0) {      // in the big map's upper
   const says = words.find(s => c.measureText(s).width + taken < v.W - 4 * v.m);
   if (says) c.fillText(says, 3 * v.m, v.m / 2);
 }
-function marksAgain(c, v) { inMetres(c, v); c.lineJoin = 'round'; courseMarks(c, v, land); beaconMark(c, v, land); circleNumbers(c, v, land); }      // over the line, which starts and ends in them
-function drawYou(c, v, { x, z, yaw }) {
+export function marksAgain(c, v) { inMetres(c, v); c.lineJoin = 'round'; courseMarks(c, v, land); beaconMark(c, v, land); circleNumbers(c, v, land); }      // over the line, which starts and ends in them
+export function drawYou(c, v, { x, z, yaw }) {
   c.save(); inPixels(c); c.translate(v.cx + x * v.k, v.cy + z * v.k); c.rotate(-yaw); c.scale(v.u, v.u);
   c.fillStyle = BLACK; c.strokeStyle = '#fff'; c.lineWidth = 4; c.lineJoin = 'round';
   c.beginPath(); c.moveTo(0, -17); c.lineTo(9, 11); c.lineTo(0, 5); c.lineTo(-9, 11); c.closePath();
@@ -646,7 +646,7 @@ export function drawHandout(el, large) {
 // each fox, '' for one not found. `lines`: the bearings to show. They lie lowest, under both ways, and one for a fox or the beacon ends a little
 // past its distance: 25 lines right across the map would hide the land and the ways. A pencil line has nowhere to end. `quickest`: null, or its `line` and its `words`, the longest first, for the margin of the big map. It is another view of the map above, with a base of its own for each size.
 export function drawRoute(el, large, says, quickest, lines) {
-  const v = layout(el, large ? 'resultLarge' : 'result'), base = baseFor(v), c = el.getContext('2d'), { W, m, u, k, dpr } = v;
+  const v = layout(el, large ? 'resultLarge' : 'result'), base = baseFor(v), c = el.getContext('2d'), { W, m } = v;
   if (el.width !== W) el.width = el.height = W;
   inPixels(c);
   c.drawImage(base, 0, 0);
@@ -658,16 +658,22 @@ export function drawRoute(el, large, says, quickest, lines) {
   }
   c.save();
   c.beginPath(); c.rect(m, m, W - 2 * m, W - 2 * m); c.clip();
-  for (const b of lines) {
-    const goal = b.color === COURSE_COLOR ? beacon : foxes[FOX_COLORS.indexOf(b.color)];
-    drawBearing(c, v, b.x, b.z, b.yaw, b.color, 'after', goal ? Math.hypot(goal.x - b.x, goal.z - b.z) + 40 * v.q : undefined);
-  }
+  for (const b of lines) drawBearingAfter(c, v, b);
   if (quickest) drawQuickest(c, v, quickest.line);
   drawWay(c, v, S.route);
   marksAgain(c, v);
-  // Each fox has its number and its line on whichever side of the ring there is most room.
-  const px = p => ({ x: v.cx + p.x * k, y: v.cy + p.z * k }), big = 26 * u, line = Math.max(17 * u, 11 * dpr), high = big + line, ring = 21 * u;
-  const taken = [[start, 24], [finish, 20], [beacon, 32], ...foxes.map(f => [f, 18]), ...circles.map(p => [p, p.r / v.q])].map(([p, r]) => { const { x, y } = px(p); r *= u; return [x - r, y - r, x + r, y + r]; });
+  drawFoxesAfter(c, v, says);
+  c.restore();
+}
+export function drawBearingAfter(c, v, b) {
+  const goal = b.color === COURSE_COLOR ? beacon : foxes[FOX_COLORS.indexOf(b.color)];
+  drawBearing(c, v, b.x, b.z, b.yaw, b.color, 'after', goal ? Math.hypot(goal.x - b.x, goal.z - b.z) + 40 * v.q : undefined);
+}
+// Each fox has its number and its line on whichever side of the ring there is most room. `marks`: what else they should keep off, as { x, y, r } in pixels.
+export function drawFoxesAfter(c, v, says, marks = []) {
+  const { W, m, u, k, dpr } = v, px = p => ({ x: v.cx + p.x * k, y: v.cy + p.z * k }), big = 26 * u, line = Math.max(17 * u, 11 * dpr), high = big + line, ring = 21 * u;
+  const taken = [[start, 24], [finish, 20], [beacon, 32], ...foxes.map(f => [f, 18]), ...circles.map(p => [p, p.r / v.q])].map(([p, r]) => { const { x, y } = px(p); r *= u; return [x - r, y - r, x + r, y + r]; })
+    .concat(marks.map(({ x, y, r }) => [x - r, y - r, x + r, y + r]));
   c.font = `bold ${line}px system-ui, sans-serif`;
   foxes.forEach((f, i) => {
     const { x, y } = px(f), note = says[i] || tr('not found'), wide = c.measureText(note).width;
@@ -688,7 +694,6 @@ export function drawRoute(el, large, says, quickest, lines) {
     label(c, v, note, ...at(box[1] + big + line / 2, line), says[i] ? BLACK : '#8c1d1d');
     label(c, v, String(i + 1), ...at(box[1] + big / 2, big), COURSE_COLOR);
   });
-  c.restore();
 }
 
 lap('map');

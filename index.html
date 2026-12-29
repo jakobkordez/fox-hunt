@@ -218,7 +218,7 @@
   body.menus #hud :is(#keysHint, #toast.ofRace) { visibility: hidden; transition: none; }  /* at once: their fade would show over the menu */
   #overlay:not([data-screen=loading]) .onLoading, #overlay:not([data-screen=menu]) .onMenu, #overlay:not([data-screen=paused]) .onPaused,
   #overlay:not([data-screen=ready]) .onReady, #overlay:not([data-screen=menu], [data-screen=ready]) .onHome, #overlay:not([data-screen=menu], [data-screen=ready], [data-screen=paused]) .onEither,
-  #overlay:not([data-screen=menu], [data-screen=paused]) .onBand, #overlay:not([data-screen=finished]) .onFinished, #overlay:not([data-screen=failed]) .onFailed, #overlay:not([data-screen=touch]) .onTouch,
+  #overlay:not([data-screen=menu], [data-screen=paused]) .onBand, #overlay:not([data-screen=finished]) .onFinished, #overlay:not([data-screen=review]) .onReview, #overlay:not([data-screen=failed]) .onFailed, #overlay:not([data-screen=touch]) .onTouch,
   #overlay:is([data-screen=loading], [data-screen=failed], [data-screen=touch]) .onAny { display: none; }
   #overlay p { margin: 0; }
   #overlay .quiet { color: var(--quiet); }
@@ -238,7 +238,7 @@
     background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 17'%3E%3Cpath d='M9.5 2.4 16.8 15H2.2Z' fill='none' stroke='white' stroke-width='2.4'/%3E%3C/svg%3E") center / contain no-repeat; }
   #overlay :is(button:not(.big), .side button).go::before { margin-right: .5em; vertical-align: -.05em; }
   /* where the keyboard is: a line of the accent with a dark one inside it, so that it shows on the picture and round the main button too */
-  #overlay :is(button, input, h1, a):focus-visible { outline: .18em solid var(--accent); outline-offset: .16em; box-shadow: 0 0 0 .16em var(--ground); }
+  #overlay :is(button, input, h1, a, [role=slider]):focus-visible { outline: .18em solid var(--accent); outline-offset: .16em; box-shadow: 0 0 0 .16em var(--ground); }
   #overlay h1:focus-visible { outline: 0; box-shadow: none; }
   #overlay a { color: inherit; text-underline-offset: .22em; }
   #overlay kbd { display: inline; padding-block: .05em; background: none; box-shadow: inset 0 0 0 1px var(--edge); border-radius: 2px; }
@@ -443,6 +443,55 @@
   .mapBox.big > header { display: none; }
   #overlay .mapBox.big [data-map] { cursor: zoom-out; outline: 0; box-shadow: none; }
 
+  /* The analysis of the run (review.js): the map, a column beside it, and the timeline along the bottom, as high as there are foxes (--lanes). */
+  #overlay .reviewGo { width: 100%; font-size: 1.12em; }
+  #overlay[data-screen=review] { display: block; background: var(--ground); }
+  #overlay[data-screen=review] > :not(#review) { display: none; }
+  #review { --side: max(1.2em, 50vw - 62em); --lane: 1.5em; --strip: 2.1em; --foot: 1.6em; --bar: 3em; position: absolute; inset: 0; box-sizing: border-box; padding: 1.1em var(--side) .4em;
+    display: grid; grid-template: minmax(0, 1fr) var(--bar) auto / auto minmax(0, 1fr); column-gap: 1.8em; font-variant-numeric: tabular-nums;
+    --map: min(100vh - 1.5em - var(--bar) - var(--strip) - var(--foot) - var(--lanes) * var(--lane), 100vw - 2 * var(--side) - 32.5em); }
+  #reviewMap { position: relative; width: var(--map); height: var(--map); }
+  #reviewMap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #reviewNow { touch-action: none; }
+  #reviewNow.on { cursor: pointer; }
+  #reviewSide { display: flex; flex-direction: column; gap: .8em; min-height: 0; max-width: 46em; }
+  #reviewSide > header { display: flex; align-items: center; justify-content: space-between; gap: 1em; }
+  #reviewSide h1 { margin: 0; font-size: 2em; line-height: 1.1; font-weight: 700; }
+  #reviewSide > p { font-size: var(--small); line-height: 1.35; }
+  #reviewSide > :not(#legsBox) { flex: none; }
+  #legsBox { min-height: 6em; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+  #legs { width: 100%; border-collapse: collapse; font-size: var(--small); white-space: nowrap; }
+  #legs :is(th, td) { padding: .18em 0 .18em .5em; border-bottom: 1px solid var(--line); font-weight: 400; text-align: right; }
+  #legs thead th { position: sticky; top: 0; background: var(--ground); color: var(--quiet); vertical-align: bottom; }
+  #legs :is(th, td):first-child { padding-left: .3em; text-align: left; }
+  #legs :is(th, td):last-child { padding-right: .4em; }
+  #legs tbody tr { cursor: pointer; }
+  #legs tbody tr:hover { background: var(--raised); }
+  #legs tbody tr.picked { background: var(--raised); box-shadow: inset .2em 0 0 var(--accent); }
+  #legs tbody tr.picked td { font-weight: 600; }
+  #overlay #legs button { padding: .1em .3em; border: 0; background: none; font-size: 1em; font-weight: 600; }
+  #legs button:focus-visible { outline-offset: -.1em !important; }
+  #legs .chip { font-size: .95em; vertical-align: middle; }
+  #legs tfoot :is(th, td) { position: sticky; bottom: 0; border: 0; background: var(--ground); box-shadow: inset 0 1px 0 var(--edge); font-weight: 600; }
+  .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #momentBar { grid-column: 1 / 3; display: flex; align-items: center; gap: .9em; white-space: nowrap; }
+  #overlay #play { min-width: 7.4em; padding-block: .3em; }
+  #play::before { content: ''; display: inline-block; width: .7em; height: .75em; margin-right: .5em; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  #play[aria-pressed=true]::before { clip-path: polygon(0 0, 35% 0, 35% 100%, 0 100%, 0 0, 65% 0, 100% 0, 100% 100%, 65% 100%, 65% 0); }
+  #momentTime { min-width: 2.9em; font: 600 1.7em/1 var(--din); font-variant-numeric: tabular-nums; }
+  #momentFox:empty { display: none; }
+  #timeline { grid-column: 1 / 3; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .3em; }
+  #lanes > div { height: var(--lane); }
+  #overlay #lanes button { display: block; width: 100%; height: 100%; padding: 0; border: 1px solid var(--ground); background: var(--fox); color: #fff; font: 700 var(--small)/1 system-ui, sans-serif; }
+  #overlay #lanes button:hover { border-color: var(--ink); }
+  #overlay #lanes button[aria-pressed=true] { outline: .16em solid var(--accent); outline-offset: -.08em; }
+  #lanes:has([aria-pressed=true]) button[aria-pressed=false] { opacity: .6; }
+  #overlay #speedLabel { height: var(--strip); display: flex; align-items: center; color: var(--quiet); font-size: var(--small); }
+  #scrub { position: relative; height: calc(var(--lanes) * var(--lane) + var(--strip) + var(--foot)); cursor: pointer; touch-action: none; }
+  #overlay #scrub:focus-visible { outline-offset: 0; box-shadow: none; }
+  #timelineChart { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #scrubLine { position: absolute; left: -1px; top: 0; bottom: calc(var(--foot) - .3em); width: 2px; background: var(--accent); box-shadow: 0 0 0 1px var(--ground); pointer-events: none; }
+
   /* a pane: a sheet between the tabs and the band; before the start and after the finish it lies where the map was */
   .pane { grid-area: 2 / 1; align-self: start; box-sizing: border-box; min-width: 0; max-height: calc(100% - 1em); margin: 0 var(--side); padding: 0 1.8em 1.5em; overflow: auto; background: var(--ground); box-shadow: var(--shadow); border-radius: 0 0 2px 2px;
     scrollbar-width: thin; scrollbar-color: var(--edge) transparent; container-type: inline-size; }
@@ -556,6 +605,25 @@
     <button data-map aria-label="Map with your route: show it big, or small again" aria-expanded="false"><canvas id="routeMap" width="16" height="16"></canvas></button>
     <button id="quickestButton" aria-pressed="true" disabled title="At a steady run, for someone who knows where the foxes are"><i></i><span id="quickestSays" data-t>Quickest way: working it out…</span><span id="quickestSwitch" class="quiet"></span></button>
     <button id="bearingsButton" aria-pressed="true" hidden title="The lines you drew. How far off is the angle between a line and the fox whose number it has"><i></i><span id="bearingsSays"></span><span id="bearingsSwitch" class="quiet" data-t>Hide</span></button>
+  </section>
+  <section class="onReview" id="review" aria-labelledby="reviewTitle">
+    <div id="reviewMap"><canvas id="reviewStill" width="16" height="16"></canvas><canvas id="reviewNow" width="16" height="16"></canvas></div>
+    <div id="reviewSide">
+      <header><h1 id="reviewTitle" data-t>Analysis</h1><button id="reviewBack"><span data-t>Back to the result</span> <kbd>Esc</kbd></button></header>
+      <p class="notFoxoring" data-t>The colour of your route is the fox that was sending as you ran there, whether you listened to it or not. A ring is a stop of 5 seconds or more, divided among the foxes that sent meanwhile.</p>
+      <p class="onlyFoxoring" data-t>All the foxes send all the time. The colour of your route is the fox that could be heard best there, with the receiver turned fully up; where it is white, none could. A ring is a stop of 5 seconds or more.</p>
+      <div id="legsBox"><table id="legs">
+        <thead><tr><th scope="col" data-t>To</th><th scope="col" data-t>Time</th><th scope="col" data-t>Way</th><th scope="col" title="How much longer your way was than a straight line, which here leads through the corridors at the start and the finish"><span data-t>Extra</span></th><th scope="col" data-t>km/h</th><th scope="col" title="Time spent standing still, in stops of 5 seconds or more"><span data-t>Stood</span></th><th scope="col" class="notFoxoring" title="How many turns of the fox you found at the end of the leg came while you were on it"><span data-t>Its turns</span></th><th scope="col" class="onlyFoxoring" title="For how long the fox you found at the end of the leg could be heard where you were"><span data-t>In range</span></th></tr></thead>
+        <tbody></tbody><tfoot></tfoot>
+      </table></div>
+      <p class="quiet" data-t>Point at the route or at the timeline to see a moment, and click to stay there. Click a row to see that leg alone, or a number beside the timeline to see that fox alone, with the lines you drew for it.</p>
+      <p class="quiet" data-t><kbd>Space</kbd> play or pause · <kbd>← →</kbd> 5 seconds · <kbd>Shift</kbd> <kbd>← →</kbd> to the next change of fox</p>
+    </div>
+    <div id="momentBar"><button id="play" aria-pressed="false" title="Play the run from here"><span id="playSays" data-t>Play</span></button><span id="momentTime"></span><span id="momentFox"></span><span id="momentSays"></span></div>
+    <div id="timeline">
+      <div id="lanes" role="group" aria-label="Foxes"><div id="speedLabel" data-t>Speed</div></div>
+      <div id="scrub" role="slider" tabindex="0" aria-label="Moment of the run" aria-valuemin="0"><canvas id="timelineChart" width="16" height="16"></canvas><i id="scrubLine"></i></div>
+    </div>
   </section>
   <header id="top">
     <div id="brand">
@@ -813,6 +881,7 @@
       <p id="best"></p>
     </section>
     <table class="onFinished notLesson" id="splits"></table>
+    <button class="onFinished notLesson reviewGo" id="reviewButton" title="Your run piece by piece: which fox was sending where you were, your stops, and each leg" data-t>Analysis of the run</button>
     <div class="onFinished notLesson side"><button class="go" data-again data-t>Start this course again</button><button data-new data-t>New course</button></div>
   </main>
 </div>
