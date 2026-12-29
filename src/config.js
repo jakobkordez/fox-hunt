@@ -62,7 +62,7 @@ export const initialResolution = [params.get('resolution'), stored('resolution')
 export const laps = [];
 export const lap = name => laps.push([name, Math.round(performance.now())]);
 lap('page and libraries');
-export const TEST = params.has('test');          // ?test=1 starts in test mode (X, or the settings, switch it), and has shader errors read as they happen
+export const TEST = params.has('test');          // ?test=1 starts in test mode (the settings switch it), and has shader errors read as they happen
 export const initialTest = !LESSON && (TEST || stored('test') === 'on');
 let testInUrl = TEST;
 // Switching test mode off takes it out of the page's address too, or a reload or the next course would start with it again.
