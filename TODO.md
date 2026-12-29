@@ -18,7 +18,9 @@
   `PMREMGenerator` (it warns and waits as before if those change). Whether a race hitches when a new kind of thing first
   comes into view on Sprint was measured on a busy machine and is not settled, and nobody has timed a load on a slow
   computer. Firefox 148 (headless, a build, seed 336359053, the machine busy with other work) took 8 to 10 s to the first picture on Sprint and 9 to 13 s on Classic,
-  some four times as long as Chromium: on Sprint 3.3 s of it for `terrain: ground`, 1.2 s for the rest of the terrain, 1.3 s for `horizon` and 1.2 to 1.6 s for the textures. Why is not known.
+  some four times as long as Chromium: on Sprint 3.3 s of it for `terrain: ground`, 1.2 s for the rest of the terrain, 1.3 s for `horizon` and 1.2 to 1.6 s for the textures. It is the shaders:
+  Firefox has no `KHR_parallel_shader_compile` and builds them one after the other, some 64 of 90 ms each (the ground's 0.4 s), where Chromium builds a dozen at once. The page no longer
+  stands still for it, but the whole stays at 8 to 10 s. What would help: fewer or shorter shaders, asking for them before the textures are painted (up to 1.5 s), or a start screen that comes up before the first picture (after some 4 s).
 - **A tree can still dim or brighten a little as it turns into its far picture.** Each picture has its neighbours'
   shade, and numbers for each quality level (`src/gfx/plants.js`), measured anew for the trees of December 2026: facing the
   sun a single tall tree is typically 3 to 6 levels of green (of 255) off at the change-over, nine in ten under 12 to 19, and

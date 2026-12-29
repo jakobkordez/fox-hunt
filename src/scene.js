@@ -5,7 +5,7 @@ import { groundAt } from './world.js';
 import { S, player } from './state.js';
 import { strideNow } from './body.js';
 import { canvas, camera, renderer, scene, sun, shadeLight, clouds, resize, drawFrame, warmUp, warmShadows, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf, look } from './gfx/stage.js';
-import { animateTerrain, drawSides, wireGround } from './gfx/terrain.js';
+import { animateTerrain, wireGround } from './gfx/terrain.js';
 import { updateGrass } from './gfx/plants.js';
 import { updateFloor } from './gfx/floor.js';
 import { layGroundWires, updateMarks } from './gfx/props.js';
@@ -17,7 +17,6 @@ import { updateLife, life } from './gfx/life.js';
 import { poseReceiver } from './gfx/receiverModel.js';
 import { cull } from './gfx/instancing.js';
 import { finishFrame } from './gfx/finish.js';
-import { follow } from './gfx/quality.js';
 import { lap } from './config.js';
 
 layGroundWires(wireGround);
@@ -25,7 +24,6 @@ sow(sowed);
 // Everything is in the scene now: ask for whatever shaders have not been asked for yet (most are, in gfx/ahead.js).
 warmUp();
 warmShadows();
-follow(drawSides);                               // only now: the shaders for both sides have been asked for, whatever the level
 lap(`scene: ${renderer.info.programs.length} shaders asked for`);
 
 export { canvas, resize, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf };

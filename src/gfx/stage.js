@@ -476,12 +476,26 @@ export function firstShaders() {
   for (const o of kinds) { const program = programOf(o); if (!seen.has(program)) later.add(program); }
   return renderer.info.programs.filter(program => !later.has(program));
 }
+// Firefox has no KHR_parallel_shader_compile: it builds the shaders one after the other, beside the page, and cannot say which are ready. Whoever asks about one, or draws
+// with it, waits for all that have been asked for (some 5 s). So there, once all are asked for, one mark goes into the card's work, which it reaches when they are built.
+// (Not a mark after each lot: when some dozen are waiting, Firefox holds up the page at the next flush().)
+const canAsk = renderer.extensions.has('KHR_parallel_shader_compile');
+let mark = null, allBuilt = canAsk;
+function stillBuilding() {
+  const gl = renderer.getContext();
+  if (!mark) { mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); return true; }
+  if (gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED) return true;
+  gl.deleteSync(mark);
+  allBuilt = true;
+  return false;
+}
 // How many of these are ready to draw with. Asking that does not wait for one. Three.js looks up the uniforms of each here, which would otherwise come in the
 // frame that first draws with it, for some milliseconds a call, so that the page lives on: call it again, but not in the same
-// breath. A browser that cannot say what is ready builds them here, one or more a call.
+// breath. In a browser that cannot say what is ready none is touched before all are built.
 const known = new Set();
 export function countReady(programs, ms = 8) {
   if (renderer.getContext().isContextLost()) return programs.length;       // nothing more will come
+  if (!allBuilt && stillBuilding()) return 0;
   const end = performance.now() + ms;
   for (const program of programs) if (!known.has(program) && performance.now() < end && program.isReady()) { program.getUniforms(); known.add(program); }
   return programs.filter(program => known.has(program)).length;
@@ -497,8 +511,9 @@ export function cardDone(ask = false) {
 // The browser and the driver do part of their work only at a shader's first draw (some 35 ms each, on a computer that has not met it before), but not on
 // the page's thread: so while the world is still being made, that is done for the shaders there are. What is not in the first
 // picture goes on after it, one a frame, and is done before you come to the thing itself. Nothing is drawn while the card is still at the last ones.
+// Where nobody can say what is ready, nothing is drawn while the world is being made (`most` is not given then).
 export function drawReady(most = Infinity) {
-  if (!kinds.length || !cardDone()) return;
+  if (!kinds.length || most === Infinity && !canAsk || !cardDone()) return;
   countReady(kinds.map(programOf), 30);
   const some = kinds.filter(o => known.has(programOf(o))).slice(0, most);
   if (!some.length) return;

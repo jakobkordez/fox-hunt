@@ -433,9 +433,10 @@ const MIRRORED = /* glsl */`
     return land + (1.0 - seen) * sky;
   }`;
 const flow = { value: 0 }, uCanopy = { value: canopyMap }, uFoam = { value: foamMap }, uPebbles = { value: pebbleMap };
+// Drawn from above only, as nobody sees it from below: the back of the streams, as their strips happen to be wound, and the front of the pools. (See-through and two-sided it would be drawn twice a frame, with twice the shaders.)
 function water(running) {
   const m = new THREE.MeshStandardMaterial({
-    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: running ? 0.07 : 0.09, metalness: 0,
+    vertexColors: true, transparent: true, depthWrite: false, side: running ? THREE.BackSide : THREE.FrontSide, roughness: running ? 0.07 : 0.09, metalness: 0,
     normalMap: waterNormal, normalScale: running ? new THREE.Vector2(0.65, 0.65) : new THREE.Vector2(0.22, 0.22),
     polygonOffset: !running, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
@@ -901,17 +902,6 @@ export const wireGround = FORMAT.marker !== 'stand' || VHF ? null : new Map([...
   }];
 }));
 drawnAt = null;                                  // it holds on to the whole ground
-
-// Being see-through and two-sided, streams and pools are drawn whole and twice a frame, back and
-// then front. You only ever see them from above, so the lower quality levels draw just that side:
-// the back of the streams, as their strips happen to be wound, and the front of the pools. (See
-// scene.js. The trails are one-sided at every level.)
-export function drawSides({ bothSides }) {
-  for (const [material, above] of [[streamMaterial, THREE.BackSide], [waterMaterial, THREE.FrontSide]]) {
-    material.side = bothSides ? THREE.DoubleSide : above;
-    material.needsUpdate = true;
-  }
-}
 
 export function animateTerrain(seconds) {
   flow.value = seconds;
