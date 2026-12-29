@@ -10,7 +10,7 @@ Play it: <https://ardf.jkob.cc/>
 
 What the sport is, how bearings are taken on both bands, and what the game simplifies: <https://ardf.jkob.cc/ardf/>
 
-![A path down through a wood against the morning sun, with mountains behind, the receiver in the hand, the clock, the compass and the map](docs/forest-trail.jpg)
+![A path out of a wood towards a meadow, against the morning sun, with mountains behind, the receiver in the hand, the clock, the compass and the map](docs/forest-trail.jpg)
 
 *A run in Arcade: fox 1 is on air, and the yellow bar shows how strongly the receiver hears it. Fox 4 has been found, and the small map has two bearings on fox 1.*
 
@@ -23,7 +23,7 @@ Foxes 1 and 2 need a second bearing, and fox 3 has none yet.*
 
 *The land seen from a hillside of a Classic course.*
 
-![A marsh pool among rushes, tall grass and pines, with the sun, the sky and the trees mirrored in it](docs/pool.jpg)
+![A marsh pool among tall grass, rushes and cottongrass at the edge of a wood, with the sun, the sky and the trees mirrored in it](docs/pool.jpg)
 
 *Streams often end in a marsh, in a pool like this one.*
 
