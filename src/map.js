@@ -260,7 +260,7 @@ function paintLand(c, v, f) {
   }
   // A building is drawn larger than it is, as on real maps, and what belongs to it moves out by as
   // much, so that the group keeps its shape.
-  const grow = Math.max(1, 15 * q / 7.5), home = p => f.cabins?.find(o => Math.hypot(p.x - o.x, p.z - o.z) < 16), out = (p, o) => ({ x: o.x + (p.x - o.x) * grow, z: o.z + (p.z - o.z) * grow });
+  const grow = Math.max(1, 15 * q / 7.5), home = p => f.cabins?.find(o => o.yard && Math.hypot(p.x - o.x, p.z - o.z) < 16), out = (p, o) => ({ x: o.x + (p.x - o.x) * grow, z: o.z + (p.z - o.z) * grow });
   for (const run of f.fences ?? []) {                                 // fences: a line with ticks on one side
     const o = home(run[run.length >> 1]);
     if (o && grow > 2) continue;                                      // no room for a yard at this scale
@@ -271,11 +271,19 @@ function paintLand(c, v, f) {
       line([p, { x: p.x - tz * 7 + tx * 3, z: p.z + tx * 7 + tz * 3 }]);
     }
   }
-  const box = (p, w, h, x = -w / 2, y = -h / 2) => { c.save(); c.translate(p.x, p.z); c.rotate(-p.rot); c.fillRect(x, y, w, h); if (p.kind === 'barn') c.strokeRect(x, y, w, h); c.restore(); };
-  for (const b of f.cabins ?? []) {                                   // the open-sided barn is grey with a black outline
-    const { w, d } = BUILDINGS[b.kind], deep = b.kind === 'lodge' ? d + 2 : d;
-    c.fillStyle = b.kind === 'barn' ? '#b9b9b9' : BLACK; stroke(BLACK, 1.8);
-    box(b, w * grow, deep * grow, -w / 2 * grow, -d / 2 * grow);
+  const box = (p, w, h, x = -w / 2, y = -h / 2) => { c.save(); c.translate(p.x, p.z); c.rotate(-p.rot); c.fillRect(x, y, w, h); if (OPEN_SIDED.includes(p.kind)) c.strokeRect(x, y, w, h); c.restore(); };
+  for (const b of f.cabins ?? []) {                                   // the open-sided barn and the hayrack are grey with a black outline
+    const { w, d, walls } = BUILDINGS[b.kind], deep = b.kind === 'lodge' ? d + 2 : d;
+    if (b.kind === 'ruin') { ruinMark(c, v, b, w * grow, d * grow); continue; }
+    if (b.kind === 'tower') { towerMark(c, v, b); continue; }
+    c.fillStyle = OPEN_SIDED.includes(b.kind) ? '#b9b9b9' : BLACK; stroke(BLACK, 1.8);
+    if (b.kind === 'church') {                                        // the nave with the bell tower before it: one shape, or light seams would show between its parts
+      c.save(); c.translate(b.x, b.z); c.rotate(-b.rot); c.beginPath();
+      for (const [x, z, bw, bd] of walls) c.rect((x - bw / 2) * grow, (z - bd / 2) * grow, bw * grow, bd * grow);
+      c.fill(); c.restore();
+    }
+    else if (b.kind === 'beehouse') box(b, Math.max(w * grow, 5 * q), Math.max(d * grow, 5 * q));      // no smaller than an outhouse
+    else box(b, w * grow, deep * grow, -w / 2 * grow, -d / 2 * grow);
   }
   c.fillStyle = BLACK;
   if (!small) for (const o of f.outbuildings ?? []) if (o.kind !== 'woodpile') box({ ...o, ...out(o, f.cabins[o.home]) }, (o.kind === 'woodshed' ? 8 : 5) * q, 5 * q);
@@ -306,6 +314,30 @@ function paintLand(c, v, f) {
   c.globalCompositeOperation = 'source-over';
   if (f.beacon) beaconMark(c, v, f);
   circleNumbers(c, v, f);
+}
+// The ruin and the lookout tower have the orienteering maps' own symbols, 523 and 524 of ISOM 2017-2 (the edition of January 2019, read as the Italian federation has it: www.fiso.it/_files/f_media/2022/01/25011.pdf, page 33).
+// A millimetre there is 13 units here, as the hunting stand's T (525, 1 mm across) has it, and its lines of 0.16 mm are as wide as that one's.
+const OPEN_SIDED = ['barn', 'hayrack'], MM = 13;
+// 523: "The ground plan of a ruin is shown to scale", 0.8 x 0.8 mm at the least by its outer edges, in dashes of 0.5 mm with 0.25 mm between them; one too small to draw to scale
+// "may be represented using a solid line", as on the small map. The dashes are fitted so that one goes round each corner.
+function ruinMark(c, { q, small }, p, w, d) {
+  const line = 2.8 * q, W = Math.max(w, 0.8 * MM * q) - line, D = Math.max(d, 0.8 * MM * q) - line;
+  c.save(); c.translate(p.x, p.z); c.rotate(-p.rot);
+  c.strokeStyle = BLACK; c.lineWidth = line; c.lineJoin = 'miter';
+  c.beginPath();
+  if (small) c.rect(-W / 2, -D / 2, W, D);
+  else for (const [sx, sz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {       // four corners, with a gap in the middle of each side
+    const gap = 0.25 * MM * q / 2;
+    c.moveTo(sx * gap, sz * D / 2); c.lineTo(sx * W / 2, sz * D / 2); c.lineTo(sx * W / 2, sz * gap);
+  }
+  c.stroke(); c.restore();
+}
+// 524: a disc 0.8 mm across with a cross 1.4 mm wide over it, upright whichever way the tower stands ("orientated to north").
+function towerMark(c, { q }, { x, z }) {
+  const r = 0.4 * MM * q, arm = 0.7 * MM * q;
+  c.fillStyle = c.strokeStyle = BLACK; c.lineWidth = 2.4 * q;
+  c.beginPath(); c.arc(x, z, r, 0, 7); c.fill();
+  c.beginPath(); c.moveTo(x - arm, z); c.lineTo(x + arm, z); c.moveTo(x, z - arm); c.lineTo(x, z + arm); c.stroke();
 }
 // Foxoring's circles, one for each fox, are printed on every map in both modes: as large as the rules have them, in metres on the ground, and with
 // the fox's number, as an orienteering control has its own, on the side towards the middle of the map.
@@ -486,7 +518,7 @@ const SAMPLES = (() => {
     road: { trails: trail(0) }, path: { trails: trail(1) }, small: { trails: trail(2) },
     pipe: { trails: [{ type: TRAIL_TYPES[0], pts: row(-24, 24, 0) }], ...brook, crossings: crossing('pipe') },
     ford: { trails: [{ type: TRAIL_TYPES[2], pts: row(-24, 24, 0) }], ...brook, crossings: crossing('ford') },
-    fence: { fences: [row(-24, 24, 3)] }, building: { cabins: [{ ...mark, kind: 'cabin' }] }, barn: { cabins: [{ ...mark, kind: 'barn' }] },
+    fence: { fences: [row(-24, 24, 3)] }, building: { cabins: [{ ...mark, kind: 'cabin' }] }, barn: { cabins: [{ ...mark, kind: 'barn' }] }, ruin: { cabins: [{ ...mark, kind: 'ruin' }] }, tower: { cabins: [{ ...mark, kind: 'tower' }] },
     stand: { stands: [mark] }, stack: { logStacks: [mark] },
     start: { start: { x: 0, z: 4 }, wide: 66 }, corridor: { corridors: [{ pts: row(-24, 24, 0) }], trails: [{ type: TRAIL_TYPES[1], pts: row(-24, 24, 0) }] },
     circle: { circles: [{ x: -8, z: -6, r: 12, number: 3 }], wide: 80 }, beacon: { beacon: { x: -11, z: 0 }, wide: 66 }, finish: { finish: { x: 0, z: 0 }, wide: 72 },

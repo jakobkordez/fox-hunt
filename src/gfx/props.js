@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors, trees, trailEdge, stakes, tapes, lines } from '../world.js';
 import { scene, place } from './stage.js';
-import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, tapeMap, treeAtlas, atlasTile, flagMap } from './textures.js';
+import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, hiveFronts, rubbleMap, tapeMap, treeAtlas, atlasTile, flagMap } from './textures.js';
 import { instances } from './instancing.js';
 import { dress, UNDERSIDE } from './shading.js';
 import { nooks, DIM } from './contact.js';
@@ -70,11 +70,13 @@ const painted = shelter(new THREE.MeshLambertMaterial({ vertexColors: true }));
 const m4 = new THREE.Matrix4(), base = new THREE.Matrix4(), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), euler = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
 function kit() {
   const byMat = new Map();
-  let house = [0, 0, 0, 0];
+  let house = [0, 0, 0, 0], endwise = false;
   const lay = (mat, geo) => {
     const g = geo.index ? geo.toNonIndexed() : geo, corners = g.attributes.position.count, own = new Float32Array(corners * 4);
     g.applyMatrix4(m4);
-    g.setAttribute('at', g.attributes.position.clone());
+    const at = g.attributes.position.clone();
+    if (endwise) for (let i = 0; i < corners; i++) at.setXYZ(i, at.getZ(i), at.getY(i), at.getX(i));
+    g.setAttribute('at', at);
     for (let i = 0; i < corners; i++) own.set(house, i * 4);
     g.setAttribute('house', new THREE.BufferAttribute(own, 4));
     g.applyMatrix4(base);
@@ -89,8 +91,8 @@ function kit() {
   };
   return {
     // everything put after this is placed relative to (x, y, z), turned by `turn`
-    // and `under` a roof (`house` in shelter())
-    frame(x = 0, y = 0, z = 0, turn = 0, under = [0, 0, 0, 0]) { house = under; base.compose(v3.set(x, y, z), q4.setFromEuler(euler.set(0, turn, 0)), ONE); },
+    // and `under` a roof (`house` in shelter()), whose ridge runs along x, or from front to back (`ridgeways`)
+    frame(x = 0, y = 0, z = 0, turn = 0, under = [0, 0, 0, 0], ridgeways = false) { house = under; endwise = ridgeways; base.compose(v3.set(x, y, z), q4.setFromEuler(euler.set(0, turn, 0)), ONE); },
     put(mat, geo, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
       m4.compose(v3.set(x, y, z), q4.setFromEuler(euler.set(rx, ry, rz)), ONE);
       lay(mat, geo);
@@ -99,6 +101,11 @@ function kit() {
       const dir = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = dir.length();
       m4.compose(v3.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), q4.setFromUnitVectors(UP, dir.normalize()), ONE);
       lay(mat, box(thick, len, thick, 1.4));
+    },
+    board(mat, a, b, thick, high) {                // a board on edge from a to b
+      const dir = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = dir.length(), side = new THREE.Vector3().crossVectors(dir.normalize(), UP).normalize();
+      m4.makeBasis(side, dir, new THREE.Vector3().crossVectors(side, dir)).setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+      lay(mat, box(thick, len, high, 1.4));
     },
     merged: () => [...byMat].map(([mat, list]) => [mat, mergeGeometries(list)]),
   };
@@ -194,6 +201,181 @@ function crossedLogs(k, w, d, rows, pitch) {
   }
 }
 
+// ── for the larger ones: parts of any outline ──
+// What only a few courses have is painted when the first of them asks for it.
+const once = make => { let made; return () => made ??= make(); };
+const hives = once(() => shelter(new THREE.MeshStandardMaterial({ map: hiveFronts(), color: 0xd6d6d6, roughness: 0.7 })));
+const rubble = once(() => shelter(new THREE.MeshStandardMaterial({ map: rubbleMap(), normalMap: rockNormal, roughness: 0.95 })));
+const lime = shelter(new THREE.MeshStandardMaterial({ map: plasterMap, roughness: 0.95 }));      // whitewash
+const gold = new THREE.Color(0xc9982a), red = new THREE.Color(0xa02c22);
+const OPEN = [40, 0, 99, 0];                       // for shelter(): no eaves near by, only the shade at the foot
+// Triangles with their corners one after the other, `at` three numbers each and `uv` two, each face lit flat.
+function facets(at, uv) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+// A flat piece of roof or wall between corners given in turn, seen from outside against the clock (a roof's may be in either order), `thick` to the inside: none is only the outer face.
+// Its picture repeats every `per` metres and stands upright on the slope, as shingles lie.
+function sheet(k, mat, corners, thick = 0, per = 1.9) {
+  const P = corners.map(c => new THREE.Vector3(...c)), n = new THREE.Vector3().crossVectors(P[1].clone().sub(P[0]), P[2].clone().sub(P[0])).normalize();
+  if (n.y < -1e-3) { P.reverse(); n.negate(); }
+  const up = new THREE.Vector3(0, 1, 0).addScaledVector(n, -n.y);
+  if (up.lengthSq() < 1e-6) up.set(0, 0, -1);
+  const right = new THREE.Vector3().crossVectors(up.normalize(), n), at = [], uv = [];
+  const corner = (p, u, v) => { at.push(p.x, p.y, p.z); uv.push(u / per, v / per); };
+  const flat = (a, b, c) => { for (const p of [a, b, c]) corner(p, p.dot(right), p.dot(up)); };
+  for (let i = 2; i < P.length; i++) flat(P[0], P[i - 1], P[i]);
+  if (thick) {
+    const low = P.map(p => p.clone().addScaledVector(n, -thick));
+    for (let i = 2; i < P.length; i++) flat(low[0], low[i], low[i - 1]);
+    P.forEach((a, i) => {
+      const j = (i + 1) % P.length, b = P[j], long = a.distanceTo(b);
+      corner(low[i], 0, 0); corner(low[j], long, 0); corner(b, long, thick); corner(low[i], 0, 0); corner(b, long, thick); corner(a, 0, thick);
+    });
+  }
+  k.put(mat, facets(at, uv));
+}
+// Upright walls round an outline of [x, z] corners (against the clock, seen from above), from y0 to y1. The picture runs `share` of its height up them, or repeats every `per` metres.
+function wallsRound(k, mat, outline, y0, y1, per, share) {
+  const at = [], uv = [];
+  let u = 0;
+  outline.forEach(([ax, az], i) => {
+    const [bx, bz] = outline[(i + 1) % outline.length], v = u + Math.hypot(bx - ax, bz - az), [low, high] = share ?? [y0 / per, y1 / per];
+    at.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
+    uv.push(u / per, low, v / per, low, v / per, high, u / per, low, v / per, high, u / per, high);
+    u = v;
+  });
+  k.put(mat, facets(at, uv));
+}
+// A board or a slab cut to an outline of [x, y] corners, with holes; its front looks along z.
+function cut(outline, thick, per = 1.4, holes = []) {
+  const shape = new THREE.Shape(outline.map(p => new THREE.Vector2(...p)));
+  for (const hole of holes) shape.holes.push(new THREE.Path(hole.map(p => new THREE.Vector2(...p))));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false }).translate(0, 0, -thick / 2), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / per, uv.getY(i) / per);
+  return g;
+}
+// The outline of a round-arched opening w wide and h high, from its right foot over the top to its left; and the frame round one, `t` wide.
+const arch = (w, h, x = 0, y = 0, parts = 8) => [[x + w / 2, y], ...Array.from({ length: parts + 1 }, (_, i) => [x + Math.cos(i / parts * Math.PI) * w / 2, y + h - w / 2 + Math.sin(i / parts * Math.PI) * w / 2]), [x - w / 2, y]];
+const archFrame = (w, h, t, thick, per) => cut([...arch(w + 2 * t, h + t), ...arch(w, h).reverse()], thick, per);
+// A round-arched window with its sill at y in a wall that looks along `turn`, whose face is at (x, z).
+function archWindow(k, x, y, z, turn, w, h) {
+  const sin = Math.sin(turn), cos = Math.cos(turn), put = (mat, geo, out, up = 0) => k.put(mat, geo, x + sin * out, y + up, z + cos * out, turn);
+  put(glass, new THREE.ShapeGeometry(new THREE.Shape(arch(w, h).map(p => new THREE.Vector2(...p)))), 0.015);
+  put(pale, archFrame(w, h, 0.13, 0.1), 0.02);
+  put(iron, box(0.035, h - 0.02, 0.03), 0.03, h / 2);
+  for (let up = 0.36; up < h - 0.2; up += 0.36) put(iron, box(w, 0.03, 0.03), 0.03, up);
+  put(pale, box(w + 0.42, 0.09, 0.2), 0.06, -0.045);
+}
+// A curved timber from a to b in short straight pieces, bent by `bend` metres towards `to`.
+function bow(k, mat, a, b, to, bend, thick, parts = 3) {
+  const at = t => a.map((v, i) => v + (b[i] - v) * t + to[i] * bend * 4 * t * (1 - t));
+  for (let i = 0; i < parts; i++) k.beam(mat, at(i / parts), at((i + 1.06) / parts), thick);
+}
+// A swath of hay hung over a lat that runs along x through the middle: thickest half-way down, its lower edge ragged.
+const SWATH = [[0, 0.07], [0.12, 0], [0.2, -0.4], [0.24, -0.8], [0.13, -1.05], [-0.13, -1], [-0.24, -0.78], [-0.2, -0.4], [-0.12, 0], [0, 0.07]];      // z in metres, y as a share of how far it hangs
+function swath(long, drop, own) {
+  const RINGS = 6, at = [], normal = [], uv = [], index = [], shift = own() * 3;
+  for (let i = 0; i < RINGS; i++) {
+    const end = i === 0 || i === RINGS - 1, f = i / (RINGS - 1), x = (f - 0.5) * long + (own() - 0.5) * (end ? 0.08 : 0.14), fat = end ? 0.6 : 0.8 + own() * 0.4, hang = drop * (end ? 0.8 : 0.82 + own() * 0.32);
+    SWATH.forEach(([z, y], j) => {
+      at.push(end ? x + (own() - 0.5) * 0.14 : x, y > 0 ? y : y * hang, z * fat); uv.push(x / 1.1 + shift, y * drop / 1.1 + shift);
+      v3.set(end ? (f - 0.5) * 1.4 : 0, 0.9 + 1.9 * y, z * 6).normalize(); normal.push(v3.x, v3.y, v3.z);
+    });
+  }
+  const n = SWATH.length;
+  for (let i = 0; i < RINGS - 1; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j; index.push(a, a + 1, a + n + 1, a, a + n + 1, a + n); }
+  for (let j = 1; j < n - 2; j++) index.push(0, j + 1, j, (RINGS - 1) * n, (RINGS - 1) * n + j, (RINGS - 1) * n + j + 1);
+  const g = new THREE.BufferGeometry().setIndex(index);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
+// ── a ruin's walls ──
+// Where the faces of single stones are in the rubble's picture, and its two walls: how high each begins in it, 1.5 m of 4.
+const BARE = [0, 1], LICHEN = 2, MOSS = 3, WALL = { bare: 0.25, moss: 0.625 };
+const face = (which, a, b) => [(which + 0.5 + Math.max(-0.46, Math.min(0.46, a))) / 4, 0.125 + Math.max(-0.115, Math.min(0.115, b / 4))];       // a and b in metres from the middle of the stone's face
+// A squared field stone, w x h x d, no two alike, its edges broken off; only a `whole` one has an underside. `moss` is on what looks up.
+function fieldStone(w, h, d, own, moss, whole) {
+  const half = [w / 2, h / 2, d / 2], cutOff = 0.2 + own() * 0.14, corners = [], bare = own() < 0.3 ? LICHEN : BARE[Math.floor(own() * 2)], at = [], uv = [], normal = [];
+  for (let i = 0; i < 8; i++) {
+    const sign = [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1], off = sign.map((_, a) => (own() - 0.65) * 0.42 * half[a]);
+    corners.push([0, 1, 2].map(axis => sign.map((s, a) => s * (half[a] * (a === axis ? 1 : 1 - cutOff) + off[a]))));
+  }
+  const lay = points => {
+    const [a, b, c] = points, n = new THREE.Vector3(...b).sub(v3.set(...a)).cross(new THREE.Vector3(...c).sub(v3.set(...a))).normalize(), mid = [0, 1, 2].map(i => points.reduce((sum, p) => sum + p[i], 0) / points.length);
+    if (n.x * mid[0] + n.y * mid[1] + n.z * mid[2] < 0) { points.reverse(); n.negate(); }
+    if (n.y < -0.5 && !whole) return;
+    const which = moss && n.y > 0.45 ? MOSS : bare, [p, q] = Math.abs(n.y) > 0.6 ? [0, 2] : Math.abs(n.x) > Math.abs(n.z) ? [2, 1] : [0, 1];
+    for (let i = 2; i < points.length; i++) for (const c of [points[0], points[i - 1], points[i]]) {
+      at.push(...c); uv.push(...face(which, c[p], c[q]));
+      const r = Math.hypot(...c); v3.set(c[0] / r + n.x * 1.5, c[1] / r + n.y * 1.5, c[2] / r + n.z * 1.5).normalize(); normal.push(v3.x, v3.y, v3.z);        // rounded, but not to a ball
+    }
+  };
+  for (let axis = 0; axis < 3; axis++) {
+    const [b, c] = [0, 1, 2].filter(a => a !== axis), A = 1 << axis, B = 1 << b, C = 1 << c;
+    for (const s of [0, A]) lay([s, s | B, s | B | C, s | C].map(i => corners[i][axis]));
+    for (const t of [0, B, C, B | C]) lay([corners[t][b], corners[t][c], corners[t | A][c], corners[t | A][b]]);
+  }
+  for (const three of corners) lay([...three]);
+  const g = facets(at, uv);
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  return g;
+}
+// A wall broken off at the top, along x from 0 to `long`, laid in the frame it is in. `high(u)` is how high about it stands at u metres along; `hole` a window [from, to, foot, top].
+// It is made of upright strips a stone wide, each broken off at a height of its own, with stones loose on top. `mossy` says on which side (front, back) moss grows.
+const ROW = 0.375;                                 // metres: a quarter of the picture's height, so that no strip runs over its edge
+function brokenWall(k, long, thick, high, own, mossy, hole) {
+  const n = Math.max(3, Math.round(long / 0.36)), edge = [...Array(n + 1)].map((_, i) => i / n * long + (i && i < n ? (own() - 0.5) * 0.14 : 0));
+  const strips = [...Array(n)].map((_, i) => {
+    const mid = (edge[i] + edge[i + 1]) / 2, off = (own() - 0.5) * 0.26, tilt = (own() - 0.5) * 0.2, tops = [high(edge[i]) + off + tilt, high(edge[i + 1]) + off - tilt].map(y => Math.max(0.2, y));
+    const spans = [[-1.125, -1.125, ...tops]];     // each: its foot at the left and the right, its top at the left and the right
+    if (hole && mid > hole[0] && mid < hole[1]) spans.splice(0, 1, [-1.125, -1.125, hole[2], hole[2]], [hole[3], hole[3], ...tops]);
+    return spans;
+  });
+  const at = [], uv = [], bulge = (u, y) => 0.03 * Math.sin(u * 2.3 + y * 1.7) + 0.022 * Math.sin(u * 5.1 - y * 3.9);       // no wall of field stones is flat
+  const corner = (u, y, s, a, b) => { at.push(u, y, s * thick / 2 + bulge(u + s, y)); uv.push(a, b); };
+  const quad = (a, b, c, d) => { for (const p of [a, b, c, a, c, d]) corner(...p); };
+  const under = (list, line) => list.flatMap((p, i) => {         // what of an outline of [u, y] corners lies under a slanting line
+    const q = list[(i + 1) % list.length], a = line(p[0]) - p[1], b = line(q[0]) - q[1];
+    return [...(a >= 0 ? [p] : []), ...(a >= 0 !== b >= 0 ? [[p[0] + (q[0] - p[0]) * a / (a - b), p[1] + (q[1] - p[1]) * a / (a - b)]] : [])];
+  });
+  const inPicture = (y, row, from) => from + 0.001 + (((row % 4) + 4) % 4 + (y - row * ROW) / ROW) / 4 * 0.373;      // 0.001: a pixel, so that nothing of what lies beside it shows
+  strips.forEach((spans, i) => {
+    const [l, r] = [edge[i], edge[i + 1]], next = strips[i + 1] ?? [], before = strips[i - 1] ?? [];
+    for (const [fl, fr, tl, tr] of spans) {
+      for (let row = Math.floor(fl / ROW + 0.01); row * ROW < Math.max(tl, tr) - 0.01; row = Math.max(0, row + 1)) {
+        const y0 = Math.max(row * ROW, fl), y1 = Math.max(0, (row + 1) * ROW), piece = under([[l, y0], [r, y0], [r, y1], [l, y1]], u => tl + (tr - tl) * (u - l) / (r - l));
+        for (const [s, where] of [[1, mossy[0]], [-1, mossy[1]]]) for (let q = 2; q < piece.length; q++)
+          for (const [u, y] of s > 0 ? [piece[0], piece[q - 1], piece[q]] : [piece[0], piece[q], piece[q - 1]]) corner(u, y, s, u / 4 + (s > 0 ? 0 : 0.43), inPicture(y, row, where ? WALL.moss : WALL.bare));
+      }
+      const top = tl === hole?.[2] ? LICHEN : MOSS;      // a window's foot, or the open top
+      const f = (u, y, s) => [u, y, s, ...face(top, u - (l + r) / 2, s * thick / 2)];
+      quad(f(l, tl, 1), f(r, tr, 1), f(r, tr, -1), f(l, tl, -1));
+      if (fl > 0) { const g = (u, y, s) => [u, y, s, ...face(0, u - (l + r) / 2, s * thick / 2)]; quad(g(l, fl, -1), g(r, fr, -1), g(r, fr, 1), g(l, fl, 1)); }      // over a window
+    }
+    // the ends of a strip, where its neighbour does not cover them
+    for (const [u, side, other, s] of [[r, spans.map(q => [q[1], q[3]]), next.map(q => [q[0], q[2]]), 1], [l, spans.map(q => [q[0], q[2]]), before.map(q => [q[1], q[3]]), -1]]) {
+      const cuts = [...side.flat(), ...other.flat(), ...Array.from({ length: 14 }, (_, q) => (q - 3) * ROW)].sort((a, b) => a - b), inside = (list, y) => list.some(([a, b]) => y > a && y < b);
+      for (let q = 1; q < cuts.length; q++) {
+        const [y0, y1] = [cuts[q - 1], cuts[q]], mid = (y0 + y1) / 2;
+        if (y1 - y0 < 1e-4 || !inside(side, mid) || inside(other, mid)) continue;
+        const row = Math.floor(mid / ROW), v = y => inPicture(y, row, WALL.bare), a = [u, y0, s, 0.1, v(y0)], b = [u, y0, -s, 0.1 + thick / 4, v(y0)];
+        quad(a, b, [u, y1, -s, 0.1 + thick / 4, v(y1)], [u, y1, s, 0.1, v(y1)]);
+      }
+    }
+  });
+  k.put(rubble(), facets(at, uv));
+  strips.forEach((spans, i) => {                   // loose stones along the top, so that it does not end in steps
+    const [, , tl, tr] = spans.at(-1), wide = edge[i + 1] - edge[i], y = (tl + tr) / 2;
+    if (own() < 0.36) return;
+    const h = 0.14 + own() * 0.2;
+    k.put(rubble(), fieldStone(wide * (0.85 + own() * 0.5), h, thick * (0.55 + own() * 0.4), own, own() < 0.75, true), (edge[i] + edge[i + 1]) / 2 + (own() - 0.5) * 0.1, y + h * 0.08, (own() - 0.5) * 0.1, (own() - 0.5) * 0.7, 0, Math.atan2(tr - tl, wide) * 0.6 + (own() - 0.5) * 0.24);
+  });
+}
+
 const BUILD = {
   // log walls on a stone footing, shingle roof with eaves, a door, four windows, a chimney, a bench
   cabin(k) {
@@ -284,13 +466,228 @@ const BUILD = {
     k.put(firewood, box(2.6, 1.3, 0.6, 1.05), 0, 0.45, 0);
     k.put(dark, box(2.8, 0.05, 0.8), 0, 1.14, 0, 0, 0.1);
   },
+  // a double hayrack (toplar): two racks of lats hung with hay under one roof, a cart's way between them, a boarded loft over it whose gables are
+  // carved, and small hips at the ridge's ends that keep the rain off them. The way is clear up to 2.6 m.
+  hayrack(k) {
+    const own = mulberry32(1936), HALF = 2.75, POSTS = [-3.85, -1.28, 1.28, 3.85], RISE = 1.09, top = x => 7.86 - RISE * Math.abs(x);       // top: the upper side of the roof
+    for (const s of [-1, 1]) {
+      const x = s * HALF;
+      for (const z of POSTS) {
+        k.put(stone, box(0.5, 1.7, 0.5, 2), x, -0.43, z); k.put(planks, box(0.26, 4.1, 0.26, 1.4), x, 2.45, z);
+        bow(k, timber, [s * 2.64, 2.66, z], [s * 1.35, 3.42, z], [-s * 0.5, 0.86, 0], -0.13, 0.17);                                          // the curved braces under each tie beam
+      }
+      k.board(planks, [x, 4.6, -4.8], [x, 4.6, 4.8], 0.24, 0.24);                                                                           // the plate the rafters stand on
+      for (const e of [-1, 1]) { bow(k, timber, [x, 3.5, e * 3.9], [x, 4.52, e * 4.72], [0, 0.6, -e * 0.8], -0.1, 0.13); bow(k, timber, [x, 3.55, e * 3.74], [x, 4.52, e * 2.7], [0, 0.6, e * 0.8], -0.1, 0.13); }
+      for (let i = 0; i < 9; i++) k.board(planks, [x, 0.72 + i * 0.44, -4.15], [x, 0.72 + i * 0.44, 4.15], 0.08, 0.1);
+    }
+    for (const z of POSTS) k.board(planks, [-3.05, 3.52, z], [3.05, 3.52, z], 0.2, 0.2);
+    k.put(planks, box(5.3, 0.08, 8.1, 1.4), 0, 3.66, 0);
+    // hay, by the bay: from which lat to which it hangs; the other lats are bare
+    for (const [s, bays] of [[1, [[1, 8], [4, 8], [7, 8]]], [-1, [[1, 4], [1, 8], [5, 8]]]]) bays.forEach(([from, to], b) => {
+      for (let i = from; i <= to; i++) k.put(straw, swath(2.27 - own() * 0.12, 0.6, own), s * HALF, 0.72 + i * 0.44, (POSTS[b] + POSTS[b + 1]) / 2 + (own() - 0.5) * 0.06, Math.PI / 2);
+    });
+    const heap = new THREE.IcosahedronGeometry(1, 2), at = heap.attributes.position, uv = heap.attributes.uv;                               // and the loft is full of it
+    for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), z = at.getZ(i), lump = 1 + 0.07 * Math.sin(x * 9 + z * 5) + 0.06 * Math.sin(z * 11 - y * 7); at.setXYZ(i, x * 2.35 * lump, Math.max(0, y) * 1.7 * lump, z * 3.75); uv.setXY(i, x * 2.4 + z, y * 1.6 + z * 1.3); }
+    k.frame(0, 0, 0, 0, [4.7, 1.09, 2.88, -1], true); k.put(straw, heap, 0, 3.7, 0); k.frame(0, 0, 0, 0, ROOFED.hayrack, true);                 // darker the further in
+    // the gables: crosses between two rails, and over them boards with pointed feet, an arched hatch and hearts sawn out of them
+    const feet = [], N = 20;
+    for (let i = 0; i <= N; i++) { const x = -2.42 + i * 4.84 / N; feet.push([x, 5.02]); if (i < N) feet.push([x + 2.42 / N, 4.88]); }
+    const heart = (x, y, r) => [[0, -1.1], [0.95, 0.05], [0.9, 0.62], [0.5, 0.85], [0, 0.45], [-0.5, 0.85], [-0.9, 0.62], [-0.95, 0.05]].map(([a, b]) => [x + a * r, y + b * r]);
+    const boards = [...feet, [0.27, 7.35], [-0.27, 7.35]], holes = [arch(0.8, 1.05, 0, 5.35), heart(-1.05, 5.6, 0.17), heart(1.05, 5.6, 0.17), heart(0, 6.78, 0.13)];
+    for (const e of [-1, 1]) {
+      const z = e * 3.86;
+      k.put(planks, cut(boards, 0.05, 1.4, holes), 0, 0, e * 3.99);
+      for (const y of [3.84, 4.86]) k.board(timber, [-2.62, y, z], [2.62, y, z], 0.14, 0.14);
+      for (const x of [-1.31, 0, 1.31]) k.put(timber, box(0.13, 1, 0.13, 1.4), x, 4.35, z);
+      for (let b = 0; b < 4; b++) for (const s of [-1, 1]) k.beam(timber, [(b - 1.5) * 1.31 - s * 0.6, 3.92, z + s * 0.03], [(b - 1.5) * 1.31 + s * 0.6, 4.78, z + s * 0.03], 0.09);
+    }
+    // the roof
+    const E = 5, IN = 3.75, xe = 3.8, xh = 1.35;
+    for (const s of [-1, 1]) {
+      sheet(k, shingles, [[s * xe, top(xe), -E], [s * xe, top(xe), E], [s * xh, top(xh), E], [0, top(0), IN], [0, top(0), -IN], [s * xh, top(xh), -E]], 0.14);
+      sheet(k, shingles, [[-xh, top(xh), s * E], [xh, top(xh), s * E], [0, top(0), s * IN]], 0.14);
+      for (const e of [-1, 1]) k.board(dark, [s * xe, top(xe) - 0.1, e * (E + 0.03)], [s * xh, top(xh) - 0.1, e * (E + 0.03)], 0.05, 0.26);
+    }
+    k.board(dark, [0, top(0) + 0.03, -IN - 0.1], [0, top(0) + 0.03, IN + 0.1], 0.26, 0.1);
+  },
+  // a village church: a whitewashed nave with a three-sided end, and before it the bell tower with the door, sound openings and a slender spire
+  church(k) {
+    const nave = [[-3, 2.8], [3, 2.8], [3, -4.4], [1.5, -6], [-1.5, -6], [-3, -4.4]], wider = o => nave.map(([x, z]) => [x * (1 + o / 3), z < 0 ? z - o * (z < -5 ? 1 : 0.45) : z]);
+    const EAVES = 4.6, SLOPE = 1.2, RIDGE = EAVES + 3 * SLOPE + 0.2, end = -3;
+    wallsRound(k, stone, wider(0.12), -1.5, 0.5, 2);
+    sheet(k, stone, wider(0.12).map(([x, z]) => [x, 0.5, z]), 0, 2);
+    wallsRound(k, lime, nave, 0.45, EAVES, 5, [0.02, 0.99]);
+    wallsRound(k, pale, wider(0.09), EAVES - 0.42, EAVES - 0.12, 2); sheet(k, pale, wider(0.09).map(([x, z]) => [x, EAVES - 0.12, z]));
+    sheet(k, lime, [[-3, EAVES, 2.8], [3, EAVES, 2.8], [0, EAVES + 3 * SLOPE, 2.8]], 0, 5);
+    const xe = 3.42, ye = RIDGE - xe * SLOPE, e1 = -4.57, e2 = [1.67, -6.42], front = 3.05, peak = [0, RIDGE, end];
+    for (const s of [-1, 1]) {
+      sheet(k, shingles, [[s * xe, ye, front], [0, RIDGE, front], peak, [s * xe, ye, e1]], 0.14);
+      sheet(k, shingles, [[s * xe, ye, e1], [s * e2[0], ye, e2[1]], peak], 0.14);
+      k.board(dark, [s * xe, ye - 0.08, front + 0.03], [0, RIDGE - 0.08, front + 0.03], 0.05, 0.24);
+      for (const z of [1.3, -1.1, -3.4]) archWindow(k, s * 3, 1.95, z, s * Math.PI / 2, 0.72, 1.6);
+      archWindow(k, s * 2.25, 1.95, -5.2, s * Math.atan2(0.73, -0.684), 0.6, 1.45);
+    }
+    sheet(k, shingles, [[-e2[0], ye, e2[1]], [e2[0], ye, e2[1]], peak], 0.14);
+    k.board(dark, [0, RIDGE + 0.03, front], [0, RIDGE + 0.03, end], 0.26, 0.1);
+
+    const T = 1.6, TOP = 10.4, square = r => [[-r, r], [r, r], [r, -r], [-r, -r]], ring = (mat, r, y0, y1) => { wallsRound(k, mat, square(r), y0, y1, 2); sheet(k, mat, square(r).map(([x, z]) => [x, y1, z])); };
+    for (let side = 0; side < 4; side++) {         // the tower, one side after the other
+      const turn = side * Math.PI / 2;
+      k.frame(0, 0, 4.4, turn, [TOP, 0, T, 0]);
+      const wall = (y0, y1, v0, v1) => k.put(lime, facets([-T, y0, T, T, y0, T, T, y1, T, -T, y0, T, T, y1, T, -T, y1, T], [0, v0, 0.64, v0, 0.64, v1, 0, v0, 0.64, v1, 0, v1].map((v, i) => i % 2 ? v : v + side * 0.27)));
+      wall(0.45, 2.6, 0.02, 0.45); wall(2.6, TOP, 0.45, 0.99);
+      // a sound opening with its louvres, and below it a slit
+      k.put(soot, new THREE.ShapeGeometry(new THREE.Shape(arch(0.95, 1.75).map(p => new THREE.Vector2(...p)))), 0, 7.95, T + 0.012);
+      k.put(pale, archFrame(0.95, 1.75, 0.14, 0.12), 0, 7.95, T + 0.02);
+      for (let i = 0; i < 6; i++) k.put(dark, box(i === 5 ? 0.76 : 0.95, 0.035, 0.17), 0, 8.06 + i * 0.27, T + 0.03, 0, 0.75);
+      k.put(pale, box(1.35, 0.09, 0.24), 0, 7.9, T + 0.07);
+      if (side !== 2) archWindow(k, 0, 5.45, T, 0, 0.36, 0.95);
+      // the spire: from the square to eight sides, and up to a point
+      k.frame(0, 0, 4.4, turn);
+      const R = 1.98, Y = TOP + 0.1, r = 0.86, y = 12, o = r * 0.4142, tip = [0, 16.1, 0];
+      sheet(k, shingles, [[-R, Y, R], [R, Y, R], [o, y, r], [-o, y, r]]);
+      sheet(k, shingles, [[R, Y, R], [r, y, o], [o, y, r]]);
+      sheet(k, shingles, [[-o, y, r], [o, y, r], tip]);
+      sheet(k, shingles, [[o, y, r], [r, y, o], tip]);
+      k.put(dark, box(2 * R, 0.1, 0.1), 0, Y, R - 0.05);
+    }
+    k.frame(0, 0, 4.4, 0, [TOP, 0, T, 0]);
+    ring(stone, T + 0.12, -1.5, 0.5);
+    ring(pale, T + 0.08, 4.95, 5.1); ring(pale, T + 0.08, 7.3, 7.45);
+    ring(pale, T + 0.12, TOP - 0.34, TOP - 0.16); ring(pale, T + 0.26, TOP - 0.16, TOP + 0.08);
+    k.put(gold, new THREE.SphereGeometry(0.21, 12, 8), 0, 16.18, 0);
+    k.put(gold, box(0.07, 1.05, 0.07), 0, 16.85, 0); k.put(gold, box(0.62, 0.07, 0.07), 0, 17.02, 0);
+    // the door
+    k.put(stone, archFrame(1.3, 2.45, 0.24, 0.3, 2), 0, 0.14, T + 0.03);
+    k.put(timber, cut(arch(1.32, 2.46), 0.08), 0, 0.14, T + 0.05);
+    for (const y of [0.6, 1.75]) k.put(iron, box(1.22, 0.07, 0.03), 0, y, T + 0.1);
+    k.put(iron, box(0.02, 2.4, 0.03), 0, 1.36, T + 0.08); k.put(iron, box(0.05, 0.18, 0.08), 0.12, 1.2, T + 0.12);
+    k.put(stone, box(2.1, 1.1, 0.5, 2), 0, -0.41, T + 0.2);
+  },
+  // a lookout tower: four legs that lean in, braced on each side of every storey but the lowest, where you walk through; stairs that go to and fro
+  // inside, and a railed platform under a small roof. A gate shuts the stairs, for nobody can climb them.
+  // It is 25 m high, to stand out over the woods round it: with 19 m it was seen from half as much of the open land 150 to 350 m away.
+  tower(k) {
+    const FLOORS = [3.4, 6.3, 9.2, 12.1, 15, 17.9, 20.8], TOP = FLOORS.at(-1), at = y => 2.25 - 0.0325 * y, RUN = 0.95, LANE = 0.42;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      k.put(stone, box(0.62, 1.5, 0.62, 2), sx * 2.25, -0.53, sz * 2.25);
+      k.beam(planks, [sx * at(0), 0, sz * at(0)], [sx * at(TOP), TOP, sz * at(TOP)], 0.32);
+      k.put(timber, box(0.17, 2.5, 0.17, 1.4), sx * 2.02, TOP + 1.25, sz * 2.02);
+    }
+    // on each side, given by a direction along it (a) and one out of it: a tie under every floor and two crossed braces between two of them
+    for (const turn of [0, 1, 2, 3]) {
+      k.frame(0, 0, 0, turn * Math.PI / 2, OPEN);
+      FLOORS.forEach((y, i) => {
+        const r = at(y - 0.15);
+        k.beam(planks, [-r - 0.2, y - 0.16, r], [r + 0.2, y - 0.16, r], 0.2);
+        if (!i) { for (const s of [-1, 1]) k.beam(planks, [s * at(2), 2, at(2)], [s * (at(3.2) - 1.25), 3.2, at(3.2)], 0.15); return; }
+        const low = FLOORS[i - 1], a = at(low + 0.1), b = at(y - 0.3);
+        for (const s of [-1, 1]) k.beam(planks, [-s * a, low + 0.1, a + s * 0.07], [s * b, y - 0.3, b + s * 0.07], 0.13);
+      });
+      k.put(planks, box(4.5, 0.72, 0.05, 1.4), 0, TOP + 0.5, 2.18);                                                                              // the railing: boards, and a rail over them
+      k.board(timber, [-2.25, TOP + 1.12, 2.18], [2.25, TOP + 1.12, 2.18], 0.14, 0.1);
+      for (const x of [-0.75, 0.75]) k.put(timber, box(0.12, 1.1, 0.12, 1.4), x, TOP + 0.55, 2.12);
+      k.beam(timber, [-1.45, TOP + 2.32, 2.02], [-2.02, TOP + 1.7, 2.02], 0.1); k.beam(timber, [1.45, TOP + 2.32, 2.02], [2.02, TOP + 1.7, 2.02], 0.1);
+      k.board(timber, [-2.15, TOP + 2.42, 2.02], [2.15, TOP + 2.42, 2.02], 0.16, 0.16);
+      k.beam(timber, [0, TOP - 1.04, at(TOP - 1)], [0, TOP - 0.14, 2.1], 0.14);
+      sheet(k, shingles, [[-2.72, TOP + 2.32, 2.72], [2.72, TOP + 2.32, 2.72], [0, TOP + 4, 0]], 0.1);
+      k.board(dark, [-2.74, TOP + 2.27, 2.74], [2.74, TOP + 2.27, 2.74], 0.05, 0.16);
+    }
+    k.frame(0, 0, 0, 0, OPEN);
+    k.put(dark, box(0.12, 0.6, 0.12), 0, TOP + 4.05, 0);
+    for (const s of [-1, 1]) k.board(timber, [s * 1.5, TOP - 0.14, -2.2], [s * 1.5, TOP - 0.14, 2.2], 0.18, 0.2);
+    // the platform, open where the stairs come up; seen from behind the gate they go up away from you first
+    const hole = { x0: -LANE - 0.42, x1: 0, z0: -RUN, z1: 0.55 }, deck = (x0, x1, z0, z1) => k.put(planks, box(x1 - x0, 0.08, z1 - z0, 1.4), (x0 + x1) / 2, TOP, (z0 + z1) / 2);
+    deck(-2.25, hole.x0, -2.25, 2.25); deck(hole.x1, 2.25, -2.25, 2.25); deck(hole.x0, hole.x1, -2.25, hole.z0); deck(hole.x0, hole.x1, hole.z1, 2.25);
+    let from = 0.1, z0 = RUN + 0.35;
+    FLOORS.forEach((y, i) => {
+      const s = i % 2 ? 1 : -1, x = s * LANE, z1 = s * RUN, steps = Math.round((y - from) / 0.27);
+      for (const e of [-1, 1]) {
+        k.board(timber, [x + e * 0.38, from, z0], [x + e * 0.38, y - 0.05, z1], 0.06, 0.24);
+        k.beam(timber, [x + e * 0.38, from + 1, z0], [x + e * 0.38, y + 0.95, z1], 0.06);
+        for (const f of [0.02, 0.5, 0.98]) k.put(timber, box(0.06, 1, 0.06), x + e * 0.38, from + (y - from) * f + 0.48, z0 + (z1 - z0) * f);
+      }
+      for (let n = 1; n < steps; n++) k.put(planks, box(0.72, 0.045, 0.25, 1.4), x, from + (y - from) * n / steps, z0 + (z1 - z0) * n / steps);
+      if (y < TOP) {                                // the landing at its head, where the next one starts
+        const out = at(y) - 0.05, w = at(y) - 0.1;
+        k.put(planks, box(2 * w, 0.07, out - RUN + 0.15, 1.4), 0, y, s * (out + RUN - 0.15) / 2);
+        k.put(timber, box(2 * w, 0.14, 0.12), 0, y - 0.1, s * (RUN - 0.06));
+        for (const up of [0.55, 1.02]) k.put(timber, box(2 * w, 0.07, 0.06), 0, y + up, s * at(y + up));
+      }
+      from = y; z0 = z1;
+    });
+    k.put(stone, box(1.1, 1, 0.6, 2), -LANE, -0.4, RUN + 0.42);
+    // the gate, with a notice on it
+    const g = RUN + 0.42;
+    for (const s of [-1, 1]) k.put(timber, box(0.12, 1.75, 0.12, 1.4), -LANE + s * 0.46, 0.85, g);
+    for (let i = 0; i < 6; i++) k.put(planks, box(0.115, 1.35, 0.03, 1.4), -LANE - 0.33 + i * 0.132, 0.88, g + 0.03);
+    for (const y of [0.45, 1.3]) k.put(timber, box(0.8, 0.09, 0.05), -LANE, y, g);
+    k.put(pale, box(0.42, 0.3, 0.02), -LANE, 1.12, g + 0.06); k.put(red, box(0.32, 0.06, 0.02), -LANE, 1.12, g + 0.07);
+  },
+  // a bee house (čebelnjak): a wooden hut whose front is three rows of painted hives, its roof drawn far over them
+  beehouse(k) {
+    const W = 4.5, top = z => z > -0.2 ? 3.42 - 0.6 * (z + 0.2) : 3.42 + 0.95 * (z + 0.2);
+    k.put(stone, box(4.6, 1.4, 2.2, 2), 0, -0.26, 0);
+    k.frame(0, 0.2, 0, 0, ROOFED.beehouse);        // high enough for you to pass under its eaves, also where the ground rises before it
+    k.put(planks, box(W, 2.2, 0.06, 1.4), 0, 1.32, -1);
+    for (const s of [-1, 1]) {
+      sheet(k, planks, (s > 0 ? [1.02, -1.02] : [-1.02, 1.02]).map(z => [s * W / 2, 0.22, z]).concat((s > 0 ? [-1.02, -0.2, 1.02] : [1.02, -0.2, -1.02]).map(z => [s * W / 2, top(z) - 0.12, z])), 0.06, 1.4);
+      for (const z of [-1, 1.02]) k.put(timber, box(0.16, top(z) - 0.32, 0.16, 1.4), s * (W / 2 - 0.05), (top(z) + 0.1) / 2, z);
+      k.beam(timber, [s * (W / 2 - 0.02), 1.55, 1.06], [s * (W / 2 - 0.02), top(1.75) - 0.24, 1.75], 0.09);                                            // struts under the long eaves
+      k.beam(timber, [s * (W / 2 - 0.02), top(0.9) - 0.19, 0.9], [s * (W / 2 - 0.02), top(2) - 0.19, 2], 0.1);
+    }
+    // the side door, and a window at the back
+    k.put(timber, box(0.06, 1.8, 0.85, 1.4), W / 2 + 0.03, 1.15, -0.35); for (const y of [0.55, 1.75]) k.put(dark, box(0.05, 0.1, 0.78), W / 2 + 0.06, y, -0.35);
+    for (const z of [-0.81, 0.11]) k.put(pale, box(0.08, 1.95, 0.08), W / 2 + 0.03, 1.2, z); k.put(pale, box(0.08, 0.08, 1), W / 2 + 0.03, 2.1, -0.35); k.put(iron, box(0.09, 0.14, 0.04), W / 2 + 0.06, 1.15, -0.02);
+    windowAt(k, -0.6, 1.5, -1.02, Math.PI);
+    // the front: a sill, the hives, a carved board over them
+    k.board(timber, [-W / 2, 0.33, 1], [W / 2, 0.33, 1], 0.2, 0.16);
+    k.put(planks, box(W - 0.1, 2.35, 0.05, 1.4), 0, 1.36, 0.93);
+    const flaps = [0xc23a28, 0xe4b322, 0x3167ad, 0xece4cd, 0x3f8048].map(c => new THREE.Color(c));
+    for (let n = 0; n < 30; n++) {
+      const col = n % 10, row = Math.floor(n / 10), x = (col - 4.5) * 0.425, y = 0.66 + row * 0.51, hive = box(0.4, 0.48, 0.12), uv = hive.attributes.uv, [a, b] = [(n * 7 + row) % 30 % 6, Math.floor((n * 7 + row) % 30 / 6)];
+      for (let i = 0; i < uv.count; i++) { const front = i >= 16 && i < 20; uv.setXY(i, (a + (front ? 0.01 + 0.98 * uv.getX(i) : 0.03)) / 6, 1 - (b + (front ? 0.99 - 0.98 * uv.getY(i) : 0.5)) / 5); }
+      k.put(hives(), hive, x, y, 1.02);
+      k.put(flaps[(col * 2 + row * 3) % 5], box(0.3, 0.025, 0.12), x, y - 0.165, 1.13, 0, 0.2);
+    }
+    for (const y of [0.915, 1.425]) k.put(dark, box(W - 0.2, 0.03, 0.14), 0, y, 1.02);
+    const teeth = [[-2.2, 0.28], [-2.2, 0]];
+    for (let i = 0; i < 22; i++) { const x = -2.2 + i * 0.2; teeth.push([x + 0.05, -0.09], [x + 0.15, -0.09], [x + 0.2, 0]); }
+    k.put(batten, cut([...teeth, [2.2, 0.28]], 0.04), 0, 2.13, 1.1);
+    const y = z => top(z), O = 2.75, F = 2.1, B = -1.55;
+    sheet(k, shingles, [[-O, y(F), F], [O, y(F), F], [O, y(-0.2), -0.2], [-O, y(-0.2), -0.2]], 0.1);
+    sheet(k, shingles, [[-O, y(B), B], [O, y(B), B], [O, y(-0.2), -0.2], [-O, y(-0.2), -0.2]], 0.1);
+    k.put(dark, box(2 * O, 0.09, 0.24), 0, y(-0.2) + 0.03, -0.2);
+    for (const s of [-1, 1]) for (const z of [F, B]) k.board(dark, [s * (O + 0.02), y(z) - 0.06, z], [s * (O + 0.02), y(-0.2) - 0.06, -0.2], 0.05, 0.2);
+  },
+  // what is left of a farmhouse: field-stone walls without a roof, broken off at all heights; one gable still stands, and a corner has fallen in
+  ruin(k, c) {
+    const own = mulberry32(1866), cos = Math.cos(c.rot), sin = Math.sin(c.rot), y0 = groundAt(c.x, c.z);
+    const shady = (x, z) => -(x * cos + z * sin) - (-x * sin + z * cos) > 0.35;                                                          // does a wall that looks along (x, z) look north-west in the world?
+    const ease = (u, ...at) => { for (let i = 2; i < at.length; i += 2) if (u <= at[i]) return at[i - 1] + (at[i + 1] - at[i - 1]) * (u - at[i - 2]) / (at[i] - at[i - 2]); return at.at(-1); };      // straight between [where, how high, …]
+    const wall = (x, z, turn, long, high, hole) => { const nx = Math.sin(turn), nz = Math.cos(turn); k.frame(x, 0, z, turn, OPEN); brokenWall(k, long, 0.6, high, own, [shady(nx, nz), shady(-nx, -nz)], hole); };
+    wall(-4, -2.7, 0, 8, u => ease(u, 0, 2.7, 1.2, 2.45, 2.6, 2.6, 4.6, 2.35, 5.6, 1.5, 7, 1.9, 8, 1.7), [2.7, 3.6, 0.95, 1.95]);
+    wall(-3.7, 2.4, Math.PI / 2, 4.8, u => ease(u, 0, 2.7, 1.2, 3.5, 2.1, 4.3, 2.7, 4, 3.1, 3.1, 4.8, 2.6), [1.9, 2.7, 1, 2.05]);
+    wall(3.7, 0.6, Math.PI / 2, 3, u => ease(u, 0, 0.45, 0.8, 0.9, 1.8, 1.1, 3, 1.6));
+    wall(-4, 2.7, 0, 2.8, u => ease(u, 0, 2.7, 1.2, 2.2, 2.8, 2.3));
+    wall(0.1, 2.7, 0, 2.1, u => ease(u, 0, 2.25, 0.7, 2, 1.3, 1.1, 2.1, 0.5));
+    k.frame(0, 0, 0, 0, OPEN);
+    k.board(planks, [-1.6, 2.26, 2.72], [0.5, 2.22, 2.72], 0.34, 0.24);                                                              // the beam over the door
+    k.beam(planks, [-3.3, 1.35, -2.33], [1.3, 0.02, -2.34], 0.16);                                                                         // and one from the roof, come down along the back wall
+    // stones where they fell: thick where the walls are gone, low where you may walk
+    const lie = (x, z, size) => { const w = size * (0.8 + own() * 0.5), h = size * (0.5 + own() * 0.3), y = groundAt(c.x + x * cos + z * sin, c.z - x * sin + z * cos) - y0; k.put(rubble(), fieldStone(w, h, size * (0.7 + own() * 0.4), own, own() < 0.6), x, y + h * 0.22, z, own() * 6.3, (own() - 0.5) * 0.4, (own() - 0.5) * 0.4); };
+    for (const [x, z, many, wide, deep, size] of [[3.2, 1.6, 9, 1.4, 1.6, 0.24], [3.6, 0.75, 4, 0.5, 0.35, 0.42], [2.35, 2.75, 3, 0.35, 0.5, 0.42], [1.4, 3.16, 3, 1.6, 0.2, 0.34], [-2.6, 3.14, 4, 2.4, 0.2, 0.32], [4.12, -1, 4, 0.2, 2.6, 0.34], [3.24, -1, 3, 0.2, 2.2, 0.3], [0.8, -2.26, 4, 4, 0.18, 0.32], [-4.14, 0, 3, 0.2, 4, 0.3], [2, -3.14, 3, 3, 0.2, 0.32]])
+      for (let i = 0; i < many; i++) lie(x + (own() - 0.5) * wide, z + (own() - 0.5) * deep, size * (0.75 + own() * 0.5));
+  },
 };
 // Their walls, eaves and porches, as shelter() wants them.
-const ROOFED = { cabin: [3, 1.9 / 2.25, 2.25, 0], lodge: [4, 2.5 / 2.81, 2.76, 2.85], barn: [4.15, 1.9 / 2.2, 2.2, -1], woodshed: [2.05, 0, 0.8, 0], outhouse: [2.1, 0, 0.55, 0], woodpile: [1.14, 0, 0.3, 0] };
+const ROOFED = { cabin: [3, 1.9 / 2.25, 2.25, 0], lodge: [4, 2.5 / 2.81, 2.76, 2.85], barn: [4.15, 1.9 / 2.2, 2.2, -1], woodshed: [2.05, 0, 0.8, 0], outhouse: [2.1, 0, 0.55, 0], woodpile: [1.14, 0, 0.3, 0],
+  hayrack: [4.7, 1.09, 2.88, 0], church: [4.6, 1.2, 3, 0], tower: OPEN, beehouse: [2.82, 0.586, 1.1, 0], ruin: OPEN };
+const ENDWISE = new Set(['hayrack', 'church']);    // their ridge runs from front to back
 cabins.forEach((c, i) => {
   const k = kit(), y = groundAt(c.x, c.z);
-  k.frame(0, 0, 0, 0, ROOFED[c.kind]);
-  BUILD[c.kind](k);
+  k.frame(0, 0, 0, 0, ROOFED[c.kind], ENDWISE.has(c.kind));
+  BUILD[c.kind](k, c);
   for (const o of outbuildings) if (o.home === i) {            // its outbuildings are part of the same few meshes
     const dx = o.x - c.x, dz = o.z - c.z, cos = Math.cos(c.rot), sin = Math.sin(c.rot);
     k.frame(dx * cos - dz * sin, groundAt(o.x, o.z) - y, dx * sin + dz * cos, o.rot - c.rot, ROOFED[o.kind]);

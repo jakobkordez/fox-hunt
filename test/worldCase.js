@@ -149,6 +149,44 @@ for (const [a, b] of world.fenceRails) for (let t = 1; t < 16; t++) {
   const p = { x: a.x + (b.x - a.x) * t / 16, z: a.z + (b.z - a.z) * t / 16 };
   if (world.poolAt(p.x, p.z)) { rule('fences out of pools', false, `a fence rail over a pool at ${place(p)}`); break; }
 }
+// The landmarks: what each needs of the land where it stands ("Landmarks" in src/world.js). They come after the older buildings, which are as many as the format has.
+{
+  const set = world.cabins.slice(CFG.cabinCount), count = kind => world.cabins.filter(c => c.kind === kind).length, local = (c, x, z) => ({ x: c.x + x * Math.cos(c.rot) + z * Math.sin(c.rot), z: c.z - x * Math.sin(c.rot) + z * Math.cos(c.rot) });
+  rule('landmarks in number', set.length <= FORMAT.landmarks && (!workerData.lesson || !set.length && !count('hayrack')), `${set.length} landmarks`);
+  rule('landmarks in number', count('church') <= 1 && count('tower') <= 1, `${count('church')} churches and ${count('tower')} towers`);
+  const outsideOf = (c, p) => { const { w, d } = world.BUILDINGS[c.kind], x = p.x - c.x, z = p.z - c.z; return Math.max(Math.abs(x * Math.cos(c.rot) - z * Math.sin(c.rot)) - w / 2, Math.abs(x * Math.sin(c.rot) + z * Math.cos(c.rot)) - d / 2); };
+  for (const c of world.cabins) if (c.kind === 'hayrack') {
+    rule('hayracks open', !world.inBlock(c.x, c.z) && world.trails.every(t => t.pts.every(p => outsideOf(c, p) > 0)), `the way through the hayrack at ${place(c)} is shut, or a trail runs in it`);
+    const steps = world.trails.find(t => t.from === c.door && !t.to);
+    rule('hayracks open', outsideOf(c, steps.pts.at(-1)) >= 0.49, `the last steps to the hayrack at ${place(c)} end ${outsideOf(c, steps.pts.at(-1)).toFixed(2)} m before it`);
+  }
+  for (const c of set) {
+    const at = `the ${c.kind} at ${place(c)}`, { w, d, front, walls } = world.BUILDINGS[c.kind], outside = p => outsideOf(c, p);
+    rule('landmarks in place', ['church', 'tower', 'beehouse', 'ruin'].includes(c.kind), `${at} is no landmark`);
+    rule('landmarks in place', foxes.every(f => dist(f, c) >= 45) && [start, finish, beacon].every(p => dist(p, c) >= 60) && world.corridorDist(c.x, c.z) >= 25, `${at} is too close to a fox, the start, the finish or a corridor`);
+    rule('landmarks in place', world.cabins.every(o => o === c || dist(o, c) >= 70), `${at} is too close to another building`);
+    for (const x of [-w / 2, 0, w / 2]) for (const z of [-d / 2, 0, d / 2]) { const p = local(c, x, z); rule('landmarks dry', world.streamDist(p.x, p.z) > 4 && !world.marshAt(p.x, p.z) && !world.poolAt(p.x, p.z), `${at} stands in water`); }
+    rule('landmarks solid', walls.every(([x, z]) => { const p = local(c, x, z); return world.inBlock(p.x, p.z); }), `you can run through the walls of ${at}`);
+    rule('no tree in a landmark', world.trees.every(t => outside(t) >= 1.3), `a tree stands in ${at}`);
+    rule('nothing in a landmark', world.boulders.every(b => outside(b) > b.r + 1) && world.pools.every(p => outside(p) > Math.max(p.rx, p.rz) + 1), `a boulder or a pool lies in ${at}`);
+    if (c.kind === 'ruin') {
+      rule('ruins in the forest', world.vegClass(c.x, c.z) === 1 && trailEdge(c.x, c.z, 4) >= 25, `${at} is not in the forest, or ${trailEdge(c.x, c.z, 4).toFixed(1)} m from a trail`);
+      rule('ruins in the forest', world.trees.filter(t => dist(t, c) < 25).length >= 8, `no trees round ${at}`);
+    } else if (c.kind === 'beehouse') {
+      const edge = trailEdge(c.x, c.z, 5), behind = local(c, 0, -7), before = local(c, 0, 12);
+      rule('bee houses at a meadow', world.vegClass(c.x, c.z) === 0 && world.vegClass(before.x, before.z) === 0 && world.vegClass(behind.x, behind.z) !== 0, `${at} does not look out of the wood over a meadow`);
+      rule('bee houses at a meadow', edge >= 8 && edge <= 40, `${at} is ${edge.toFixed(1)} m from a trail`);
+      rule('bee houses at a meadow', Math.cos(c.rot - Math.PI / 8) > 0.5, `${at} looks away from the sun`);
+    } else {
+      const to = world.trails.find(t => t.to === c.door), steps = world.trails.find(t => t.from === c.door && !t.to), ring = Array.from({ length: 16 }, (_, i) => world.baseAt(c.x + 100 * Math.cos(i * Math.PI / 8), c.z + 100 * Math.sin(i * Math.PI / 8)));
+      rule('a trail to the door', to && steps && dist(to.pts.at(-1), local(c, 0, front + 4.5)) < 0.02 && dist(steps.pts.at(-1), local(c, 0, front + 0.5)) < 0.02, `no trail leads to the door of ${at}`);
+      if (to) rule('a trail to the door', foxes.every(f => to.pts.every(p => dist(f, p) >= 25)), `the trail to ${at} runs past a fox`);
+      if (to) for (let i = 10; i < to.pts.length; i++) rule('a trail to the door', Math.abs(world.baseAt(to.pts[i].x, to.pts[i].z) - world.baseAt(to.pts[i - 10].x, to.pts[i - 10].z)) < 4.6, `the trail to ${at} is too steep at ${place(to.pts[i])}`);
+      const up = world.baseAt(c.x, c.z) - ring.reduce((a, b) => a + b) / 16;
+      rule('churches and towers on heights', up > 4, `${at} stands only ${up.toFixed(1)} m above the land round it`);
+    }
+  }
+}
 // Trees keep clear of what you run on, look for or walk round; and wherever one was added for a stand, you fit between it and the next.
 let narrowest = Infinity;
 for (const t of world.trees) {

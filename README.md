@@ -192,7 +192,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/gfx/brush.js` | how tall the brush of a thicket is, low round a fox, and whether brush hides a flag from afar |
 | `src/gfx/floor.js` | what lies on the forest floor near you: dead branches, leaves and needles, moss, cones, mushrooms |
 | `src/gfx/life.js` | small things that move: falling leaves, midges over the marsh pools, butterflies, a circling bird of prey, passing flocks, splashes and rings on the water, motes in the sunbeams |
-| `src/gfx/props.js` | buildings and outbuildings, hunting stands, log stacks, boulders, fences, tapes, gates, the transmitters with their flags or stands and antennas |
+| `src/gfx/props.js` | buildings (cabins, lodges, barns, hayracks, a church, a lookout tower, bee houses, ruins) and outbuildings, hunting stands, log stacks, boulders, fences, tapes, gates, the transmitters with their flags or stands and antennas |
 | `src/gfx/receiverModel.js` | the receivers at the side of the view: ferrite rod and loop for 80 m (they differ in looks only), a beam for 2 m |
 | `src/gfx/instancing.js` | patches of repeated shapes, hidden when out of range |
 | `src/receiver.js` | antenna patterns and signal strength |

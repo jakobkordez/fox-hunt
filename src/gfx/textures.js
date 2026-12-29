@@ -1074,6 +1074,106 @@ export const hayMap = finish(makeCanvas(256, (ctx, size) => {
     ctx.strokeStyle = `hsl(${35 + own() * 8}, ${56 + own() * 14}%, ${28 + f * 31 + own() * 8}%)`; ctx.lineWidth = wide; ctx.stroke(stalks);
   }
 }));
+// The two pictures below are painted only where the course has such a building (props.js calls them), each from a source of its own.
+// The fronts of a bee house's hives, six by five: boards in bright oil paint, so that the bees find home, and on each the picture that
+// people here have put there for two hundred years: houses, hunters, bears, hearts. Under it is the slot the bees fly through.
+export const hiveFronts = () => finish(makeCanvas(1024, (ctx, size) => {
+  const own = mulberry32(1758), W = size / 6, H = size / 5;
+  const disc = (x, y, r, c, ry = r) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, r, ry, 0, 0, 6.284); ctx.fill(); };
+  const poly = (c, ...p) => { ctx.fillStyle = c; ctx.beginPath(); for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.fill(); };
+  const line = (c, wide, ...p) => { ctx.strokeStyle = c; ctx.lineWidth = wide; ctx.beginPath(); for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.stroke(); };
+  const heart = (x, y, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x, y + r); ctx.bezierCurveTo(x - r * 2, y - r * 0.3, x - r * 0.9, y - r * 1.5, x, y - r * 0.45); ctx.bezierCurveTo(x + r * 0.9, y - r * 1.5, x + r * 2, y - r * 0.3, x, y + r); ctx.fill(); };
+  const tree = (x, y, r) => { poly('#5b3a22', x - 1.5, y, x + 1.5, y, x + 1, y - r, x - 1, y - r); disc(x, y - r * 1.5, r, '#2f6b35'); disc(x - r * 0.3, y - r * 1.8, r * 0.5, '#4f8f45'); };
+  const flower = (x, y, c) => { line('#3b6b2f', 1.4, 40, 34, x, y); for (let i = 0; i < 6; i++) disc(x + Math.cos(i * 1.047) * 3.4, y + Math.sin(i * 1.047) * 3.4, 2.4, c); disc(x, y, 2.1, '#e8c02c'); };
+  const person = (x, y, coat, legs, hat) => { poly(legs, x - 3.6, y, x - 1, y, x, y - 10, x + 1, y, x + 3.6, y, x + 3, y - 12, x - 3, y - 12); poly(coat, x - 4.6, y - 10, x + 4.6, y - 10, x + 3.2, y - 22, x - 3.2, y - 22); disc(x, y - 25, 3, '#e6b890'); poly(hat, x - 5, y - 26.5, x + 5, y - 26.5, x + 2.4, y - 31, x - 2.4, y - 31); };
+  const grass = (c = '#5e8c3a') => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(0, 36); ctx.quadraticCurveTo(38, 28, 80, 37); ctx.lineTo(80, 44); ctx.lineTo(0, 44); ctx.fill(); };
+  const PICTURES = [                               // each on a board of 80 x 44
+    () => { grass(); poly('#f3eee0', 24, 36, 52, 36, 52, 20, 24, 20); poly('#b5382a', 20, 21, 56, 21, 47, 9, 29, 9); poly('#53331f', 35, 36, 41, 36, 41, 26, 35, 26); for (const x of [27, 45]) poly('#2d4b74', x, 29, x + 5, 29, x + 5, 24, x, 24); tree(66, 38, 7); tree(12, 38, 6); },
+    () => { grass(); person(24, 39, '#2f6238', '#5a3b25', '#24492b'); line('#2b1c12', 2, 24, 22, 46, 19); poly('#8a5a30', 52, 36, 54, 36, 55, 29, 66, 29, 67, 36, 69, 36, 69, 24, 73, 19, 70, 16, 66, 22, 53, 23); line('#5b3a22', 1.3, 71, 17, 74, 9); line('#5b3a22', 1.3, 71, 17, 68, 9); tree(8, 38, 6); },
+    () => { grass(); disc(34, 28, 13, '#54321d', 9); disc(50, 20, 6.4, '#54321d'); disc(47, 14.5, 2.4, '#54321d'); disc(53, 14.5, 2.4, '#54321d'); disc(54.5, 21.5, 2.8, '#a87a4e'); for (const x of [25, 31, 39, 45]) poly('#472a18', x - 2.4, 40, x + 2.4, 40, x + 2.4, 30, x - 2.4, 30); poly('#e0ad33', 62, 39, 74, 39, 74, 25, 62, 25); poly('#b5382a', 60, 26, 76, 26, 68, 19); disc(68, 34, 2, '#2b1c12'); },
+    () => { poly('#a9512c', 32, 43, 48, 43, 51, 32, 29, 32); for (const [x, y, c] of [[40, 10, '#c22f2b'], [26, 15, '#f3efe6'], [54, 15, '#f3efe6'], [15, 24, '#c22f2b'], [65, 24, '#c22f2b'], [33, 22, '#d98a2a'], [47, 22, '#d98a2a']]) flower(x, y, c); },
+    () => { heart(40, 23, 13, '#c22f2b'); heart(40, 22, 5, '#f0d9a0'); for (const s of [-1, 1]) { disc(40 + s * 28, 26, 7, '#3569a8', 4.4); disc(40 + s * 22, 21, 3, '#3569a8'); poly('#e0ad33', 40 + s * 19.5, 20, 40 + s * 19.5, 22.4, 40 + s * 16, 21.4); line('#3b6b2f', 1.5, 40 + s * 28, 31, 40 + s * 30, 40, 40 + s * 12, 40); } },
+    () => { disc(63, 11, 5.5, '#e8b92c'); poly('#8794a3', 4, 38, 22, 17, 30, 24, 41, 6, 52, 22, 60, 17, 78, 38); poly('#f6f5f0', 41, 6, 47, 15, 41.5, 13, 36, 14.5); poly('#f6f5f0', 22, 17, 26, 21, 18, 21.5); grass('#3f7a3c'); },
+    () => { grass(); person(31, 40, '#a82f2a', '#23252b', '#1f1f22'); poly('#2f62a8', 41, 40, 57, 40, 51, 22, 47, 22); poly('#f3eee0', 45.5, 40, 52.5, 40, 50.5, 27, 47.5, 27); disc(49, 18.5, 3, '#e6b890'); disc(49, 16.4, 3.6, '#f3eee0', 2.2); line('#e6b890', 2, 34, 20, 47, 24); tree(68, 38, 6); tree(12, 38, 7); },
+    () => { grass(); poly('#f3eee0', 40, 34, 62, 34, 62, 23, 40, 23); poly('#8c3a28', 37, 24, 65, 24, 60, 16, 42, 16); poly('#f3eee0', 31, 34, 40, 34, 40, 13, 31, 13); poly('#8c3a28', 29.5, 14, 41.5, 14, 35.5, 2); poly('#53331f', 34, 34, 37.5, 34, 37.5, 28, 34, 28); tree(15, 38, 7); },
+    () => { for (let i = 0; i < 16; i++) { const a = i * 0.3927, b = a + 0.3927; poly(i % 2 ? '#c22f2b' : '#e8b92c', 40, 22, 40 + Math.cos(a) * 20, 22 + Math.sin(a) * 20, 40 + Math.cos(b) * 20, 22 + Math.sin(b) * 20); } disc(40, 22, 7, '#f3eee0'); disc(40, 22, 4, '#2f62a8'); for (const x of [8, 72]) heart(x, 22, 5, '#2f6b35'); },
+    () => { disc(40, 22, 14, '#e8b92c'); for (let i = 0; i < 12; i++) { const a = i * 0.5236; poly('#e08a24', 40 + Math.cos(a - 0.16) * 15, 22 + Math.sin(a - 0.16) * 15, 40 + Math.cos(a + 0.16) * 15, 22 + Math.sin(a + 0.16) * 15, 40 + Math.cos(a) * 21, 22 + Math.sin(a) * 21); } for (const s of [-1, 1]) disc(40 + s * 5, 19, 1.7, '#53331f'); ctx.strokeStyle = '#a03824'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(40, 23, 6, 0.4, 2.74); ctx.stroke(); for (const x of [9, 71]) { disc(x, 14, 4, '#f3eee0'); disc(x, 31, 4, '#c22f2b'); } },
+  ];
+  const PAINTS = ['#e3ad1c', '#2c62ad', '#bb3526', '#3c8148', '#ebe3cb', '#dc7424', '#4d93c9', '#27807c'], SKIES = ['#86b6d6', '#e2bd62', '#dc9f7c', '#a9c98c'];
+  for (let n = 0; n < 30; n++) {
+    const col = n % 6, row = Math.floor(n / 6), paint = PAINTS[(col * 3 + row * 5) % 8], other = PAINTS[(col * 3 + row * 5 + 2 + n % 3) % 8];
+    ctx.save(); ctx.translate(col * W, row * H); ctx.scale(W / 100, H / 120);
+    ctx.beginPath(); ctx.rect(0, 0, 100, 120); ctx.clip();
+    ctx.fillStyle = paint; ctx.fillRect(0, 0, 100, 120);
+    ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fillRect(4, 4, 92, 3); ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(4, 113, 92, 3);        // the raised rim round it
+    ctx.fillStyle = other; ctx.fillRect(8, 76, 84, 28);
+    ctx.fillStyle = 'rgba(20,12,6,.92)'; ctx.fillRect(20, 90, 60, 8);                                                                          // the slot
+    if (n % 5 === 1 || n % 5 === 3) {              // two in five have only a sign, which bees tell apart as well: from afar it is their paint that shows
+      const sign = PAINTS[(col * 3 + row * 5 + 4) % 8];
+      if (n % 3 === 0) heart(50, 41, 17, sign); else if (n % 3 === 1) poly(sign, 50, 14, 80, 40, 50, 66, 20, 40); else { disc(50, 40, 24, sign); disc(50, 40, 11, paint); }
+    } else {
+    ctx.fillStyle = '#4a3020'; ctx.fillRect(7, 11, 86, 56);
+    ctx.save(); ctx.translate(10, 14); ctx.scale(1, 50 / 44); ctx.beginPath(); ctx.rect(0, 0, 80, 44); ctx.clip();
+    ctx.fillStyle = SKIES[(n * 3 + row) % 4]; ctx.fillRect(0, 0, 80, 44);
+    PICTURES[(n * 7 + row * 3) % PICTURES.length]();
+    ctx.restore();
+    }
+    for (let i = 0; i < 26; i++) { ctx.fillStyle = `rgba(${own() < 0.6 ? '60,42,26' : '255,250,235'},${0.04 + own() * 0.1})`; ctx.fillRect(own() * 100, own() * 120, 0.5 + own() * 0.9, 8 + own() * 34); }      // rain and sun have been at it
+    ctx.restore();
+  }
+}), { repeat: false });
+// An old wall of field stones, its mortar washed out, 4 m across. From the top: one with moss in it (1.5 m high), the same without (1.5 m), and the faces of single
+// stones, 1 m each: two bare ones, one with lichen, one all moss. Each wall comes round at its sides, and at its foot meets its own top.
+export const rubbleMap = () => finish(makeCanvas(1024, (ctx, size) => {
+  const own = mulberry32(5519), M = size / 4, HIGH = 1.5 * M;
+  const dabs = (many, x, y, w, h, r, green) => { for (let i = 0; i < many; i++) { ctx.fillStyle = green ? strokeColour(70 + own() * 26, 34 + own() * 18, 13 + own() * 17) : `rgba(${own() < 0.5 ? '214,210,190' : '190,184,120'},${0.2 + own() * 0.4})`; ctx.beginPath(); ctx.ellipse(x + own() * w, y + own() * h, r * (0.4 + own()), r * (0.3 + own() * 0.7), own() * 3.1, 0, 6.284); ctx.fill(); } };
+  const wall = (top, moss) => {
+    ctx.save(); ctx.beginPath(); ctx.rect(0, top, size, HIGH); ctx.clip();
+    ctx.fillStyle = '#3f3a33'; ctx.fillRect(0, top, size, HIGH);
+    const rows = [0.21, 0.27, 0.17, 0.25, 0.22, 0.2, 0.18];                  // metres, 1.5 in all
+    // The courses rise and fall a little, the same at both sides of the picture; at its top and foot they are level.
+    const wave = (x, n) => n % rows.length ? 9 * Math.sin(x / size * 12.566 + n * 1.7) + 6 * Math.sin(x / size * 31.416 + n * 2.9) : 0;
+    let y = top;
+    rows.forEach((row, n) => {
+      const high = row * M;
+      for (let x = -own() * 40, first = x; x < first + size - 1;) {
+        let wide = (0.2 + own() * 0.36) * M;
+        if (first + size - x - wide < 0.16 * M) wide = first + size - x;
+        const tone = 82 + own() * 48, warm = own() * 15, bend = [...Array(8)].map(() => [(own() - 0.5) * 11, (own() - 0.5) * 10]);
+        const split = own() < 0.24 ? own() < 0.5 ? [[-1, 0.1], [0.1, 1]] : [[-1, -0.2], [-0.2, 1]] : [[-1, 1]];      // some places are filled with two flat ones
+        for (const [from, to] of split) { const corners = [[-1, -0.9], [0, -1], [0.95, -1], [1, 0.1], [1, 0.9], [0.1, 1], [-0.9, 1], [-1, 0]].map(([a, b], i) => {
+          const f = from + (to - from) * (b + 1) / 2, sx = a * (wide / 2 - 3) + bend[i][0], along = x + wide / 2 + sx;
+          return [sx, f * (high / 2 - 3) + bend[i][1] * (to - from) / 2 + wave(along, n) * (1 - f) / 2 + wave(along, n + 1) * (1 + f) / 2];
+        }); for (const ox of [x + wide / 2, x + wide / 2 + size, x + wide / 2 - size]) {
+          if (ox < -wide || ox > size + wide) continue;
+          const shape = (dy, dx = 0) => { ctx.beginPath(); corners.forEach(([a, b], i) => { const [c, d] = corners[(i + 1) % 8], mx = ox + dx + (a + c) / 2, my = y + high / 2 + dy + (b + d) / 2; if (!i) ctx.moveTo(...[(corners[7][0] + a) / 2 + ox + dx, (corners[7][1] + b) / 2 + y + high / 2 + dy]); ctx.quadraticCurveTo(ox + dx + a, y + high / 2 + dy + b, mx, my); }); ctx.closePath(); };
+          shape(3); ctx.fillStyle = 'rgba(18,15,12,.7)'; ctx.fill();
+          shape(0); ctx.fillStyle = `rgb(${tone + warm | 0},${tone + warm * 0.6 | 0},${tone - 4 | 0})`; ctx.fill();
+          ctx.save(); ctx.clip();
+          shape(3, 1); ctx.strokeStyle = 'rgba(255,250,235,.15)'; ctx.lineWidth = 5; ctx.stroke();
+          shape(-3, -1); ctx.strokeStyle = 'rgba(20,16,12,.26)'; ctx.lineWidth = 6; ctx.stroke();
+          ctx.restore();
+        } }
+        x += wide;
+      }
+      y += high;
+    });
+    for (let i = 0; i < 26; i++) dabs(14, own() * (size - 50), top + own() * (HIGH - 40), 50, 40, 3.5, false);
+    for (let i = 0; i < (moss ? 130 : 20); i++) { const w = 26 + own() * 100; dabs(moss ? 62 : 30, own() * (size - w), top + own() * (HIGH - 30), w, 12 + own() * 34, 4.2, true); }
+    ctx.restore();
+  };
+  wall(0, true); wall(HIGH, false);
+  for (let n = 0; n < 4; n++) {
+    ctx.save(); ctx.beginPath(); ctx.rect(n * M, 3 * M, M, M); ctx.clip();
+    ctx.fillStyle = ['#8d877c', '#7b766d', '#8a857a', '#3c4a1e'][n]; ctx.fillRect(n * M, 3 * M, M, M);
+    if (n === 2) dabs(240, n * M, 3 * M, M, M, 11, false);
+    if (n < 3) dabs(n === 2 ? 90 : 26, n * M, 3 * M, M, M, 8, true); else dabs(1500, n * M, 3 * M, M, M, 9, true);
+    ctx.restore();
+  }
+  ctx.globalCompositeOperation = 'overlay';        // the rock's own grain, a coarse and a fine one
+  for (let n = 0; n < 16; n++) ctx.drawImage(rockMap.image, (n % 4) * M, Math.floor(n / 4) * M);
+  ctx.globalAlpha = 0.6; for (let n = 0; n < 64; n++) ctx.drawImage(groundDetail.image, (n % 8) * M / 2, Math.floor(n / 8) * M / 2, M / 2, M / 2);
+}));
 // Barrier tape: half a metre red, half a metre white, the change between them on the slant.
 export const tapeMap = finish(makeCanvas(64, (ctx, size) => {
   ctx.fillStyle = '#f2f2f0'; ctx.fillRect(0, 0, size, size);

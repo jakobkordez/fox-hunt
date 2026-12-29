@@ -68,10 +68,12 @@ export function* prepare() { findFaces(); yield; for (let k = 0; k < sources.len
 // The edge of a wood is looked for in SIDES_ROUND directions from the corners of the net below; it belongs to the place and not to the
 // transmitter. Buildings and fences (a point every 12 m of them) are a list.
 const SIDES_ROUND = 12, LOOK = [5, 10, 18, 30], EDGE_REACH = 45;
-const things = [
-  ...cabins.map(c => ({ x: c.x, z: c.z, most: T.nearHouse, full: 20, reach: 100 })),
+const house = c => ({ x: c.x, z: c.z, most: T.nearHouse, full: 20, reach: 100 });
+const things = [                                   // a thing's place in the list says where it shines (addNear), so the landmarks come last and leave the others as they were
+  ...cabins.slice(0, CFG.cabinCount).map(house),
   ...outbuildings.map(c => ({ x: c.x, z: c.z, most: T.nearHouse * 0.4, full: 8, reach: 50 })),
   ...fenceLines.flatMap(run => run.filter((_, i) => i % 12 === 6).map(p => ({ x: p.x, z: p.z, most: T.nearFence, full: 5, reach: 40 }))),
+  ...cabins.slice(CFG.cabinCount).map(house),
 ];
 const rounds = new Map();
 function edgesFrom(i, j) {                         // of each direction: how strongly an edge there reflects, and that times how far off it is

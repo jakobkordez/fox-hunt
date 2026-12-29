@@ -82,7 +82,7 @@ export function* runAlong(moveBody, line, { held = ['KeyW'], fresh = true, near 
 // null if there is no way to one of them.
 const CELL = 5;
 export function* netOf(world, surfaceAt, strict = false) {
-  const { start, beacon, foxes, trails, obstacles, inBlock, groundAt, fenceDist, poolAt, pools, blocks, tapes, lines } = world;
+  const { start, beacon, foxes, trails, obstacles, inBlock, inRuin, groundAt, fenceDist, poolAt, pools, blocks, tapes, lines } = world;
   const stops = [start, ...foxes, ...strict ? homeward(world) : [beacon]].map(p => [p.x, p.z]);
 
   // The places a runner can be: a grid 5 m wide, and points along the trails, which are narrower than that.
@@ -137,18 +137,24 @@ export function* netOf(world, surfaceAt, strict = false) {
     high[n] = groundAt(x, z);
     speed[n] = s.speed * (fenceDist(x, z) < 0.7 ? 0.5 : 1); trail[n] = s.name === 'gravel' || s.name === 'dirt';
     shut[n] = inBlock(x, z, 0.8) || within(obstacles, x, z, 0.5);
-    if (strict) { close[n] = within(things, x, z, 11); if (close[n] && inWay(x, z)) shut[n] = 1; }
+    if (strict) { close[n] = within(things, x, z, 11); if (close[n] && inWay(x, z) || inRuin(x, z)) shut[n] = 1; }      // a place between a ruin's walls may have no link out of it
   };
   for (let n = 0; n < own; n++) { survey(n); if (n % 64 === 0) yield; }
   at.forEach(n => { shut[n] = 0; });
 
-  // Puts `here` in its place. True if it stands where no way may lead (in a pool, against a wall): then the first step out of it is free.
+  // Puts `here` in its place. True if it stands where no way may lead (in a pool, against a wall): then the first step out of it is free, but goes through a wall only
+  // if there is no other: from inside a ruin it is to go out by a gap. The first 0.8 m are not asked, or nobody could leave the wall they stand at.
+  const walled = (ax, az, bx, bz) => {
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.4);
+    for (let i = 2; i <= n; i++) if (inBlock(ax + (bx - ax) * i / n, az + (bz - az) * i / n, 0.4)) return true;
+    return false;
+  };
   function setOut([x, z]) {
     px[own] = x; pz[own] = z; survey(own); close[own] = 1;
     const out = new Set(), clear = m => !shut[m] && !blocked(x, z, px[m], pz[m]);
     near(x, z, m => { if (clear(m)) out.add(m); }); met(x, z, m => { if (clear(m)) out.add(m); });
     const stuck = !out.size;
-    for (let reach = 1; !out.size && reach < 9; reach++) near(x, z, m => { if (!shut[m] && !overTape(x, z, px[m], pz[m])) out.add(m); }, reach);
+    for (const wall of [walled, () => false]) for (let reach = 1; !out.size && reach < 9; reach++) near(x, z, m => { if (!shut[m] && !overTape(x, z, px[m], pz[m]) && !wall(x, z, px[m], pz[m])) out.add(m); }, reach);
     if (stuck) close[own] = 0;
     links[own] = [...out];
     return stuck;

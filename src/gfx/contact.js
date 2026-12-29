@@ -11,7 +11,7 @@
 
 import * as THREE from 'three';
 import { HALF, lap } from '../config.js';
-import { heightRange, GH, trees, blocks, stands, logStacks, boulders, fencePosts, ferns, crossings } from '../world.js';
+import { heightRange, GH, trees, blocks, cabins, stands, logStacks, boulders, fencePosts, ferns, crossings } from '../world.js';
 import { renderer, camera, beforeDrawing, setLand } from './stage.js';
 
 setLand(heightRange, GH);                        // here, for this is the first module that knows both the stage and the land
@@ -131,7 +131,12 @@ standing(fencePosts, (p, put) => put(p.x, p.z, 0.85, 0.45, 0.06));
 standing(crossings.flatMap(c => [c.a, c.b]).filter(at => at), (at, put) => put(at.x + at.out[0] * 0.1, at.z + at.out[1] * 0.1, 0.8, 0.7, 0.3));       // the mouths of drains
 {
   const same = (list, b) => list.some(o => Math.abs(o.x - b.x) < 0.01 && Math.abs(o.z - b.z) < 0.01);
-  standing(blocks.filter(b => !same(stands, b)), (b, put) => same(logStacks, b) ? put(b.x, b.z, 0.95, 0.9, 0, b.hw, b.hd, b.rot) : put(b.x, b.z, 0.95, 1.8, 0, b.hw, b.hd, b.rot));
+  // Buildings you can see through: how closed in the ground is at the side of each of their parts, and how far that reaches. A leg stands there like a tree's trunk; under a hayrack's loft it is a little dark all over.
+  const LIGHT = { hayrack: [0.75, 1.1], tower: [0.85, 0.5], ruin: [0.95, 1.3] }, parts = new Map();
+  for (const c of cabins) if (LIGHT[c.kind]) for (const b of blocks) if (Math.hypot(b.x - c.x, b.z - c.z) < 5) parts.set(b, LIGHT[c.kind]);
+  standing([...parts.keys()], (b, put) => put(b.x, b.z, ...parts.get(b), 0, b.hw, b.hd, b.rot));
+  standing(cabins.filter(c => c.kind === 'hayrack'), (c, put) => put(c.x, c.z, 0.5, 1, 0, 2.3, 3.7, c.rot));
+  standing(blocks.filter(b => !same(stands, b) && !parts.has(b)), (b, put) => same(logStacks, b) ? put(b.x, b.z, 0.95, 0.9, 0, b.hw, b.hd, b.rot) : put(b.x, b.z, 0.95, 1.8, 0, b.hw, b.hd, b.rot));
   standing(stands, (s, put) => put(s.x, s.z, 0.35, 1.2, 0, 0.8, 0.8, s.rot));        // it is up in the air: light comes in on all sides
 }
 

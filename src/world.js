@@ -322,10 +322,16 @@ export const BUILDINGS = {
   cabin: { w: 6, d: 4.5, front: 2.25 },
   lodge: { w: 7.5, d: 5.5, front: 4.75 },
   barn: { w: 8, d: 4.4, front: 2.2 },
+  // These have `walls`, the parts you cannot walk through, each [x, z, w, d] in the building's own frame: between them the way is open.
+  hayrack: { w: 6, d: 8, front: 4, walls: [[-2.75, 0, 0.5, 8], [2.75, 0, 0.5, 8]] },                      // a double hayrack (toplar): a rack along either side, and the cart's way between them, from front to back
+  church: { w: 6, d: 12, front: 6, walls: [[0, -0.8, 6, 7.2], [0, -4.8, 5.5, 0.8], [0, -5.6, 4, 0.8], [0, 4.4, 3.2, 3.2]] },      // the nave, its three-sided end in two steps, and the bell tower before it with the door
+  tower: { w: 5, d: 5, front: 2.5, walls: [[-2.25, -2.25, 0.5, 0.5], [2.25, -2.25, 0.5, 0.5], [-2.25, 2.25, 0.5, 0.5], [2.25, 2.25, 0.5, 0.5], [-0.42, 0.65, 0.96, 1.7]] },      // a lookout tower's four legs, and the foot of its stairs among them
+  beehouse: { w: 4.6, d: 2.2, front: 1.1, walls: [[0, 0, 4.6, 2.2]] },                                    // its hives look out of the front
+  ruin: { w: 8, d: 6, front: 3, walls: [[0, -2.7, 8, 0.6], [-3.7, 0, 0.6, 4.8], [3.7, -0.9, 0.6, 3], [-2.6, 2.7, 2.8, 0.6], [1.15, 2.7, 2.1, 0.6]] },      // no roof; the doorway is in the front, and the corner to the right of it has fallen in
 };
 // A point given in a building's own frame (x to its right, z out of the front) as a point in the world.
 const local = (c, lx, lz, rot = c.rot) => ({ x: c.x + lx * Math.cos(rot) + lz * Math.sin(rot), z: c.z - lx * Math.sin(rot) + lz * Math.cos(rot) });
-export const cabins = [];        // { x, z, kind, rot, door, yard? }
+export const cabins = [];        // { x, z, kind, rot, door, yard? }. After the first CFG.cabinCount come the landmarks (below, after the plants)
 for (let i = 0; i < CFG.cabinCount; i++) {
   const c = pick((p, k) => clearOf(p, 120 * k) && !onHill(p, 1.2)
     && cabins.every(o => dist(p, o) > 170 * k) && fallAt(p.x, p.z, 5) < 0.7 / k);
@@ -547,6 +553,7 @@ function evenOut(pts, wide = 7) {          // eases the corners, and spaces the 
 // to either side of where it was laid, along the slope and round the knolls rather than over them. It is looked for from
 // station to station along the path, among places side by side, and pays for metres, for every climb and fall and far more for
 // a steep one, for leaving its line, and for coming near a building, a stream, or a trail that is there already.
+let shun = null;                 // what a metre costs more at (x, z), for the landmarks' trails, which come when all else is there; the others ask nothing of the kind
 const EASY = { along: 8, across: 4, most: 75, turn: [3, 4, 5], steep: 0.12 };       // `turn`: how sharply a road, a path and a small path may turn aside, in places across to a station along
 const laid = new PointIndex(10);
 function easeClimb(pts, type, open) {                // `open`: a dead end, which may end to one side of where it was to
@@ -578,6 +585,7 @@ function easeClimb(pts, type, open) {                // `open`: a dead end, whic
         for (const h of tops) if ((px - h.x) * (px - h.x) + (pz - h.z) * (pz - h.z) < h.r * 0.85 * (h.r * 0.85)) own += du;
         own += cut * Math.max(0, Math.abs(baseAt(px - uz * 3, pz + ux * 3) - baseAt(px + uz * 3, pz - ux * 3)) / 6 - 0.25) * du;       // a bench across a steep slope wants high banks
         if (streamDist(px, pz) < 6) own += 0.8 * du;
+        if (shun) own += shun(px, pz) * du;
         if (i > 2 && i < n - 2 && laid.dist(px, pz) < 7) own += 0.8 * du;
         for (let o = Math.max(0, k - turn); o <= Math.min(W - 1, k + turn); o++) {
           if (cost[o] === Infinity) continue;
@@ -712,6 +720,7 @@ function hairpins(pts, from, to, type, room) {
     const gx = (baseAt(x + 3, z) - baseAt(x - 3, z)) / 6, gz = (baseAt(x, z + 3) - baseAt(x, z - 3)) / 6;
     own += (1 + 2 * TRAIL_TYPES[type].half) * Math.max(0, (slope[k] = Math.hypot(gx, gz)) - 0.3);
     if (streamDist(x, z) < 6) own += 1.5;
+    if (shun) own += shun(x, z);
     if (Math.abs(u - out) + Math.abs(v - out) > 2 && Math.abs(u - nu + 1 + out) + Math.abs(v - out) > 2 && laid.dist(x, z) < 8) own += 4;
     dear[k] = own;
     return high[k] = baseAt(x, z);
@@ -883,8 +892,9 @@ export const lines = {};
 lap('world: corridors and the beacon');
 // ───────────────────────── Vegetation ─────────────────────────
 // 0 = open land, 1 = forest, 2 = thicket
-const clearings = cabins.map(c => ({ x: c.x, z: c.z }));             // round where each building was first put (it may be set back a little at the end)
-const openPlaces = Float64Array.from([[start, 12], [finish, 12], [beacon, 8], ...clearings.map(c => [c, 17])].flatMap(([p, r]) => [p.x, p.z, r * r]));     // in one row of numbers: this is asked for every tree and every corner of the ground, several times over
+const clearings = cabins.map(c => [{ x: c.x, z: c.z }, 17]);         // round where each building was first put (it may be set back a little at the end); the landmarks add theirs
+const openPlaces = new Float64Array(3 * (3 + clearings.length + 2)), openUp = () => openPlaces.set([[start, 12], [finish, 12], [beacon, 8], ...clearings].flatMap(([p, r]) => [p.x, p.z, r * r]));      // with room for the church's and the tower's: none is there as long as its radius is 0
+openUp();     // in one row of numbers: this is asked for every tree and every corner of the ground, several times over
 const vegWide = steadyNoise(), vegFine = steadyNoise();
 export function vegClass(x, z) {
   for (let i = 0; i < openPlaces.length; i += 3) {
@@ -900,6 +910,7 @@ const fernPatch = steadyNoise();
 export const fernNoise = (x, z) => fernPatch(x / 60 + 700, z / 60 + 800) > 0.7;
 // Which trees grow where, and so what lies on the ground under them: src/woods.js. It asks for the streams as they are when it is asked, so only after "The streams' lines and ends" are its answers the last.
 export const { speciesOf, reigning, litterAt } = woodsOf({ baseAt, heights: GH.filter((_, i) => i % 13 === 0), streamDist, marshAt });
+const LOW_BRANCHES = new Set(['spruce', 'fir', 'larch', 'willow']);      // for branchRoom(), far below, which the landmarks ask before that
 export const fernAt = (x, z) => fernNoise(x, z) && vegClass(x, z) === 1 && !marshAt(x, z);
 
 lap('world: vegetation');
@@ -908,9 +919,18 @@ lap('world: vegetation');
 // box: { x, z, rot, cos, sin, hw, hd } with half-sizes hw across and hd deep, and r reaching its corners.
 export const blocks = [];
 export const outbuildings = [];  // { kind: woodshed | outhouse | woodpile, x, z, rot, home (index into cabins) }
-const addBlock = (p, rot, w, d) => blocks.push({ x: p.x, z: p.z, rot, cos: Math.cos(rot), sin: Math.sin(rot), hw: w / 2, hd: d / 2, r: Math.hypot(w, d) / 2 });
+const footprint = (p, rot, w, d) => ({ x: p.x, z: p.z, rot, cos: Math.cos(rot), sin: Math.sin(rot), hw: w / 2, hd: d / 2, r: Math.hypot(w, d) / 2 });
+// Most places are far from every building, and this is asked some hundred thousand times: so the squares of 16 m that any footprint comes within ROUND metres of are noted, which
+// is as far as a margin of 5.5 m reaches at its corners.
+const ROUND = 8, SQUARES = Math.ceil(2 * EXT / 16), byBlock = new Uint8Array(SQUARES * SQUARES), squareOf = v => Math.floor((v + EXT) / 16);
+const noteBlock = b => { const r = b.r + ROUND; for (let i = squareOf(b.x - r); i <= squareOf(b.x + r); i++) for (let j = squareOf(b.z - r); j <= squareOf(b.z + r); j++) byBlock[i * SQUARES + j] = 1; };
+const addBlock = (p, rot, w, d) => noteBlock(blocks[blocks.push(footprint(p, rot, w, d)) - 1]);
+const wallsOf = c => BUILDINGS[c.kind].walls.map(([x, z, w, d]) => footprint(local(c, x, z), c.rot, w, d));
+// How far outside the whole of a building p is, what is open between its walls counted as inside.
+const outside = (c, p) => { const { w, d } = BUILDINGS[c.kind], cos = Math.cos(c.rot), sin = Math.sin(c.rot), dx = p.x - c.x, dz = p.z - c.z; return Math.max(Math.abs(dx * cos - dz * sin) - w / 2, Math.abs(dx * sin + dz * cos) - d / 2); };
 // Is this point inside a footprint, or within `margin` of one?
 export const inBlock = (x, z, margin = 0) => {
+  if (margin <= 5.5 && !byBlock[Math.floor((x + EXT) / 16) * SQUARES + Math.floor((z + EXT) / 16)]) return false;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i], dx = x - b.x, dz = z - b.z, far = b.hw + b.hd + 2 * margin;
     if (dx * dx + dz * dz > far * far) continue;   // farther off than its corners are
@@ -1117,6 +1137,7 @@ for (const m of marshes) for (let i = 0, n = Math.round(m.r * m.r * 0.6); i < n;
         const sx = Math.cos(a * Math.PI / 8) * r, sz = Math.sin(a * Math.PI / 8) * r;
         if (close.some(([p, half]) => own.some(b => wall(b, p, sx, sz) < Math.max(0.3, half + 0.1)))) continue;
         for (const o of [c, ...own, ...outbuildings.filter(o => o.home === i)]) { o.x += sx; o.z += sz; }
+        own.forEach(noteBlock);
         return true;
       }
       return false;
@@ -1138,6 +1159,194 @@ for (const m of marshes) for (let i = 0, n = Math.round(m.r * m.r * 0.6); i < n;
 }
 
 lap('world: plants');
+// ───────────────────────── Hayracks ─────────────────────────
+// On some of the barns' sites a double hayrack stands instead: on some three maps of four where there is one barn (82 % in Sprint, 64 % in Foxoring), and on one of Classic's two. The barn is
+// changed for it only now, so that all else was set down round a barn and stays where it is, the trails to it and its yard too; only the last steps to
+// its front are shorter, for it is deeper. Where it would stand in a trail or a fence the barn stays, which is why nine in ten try.
+{
+  const roll = mulberry32((seed ^ 0x4a7c01) >>> 0)(), barns = cabins.filter(c => c.kind === 'barn');
+  for (const c of barns.length > 1 ? roll < 0.5 ? barns : [...barns].reverse() : barns.filter(() => roll < 0.9)) {
+    const rack = { x: c.x, z: c.z, rot: c.rot, kind: 'hayrack' }, steps = trails.find(t => t.from === c.door && !t.to), [a] = steps.pts, b = steps.pts.at(-1), len = dist(a, b);
+    if (trails.some(t => t !== steps && t.pts.some(p => outside(rack, p) < t.type.half + 0.1)) || fenceLines.some(run => run.some(p => outside(rack, p) < 0.3))) continue;
+    const on = s => ({ x: a.x + (b.x - a.x) * s / len, z: a.z + (b.z - a.z) * s / len });
+    let far = 0;
+    while (far + 0.1 < len && outside(rack, on(far + 0.1)) >= 0.5) far += 0.1;
+    if (far < 0.8) continue;
+    for (const p of steps.pts) trailIndex.remove(p.x, p.z, steps.type);
+    const n = Math.round(far);
+    steps.pts.splice(0, Infinity, a, ...Array.from({ length: n }, (_, i) => on(far * (i + 1) / n)));
+    for (const p of steps.pts) trailIndex.add(p.x, p.z, steps.type);
+    c.kind = 'hayrack';
+    blocks.splice(blocks.findIndex(k => k.x === c.x && k.z === c.z), 1, ...wallsOf(c));
+    wallsOf(c).forEach(noteBlock);
+    break;
+  }
+}
+
+// ───────────────────────── Landmarks ─────────────────────────
+// A church and a lookout tower on heights, each with a trail up to its door, bee houses at the edges of meadows and ruins in the forest: FORMAT.landmarks of them.
+// They are set into the land as it is by now and draw from a source of their own, and they keep so far away from
+// all that is placed or put right after this that nothing of it moves: only trees and ferns give way to them.
+const ruins = [];
+let fernGivesWay = () => false;    // whether a fern stood where a landmark, its clearing or its trail is now: asked at the end, where all the ferns are gone through anyway
+// In a ruin, or less than 1.3 m outside it: between its walls there would be room for a tree, but none is to stand there.
+export const inRuin = (x, z) => { for (let i = 0; i < ruins.length; i++) if (within(x, z, ruins[i], 8) && outside(ruins[i], { x, z }) < 1.3) return true; return false; };
+(() => {
+  if (!FORMAT.landmarks) return;
+  const own = mulberry32((seed ^ 0x2c9b17) >>> 0), LIMIT = HALF - 45, REACH_UP = 320;
+  const CLEARING = { church: 20, tower: 12 };      // metres round them without trees
+  const far = (p, list, r) => list.every(o => !within(p.x, p.z, o, r));
+  // "Boulders apart", below, moves a boulder that overlaps another or has a low branch in it, by where the trees stand about it: nothing may change there.
+  // Near a stream any tree may yet turn out to be a willow, for the streams' lines are not the last ones here (woods.js): so each of them counts as one.
+  const branches = (t, r) => streamDist(t.x, t.z, 4) < 40 ? Math.max(3 * t.k, branchRoom(t, r)) : branchRoom(t, r);
+  const restless = boulders.filter(b => {
+    if (boulders.some(o => o !== b && within(o.x, o.z, b, o.r + b.r))) return true;
+    let clear = true;
+    byBoulders.each(b.x, b.z, 1, ({ data: t }) => { if (clear && within(t.x, t.z, b, 12) && dist(t, b) < b.r + branches(t, b.r)) clear = false; });
+    return !clear;
+  });
+  // A stream that ends on the map is led on from there, by a way that is clear of trails and trees.
+  const ends = streams.filter(pts => Math.max(Math.abs(pts.at(-1).x), Math.abs(pts.at(-1).z)) <= HALF).flatMap(pts => pts.slice(-16).filter((_, i) => i % 5 === 0));
+  // Where no trail may be laid: circles, as x, z and the radius squared in one row of numbers, and round the lines.
+  const shut = [], keepOff = (list, r) => { for (const p of list) shut.push(p.x, p.z, (typeof r === 'function' ? r(p) : r) ** 2); };
+  keepOff(foxes, 26); keepOff(courseMarks, 40); keepOff(restless, 18); keepOff(boulders, 5.5); keepOff(marshes, m => m.r * 1.3 + 8); keepOff(ends, 30); keepOff(stands, 14); keepOff(logStacks, 7); keepOff(cabins, 17);
+  const isShut = (x, z) => {
+    if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 14) return true;
+    for (let i = 0; i < shut.length; i += 3) { const dx = x - shut[i], dz = z - shut[i + 1]; if (dx * dx + dz * dz < shut[i + 2]) return true; }
+    return streamDist(x, z) < 8.5 || fenceDist(x, z) < 3.5 || corridorDist(x, z) < 12;
+  };
+  // Whether a building and what is cut down `r` metres round it may stand at p.
+  const isFree = (p, r, fence) => far(p, cabins, FORMAT.worldSize < 1000 ? 75 : 90) && far(p, foxes, 45) && far(p, courseMarks, 60) && corridorDist(p.x, p.z) > 25 + r / 2 && streamIndex.dist(p.x, p.z, 2) > 12
+    && marshes.every(m => !within(p.x, p.z, m, m.r * 1.3 + 8 + r)) && far(p, ends, 30 + r) && fenceIndex.dist(p.x, p.z, 2) > fence && far(p, stands, r + 6) && far(p, logStacks, 14) && far(p, boulders, 13) && far(p, restless, r + 14);
+  const fallOf = c => { const { w, d } = BUILDINGS[c.kind], h = [[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].map(([x, z]) => { const p = local(c, x * w / 2, z * d / 2); return baseAt(p.x, p.z); }); return Math.max(...h) - Math.min(...h); };
+
+  // ── heights ──
+  // How far a place stands above the land 100 m round it, on a net of 20 m.
+  const STEP = 20, over = Math.ceil(HALF / STEP) + 6, n = 2 * over + 1, H = new Float32Array(n * n), ring = [[5, 0], [4, 3], [3, 4], [0, 5], [-3, 4], [-4, 3], [-5, 0], [-4, -3], [-3, -4], [0, -5], [3, -4], [4, -3]].map(([x, z]) => x + n * z);
+  for (let i = 0; i < n * n; i++) H[i] = baseAt((i % n - over) * STEP, (Math.floor(i / n) - over) * STEP);
+  const heights = [], inner = Math.floor(LIMIT / STEP);
+  for (let iz = over - inner; iz <= over + inner; iz++) for (let ix = over - inner; ix <= over + inner; ix++) {
+    const i = iz * n + ix, h = H[i];
+    let sum = 0;
+    for (let k = 0; k < 12; k++) sum += H[i + ring[k]];
+    const up = h - sum / 12;
+    if (up > 5.5) heights.push({ x: (ix - over) * STEP, z: (iz - over) * STEP, h, up, top: [1, -1, n, -n, n + 1, n - 1, 1 - n, -n - 1].every(d => H[i + d] <= h) });
+  }
+  // The trail up to a door, from the best place for it to branch off: { pts, from }, or null.
+  const layUp = (c, type) => {
+    const { front } = BUILDINGS[c.kind], ways = [];
+    for (const t of trails) if (t.to || t.from.pts) for (let i = 3; i < t.pts.length - 2; i += 6) {      // not from the last steps to a door
+      const p = t.pts[i];
+      if (!within(p.x, p.z, c, REACH_UP)) { i += 12; continue; }
+      const d = dist(p, c);
+      if (d > 24) ways.push({ p, from: t, cost: d + 4 * Math.abs(baseAt(p.x, p.z) - baseAt(c.x, c.z)) });
+    }
+    ways.sort((a, b) => a.cost - b.cost);
+    const tried = [];
+    for (const { p: a, from } of ways) {
+      if (tried.length === 2) break;
+      if (!far(a, tried, 60) || isShut(a.x, a.z)) continue;
+      tried.push(a);
+      // Its front looks towards where the trail comes from, or as nearly as it stands level.
+      const way = Math.atan2(a.x - c.x, a.z - c.z), turns = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4].map(t => ({ rot: way + t, fall: fallOf({ ...c, rot: way + t }) + Math.abs(t) * 0.3 })).sort((p, q) => p.fall - q.fall);
+      c.rot = turns[0].rot; c.door = local(c, 0, front + 4.5);
+      if (fallOf(c) > 1.1 || isShut(c.door.x, c.door.z) || Math.abs(baseAt(c.door.x, c.door.z) - baseAt(c.x, c.z)) > 1.2) continue;
+      const pts = easeClimb(wobblyPath(a, c.door, 300 + cabins.length), type);
+      if (steepest(pts).g <= GRADE.most[type] + GRADE.spare && !meetsItself(pts, 2 * TRAIL_TYPES[type].half + 4) && pts.every((p, i) => !isShut(p.x, p.z) && outside(c, p) > 1.5 && (i < 14 || trailIndex.dist(p.x, p.z) > 6))) return { pts, from };
+      for (const p of pts) laid.remove(p.x, p.z, null);
+    }
+    return null;
+  };
+  const onHeight = (kind, type) => {
+    const r = CLEARING[kind], others = cabins.filter(c => c.kind === 'church' || c.kind === 'tower'), apart = FORMAT.worldSize < 1000 ? 160 : 200;
+    const list = kind === 'tower' ? heights.filter(p => p.top).sort((p, q) => q.h - p.h)            // the highest there is
+      : heights.map(p => ({ ...p, rank: Math.min(p.up, 12) - 5 * fallAtBase(p, 6.5) + 3 * own() })).sort((p, q) => q.rank - p.rank);
+    let tries = 0;
+    for (const { x, z } of list) {
+      const c = { x, z, kind, rot: 0, door: null };
+      if (fallAtBase(c, kind === 'church' ? 6.5 : 3.5) > 1.3 || !far(c, others, apart) || !isFree(c, r, 15) || trailIndex.dist(x, z, 2) < 14) continue;
+      if (++tries > 6) return false;
+      cabins.push(c);                              // the trail goes round it
+      const way = layUp(c, type);
+      if (!way) { cabins.pop(); continue; }
+      const steps = [];
+      for (let s = 4.5; s >= 0.5; s -= 1) steps.push(local(c, 0, BUILDINGS[kind].front + s));
+      const added = [{ type: TRAIL_TYPES[type], pts: way.pts, from: way.from, to: c.door }, { type: TRAIL_TYPES[2], pts: steps, from: c.door }];
+      trails.push(...added); newOnes.push(...added);
+      for (const t of added) for (const p of t.pts) { trailIndex.add(p.x, p.z, t.type); newTrails.add(p.x, p.z, t.type); }
+      clearings.push([{ x, z }, r]);
+      return true;
+    }
+    return false;
+  };
+  const fallAtBase = (p, r) => { let low = Infinity, high = -Infinity; for (let i = 0; i < 8; i++) { const h = baseAt(p.x + Math.cos(i * 0.7854) * r, p.z + Math.sin(i * 0.7854) * r); low = Math.min(low, h); high = Math.max(high, h); } return high - low; };
+  const newTrails = new PointIndex(10), newOnes = [];
+
+  // ── the edge of a meadow, and the depth of the wood ──
+  const somewhere = () => ({ x: (own() * 2 - 1) * LIMIT, z: (own() * 2 - 1) * LIMIT });
+  const SUNNY = [0.4, 0.65, 0.15, 0.9, -0.1, 1.15, -0.35, 1.4];       // which way a bee house looks: between south (0) and south-east (0.79), or as near to that as may be
+  const beehouse = () => {
+    let best = null;
+    for (let i = 0; i < 6000 && !(best?.k < 3); i++) {
+      const p = somewhere();
+      if (vegClass(p.x, p.z) !== 0) continue;
+      const trail = trailEdge(p.x, p.z, 5), kind = 'beehouse';
+      if (trail < 8 || trail > 40 || fallAtBase(p, 3) > 0.7) continue;
+      const is = (c, open, places) => places.every(([x, z]) => { const q = local(c, x, z); return (vegClass(q.x, q.z) === 0) === open; });
+      const k = SUNNY.findIndex(rot => is({ ...p, rot }, false, [[0, -7], [-4, -9], [4, -9]]) && is({ ...p, rot }, true, [[-3, 0], [3, 0], [0, 7], [-5, 12], [5, 12], [0, 20]]));
+      if (k >= 0 && !(best?.k <= k) && isFree(p, 4, 6)) best = { k, c: { ...p, kind, rot: SUNNY[k] } };
+    }
+    if (best) cabins.push(best.c);
+    return !!best;
+  };
+  const ruin = () => {
+    for (let i = 0; i < 3000; i++) {
+      const c = { ...somewhere(), kind: 'ruin', rot: 0 };
+      if (vegClass(c.x, c.z) !== 1 || trailIndex.dist(c.x, c.z, 3) < 28 || fallAtBase(c, 5) > 0.9 || !isFree(c, 7, 9)) continue;
+      if ([[9, 0], [-9, 0], [0, 9], [0, -9]].some(([x, z]) => vegClass(c.x + x, c.z + z) !== 1)) continue;
+      c.rot = own() * 6.283;
+      cabins.push(c); ruins.push(c);
+      return true;
+    }
+    return false;
+  };
+
+  const build = { church: () => onHeight('church', 1), tower: () => onHeight('tower', 2), beehouse, ruin }, kinds = ['church', 'tower', 'beehouse', 'ruin'];
+  for (let i = 3; i > 0; i--) { const j = Math.floor(own() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
+  shun = (x, z) => isShut(x, z) ? 30 : 0;
+  let left = FORMAT.landmarks;
+  for (const kind of [...kinds, 'beehouse', 'ruin']) {       // where one finds no place the next has its turn
+    if (!left || !build[kind]()) continue;
+    left--;
+    const c = cabins.at(-1);
+    for (const b of wallsOf(c)) { blocks.push(b); noteBlock(b); }
+    keepOff([c], kind === 'ruin' ? 28 : 17);     // no trail to the next one comes near a ruin
+  }
+  shun = null;
+
+  // ── what stood there before ──
+  const set = cabins.slice(CFG.cabinCount), cleared = clearings.slice(CFG.cabinCount);
+  const M = Math.ceil(EXT / 10) + 1, touched = new Uint8Array(4 * M * M), touch = (p, r) => {        // the squares of 10 m that any of it reaches into: nearly all trees stand in others
+    for (let i = Math.floor((p.x - r) / 10); i <= Math.floor((p.x + r) / 10); i++) for (let j = Math.floor((p.z - r) / 10); j <= Math.floor((p.z + r) / 10); j++) touched[(i + M) * 2 * M + j + M] = 1;
+  };
+  for (const t of newOnes) for (const p of t.pts) touch(p, 3);
+  for (const [c, r] of cleared) touch(c, r);
+  for (const c of set) touch(c, 9);
+  const taken = (p, trail, wall) => newTrails.dist(p.x, p.z, 1, halfWidth) < trail || cleared.some(([c, r]) => within(p.x, p.z, c, r)) || set.some(c => within(p.x, p.z, c, 9) && wall(c, p));
+  const givesWay = (p, trail, wall) => touched[(Math.floor(p.x / 10) + M) * 2 * M + Math.floor(p.z / 10) + M] && taken(p, trail, wall), atTree = (c, p) => outside(c, p) < 1.3, atFern = (c, p) => inBlock(p.x, p.z, 0.3);
+  let kept = 0;
+  for (let i = 0; i < trees.length; i++) {
+    const t = trees[i];
+    if (!givesWay(t, 1.6, atTree)) { if (kept !== i) trees[kept] = t; kept++; continue; }
+    if (t.cls === 1) treeIndex.remove(t.x, t.z, 0.24 * t.k + 0.3);
+    byBoulders.remove(t.x, t.z, t);
+  }
+  trees.length = kept;
+  fernGivesWay = f => givesWay(f, 0.6, atFern);
+  openUp();
+})();
+
+lap('world: landmarks');
 // ───────────────────────── The course as set ─────────────────────────
 // The shortest way round: out of the start corridor, every fox in the best order, the beacon, and
 // down the finish corridor. The time limit follows from it.
@@ -1775,7 +1984,7 @@ export function midstream(x, z) {
 // Ferns were planted before the pools were made: none stands in the water, nor where a stream was led to another since. (Trees may, a few to a marsh.)
 {
   let kept = 0;
-  for (const f of ferns) if (!poolAt(f.x, f.z) && !(midstream(f.x, f.z) && streamDist(f.x, f.z) < 1)) ferns[kept++] = f;
+  for (const f of ferns) if (!fernGivesWay(f) && !poolAt(f.x, f.z) && !(midstream(f.x, f.z) && streamDist(f.x, f.z) < 1)) ferns[kept++] = f;
   ferns.length = kept;
 }
 lap('world: trail benches');
@@ -1788,7 +1997,6 @@ const between = (v, from, to) => Math.max(0, Math.min(1, (v - from) / (to - from
 // How far beyond a boulder's r a trunk has to stand, for its low branches not to run into the stone. The numbers come from the
 // shapes in src/gfx/plants.js: spruce, fir and larch, willows by the water and the young trees of a thicket have branches down to
 // the height of a boulder; the other kinds of the first planting do not.
-const LOW_BRANCHES = new Set(['spruce', 'fir', 'larch', 'willow']);
 export function branchRoom(t, r) {
   if (t.pole !== undefined) return 1.5 + 1.5 * t.k * between(r, 0.9, 1.9);          // of the stands: any of them may have low branches, but they pass over a small boulder
   if (t.cls === 2) return 3 * t.k;
@@ -1813,7 +2021,7 @@ export const standAt = (x, z) => standWide(x / 44 + 1300, z / 44 + 1350) * 0.72 
     treeIndex.each(x, z, 1, o => { const gap = r + o.data + ROOM; if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < gap * gap) room = false; });
     if (!room) continue;
     if (trailEdge(x, z) < 1.6 || laidDist(x, z) < 2 || fenceDist(x, z) < 1 || corridorDist(x, z) < 3.5 || atFox(x, z)) continue;
-    if (atBoulder(x, z) || inBlock(x, z, 1.3)) continue;
+    if (atBoulder(x, z) || inBlock(x, z, 1.3) || inRuin(x, z)) continue;
     const tree = { x, z, k, cls: 1, rot, hue, sat, lit, pole };
     rocks.each(x, z, 1, ({ data: b }) => { if (within(x, z, b, b.r + branchRoom(tree, b.r))) room = false; });
     if (!room) continue;
