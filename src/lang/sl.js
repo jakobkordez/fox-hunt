@@ -95,7 +95,6 @@ const words = {
   'Loud if ahead': 'Glasno, če je spredaj',
   'Loud if behind': 'Glasno, če je zadaj',
   'Pitch tone': 'Dodatni ton',
-  'Test mode · X turns it off': 'Testni način · X ga izklopi',
   'Test run · does not count': 'Testni tek · ne šteje',
 
   // ── messages in a run ──
@@ -127,7 +126,6 @@ const words = {
   'Pitch tone off': 'Dodatni ton je izklopljen',
   'No new course in the lesson · Esc to leave it': 'V lekciji ni nove proge · Esc za izhod',
   'The lesson is always Assisted': 'Lekcija je vedno s pomočjo',
-  'No test mode in the lesson': 'V lekciji ni testnega načina',
 
   // ── the questions, in a race and over a menu ──
   'End this run and start a new course?': 'Želiš končati ta tek in začeti novo progo?',
@@ -141,10 +139,6 @@ const words = {
   'It shows the signal and where you are. This run will then count as Assisted, even if you switch back.': 'Pokaže signal in tvoj položaj. Ta tek bo potem štel kot tek s pomočjo, tudi če jo spet izklopiš.',
   'Switch to Assisted': 'Vklopi pomoč',
   'Stay in Realistic': 'Ostani pri realističnem',
-  'Turn on test mode?': 'Želiš vklopiti testni način?',
-  'This run will then not count, even if you turn it off again.': 'Ta tek potem ne bo štel, tudi če način spet izklopiš.',
-  'Turn on test mode': 'Vklopi testni način',
-  'Leave it off': 'Pusti izklopljeno',
   'Enter': 'Enter',
 
   // ── words on the map ──
@@ -343,7 +337,6 @@ const words = {
   'volume': 'glasnost',
   'yes, when the game asks; Esc is no': 'potrditev, ko igra kaj vpraša; Esc prekliče',
   'new course (in a run, it asks first)': 'nova proga (med tekom te prej vpraša)',
-  'test mode on / off': 'vklop / izklop testnega načina',
 
   // ── the map symbols ──
   'Map symbols': 'Znaki na karti',

@@ -369,9 +369,8 @@ See README.md for the file map.
   stands still. `ardf.begin(ardf.S.mode)` goes on. So does Esc on the pause screen, with no pane open and once the sound has been started
   on this page: Esc is no click to a browser, so it may not start the sound, and the mouse is not asked for (`begin(mode, false)`).
 - What a run counts as (`S.assisted`, `S.tested`) is marked only while `S.state` is `running`, or on Resume. T in a
-  pause or on the start screen presses the other mode button, and does nothing where those are not shown. X (test mode) works
-  in a race, on those two screens, and wherever the settings are open; not on the result or failure screen. In a running run the first T
-  from Simulation to Arcade, and the first X that turns test mode on, ask, as R does (below); not where the run counts so already.
+  pause or on the start screen presses the other mode button, and does nothing where those are not shown. In a running run the first T
+  from Simulation to Arcade asks, as R does (below); not where the run counts so already. Test mode has no key (the owner wanted none): it is switched in the settings only, so never while a race runs.
 - Messages the running race gives by itself: the time limit (`tellLimit` in `src/hud.js`, worked out from the run's time, so nothing is saved),
   what is asked at the finish (`tellFinish`; that foxes are missing is said in Arcade only), a tape pushed against (`tellHeld`), what tires you and why you only walk (`tellTired`: a sprint below `CFG.lowStamina`, and `S.exhausted`; once a browser each, never in test mode, and only when no other message is up), and "Click to look around" (`tellLook`, all in `src/main.js`), which stands as long as the mouse is
   not held: under automation that is always. `standToast()` is for such a standing message; any other covers it for its time.
@@ -387,7 +386,7 @@ See README.md for the file map.
   added to `save()`, `sound()` and `restore()`, and `VERSION` counted up. `ardf.run` has `save()`, `saved()` and `clear()` (which
   also stops the saving until the next `begin()`). A run also has `mark` (`COURSE_MARK` in `src/run.js`): a number made from where the foxes, the beacon, the finish and the trails are. Where the seed gives another course now than when the run was saved (the land or the format was changed),
   it is dropped at load and the page comes up on the start screen; a best run has the mark too, and one with another or none is passed over and written over by the next. So such a change needs no new `VERSION`. Clear `foxhunt:run` after tests, or the next page starts in that run.
-- What would end a run or change what it counts as asks first (`src/ask.js`; its texts are in `QUESTIONS`), and yes is never the same key or click again. In a race (R, T, X) that is a prompt, `#askRace`:
+- What would end a run or change what it counts as asks first (`src/ask.js`; its texts are in `QUESTIONS`), and yes is never the same key or click again. In a race (R, T) that is a prompt, `#askRace`:
   Enter is yes; Esc is no and does not pause; a key that does something else (`ACTS`) is no and does its own work; moving, turning, listening and volume leave it standing; the same key asks anew; after 8 s (`LAPSE`) it is a no.
   With the mouse held Esc reaches the page as the mouse's release (`pointerlockchange` in `src/main.js`), which drops the question and leaves the mouse free, with "Click to look around".
   In a pause (R, `[data-again]`, `[data-new]`, and `[data-lesson]` in How to play where the run cannot be saved) it is `#askMenu`, a modal `<dialog>` beside the sheet, never under the mouse that asked: two buttons, the focus on the one for no, Esc is no, Enter is yes.
@@ -402,7 +401,7 @@ See README.md for the file map.
   picture. To see them: make `getContext` return null before the modules run; throw in a module;
   `ardf.stage.renderer.forceContextLoss()`. A lost picture is not taken back, only reloaded.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
-- Test mode (`?test=1`, the X key, or the settings): endless stamina, a 14 m/s sprint, and every fox and the quickest way
+- Test mode (`?test=1`, or the settings; no key): endless stamina, a 14 m/s sprint, and every fox and the quickest way
   (from where you are through the foxes still to find) shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
   (that also takes `test=1` out of the address).
 - The band is `bandName` (`80m`, `2m`) and `VHF` in `src/config.js`: `band=2m` in the address, fixed for a page, as the format is. A run saved on

@@ -407,9 +407,8 @@ choice('setBob', () => S.bob ? 'on' : 'off', v => { S.bob = v === 'on'; keepBob(
 
 const showKeysSetting = choice('setKeys', () => keysAtStart() ? 'on' : 'off', v => setKeysAtStart(v === 'on'));
 
-export function setTest(on) {
+function setTest(on) {
   S.test = on;
-  if (on && S.state === 'running') S.tested = true;
   keepTest(on);
   leadFromHere();
   showTest();

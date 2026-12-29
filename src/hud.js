@@ -131,7 +131,7 @@ export function updateHud(rx) {
   text('time', fmt(time));
   if (!LESSON) tellLimit(time);
   style('testTag', 'display', S.test || S.tested ? 'block' : 'none');
-  text('testTag', S.test ? tr('Test mode · X turns it off') : tr('Test run · does not count'));
+  text('testTag', S.test ? tr('Test mode') : tr('Test run · does not count'));
   showKeys(keysWanted ?? (time < KEYS_SECONDS && !LESSON));
   text('heading', `${String(deg).padStart(3, '0')}° ${CARDINALS[Math.round(deg / 45) % 8]}`);
   text('gain', gainText());
