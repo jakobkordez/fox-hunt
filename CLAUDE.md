@@ -73,6 +73,7 @@ See README.md for the file map.
   module loads may look at a painted canvas, or say `needsUpdate` for a copy of its texture: put that in `later()` too, as the tapes' flag in `src/gfx/props.js` does.
 - Each shader more costs Firefox some 0.1 s of the first picture. So things share one where only a constant sets them apart, and `src/gfx/props.js` goes some way for it: a white picture for what has none, bumps of no height, stakes drawn from both sides, a boulder or a beacon's flag as one copy (`InstancedMesh`, whose place is
   in its copy). The moss of `weather()` goes by green over red of a copy's colour, and `grey` says which is none. Before a new material, look whether an old one's shader does: `renderer.info.programs.length` (56 on Classic 336359053, 54 on Sprint).
+  Making a shader's text cheaper did not help: the cost lies spread over all of it.
 - Whether a shader is ready, or the card is done, the browser says only between two tasks: a loop that asks never hears it. `await breathe()` (`src/breathe.js`) is such a break; `pause()` in `terrain.js` takes one and calls `drawReady()`. (The build has top-level `await` for it.)
   Firefox cannot say it at all (no `KHR_parallel_shader_compile`; three.js then calls every shader ready): any question about one waits for all that have been asked for, some 5 s. So there `drawReady()` does nothing while the world is made, and `countReady()` goes by one fence set
   when all are asked for (`canAsk`, `stillBuilding()` in `src/gfx/stage.js`). More than a few fences or flushes in a row make Firefox wait too. After a change to the loading, time a load there as well: headless, by `--remote-debugging-port` (WebDriver BiDi) and `ardf.laps`.
@@ -260,6 +261,7 @@ See README.md for the file map.
 - Shape and picture change over in the same steps of the antialiasing's samples (`patch` in `dress()`): first the picture comes in, then the shape goes,
   each tree in its own stretch of the band (`TURNS`). Do not leave out pixels by a pattern there: a patch goes by the distance to its middle,
   so at `low` trees 20 m from you are in the band, and the pattern shows as a dotted screen. The shape's shadow comes and goes with it (`fadingShadow` with a `patch`).
+  Having each shadow all there by the middle of its tree's turn halves the brightening on the way through the band, but shifts shadows on the ground as near as 50 m: left out.
 - All else that fades out by distance (`fadeOut` in `dress()` without a `patch`: undergrowth, brush, ferns, plants of the banks, branches, litter, cones) goes
   in the same steps, each copy by its own distance and in its own stretch of the band; `fadeOut` turns `alphaToCoverage` on by itself. With fewer than four samples a pixel
   the copy shrinks to nothing instead (to see it: `antialias: false` in `src/gfx/stage.js` for a moment), so a shader that moves its points by itself must do so in proportion to `transformed`,
@@ -587,5 +589,6 @@ See README.md for the file map.
   memory (for example `PCFSoftShadowMap` is still exported, but only gives a warning and `PCFShadowMap`).
 - Texts are for people who know neither radio nor games: the player reads "Assisted" for Arcade and "Realistic" for Simulation ("S pomočjo", "Realistično"; the owner's choice) (those two names, `arcade` and `sim` stay in the code, the address, the storage and this file), "quiet spot" for null, "the two mouse buttons" for sense.
   The words of the trade that stay (bearing, gain, attenuator, beacon) are explained where a player first needs them; "null" stands once, in brackets, in How to play.
+- Three things differ from the IARU rules on purpose, and the pages say so: Classic's long tones, Arcade showing your position, and a pause stopping the clock.
 - Two modes must keep working: Arcade (assists) and Simulation (clock, compass, the stamina bar and audio only:
   no signal meter, no on-air display, no position or found foxes on the map; the owner asked for the stamina bar there).
