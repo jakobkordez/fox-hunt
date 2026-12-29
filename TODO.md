@@ -17,10 +17,11 @@
   read as live data by the rest. The start of the sky reflection's shaders leans on private parts of three.js's
   `PMREMGenerator` (it warns and waits as before if those change). Whether a race hitches when a new kind of thing first
   comes into view on Sprint was measured on a busy machine and is not settled, and nobody has timed a load on a slow
-  computer. Firefox 148 (headless, a build, seed 336359053, the machine busy with other work) took 8 to 10 s to the first picture on Sprint and 9 to 13 s on Classic,
-  some four times as long as Chromium: on Sprint 3.3 s of it for `terrain: ground`, 1.2 s for the rest of the terrain, 1.3 s for `horizon` and 1.2 to 1.6 s for the textures. It is the shaders:
-  Firefox has no `KHR_parallel_shader_compile` and builds them one after the other, some 64 of 90 ms each (the ground's 0.4 s), where Chromium builds a dozen at once. The page no longer
-  stands still for it, and the start screen comes up before the picture (after some 3 to 4 s), but the picture still takes 8 to 10 s. What would help: fewer or shorter shaders, or asking for them before the textures are painted (up to 1.5 s).
+  computer. Firefox 148 (headless, a build, seed 336359053) takes 4.2 s to the first picture on Sprint and 5.5 to 5.9 s on Classic,
+  against 6.2 and 7.2 s before December 29, 2026, and 2.4 and 3.3 s in Edge. It has no `KHR_parallel_shader_compile` and builds the shaders one after the other, 45 to 290 ms each: now 45 before the picture (62 before), and some 10 after it, for 1.2 s more, in which
+  a Start already pressed waits. What is left: on Classic the page's own work ends at some 4 s, and the ground's and the trails' shaders, some 0.8 s with the water, are only asked for when `src/gfx/terrain.js` runs. If the materials there were
+  made before the world, the shaders would be built sooner (guess: up to 1 s on Classic, less on Sprint). The streams' and the pools' water could be one shader (0.15 s, where both are in the first picture).
+  What did not help: making the shaders' text cheaper. The cost lies spread over all of it (the shadow 10 ms, the haze 7, the light of the sky 5); only `dressNoise` in the ground's shader is 90 ms, and written with vectors it was no faster. Painting the textures after the shaders are asked for helps Firefox, but cost Edge 0.3 s, so only Firefox does it.
 - **A tree can still dim or brighten a little as it turns into its far picture.** Each picture has its neighbours'
   shade, and numbers for each quality level (`src/gfx/plants.js`), measured anew for the trees of December 2026: facing the
   sun a single tall tree is typically 3 to 6 levels of green (of 255) off at the change-over, nine in ten under 12 to 19, and

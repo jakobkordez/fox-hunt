@@ -9,7 +9,7 @@ import { stillPainting } from './gfx/textures.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock, pathsHere } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
-import { canvas, resize, render, renderStats, reportShaders, arrange, moveEyes, firstShaders, countReady, cardDone, drawReady, drawnOf, stage, life } from './scene.js';
+import { canvas, resize, render, renderStats, reportShaders, arrange, moveEyes, firstShaders, countReady, cardDone, drawReady, drawnOf, buildRest, stage, life } from './scene.js';
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
@@ -234,7 +234,7 @@ const restored = run.restore();   // before the first picture, which then shows 
 setMode(S.mode);
 
 // The start screen may be up before the first picture (whenBuilt(), below). Start then waits for it behind the loading screen, and the clock with it. Esc, or leaving the page, takes it back.
-let lit = false, starting = null;                  // whether the start screen has had its picture; the mode a race waits to start in
+let lit = false, starting = null;                  // whether the picture is there and nothing holds it up any more; the mode a race waits to start in
 function start() {
   if (lit) { begin(chosenMode()); return; }
   starting = chosenMode();
@@ -496,9 +496,17 @@ function findSlopes() { if (VHF) inSlices(prepare()).then(() => lap('2 m: reflec
 
 // The start screen, or the pause screen of a run taken up again, comes up with the first picture, if it has not come before it. A page nobody is looking at has no frames, so there it does not wait for one.
 function ready() {
-  lit = true;
   $('overlay').classList.remove('unlit');
-  if (starting) { const mode = starting; starting = null; begin(mode); } else if (['menu', 'paused'].includes(S.state) && screen() === 'loading') showScreen(S.state);
+  if (!starting && ['menu', 'paused'].includes(S.state) && screen() === 'loading') showScreen(S.state);
+  whenLit();
+}
+// Firefox still has the shaders to build of what the first picture does not show (buildRest() in stage.js). A race would stutter for as long: so Start waits for them, too.
+function whenLit() {
+  if (buildRest()) { setTimeout(whenLit, 5); return; }
+  if (lit) return;
+  lit = true;
+  lap('all shaders built');
+  if (starting) { const mode = starting; starting = null; begin(mode); }
 }
 
 // Debug handle for the console and automated checks.

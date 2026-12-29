@@ -22,7 +22,7 @@
 // enlarges it to the whole canvas (`LARGER`), at every level.
 
 import * as THREE from 'three';
-import { canvas, renderer, camera, drawn, SUN_DIR } from './stage.js';
+import { canvas, renderer, camera, drawn, askLater, SUN_DIR } from './stage.js';
 import { quality } from './quality.js';
 import { nooks, setNooks } from './contact.js';
 import { S, tiredness } from '../state.js';
@@ -166,8 +166,10 @@ export function warmFinish() {
   renderer.setRenderTarget(a);
   for (const material of [openSky, smear, bright, blur]) renderer.compile(one(material), flat, stage);
   renderer.setRenderTarget(null);
-  for (const material of [develop, seal, developLarger, enlarge]) renderer.compile(one(material), flat, stage);
+  const now = quality.settings.reduced ? [developLarger, enlarge] : [develop, seal], later = [develop, seal, developLarger, enlarge].filter(m => !now.includes(m));
+  for (const material of now) renderer.compile(one(material), flat, stage);
   renderer.setRenderTarget(keep);
+  askLater(() => { for (const material of later) renderer.compile(one(material), flat, stage); });
 }
 
 // Call after the world has been drawn to the screen.

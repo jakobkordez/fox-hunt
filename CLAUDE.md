@@ -57,23 +57,29 @@ See README.md for the file map.
 - The "Map symbols" pane is painted by the same code: a `<canvas data-symbol=…>` in `index.html` and an
   entry in `SAMPLES` (`src/map.js`) for each. A new or changed symbol needs both.
 - `window.ardf.laps` lists how long each stage of loading took: `[stage, ms since the page opened]`.
-  Loading ends at `first frame: on the screen`; the map's base is painted after that, on first use
+  Loading ends at `first frame: on the screen` (in Firefox some shaders are built after it, until `all shaders built`); the map's base is painted after that, on first use
   (`map: base painted`). Shader compiling is the slowest single part: anything new that is only
   made once the game runs should be handed to `warmUp()` (`src/gfx/stage.js`) at load, and to
   `warmShadows()` too if it casts a shadow.
 - The driver builds the shaders on other threads for as long as nobody asks for one that is not ready (drawing with it, `getUniforms()`, `LINK_STATUS`): that waits, and
   the page stands still. All but two of what is drawn while loading goes through `drawReady()` (`src/gfx/stage.js`), which takes only what is ready: at each `warmUp()` it draws one of each kind it was given
   into a corner of the hidden picture, on layer 1, for a shader's first draw costs the browser some 35 ms more the first time. The two are the sky's reflection (`reflectSky()`, at the first
-  `warmUp()`) and the far trees' pictures (`takePictures`): their shaders are asked for at the start, before the textures are painted. So what is handed to `warmUp()` must be finished, or say `needsUpdate` when it changes.
+  `warmUp()`) and the far trees' pictures (`takePictures`; in Firefox only for the first picture): their shaders are asked for at the start. So what is handed to `warmUp()` must be finished, or say `needsUpdate` when it changes.
 - Two things cost about a second each when the shaders are new to the browser (after every deploy that changes one): building them, and drawing with each for the first time, which the card does one after the other. Both go on beside the page only
   if the shaders are asked for early. So all that does not need the ground (props, floor, banks, life, the receiver, the finishing passes, the rock of `src/gfx/rocks.js`) is made before it, in `src/gfx/ahead.js`, and the ground takes that second.
   A module may stand there if it draws nothing from `rng` and imports nothing from `src/gfx/terrain.js`; what it needs of the ground as drawn is handed in by `src/scene.js` (`layGroundWires()`, `sow()`). In `terrain.js` each material is asked for as soon as it is there, with a triangle in place
   of the mesh (`warmFor()`: the same attributes in the same order as the mesh, and only if the course has such a thing, or it is a program more). A new material belongs in one of these two places: one asked for in the last step holds up the first picture by itself (one plant shader did, for 0.6 s).
+- In Firefox the textures are painted after all that, in `src/gfx/paint.js`: a shader only has to know that there is one. `src/gfx/textures.js` lays them out and puts each painting in line by `later()`, in the order they are written (they draw from one source, and some show an earlier one). Other browsers paint at once, as Chromium took 0.3 s longer the other way. So nothing that runs while a
+  module loads may look at a painted canvas, or say `needsUpdate` for a copy of its texture: put that in `later()` too, as the tapes' flag in `src/gfx/props.js` does.
+- Each shader more costs Firefox some 0.1 s of the first picture. So things share one where only a constant sets them apart, and `src/gfx/props.js` goes some way for it: a white picture for what has none, bumps of no height, stakes drawn from both sides, a boulder or a beacon's flag as one copy (`InstancedMesh`, whose place is
+  in its copy). The moss of `weather()` goes by green over red of a copy's colour, and `grey` says which is none. Before a new material, look whether an old one's shader does: `renderer.info.programs.length` (56 on Classic 336359053, 54 on Sprint).
 - Whether a shader is ready, or the card is done, the browser says only between two tasks: a loop that asks never hears it. `await breathe()` (`src/breathe.js`) is such a break; `pause()` in `terrain.js` takes one and calls `drawReady()`. (The build has top-level `await` for it.)
   Firefox cannot say it at all (no `KHR_parallel_shader_compile`; three.js then calls every shader ready): any question about one waits for all that have been asked for, some 5 s. So there `drawReady()` does nothing while the world is made, and `countReady()` goes by one fence set
   when all are asked for (`canAsk`, `stillBuilding()` in `src/gfx/stage.js`). More than a few fences or flushes in a row make Firefox wait too. After a change to the loading, time a load there as well: headless, by `--remote-debugging-port` (WebDriver BiDi) and `ardf.laps`.
+- So there the first picture waits only for the shaders of what is in it: what stands in the scene is asked for as ever, but what is only handed to `warmUp(more)` is held back until `firstShaders()` knows, and so is a material with `userData.rare` (water, drains, hunting stands, midges, motes). The rest, and the finishing passes of the other levels (`askLater()`),
+  is asked for by `buildRest()` after the picture, one at a time, for some 1.5 s (`whenLit()` in `src/main.js`, lap `all shaders built`). Water is one mesh for the course: where no corner of it is in the first view it is hidden until then. Other browsers ask for everything at once, as ever.
 - Where the shaders take longer than `SOON` (0.4 s after the last module; Firefox always, others only when the shaders are new to them) the start screen, or the pause screen, comes up before the picture, on a plain ground (`#overlay.unlit`), and `#lighting` counts in the corner.
-  A Start or Resume pressed then waits behind the loading screen (`start()`, `starting` in `src/main.js`), the clock with it, until `ready()`; Esc, or leaving the page, takes it back. `ardf.begin()` in a script does not wait. So nothing a menu does may draw with a shader or read the picture back: in Firefox
+  A Start or Resume pressed then waits behind the loading screen (`start()`, `starting` in `src/main.js`), the clock with it, until all shaders are built (`whenLit()`); Esc, or leaving the page, takes it back. `ardf.begin()` in a script does not wait. So nothing a menu does may draw with a shader or read the picture back: in Firefox
   the page would stand still until all are built (a change of level therefore takes the far trees' pictures only before the next frame), and so would a test that takes a screenshot then.
 - The first frame waits in `whenBuilt()` (`src/main.js`) until the shaders it needs are there (`firstShaders()`: all but those of things out of view), and the loading screen counts them, each once it is built and has drawn (`drawnOf()`); it waits for the paintings of the worker too (`stillPainting()`). No second frame is drawn before the first is on the screen. The start screen comes
   when the graphics card is through with that frame (lap `first frame: on the screen`). The kinds left over are then drawn one a frame. A script that calls `ardf.begin()` or `ardf.render()` sooner does not wait.
@@ -144,7 +150,7 @@ See README.md for the file map.
 - To compare two versions pixel by pixel, hold `performance.now` and `requestAnimationFrame` before the
   modules run, give both the same frames, `render()` and `readPixels` at once. A few pixels may differ
   where crossing cards are equally far away: which is drawn first goes by which patch was filled first,
-  and by the numbers three.js gives materials and meshes as they are made. If those have changed, give both versions a `setOpaqueSort()` and `setTransparentSort()` that go by `renderOrder`, depth and the shape instead: then not one pixel may differ.
+  and by the numbers three.js gives materials and meshes as they are made. If those have changed, give both versions a `setOpaqueSort()` and `setTransparentSort()` that go by `renderOrder`, depth and the shape instead: then not one pixel may differ. The birches' leaves (some 0.1 to 1 % of the pixels) differ between two runs of one version, as the graphics card paints the atlas now one way and now another: make every 2D canvas with `willReadFrequently` for the comparison.
 - Streams run in a channel cut by the same code that benches the trails (end of `src/world.js`).
   Each stream point has `bed`, `y` (water level), `under` and `ford`; `world.crossings` lists where
   a stream meets a trail (`pipe` under a road, `slab` drain under a path, `ford` on a small path).
@@ -388,7 +394,7 @@ See README.md for the file map.
 - The page starts at `src/boot.js`, which imports the game in five parts with a pause after each, so that the
   loading screen can be drawn. What draws from `rng` must stay in the order in which `src/main.js` would
   run it anyway (`world.js`, then `terrain.js`): it is shared, and drawing from it in another order gives other colours. The rest may be moved. The textures and the stage come first, before the world: the card then paints and builds while
-  the course is set. So `src/gfx/stage.js` knows nothing of the land; `setLand()` tells it, from `src/gfx/contact.js`.
+  the course is set (in Firefox they are painted only after the plants and `ahead.js`). So `src/gfx/stage.js` knows nothing of the land; `setLand()` tells it, from `src/gfx/contact.js`.
   The build is one file all the same (`codeSplitting: false`), and the dev server asks for all modules at once.
 - `src/fail.js` has the screen for a browser without WebGL 2, for an error while loading and for a lost
   picture. To see them: make `getContext` return null before the modules run; throw in a module;

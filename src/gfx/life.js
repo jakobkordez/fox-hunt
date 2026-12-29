@@ -256,6 +256,7 @@ function quads(n, vertexShader, fragmentShader) {
   g.setAttribute('at', at.setUsage(THREE.DynamicDrawUsage)); g.setAttribute('own', own.setUsage(THREE.DynamicDrawUsage));
   g.instanceCount = 0;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader, fragmentShader }));
+  mesh.material.userData.rare = true;            // never in the first picture (warmUp() in stage.js)
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;                          // after the water, before the midges
   scene.add(mesh);
@@ -430,6 +431,7 @@ const motes = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMater
   for (let n = 0; n < MOTES; n++) { at.push(roll(), roll(), roll()); own.push(roll(), roll(), roll(), roll()); }
   motes.geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   motes.geometry.setAttribute('own', new THREE.Float32BufferAttribute(own, 4));
+  motes.material.userData.rare = true;           // nor these, on most courses
   motes.frustumCulled = false;
   motes.renderOrder = 6;
   scene.add(motes);

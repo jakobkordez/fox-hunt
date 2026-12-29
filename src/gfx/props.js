@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundAt, cabins, outbuildings, stands, logStacks, boulders, fencePosts, fenceRails, foxes, beacon, corridors, trees, trailEdge, stakes, tapes, lines } from '../world.js';
 import { scene, place } from './stage.js';
-import { rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, hiveFronts, rubbleMap, tapeMap, treeAtlas, atlasTile, flagMap } from './textures.js';
+import { later, rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, hiveFronts, rubbleMap, tapeMap, treeAtlas, atlasTile, flagMap } from './textures.js';
 import { instances } from './instancing.js';
 import { dress, UNDERSIDE } from './shading.js';
 import { nooks, DIM } from './contact.js';
@@ -30,7 +30,10 @@ export function updateMarks(eye) {
   }
 }
 
-const matte = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
+// Every shader more holds up the first picture (most of all in Firefox, by some 0.1 s), so things here share one where they can: what has no picture has this white one, what has no bumps has them with no height, and a few more are drawn as copies or from both sides.
+const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1), NONE = new THREE.Vector2();
+white.needsUpdate = true;
+const matte = (color, extra) => new THREE.MeshLambertMaterial({ color, map: white, ...extra });
 const add = (group, geo, mat, x, y, z) => {
   const m = place(new THREE.Mesh(geo, mat), x, y, z);
   m.castShadow = m.receiveShadow = true;
@@ -43,6 +46,7 @@ const add = (group, geo, mat, x, y, z) => {
 // ridge, and how high the roof of a porch before that is (0: none; -1: it is open all round, and dark inside). `at` is the point in
 // the building's own frame. A part whose `house` is all noughts has none of this.
 function shelter(material) {
+  if (material.isMeshStandardMaterial && !material.normalMap) Object.assign(material, { normalMap: white, normalScale: NONE });
   material.onBeforeCompile = shader => {
     shader.uniforms.uNooks = nooks;
     shader.vertexShader = 'attribute vec4 house;\nattribute vec3 at;\nvarying vec4 vHouse;\nvarying vec3 vAt;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHouse = house; vAt = at;');
@@ -77,7 +81,7 @@ function kit() {
     const at = g.attributes.position.clone();
     if (endwise) for (let i = 0; i < corners; i++) at.setXYZ(i, at.getZ(i), at.getY(i), at.getX(i));
     g.setAttribute('at', at);
-    for (let i = 0; i < corners; i++) own.set(house, i * 4);
+    if (mat !== glass) for (let i = 0; i < corners; i++) own.set(house, i * 4);
     g.setAttribute('house', new THREE.BufferAttribute(own, 4));
     g.applyMatrix4(base);
     if (mat.isColor) {                             // plain painted parts differ only in colour, so they share one mesh
@@ -138,7 +142,7 @@ const plaster = shelter(new THREE.MeshStandardMaterial({ map: plasterMap, color:
 const straw = shelter(new THREE.MeshStandardMaterial({ map: hayMap, roughness: 1 }));
 const logEnds = matte(0xffffff, { map: oldEndMap });
 const dark = new THREE.Color(0x3a2a1e), pale = new THREE.Color(0xd8d2c2), shutter = new THREE.Color(0x2f5a3c), batten = new THREE.Color(0x274c32), iron = new THREE.Color(0x1c1c1c), soot = new THREE.Color(0x0c0b0a);
-const glass = new THREE.MeshStandardMaterial({ color: 0x1b2730, roughness: 0.08, metalness: 0.2 });
+const glass = shelter(new THREE.MeshStandardMaterial({ color: 0x1b2730, map: white, roughness: 0.08, metalness: 0.2 }));      // (its `house` is all noughts, see lay())
 
 // Two roof slopes over walls w × d whose tops are at y, meeting `rise` higher.
 function roof(k, w, d, y, rise, { eave = 0.45, over = 0.6 } = {}) {
@@ -706,6 +710,7 @@ cabins.forEach((c, i) => {
   // weathered greyer than the buildings, and shaded by the trees round it also beyond the reach of the shadows
   const planks = dress(new THREE.MeshStandardMaterial({ map: plankMap, roughness: 0.9, color: new THREE.Color(1.12, 1.15, 1.2) }), { canopy: 'low', key: 'prop' });
   const shingles = dress(new THREE.MeshStandardMaterial({ map: roofMap, roughness: 0.85 }), { canopy: 'low', key: 'prop' });
+  planks.userData.rare = shingles.userData.rare = true;
   const k = kit();
   k.frame();
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -758,9 +763,11 @@ function lean(d, x, z, rot, reach, share = 1) {
     });
     for (const sx of [-1, 1]) for (const z of [-1.3, 1.3]) k.put(bark, atlasTile(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 6, 1, true), 2), sx * (rows[0] * r + 0.06), 0.6, z);
     for (const [mat, geo] of k.merged())
-      instances(geo, mat, logStacks.filter(s => s.big === big), (s, d) => {
+      instances(geo, mat, logStacks.filter(s => s.big === big), (s, d, tint) => {
         d.position.set(s.x, groundAt(s.x, s.z) - 0.04, s.z);
         lean(d, s.x, s.z, s.rot + (Math.floor(s.x) % 2 ? Math.PI : 0), 2.1);      // the logs lie along the ground, and half the stacks show their other end
+        tint.setRGB(1, 1, 1);
+        return true;                               // the wood of the fences has a colour for each copy
       }, { far: 300, shadow: true });
   }
 }
@@ -774,12 +781,12 @@ function lean(d, x, z, rot, reach, share = 1) {
 // `foot` is the height in the shape's own measure up to which it is damp, `fine` how much smaller than on a boulder
 // all its markings are. A copy with a colour of its own has more moss the greener that is. To be passed to dress(),
 // whose noise and world position it uses.
-export function weather(material, foot = -1e6, fine = 1) {
+export function weather(material, foot = -1e6, fine = 1, grey = 1) {      // `grey`: green over red where a copy's colour asks for no moss
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { uFoot: { value: foot }, uFine: { value: fine }, uRock: { value: rockMap } });
+    Object.assign(shader.uniforms, { uFoot: { value: foot }, uFine: { value: fine }, uGrey: { value: grey }, uRock: { value: rockMap } });
     shader.vertexShader = 'varying float vRockY;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockY = position.y;');
     shader.fragmentShader = /* glsl */`
-      uniform float uFoot, uFine;
+      uniform float uFoot, uFine, uGrey;
       uniform sampler2D uRock;
       varying float vRockY;
       float rockGrain(vec3 p, vec3 w) {               // 0 to 1, about 0.5 in the middle
@@ -814,7 +821,7 @@ export function weather(material, foot = -1e6, fine = 1) {
 
         float green = 0.0;
         #ifdef USE_COLOR
-          green = (diffuseColor.g / diffuseColor.r - 1.0) * 0.9;
+          green = (diffuseColor.g / diffuseColor.r - uGrey) * 0.9;
         #endif
         diffuseColor.rgb *= (0.7 + 0.6 * coarse) * (0.65 + 0.7 * grain) * (0.85 + 0.3 * n) * mix(1.0, 0.55 + 0.9 * grit, 0.35 + 0.65 * specks);
         diffuseColor.rgb *= 1.0 - 0.38 * crack.y;
@@ -830,8 +837,8 @@ export function weather(material, foot = -1e6, fine = 1) {
   return material;
 }
 {
-  const mat = dress(weather(new THREE.MeshStandardMaterial({ color: 0x7e7d77, roughness: 0.95 }), 0.46), { canopy: 'full', closed: UNDERSIDE, key: 'boulder' });
-  const own = mulberry32(6011), v = new THREE.Vector3();
+  const stone = new THREE.Color(0x7e7d77), mat = dress(weather(new THREE.MeshStandardMaterial({ map: rockMap, color: stone, roughness: 0.95 }), 0.46, 1, stone.g / stone.r), { canopy: 'full', closed: UNDERSIDE, key: 'boulder' });
+  const own = mulberry32(6011), v = new THREE.Vector3(), plain = new THREE.Color(1, 1, 1);
   // The balls, one fine and, for far away, one coarse, with the triangles sharing their corners so that
   // they shade as one surface. (Three.js has mergeVertices() for this; it took 8 ms of loading.)
   const balls = [8, 3].map(fine => {
@@ -884,7 +891,7 @@ export function weather(material, foot = -1e6, fine = 1) {
   boulders.forEach((b, i) => {
     const rock = place(new THREE.LOD(), b.x, groundAt(b.x, b.z), b.z);
     shapes[i % shapes.length].forEach((g, far) => {
-      const mesh = new THREE.Mesh(g, mat);
+      const mesh = new THREE.InstancedMesh(g, mat, 1);
       mesh.castShadow = mesh.receiveShadow = true;
       rock.addLevel(mesh, far ? 100 : 0, 0.05);
     });
@@ -893,6 +900,9 @@ export function weather(material, foot = -1e6, fine = 1) {
     const steep = lean(rock, b.x, b.z, b.x, b.r, 0.4), wide = b.r * (0.975 - 0.13 * steep);
     rock.position.y -= steep * b.r * 0.6;
     rock.scale.set(wide, b.r, wide * 1.05);
+    rock.updateMatrixWorld();
+    // Drawn as one copy with a colour, like the stones at the streams, for the same shader. A copy carries its own place, so the mesh itself stays at the middle of the world.
+    for (const { object: mesh } of rock.levels) { mesh.setMatrixAt(0, rock.matrixWorld); mesh.setColorAt(0, plain); mesh.matrixWorld.identity(); mesh.matrixWorldAutoUpdate = false; }
     scene.add(rock);
   });
 }
@@ -933,7 +943,7 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
 // ── corridor tapes: stakes every 5 m down both sides of the trail, red-and-white tape sagging between them ──
 {
   const stakeG = new THREE.CylinderGeometry(0.018, 0.018, 1.1, 5); stakeG.translate(0, 0.55, 0);
-  instances(stakeG, matte(0xdedede), stakes, (p, d) => { d.position.set(p.x, groundAt(p.x, p.z), p.z); }, { far: 250, shadow: true });
+  instances(stakeG, matte(0xdedede, { side: THREE.DoubleSide, shadowSide: THREE.BackSide }), stakes, (p, d) => { d.position.set(p.x, groundAt(p.x, p.z), p.z); }, { far: 250, shadow: true });
   // The tape: a strip five metres long before it is fitted between two stakes, hanging down in the
   // middle and turned over once along the way, as tape does.
   const lay = span(1), tapeG = new THREE.PlaneGeometry(1, 0.075, 10, 1).rotateY(Math.PI / 2);
@@ -964,7 +974,7 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
 // The rules do not say what a registering device looks like, how high its stand is, which antenna it is on 2 m, what the signs look like or how the band is written ("80 m"
 // or "3.5 MHz"), nor how many ground wires there are and how long: those are choices. Left out: the beacons of the other band (27.8), and the ground wires of Classic's foxes, of which the rules say nothing. ──
 {
-  const flag = flagMap.clone(); flag.wrapS = THREE.RepeatWrapping; flag.repeat.set(3, 1); flag.needsUpdate = true;
+  const flag = flagMap.clone(); flag.wrapS = THREE.RepeatWrapping; flag.repeat.set(3, 1); later(() => { flag.needsUpdate = true; });
   const prismG = new THREE.CylinderGeometry(0.2, 0.2, 0.3, 3, 1, true), wireG = new THREE.CylinderGeometry(0.006, 0.006, 7, 4);
   const cloth = matte(0xffffff, { map: flag, side: THREE.DoubleSide }), steel = matte(0x3a3a3a);
   // The transmitter: a case with a lid, two straps and a carrying handle, its antenna lead, and the
@@ -1084,7 +1094,7 @@ const span = h => ({ a, b }, d) => {             // lay a unit-length bar from a
   [...foxes, beacon].forEach((p, i) => {
     const g = new THREE.Group(), mark = p === beacon ? 'flag' : marker, y = groundAt(p.x, p.z), turn = p.x, c = Math.cos(turn), s = Math.sin(turn);
     const level = (x, z) => groundAt(p.x + x * c + z * s, p.z - x * s + z * c) - y;
-    if (mark === 'flag') add(g, prismG, cloth, 0, 1.0, 0);
+    if (mark === 'flag') { const one = place(new THREE.InstancedMesh(prismG, cloth, 1), 0, 1.0, 0); one.setMatrixAt(0, one.matrix); one.castShadow = one.receiveShadow = true; g.add(one); }
     add(g, mark === 'flag' ? flagged : foxG, painted, 0, 0, 0);
     add(g, plates(p === beacon ? 8 : i, mark === 'stake' ? 0.06 : 0.11, mark === 'stake' ? 0.66 : mark === 'stand' ? 0.86 : 0.74), signs, 0, 0, 0);
     if (mark === 'flag') add(g, desks[p !== beacon || !!FORMAT.marker], painted, -0.45, level(-0.45, 0.1), 0.1);      // one device only at Classic's beacon and the lesson's, the two formats without a `marker`

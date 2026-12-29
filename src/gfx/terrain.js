@@ -519,6 +519,7 @@ function water(running) {
   return m;
 }
 export const streamMaterial = water(true), waterMaterial = water(false);
+streamMaterial.userData.rare = waterMaterial.userData.rare = true;      // often not in the first picture (firstShaders() in stage.js)
 for (const [there, material] of [[streams, streamMaterial], [pools, waterMaterial]]) if (there.length) warmFor(material, { position: [3], color: [4], uv: [2], water: [4], normal: [3] });
 // Every point of a sheet of water has { x, y, z }, its colour and how much of it shows, and its `water`: how deep it is there (0 to 1), how white, how stony its bed,
 // and `still` (streams only): 0 on its way, 1 where it comes into its pool, 2 where only the pool's own water is left.

@@ -1,7 +1,7 @@
 // Starts the game a part at a time, so that the page can show how far it has got: the browser only
 // draws between parts. Also the one place that hears of anything going wrong on the way.
 //
-// The textures come first: they need nothing of the course, and the graphics card goes on with them, and with the first shaders, while it is set.
+// The textures come first: they need nothing of the course, and the graphics card goes on with them, and with the first shaders, while it is set. (In Firefox they are only laid out then, and painted in paint.js.)
 // What draws from the world's one random source (`rng`: world.js, then terrain.js) has to stay in the order in which main.js would run
 // it by itself: a course looks the way it does by who draws first.
 
@@ -23,9 +23,9 @@ const onlyTouch = () => navigator.maxTouchPoints > 0 && is('(pointer: coarse)')
   && (!is('(any-pointer: fine)') || Math.min(screen.width, screen.height) < 500);
 
 const PARTS = [
-  [tr('Painting bark and leaves'), () => import('./gfx/textures.js')],
-  [tr('Setting the course'), () => import('./world.js')],
+  [tr('Setting the course'), () => import('./gfx/textures.js'), () => import('./world.js')],
   [tr('Growing the trees'), () => import('./gfx/plants.js'), () => import('./gfx/ahead.js')],
+  [tr('Painting bark and leaves'), () => import('./gfx/paint.js')],
   [tr('Laying the ground'), () => import('./gfx/terrain.js')],
   [tr('Hiding the foxes'), () => import('./gfx/crossings.js'), () => import('./main.js')],
 ];

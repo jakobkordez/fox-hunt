@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, seed, mulberry32, noise } from '../config.js';
 import { groundAt, vegClass, marshAt, fernNoise, speciesOf, shapeOf, trailEdge, streamDist, midstream, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
 import { own, stanceOf, CONIFERS, GROWTH, PATCH, POLE_PATCH, SUNK } from '../woods.js';
-import { scene, ORDER, SAMPLES, clock, renderer, camera, drawn, beforeDrawing, warmUp, warmShadows, shadowShows, pictureMaterial, cutAfar, SUN_DIR, ATLAS_ROWS, BARK_TILES, tileAt } from './stage.js';
+import { scene, ORDER, SAMPLES, clock, renderer, camera, drawn, beforeDrawing, warmUp, warmShadows, canAsk, shadowShows, pictureMaterial, cutAfar, SUN_DIR, ATLAS_ROWS, BARK_TILES, tileAt } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, BOUGH_CUT, SPRAYS, SPRAY_CARDS, DEAD_TWIG, BOUGHS, KITE, GABLE, CLUMP, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
 import { standing, nooks, onNooks } from './contact.js';
@@ -1095,7 +1095,7 @@ const UNMEASURED = [1, 1, 1, 0.6, 0.05];         // for a shape that is not amon
 for (const lod of [FOREST, THICKET, POLES]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
 const growing = { volume: true, sway: true, canopy: 'low', leaves: true, part: true, through: 1 };
-const foliage = dress(leafy(), growing);         // for the few with no simple version: drawn as they are until they are gone
+const foliage = dress(leafy(), { ...growing, fadeOut: [1e6, 1], patch: 1 });      // for the few with no simple version: drawn as they are until they are gone. (It never fades, but so it has the shader of the others)
 for (const lod of [FOREST, THICKET, POLES]) {
   lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size, reach: lod.reach });
   lod.shadow = fadingShadow(treeAtlas, 0.5, lod.fade, lod.reach, lod.size);       // or the shadows of a whole patch would be there all at once
@@ -1310,7 +1310,8 @@ for (const { kind, spec, shape, lod, list } of nearLists.values()) {
     for (const thin of thinning) thin(leaves);
     pictures.take();
   };
-  retake(); beforeDrawing.push(retake);            // not at the change itself: on the start screen the shaders may still be building, and drawing would wait for them
+  if (canAsk) retake();                            // (in Firefox only for the first picture: drawing anything sooner would wait for all the shaders asked for)
+  beforeDrawing.push(retake);                      // not at the change itself: on the start screen the shaders may still be building, and drawing would wait for them
   for (const lod of [FOREST, THICKET, POLES]) {
     const cards = new THREE.MeshLambertMaterial({ map: pictures.map, alphaTest: 0.1 }), ofLod = kinds.filter(f => f.lod === lod);
     // The lower levels leave out far trees (`thin` in quality.js; see instances()): each is all there up to a distance that

@@ -4,7 +4,7 @@
 import { groundAt } from './world.js';
 import { S, player } from './state.js';
 import { strideNow } from './body.js';
-import { canvas, camera, renderer, scene, sun, shadeLight, clouds, resize, drawFrame, warmUp, warmShadows, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf, look } from './gfx/stage.js';
+import { canvas, camera, renderer, scene, sun, shadeLight, clouds, resize, drawFrame, warmUp, warmShadows, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf, buildRest, look } from './gfx/stage.js';
 import { animateTerrain, wireGround } from './gfx/terrain.js';
 import { updateGrass } from './gfx/plants.js';
 import { updateFloor } from './gfx/floor.js';
@@ -26,7 +26,7 @@ warmUp();
 warmShadows();
 lap(`scene: ${renderer.info.programs.length} shaders asked for`);
 
-export { canvas, resize, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf };
+export { canvas, resize, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf, buildRest };
 
 // ── the view bob: your eyes go down as a foot lands and up between, with the receiver and the footsteps. Up and down only: a turn, a
 // tilt or a step aside would move what is far away, and a direction is judged by that. It is the same on all ground: the lurch in brush

@@ -415,22 +415,29 @@ pictureMaterial.onBeforeCompile = shader => {        // as on the tree itself (`
 // One example of each kind of thing is enough; `more` is for kinds that are only made later.
 warmClouds();
 renderer.getContext().flush();
-const asked = new Set(), kinds = [];                // kinds: those not drawn yet, for drawReady()
-export function warmUp(more = []) {
+// In Firefox, which builds them one after the other (below), those of `more`, and of a material with `userData.rare`, `wait` until it is known whether the first picture shows such a thing: firstShaders() asks for them if it does, and else buildRest(), after it.
+const asked = new Set(), kinds = [], held = [];     // kinds: those not drawn yet, for drawReady(); held: those not asked for yet
+const kindOf = ({ material, geometry: g, isInstancedMesh, instanceColor }) => material.uuid + (isInstancedMesh ? 'i' : '') + (instanceColor ? 'c' : '') + Object.keys(g.attributes) + (g.attributes.color?.itemSize ?? '');
+const programFor = new Map();                      // the shader of each kind: a material that is on things of two kinds has two, and itself only knows the last
+const isKind = o => (o.isMesh || o.isPoints) && o.material && !Array.isArray(o.material);
+export function warmUp(more = [], wait = !canAsk) {
   drawReady();
   if (!scene.environment) reflectSky();         // before the first is asked for: whether there is a reflection goes into the shaders
   const examples = [];
-  const see = o => {
-    if (!(o.isMesh || o.isPoints) || !o.material || Array.isArray(o.material)) return;
-    const g = o.geometry, key = o.material.uuid + (o.isInstancedMesh ? 'i' : '') + (o.instanceColor ? 'c' : '') + Object.keys(g.attributes) + (g.attributes.color?.itemSize ?? '');
-    if (!asked.has(key)) { asked.add(key); examples.push(o); }
+  const seeFor = list => o => {
+    if (!isKind(o)) return;
+    const key = kindOf(o);
+    if (!asked.has(key)) { asked.add(key); (wait && o.material.userData.rare ? held : list).push(o); }
   };
-  scene.traverse(see);
-  more.forEach(see);
-  if (!examples.length) return;
-  renderer.compile({ traverse: fn => examples.forEach(fn), traverseVisible() {} }, camera, scene);
-  renderer.getContext().flush();                 // hand the work to the driver now, not at the first frame
+  scene.traverse(seeFor(examples));
+  more.forEach(seeFor(wait ? held : examples));
+  build(examples);
   kinds.push(...examples);
+}
+function build(examples) {
+  if (!examples.length) return;
+  renderer.compile({ traverse: fn => examples.forEach(o => { fn(o); programFor.set(kindOf(o), renderer.properties.get(o.material).currentProgram); }), traverseVisible() {} }, camera, scene);
+  renderer.getContext().flush();                 // hand the work to the driver now, not at the first frame
 }
 // The same for a kind of thing that takes long to make: ask as soon as its material is there, with a triangle that has the same
 // `attributes` in the same order ({ name: [numbers a corner, as bytes from 0 to 1] }), so that warmUp() takes the real one for one it has met.
@@ -438,7 +445,7 @@ export function warmFor(material, attributes) {
   const g = new THREE.BufferGeometry();
   for (const [name, [size, bytes]] of Object.entries(attributes)) g.setAttribute(name, new THREE.BufferAttribute(new (bytes ? Uint8Array : Float32Array)(3 * size), size, bytes === 'share'));
   g.attributes.position.array.set([0, 0, 0, 1, 0, 0, 0, 1, 0]);
-  warmUp([new THREE.Mesh(g, material)]);
+  warmUp([new THREE.Mesh(g, material)], !canAsk && !!material.userData.rare);
 }
 
 // The shadows are drawn with shaders of their own, which Three.js makes the first time a thing
@@ -468,18 +475,32 @@ export function warmShadows(more = []) {
   renderer.getContext().flush();
 }
 // What the first picture needs of the shaders asked for: all but those of things that are not in view. Call it with everything in its place for that picture.
-const programOf = o => renderer.properties.get(o.material).currentProgram;
+const corner = new THREE.Vector3(), cornerIn = ({ geometry: { attributes: { position } }, matrixWorld }, { planes }) => {      // whether a corner of it is in view, with 3 m to spare
+  for (let i = 0; i < position.count; i++) {
+    corner.fromBufferAttribute(position, i).applyMatrix4(matrixWorld);
+    if (planes.every(plane => plane.distanceToPoint(corner) > -3)) return true;
+  }
+  return false;
+};
+const programOf = o => programFor.get(kindOf(o)) ?? renderer.properties.get(o.material).currentProgram;
 export function firstShaders() {
   scene.updateMatrixWorld();
-  const seen = new Set(), later = new Set(), view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  scene.traverseVisible(o => { if ((o.isMesh || o.isPoints) && !Array.isArray(o.material) && (!o.frustumCulled || view.intersectsObject(o))) seen.add(programOf(o)); });
+  const seen = new Set(), later = new Set(), shown = new Set(), view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  scene.traverseVisible(o => { if ((o.isMesh || o.isPoints) && !Array.isArray(o.material) && (!o.frustumCulled || view.intersectsObject(o))) shown.add(o); });
+  // All the water of a course is one mesh or two, which every view meets somewhere. Where none of it is in this one, it is left out until its shader is there.
+  if (!canAsk) for (const o of shown) if (o.material.userData.rare && !o.isInstancedMesh && !cornerIn(o, view)) { shown.delete(o); if (held.some(h => h.material === o.material)) { o.visible = false; unseen.push(o); } }
+  const wanted = new Set([...shown].map(kindOf)), now = held.filter(o => wanted.has(kindOf(o)));
+  for (const o of now) held.splice(held.indexOf(o), 1);
+  build(now);
+  kinds.push(...now);
+  for (const o of shown) seen.add(programOf(o));
   for (const o of kinds) { const program = programOf(o); if (!seen.has(program)) later.add(program); }
   return renderer.info.programs.filter(program => !later.has(program));
 }
 // Firefox has no KHR_parallel_shader_compile: it builds the shaders one after the other, beside the page, and cannot say which are ready. Whoever asks about one, or draws
 // with it, waits for all that have been asked for (some 5 s). So there, once all are asked for, one mark goes into the card's work, which it reaches when they are built.
 // (Not a mark after each lot: when some dozen are waiting, Firefox holds up the page at the next flush().)
-const canAsk = renderer.extensions.has('KHR_parallel_shader_compile');
+export const canAsk = renderer.extensions.has('KHR_parallel_shader_compile');
 let mark = null, allBuilt = canAsk;
 function stillBuilding() {
   const gl = renderer.getContext();
@@ -488,6 +509,19 @@ function stillBuilding() {
   gl.deleteSync(mark);
   allBuilt = true;
   return false;
+}
+// Asks for the shaders that were held back, one after the other, once the first picture is up: each takes Firefox some 0.1 s, in which it draws nothing. Says whether there are any left; call it again until there are none.
+let underway = null;
+const unseen = [], rest = [];                      // what is hidden until its shader is there; calls that ask for others
+export const askLater = ask => { if (canAsk) ask(); else rest.push(ask); };
+export function buildRest() {
+  if (underway && stillBuilding()) return true;
+  if (underway?.isObject3D) kinds.push(underway);
+  underway = held.shift() ?? rest.shift();
+  if (!underway) { for (const o of unseen.splice(0)) o.visible = true; return false; }
+  if (underway.isObject3D) build([underway]); else underway();
+  mark = null;
+  return stillBuilding();
 }
 // How many of these are ready to draw with. Asking that does not wait for one. Three.js looks up the uniforms of each here, which would otherwise come in the
 // frame that first draws with it, for some milliseconds a call, so that the page lives on: call it again, but not in the same

@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { mulberry32 } from '../config.js';
-import { renderer, ATLAS_ROWS } from './stage.js';
+import { renderer, canAsk, ATLAS_ROWS } from './stage.js';
 import { paintSoil, paintTrails } from './soil.js';
 import SoilWorker from './soilWorker.js?worker&inline';
 
@@ -40,10 +40,20 @@ function fbmTile(size, salt, octaves, sx = 1, sy = 1, gain = 0.6) {
   return out;
 }
 
+// In Firefox, which builds the shaders one after the other, the painting itself is put off (paint.js). A shader only has to know that there is a texture, and of what kind: so all can be asked for first, and are built while the page paints.
+// The paintings stand in line as they are written here, for many draw from the common source (`rnd`), and some show an earlier one. Other browsers paint at once: they build beside it anyway, and with the painting later they took 0.3 s longer.
+let line = canAsk ? null : [];
+export const later = paint => { if (line) line.push(paint); else paint(); };
+export async function paintAll(pause) {
+  const all = line ?? [];
+  line = null;                                   // from now on all is painted at once: a painting may ask for small ones of its own
+  for (const paint of all) { paint(); await pause(); }
+}
+
 function makeCanvas(size, paint) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
-  paint(c.getContext('2d'), size);
+  later(() => paint(c.getContext('2d'), size));
   return c;
 }
 function finish(canvas, { srgb = true, repeat = true } = {}) {
@@ -51,6 +61,8 @@ function finish(canvas, { srgb = true, repeat = true } = {}) {
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = Math.min(8, maxAniso);
+  t.version = 0;                                 // nothing for the graphics card yet
+  later(() => { t.needsUpdate = true; if (canAsk) renderer.initTexture(t); });      // (Firefox would hand it over only after all the shaders it has been asked for, and the page would wait)
   return t;
 }
 const fromHeights = (size, heights, shade) => makeCanvas(size, ctx => {
@@ -230,7 +242,7 @@ const COLS = 4, ROWS = ATLAS_ROWS, T = 512, MARGIN = 0.025;               // a g
 const strokeColour = (h, s, l) => `hsl(${h}, ${s}%, ${l}%)`;
 const treeCanvas = document.createElement('canvas');
 treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
-{
+later(() => {
   const ctx = treeCanvas.getContext('2d');
   // Paint one tile with its own corner as the origin; nothing can spill into its neighbours. Each
   // draws its random numbers (`own`) from a source of its own: repainting one leaves the others alone.
@@ -624,7 +636,7 @@ treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
     pineClump(room, [mid, T * 0.86], deep, (x, y) => -1.571 + (x / T - 0.5) * 2.6);
   });
   skip(143735);
-}
+});
 export const treeAtlas = finish(treeCanvas, { repeat: false });
 // Move a geometry's UVs (0…1) into one tile of the atlas, with a small margin against bleeding.
 export function atlasTile(geo, tile) {
@@ -663,7 +675,7 @@ function blades(count, width) {
   }), { repeat: false });
 }
 export const grassTuft = blades(130, 5);         // the thin grass of the forest floor
-pass(817);                                       // what the hay and the flowers of the meadows once drew from the common source
+later(() => pass(817));                          // what the hay and the flowers of the meadows once drew from the common source
 // ── what grows on open land, on one picture, so that a square of meadow is one mesh: grasses, marsh
 // plants and flowers. MEADOW_TILES says which tile holds what. A `…Top` is the plant from above: the
 // tuft's second card lies flat and carries it (see tuftMaterial). Each tile draws from a source of
@@ -1385,4 +1397,4 @@ export const receiverSkin = ({ salt, body, cap, bare, panel, ink, label, print, 
   within(SKIN.plain, (w, h) => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); });
 }), { repeat: false });
 
-lap('textures');
+lap('textures laid out');
