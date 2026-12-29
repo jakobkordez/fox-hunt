@@ -18,7 +18,7 @@ function wordsOfPage(problems) {
   for (const m of html.matchAll(/\bearly\('([^']*)'\)/g)) texts.add(m[1]);
   if (html.includes('href="ardf/"')) texts.add('ardf/');
   // Words that nobody marked. What a script fills in before it is seen is let through, and so are names of keys, bands and numbers.
-  const FILLED = /id="(?:time|freq|tuned|airName|heading|senseTag|testTag|gain|airChip|slotLabel)"/, SAME = /^(?:W A S D|Shift|Q E|Tab|Esc|Del|Backspace|\W*\w?\W*|80 m|2 m|1–5)$/;
+  const FILLED = /id="(?:time|freq|tuned|airName|heading|senseTag|testTag|gain|airChip|slotLabel)"/, SAME = /^(?:W S|A D|Shift|Q E|Tab|Esc|Del|Backspace|\W*\w?\W*|80 m|2 m|1–5)$/;
   let bare = body.replace(/<(script|noscript|svg)\b[\s\S]*?<\/\1>/g, '');
   for (const text of [...texts].sort((a, b) => b.length - a.length)) bare = bare.replaceAll(`>${text}<`, '><');
   for (const [, tag, text] of bare.matchAll(/<([^>]*)>([^<]+)/g)) if (!FILLED.test(tag) && !SAME.test(text.trim())) problems.push(`index.html has words without data-t: "${text.trim()}"`);

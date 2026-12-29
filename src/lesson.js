@@ -137,8 +137,8 @@ const HOLD = tr('Hold the left mouse button (or F), then the right (or G). Which
 const DRAW = tr('Louder with the left button: the fox is ahead. Press Space to draw a line on the map from you towards it. This line is called a bearing.');
 const YOU = () => mapIsLarge() ? tr('On the map, the arrow is you.') : tr('Press Tab for the big map: the arrow is you.');
 const steps = [
-  { say: () => tr('This is the start. Every run begins between two red and white tapes: run along them, with W, to the two posts at the end and some ten steps on. Turn with the mouse or the ← → keys.'),
-    hint: () => tr('Hold W to run. If the mouse does not turn you, click in the picture.'), wait: 15,
+  { say: () => tr('This is the start. Every run begins between two red and white tapes: run along them to the two posts at the end and some ten steps on. Hold W or ↑ to run the way you look, and turn with the mouse or the ← → keys.'),
+    hint: () => tr('Hold W to run. A and D step sideways, they do not turn you. If the mouse does not turn you, click in the picture.'), wait: 15,
     done: () => past(start, player) > 8 && dist(start, player) < 30 },          // so far on that the way aside, some steps from now, leads clear of the tapes
 
   { say: () => tr('You hear a fox: a hidden radio transmitter, sending Morse code. Turn all the way round, with the mouse or the ← → keys. The tone gets louder and quieter.'),

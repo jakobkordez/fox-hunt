@@ -35,6 +35,7 @@ export function showToast(text, ofRace = false, ms = 1800) {
   putToast(text, ofRace);
   clearTimeout(toastTimer); toastTimer = setTimeout(endToast, ms);
 }
+export const toastIsUp = () => toastTimer !== 0;     // a standing one does not count: it gives way
 export function dropToast(text) { if (toastTimer && $('toast').textContent === text) endToast(); }
 export function dropRaceToast() { standing = ''; if ($('toast').classList.contains('ofRace')) endToast(); }
 export function standToast(text) {                   // '' for none

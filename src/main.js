@@ -1,6 +1,6 @@
 // Entry point: input, the race flow (start, pause, finish) and the frame loop.
 
-import { CFG, LAST_KEY, FOX_COLORS, COURSE_COLOR, PENCIL, LESSON, HOME, seed, formatName, bandName, VHF, query } from './config.js';
+import { CFG, LAST_KEY, FOX_COLORS, COURSE_COLOR, PENCIL, LESSON, HOME, seed, formatName, bandName, VHF, query, stored, keep } from './config.js';
 import * as world from './world.js';
 import * as plants from './gfx/plants.js';
 import { FINISH } from './gfx/finish.js';
@@ -12,12 +12,12 @@ import { initAudio, beep, updateSound } from './audio.js';
 import { canvas, resize, render, renderStats, reportShaders, arrange, moveEyes, firstShaders, countReady, cardDone, drawReady, drawnOf, buildRest, stage, life } from './scene.js';
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './map.js';
-import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
+import { $, showToast, dropToast, standToast, toastIsUp, drawCompass, updateHud, toggleKeys } from './hud.js';
 import { asking, askInRace, askOnMenu, answerKey, dropQuestion } from './ask.js';
 import * as menu from './menu.js';
 import { showScreen, showLoading, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, wantedQuery, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
-import { moveBody, rest, surfaceAt } from './body.js';
+import { moveBody, gaitNow, rest, surfaceAt } from './body.js';
 import { holdBody, past, crossesForward, crossesBack } from './corridors.js';
 import * as run from './run.js';
 import { teach, stepNumber, wantsBeacon } from './lesson.js';
@@ -88,9 +88,9 @@ const NOT_IN_LESSON = { KeyR: tr('No new course in the lesson · Esc to leave it
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement && e.target.type === 'text' && e.code !== 'Escape') return;    // typing a course number
   const running = S.state === 'running';
-  // While running, Tab, Space and Backspace belong to the game. This has to cover the repeats of a held key
-  // too, or the browser moves keyboard focus off the page on the first repeat.
-  if (running && ['Tab', 'Space', 'Backspace'].includes(e.code)) e.preventDefault();
+  // While running, Tab, Space, Backspace and the arrows up and down (which scroll) belong to the game. This has to cover the
+  // repeats of a held key too, or the browser moves keyboard focus off the page on the first repeat.
+  if (running && ['Tab', 'Space', 'Backspace', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   if (!running && (e.ctrlKey || e.metaKey || e.altKey)) return;      // in a menu, Ctrl+V and the like are the browser's
   if (asking() && answerKey(e, codeOf(e), document.pointerLockElement === canvas)) { keys.add(e.code); return; }
   if (e.repeat) { if (running && e.code === 'KeyQ') setGain(-CFG.gainStep); if (running && e.code === 'KeyE') setGain(CFG.gainStep); return; }
@@ -398,12 +398,25 @@ function tellHeld(held, dt) {
   heldTold = clock();
   showToast(held === 'start' || between(0) ? tr('Run between the tapes to the two posts at the end') : tr('The tapes may not be crossed: go round them'), true, 3000);
 }
+// What the stamina bar means is said when it first matters, once a browser each: that sprinting is what tires you, and why you only walk.
+// Neither covers another message, which may be gone for good: it waits, for as long as it is still true.
+const told = { tired: stored('tired') === 'told', spent: stored('spent') === 'told' };
+function tellOnce(name, says) {
+  if (told[name] || toastIsUp()) return;
+  told[name] = true; keep(name, 'told');
+  showToast(says, true, 6000);
+}
+function tellTired(falls) {                        // `falls`: the last step cost stamina, so you are on the move
+  if (S.test) return;                              // which holds the stamina
+  if (S.exhausted) tellOnce('spent', tr('Out of breath: you can only walk until you recover. Standing still is quickest.'));
+  else if (falls && gaitNow() === 3 && S.stamina < CFG.lowStamina) tellOnce('tired', tr('You are getting tired. Let go of Shift: a steady run on the flat gives your breath back.'));      // a climb without Shift tires too, but there this would be wrong
+}
 
 // ───────────────────────── Loop ─────────────────────────
 function update(dt) {
   if (keys.has('ArrowLeft')) player.yaw += CFG.keyTurnRate * dt;
   if (keys.has('ArrowRight')) player.yaw -= CFG.keyTurnRate * dt;
-  const was = { x: player.x, z: player.z };
+  const was = { x: player.x, z: player.z }, stamina = S.stamina;
   let held = '';
   moveBody(dt, body => { held = holdBody(world, was, body); });
   run.record();
@@ -437,6 +450,7 @@ function update(dt) {
 
   tellFinish(was, crossed);
   tellHeld(held, dt);
+  tellTired(S.stamina < stamina);
   menu.leadFromHere();                             // in test mode
   tellLook();
   run.saveNowAndThen();

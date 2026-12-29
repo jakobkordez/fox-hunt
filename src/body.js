@@ -9,7 +9,7 @@ const BREAK_EVEN = 0.45;       // effort above this drains stamina, below it rec
 const clamp01 = v => Math.max(0, Math.min(1, v));
 
 // The gait while you move: 1 walk (exhausted), 2 run, 3 sprint. And the metres of a step in it: the sprint of test mode takes longer ones, not more.
-const gaitNow = () => S.exhausted ? 1 : (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 3 : 2;
+export const gaitNow = () => S.exhausted ? 1 : (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 3 : 2;
 const strideOf = gait => GAIT_STRIDE[gait] * (S.test && gait === 3 ? CFG.testSprint / CFG.sprintSpeed : 1);
 // The stride, for what bobs with it (the receiver, the view). `along`: how far through a step you are, 0 as one foot lands to 1 as the other does.
 // `rise`: -1 just after a foot has landed, 1 between two. It goes by the count of metres that sounds the footsteps, so the eye and the ear agree.
@@ -60,8 +60,8 @@ export const rest = dt => { S.stamina = clamp01(S.stamina + BREAK_EVEN * CFG.sta
 export function moveBody(dt, hold) {
   const [fx, fz] = forward();
   let mx = 0, mz = 0;
-  if (keys.has('KeyW')) { mx += fx; mz += fz; }
-  if (keys.has('KeyS')) { mx -= fx; mz -= fz; }
+  if (keys.has('KeyW') || keys.has('ArrowUp')) { mx += fx; mz += fz; }         // both at once count once, or a diagonal would lean forward
+  if (keys.has('KeyS') || keys.has('ArrowDown')) { mx -= fx; mz -= fz; }
   if (keys.has('KeyD')) { mx -= fz; mz += fx; }
   if (keys.has('KeyA')) { mx += fz; mz -= fx; }
   const len = Math.hypot(mx, mz), moving = len > 0;

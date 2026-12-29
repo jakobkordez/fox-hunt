@@ -77,7 +77,9 @@ you drew, with how many degrees they were off (the median).
 
 | Key | What it does |
 |---|---|
-| W A S D, Shift | run, sprint |
+| W S or ↑ ↓ | run forward, the way you look, and back |
+| A D | step sideways, without turning |
+| Shift | hold to sprint; a steady run on the flat, or a stop, gives your stamina back |
 | Mouse, ← → | look and turn; the arrows turn slowly, to find the exact direction |
 | Left mouse or F, right mouse or G | hold: louder if the fox is ahead, louder if it is behind |
 | Mouse wheel, Q E | gain, how sensitive the receiver is: up when the tone is faint, down as you get close |

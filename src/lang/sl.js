@@ -66,8 +66,9 @@ const words = {
   'Wheel': 'Kolesce',
 
   // ── the HUD: the list of keys ──
-  'run': 'tek',
-  'sprint': 'šprint',
+  'forward / back': 'naprej / nazaj',
+  'step sideways': 'korak vstran',
+  'hold to sprint': 'pridrži za šprint',
   'turn': 'obračanje',
   'loud if fox ahead': 'glasno: spredaj',
   'loud if behind': 'glasno: zadaj',
@@ -111,6 +112,8 @@ const words = {
   'The finish line counts only from the corridor: go in at the beacon and run between the tapes': 'Cilj šteje samo, če pritečeš po koridorju: vstopi pri svetilniku in teci med trakovoma',
   'Run between the tapes to the two posts at the end': 'Teci med trakovoma do dveh drogov na koncu',
   'The tapes may not be crossed: go round them': 'Čez trakove se ne sme: pojdi okoli njih',
+  'You are getting tired. Let go of Shift: a steady run on the flat gives your breath back.': 'Moči ti pojemajo. Spusti tipko Shift: pri enakomernem teku po ravnem spet prideš do sape.',
+  'Out of breath: you can only walk until you recover. Standing still is quickest.': 'Zmanjkalo ti je sape: dokler si ne opomoreš, lahko samo hodiš. Najhitreje si opomoreš, če stojiš.',
   'The finish ends your run · {n} {n:fox|foxes} left': 'Na cilju se tek konča · {n:manjka|manjkata|manjkajo|manjka} še {n} {n:lisica|lisici|lisice|lisic}',
   'Click to look around': 'Klikni za obračanje z miško',
   'Map closed · click to look around': 'Karta je zaprta · klikni za obračanje z miško',
@@ -309,7 +312,9 @@ const words = {
   // ── the keys ──
   'Keys': 'Tipke',
   'Running': 'Tek',
-  'sprint; stop to recover': 'šprint; ustavi se, da si opomoreš',
+  'run forward, the way you look, and back': 'tek naprej, kamor gledaš, in nazaj',
+  'sidestep, without turning': 'vstran, brez obračanja',
+  'hold to sprint; a steady run restores stamina': 'pridrži za šprint; energijo vrača enakomeren tek',
   'look and turn': 'pogled in obračanje',
   'turn slowly, to find the exact direction': 'počasno obračanje, za natančno smer',
   'Receiver': 'Sprejemnik',
@@ -449,9 +454,10 @@ const words = {
 
   // ── the first lesson. What it quotes from the HUD is as it stands there: Oddaja, Signal ──
   'First lesson · step {step} of {all}': 'Prva lekcija · {step}. korak od {all}',
-  'This is the start. Every run begins between two red and white tapes: run along them, with W, to the two posts at the end and some ten steps on. Turn with the mouse or the ← → keys.':
-    'To je start. Vsak tek se začne med dvema rdeče-belima trakovoma: s tipko W teci med njima do dveh drogov na koncu in še kakih deset korakov naprej. Obračaš se z miško ali tipkama ← →.',
-  'Hold W to run. If the mouse does not turn you, click in the picture.': 'Za tek drži tipko W. Če se z miško ne obračaš, klikni na sliko.',
+  'This is the start. Every run begins between two red and white tapes: run along them to the two posts at the end and some ten steps on. Hold W or ↑ to run the way you look, and turn with the mouse or the ← → keys.':
+    'To je start. Vsak tek se začne med dvema rdeče-belima trakovoma: teci med njima do dveh drogov na koncu in še kakih deset korakov naprej. Drži tipko W ali ↑, da tečeš, kamor gledaš, obračaj pa se z miško ali tipkama ← →.',
+  'Hold W to run. A and D step sideways, they do not turn you. If the mouse does not turn you, click in the picture.':
+    'Za tek drži tipko W. S tipkama A in D stopaš vstran, ne obračata te. Če se z miško ne obračaš, klikni na sliko.',
   'You hear a fox: a hidden radio transmitter, sending Morse code. Turn all the way round, with the mouse or the ← → keys. The tone gets louder and quieter.':
     'Slišiš lisico: skriti radijski oddajnik, ki oddaja Morsejeve znake. Z miško ali tipkama ← → se obrni za cel krog. Ton je enkrat glasnejši, drugič tišji.',
   'If the mouse does not turn you, click in the picture. If you hear nothing, press + for more volume.': 'Če se z miško ne obračaš, klikni na sliko. Če ne slišiš ničesar, s tipko + povečaj glasnost.',

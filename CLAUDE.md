@@ -373,11 +373,11 @@ See README.md for the file map.
   in a race, on those two screens, and wherever the settings are open; not on the result or failure screen. In a running run the first T
   from Simulation to Arcade, and the first X that turns test mode on, ask, as R does (below); not where the run counts so already.
 - Messages the running race gives by itself: the time limit (`tellLimit` in `src/hud.js`, worked out from the run's time, so nothing is saved),
-  what is asked at the finish (`tellFinish`; that foxes are missing is said in Arcade only), a tape pushed against (`tellHeld`), and "Click to look around" (`tellLook`, both in `src/main.js`), which stands as long as the mouse is
+  what is asked at the finish (`tellFinish`; that foxes are missing is said in Arcade only), a tape pushed against (`tellHeld`), what tires you and why you only walk (`tellTired`: a sprint below `CFG.lowStamina`, and `S.exhausted`; once a browser each, never in test mode, and only when no other message is up), and "Click to look around" (`tellLook`, all in `src/main.js`), which stands as long as the mouse is
   not held: under automation that is always. `standToast()` is for such a standing message; any other covers it for its time.
 - Remembered in localStorage (`stored` / `keep` in `src/config.js`), all under `foxhunt:`: `quality`, `resolution` (only once chosen), `auto`, `volume`,
   `mouse` (times `CFG.mouseSens`), `receiver`, `pitch`, `bob` (only once chosen), `keys`, `test`, `guide` (`seen` once How to play has been closed
-  or a race started; until then it stands open), `run` (below), and `<format>:<seed>:<mode>` for a best run. The browser
+  or a race started; until then it stands open), `tired` and `spent` (`told` once `tellTired()` has said it), `run` (below), and `<format>:<seed>:<mode>` for a best run. The browser
   keeps them between test runs: clear what you changed, `foxhunt:test` above all.
 - The run in progress is saved as `foxhunt:run` (`src/run.js`): on a pause, when a fox is found, on `pagehide`, when the
   picture is lost, and every 5 s of a race. A page that opens the same seed and format comes up `paused` in it, in the saved mode

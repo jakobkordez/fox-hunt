@@ -149,6 +149,8 @@
   #toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); padding: .1em .8em; font-size: 1.2em; font-weight: 600;
     white-space: nowrap; opacity: 0; transition: opacity .25s; }
   #toast.show { opacity: 1; }
+  /* a long one keeps clear of the list of keys, on more lines where it has to */
+  #hud:has(#keysHint.show):not(:has(#map.large)) #toast { box-sizing: border-box; width: max-content; max-width: calc(100vw - 41.4 * var(--em)); white-space: normal; text-wrap: balance; text-align: center; }
   #hud:has(#map.large) #toast { top: calc(2.5vmin - .82em); }
   #hud:has(#map.large) #crosshair { display: none; }
 
@@ -416,8 +418,9 @@
     <div id="clock" class="plate notLesson"><span id="time">00:00</span><span id="foxDots"></span></div>
     <div id="testTag">Test mode · X turns it off</div>
     <div id="keysHint" class="plate">
-      <div><span><kbd>W A S D</kbd></span><span data-t>run</span></div>
-      <div><span><kbd>Shift</kbd></span><span data-t>sprint</span></div>
+      <div><span><kbd>W S</kbd> <kbd>↑ ↓</kbd></span><span data-t>forward / back</span></div>
+      <div><span><kbd>A D</kbd></span><span data-t>step sideways</span></div>
+      <div><span><kbd>Shift</kbd></span><span data-t>hold to sprint</span></div>
       <div><span><kbd data-t>Mouse</kbd> <kbd>← →</kbd></span><span data-t>turn</span></div>
       <div class="only80"><span><kbd data-t>Left mouse</kbd> <kbd>F</kbd></span><span data-t>loud if fox ahead</span></div>
       <div class="only80"><span><kbd data-t>Right mouse</kbd> <kbd>G</kbd></span><span data-t>loud if behind</span></div>
@@ -597,8 +600,9 @@
     <div class="cols">
       <section><h3 data-t>Running</h3>
         <dl>
-          <dt><kbd>W A S D</kbd></dt><dd data-t>run</dd>
-          <dt><kbd>Shift</kbd></dt><dd data-t>sprint; stop to recover</dd>
+          <dt><kbd>W S</kbd> <kbd>↑ ↓</kbd></dt><dd data-t>run forward, the way you look, and back</dd>
+          <dt><kbd>A D</kbd></dt><dd data-t>sidestep, without turning</dd>
+          <dt><kbd>Shift</kbd></dt><dd data-t>hold to sprint; a steady run restores stamina</dd>
           <dt><kbd data-t>Mouse</kbd></dt><dd data-t>look and turn</dd>
           <dt><kbd>← →</kbd></dt><dd data-t>turn slowly, to find the exact direction</dd>
         </dl></section>
