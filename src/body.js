@@ -1,16 +1,18 @@
+// @ts-check
 // The runner's body: movement over the terrain, collisions, footsteps, stamina and breathing.
 
+/** @import { Block, Place, Surface } from './types' */
 import { CFG, HALF, GAIT_SPEED, GAIT_EFFORT, GAIT_STRIDE } from './config.js';
 import { groundAt, vegClass, trailTypeAt, marshAt, fernAt, waterAt, poolAt, fenceDist, obstacles, blocks, eachTreeNear } from './world.js';
 import { S, player, keys, forward } from './state.js';
 import { footstep } from './audio.js';
 
 const BREAK_EVEN = 0.45;       // effort above this drains stamina, below it recovers
-const clamp01 = v => Math.max(0, Math.min(1, v));
+/** @param {number} v */ const clamp01 = v => Math.max(0, Math.min(1, v));
 
 // The gait while you move: 1 walk (exhausted), 2 run, 3 sprint. And the metres of a step in it: the sprint of test mode takes longer ones, not more.
 export const gaitNow = () => S.exhausted ? 1 : (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 3 : 2;
-const strideOf = gait => GAIT_STRIDE[gait] * (S.test && gait === 3 ? CFG.testSprint / CFG.sprintSpeed : 1);
+/** @param {number} gait */ const strideOf = gait => GAIT_STRIDE[gait] * (S.test && gait === 3 ? CFG.testSprint / CFG.sprintSpeed : 1);
 // The stride, for what bobs with it (the receiver, the view). `along`: how far through a step you are, 0 as one foot lands to 1 as the other does.
 // `rise`: -1 just after a foot has landed, 1 between two. It goes by the count of metres that sounds the footsteps, so the eye and the ear agree.
 export function strideNow() {
@@ -19,6 +21,7 @@ export function strideNow() {
 }
 
 // What is under your feet: how fast it runs, what it costs, and how it sounds.
+/** @param {number} x @param {number} z @returns {Surface} */
 export function surfaceAt(x, z) {
   if (waterAt(x, z)) return { name: 'water', speed: 0.7, effort: 0.05 };      // a ford is water too; a drain under a trail is not
   const trail = trailTypeAt(x, z);
@@ -31,6 +34,7 @@ export function surfaceAt(x, z) {
   return cls === 0 ? { name: 'grass', speed: 1.05, effort: 0 } : { name: 'forest', speed: 1, effort: 0 };
 }
 
+/** @param {number} ox @param {number} oz @param {number} r */
 function pushOut(ox, oz, r) {
   const d = Math.hypot(player.x - ox, player.z - oz);
   if (d < r && d > 1e-6) { player.x = ox + (player.x - ox) / d * r; player.z = oz + (player.z - oz) / d * r; }
@@ -38,6 +42,7 @@ function pushOut(ox, oz, r) {
 
 // The same for a building's footprint: you slide along its walls and round its corners.
 const REACH = 0.3;             // how close your middle gets to a wall
+/** @param {Block} b */
 function pushOutBox(b) {
   const dx = player.x - b.x, dz = player.z - b.z;
   if (Math.abs(dx) > b.r + REACH || Math.abs(dz) > b.r + REACH) return;
@@ -54,9 +59,10 @@ function pushOutBox(b) {
 }
 
 // After the finish nobody moves on: you stand there and get your strength back, or the picture behind the result would stay as pale as you came in.
-export const rest = dt => { S.stamina = clamp01(S.stamina + BREAK_EVEN * CFG.staminaRecover * dt); };
+/** @param {number} dt */ export const rest = dt => { S.stamina = clamp01(S.stamina + BREAK_EVEN * CFG.staminaRecover * dt); };
 
 // `hold` has the last word on where the step ends: in a race the tapes of the corridors (corridors.js).
+/** @param {number} dt @param {(body: Place) => void} [hold] */
 export function moveBody(dt, hold) {
   const [fx, fz] = forward();
   let mx = 0, mz = 0;
@@ -66,7 +72,7 @@ export function moveBody(dt, hold) {
   if (keys.has('KeyA')) { mx += fz; mz -= fx; }
   const len = Math.hypot(mx, mz), moving = len > 0;
   if (S.stamina <= 0) S.exhausted = true; else if (S.stamina > 0.2) S.exhausted = false;
-  let gait = 0, grade = 0, slope = 1, ground = null;          // gait: 0 stand, 1 walk (exhausted), 2 run, 3 sprint
+  let gait = 0, grade = 0, slope = 1, /** @type {Surface} */ ground = /** @type {any} */ (null);          // gait: 0 stand, 1 walk (exhausted), 2 run, 3 sprint
   if (moving) {
     mx /= len; mz /= len;
     gait = gaitNow();

@@ -1,4 +1,6 @@
+// @ts-check
 // Random numbers from a seed: the same seed always gives the same ones. In a file of its own for those who may not touch the page (gfx/soilWorker.js).
+/** @param {number} a */
 export function mulberry32(a) {
   return () => {
     a = (a + 0x6D2B79F5) | 0;

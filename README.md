@@ -133,6 +133,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `npm run build` | runs the linter and, if it finds nothing, writes the game to `dist/`: static files that run from any folder of a static host |
 | `npm run preview` | serves that build at http://127.0.0.1:4173, with the page about the sport at `/ardf/` |
 | `npm run lint` | looks for mistakes in the code without running it: names nobody defined or imported, imports that are not there or not used, and the like |
+| `npm run types` | checks the files that begin with `// @ts-check` against the types of the game's data: fields misspelt, arguments left out |
 | `npm test` | checks that a seed still gives the same course, that the course is sound, and that every text has its translation (no browser needed) |
 | `npm run test:update` | takes the courses as they are now for the right ones, after a change that was meant |
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
@@ -242,12 +243,14 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/ask.js` | the questions before something that ends a run or changes what it counts as: a dialog over a menu, a prompt in a race |
 | `src/hud.js` | the HUD: clock, compass, receiver readouts, meters, list of keys |
 | `src/state.js` | everything that changes while you play |
+| `src/types.d.ts` | what the data looks like that the modules hand to one another, for `npm run types` only |
 | `src/run.js` | saves the run in progress, with its route, and takes it up again after a refresh |
 | `src/i18n.js`, `src/fill.js`, `src/lang/` | the languages: `sl.js` has every text in Slovenian, by its English one; a further language is one more file there |
 | `src/lesson.js` | the first lesson: one fox, found step by step |
 | `src/analytics.js` | counts visits and a few events with Umami, if built with its two settings |
 | `src/main.js` | input, race flow, frame loop |
 | `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be), and that made-up runs are analysed right; `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner; `npm run streams`: where the streams end; `npm run kinds`: how many trees there are of each kind; `npm run bearings`: how far bearings on 2 m lie |
+| `jsconfig.json` | the settings of `npm run types` |
 | `.oxlintrc.json` | the rules of `npm run lint` (Oxlint), with the reason beside each that needs one |
 | `desktop/main.js` | the program for Windows: its window, the scheme that serves `dist/` in it, and what a page there may do |
 | `desktop/electron-builder.config.js`, `desktop/package.json` | how the program is packed, and what for: Electron is installed here, not with the site |

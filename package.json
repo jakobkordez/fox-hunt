@@ -15,9 +15,10 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "npm run lint && vite build",
+    "build": "npm run lint && npm run types && vite build",
     "preview": "vite preview",
     "lint": "oxlint",
+    "types": "tsc -p jsconfig.json",
     "test": "node test/run.js",
     "test:update": "node test/run.js --update",
     "check:shaders": "node test/shaders.js",
@@ -33,6 +34,7 @@
   },
   "devDependencies": {
     "oxlint": "^1.100.0",
+    "typescript": "^7.1.2",
     "vite": "^8.4.6"
   }
 }

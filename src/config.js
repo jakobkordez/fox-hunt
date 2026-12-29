@@ -1,33 +1,37 @@
+// @ts-check
 // Tunables, constants and the seeded random sources shared by every module.
 
+/** @import { Mode, Band, FormatName, RaceName, Format, SavedRun, FoxCode } from './types' */
 import { mulberry32 } from './random.js';
 
 // ── URL: ?seed=…&mode=arcade|sim&course=classic|sprint|foxoring&band=80m|2m&play=1&lang=en|sl (see i18n.js), plus ?mute=1 to keep the page silent for automated checks ──
 const params = new URLSearchParams(location.search);
-export const RACES = ['classic', 'sprint', 'foxoring'];          // the formats of a race, as in FORMATS below (which has the lesson's too)
+/** @type {RaceName[]} */ export const RACES = ['classic', 'sprint', 'foxoring'];          // the formats of a race, as in FORMATS below (which has the lesson's too)
 // What the player has chosen is remembered in localStorage, under foxhunt:<name>. Where there is a
 // URL parameter for the same thing, the URL wins.
-export const stored = name => { try { return localStorage.getItem('foxhunt:' + name); } catch { return null; } };
-export const keep = (name, value) => { try { localStorage.setItem('foxhunt:' + name, value); } catch { /* storage off */ } };
-export const forget = name => { try { localStorage.removeItem('foxhunt:' + name); } catch { /* storage off */ } };
+/** @param {string} name */ export const stored = name => { try { return localStorage.getItem('foxhunt:' + name); } catch { return null; } };
+/** @param {string} name @param {string} value */ export const keep = (name, value) => { try { localStorage.setItem('foxhunt:' + name, value); } catch { /* storage off */ } };
+/** @param {string} name */ export const forget = name => { try { localStorage.removeItem('foxhunt:' + name); } catch { /* storage off */ } };
 // An address without a seed opens the course of the run that waits (run.js), if there is one. Only the course is
 // looked at here, as everything is made from it; whether the run is sound and can be taken up, run.js says later.
+/** @returns {SavedRun | null} */
 function waitingCourse() {
   if (params.has('seed') || params.has('lesson')) return null;
   try {
-    const run = JSON.parse(stored('run'));
+    const run = JSON.parse(/** @type {string} */ (stored('run')));
     return Number.isInteger(run.seed) && run.seed >= 0 && run.seed <= 0xffffffff && RACES.includes(run.format) ? run : null;
   } catch { return null; }
 }
 const waiting = waitingCourse();
 // The band: 80 m, or 2 m if the address says so. A run that waits on this very course is taken up in its own band, as it is in its own
 // mode, whatever the address says; a run saved before there were two bands was on 80 m.
-export const BANDS = { '80m': '80 m', '2m': '2 m' };
+/** @type {Record<Band, string>} */ export const BANDS = { '80m': '80 m', '2m': '2 m' };
+/** @param {number} seed @param {string} format @returns {SavedRun | null} */
 function runHere(seed, format) {
-  try { const run = JSON.parse(stored('run')); return run.seed === seed && run.format === format ? run : null; } catch { return null; }
+  try { const run = JSON.parse(/** @type {string} */ (stored('run'))); return run.seed === seed && run.format === format ? run : null; } catch { return null; }
 }
-const askedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : waiting?.seed ?? ((Math.random() * 1e9) >>> 0);
-const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
+const askedSeed = params.has('seed') ? (parseInt(/** @type {string} */ (params.get('seed')), 10) >>> 0) : waiting?.seed ?? ((Math.random() * 1e9) >>> 0);
+/** @type {Mode} */ const askedMode = params.get('mode') === 'sim' ? 'sim' : 'arcade';
 // ?lesson=1 is the first lesson (src/lesson.js). It has a course of its own (FORMATS.lesson below), on 80 m and in Arcade whatever the address says; the course in the
 // address is then the one the player came from, and goes back to (`HOME`). This seed has fox 1 140 m from the end of the start corridor (a run of some 40 s), 31° to the right of the way you
 // come out and 7 m higher, with no pool, marsh, thicket, stream, fence or building within 6 m of the way there, of the 95 m to either side and on from there to it, or of the 132 m on from it to the beacon,
@@ -38,7 +42,7 @@ const LESSON_SEED = 872;
 // Without ?play=1 the page is the menu: seed, format, band and mode in the address are then only what is chosen there (ASKED, below), and none of it is made into a world. What
 // stands behind the menu is a very small piece of forest of its own (FORMATS.menu), with one seed and one place to look from, `MENU_VIEW` (`eyes`: how high above the ground), both chosen by eye (a change to the land or to that format
 // asks for new ones). With ?play=1, and where a run waits on the course asked for, it is the page of that course.
-const askedFormat = waiting?.format ?? (RACES.includes(params.get('course')) ? params.get('course') : 'classic');      // Classic unless the address asks for another
+/** @type {RaceName} */ const askedFormat = waiting?.format ?? (RACES.includes(/** @type {any} */ (params.get('course'))) ? /** @type {any} */ (params.get('course')) : 'classic');      // Classic unless the address asks for another
 const runOnIt = LESSON ? null : runHere(askedSeed, askedFormat);
 export const MENU = !LESSON && !params.has('play') && !runOnIt;
 const MENU_SEED = 59;
@@ -51,37 +55,38 @@ export const MENU_FOXES = [
   { format: 'foxoring', band: '80m', x: -39.8, z: -28.03, turn: 3.5 },
 ];
 export const seed = LESSON ? LESSON_SEED : MENU ? MENU_SEED : askedSeed;
-export const initialMode = LESSON ? 'arcade' : askedMode;
+/** @type {Mode} */ export const initialMode = LESSON ? 'arcade' : askedMode;
 export const MUTED = params.has('mute');
 export const APP = location.protocol === 'app:';             // in the program for Windows (desktop/), not on the site
-const storedNumber = (name, min, max, otherwise) => { const v = parseFloat(stored(name)); return v >= min && v <= max ? v : otherwise; };
+/** @param {string} name @param {number} min @param {number} max @param {number} otherwise */ const storedNumber = (name, min, max, otherwise) => { const v = parseFloat(/** @type {string} */ (stored(name))); return v >= min && v <= max ? v : otherwise; };
 // The 2 m receiver's second way to be heard, a tone that rises with the signal: off unless switched on once.
-export const keepPitch = on => keep('pitch', on ? 'on' : 'off');
+/** @param {boolean} on */ export const keepPitch = on => keep('pitch', on ? 'on' : 'off');
 export const initialPitch = stored('pitch') === 'on';
 // The view bob: on, unless the system asks for less motion. Kept only once the player has chosen, and then the choice wins. (The tests in Node have no matchMedia.)
-export const keepBob = on => keep('bob', on ? 'on' : 'off');
+/** @param {boolean} on */ export const keepBob = on => keep('bob', on ? 'on' : 'off');
 export const initialBob = stored('bob') === 'on' || stored('bob') !== 'off' && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // Which receiver you carry, which is a look only: ?rx=rod|loop.
-export const keepReceiver = rx => keep('receiver', rx);
-export const initialReceiver = ['rod', 'loop'].includes(params.get('rx')) ? params.get('rx') : stored('receiver') === 'loop' ? 'loop' : 'rod';
+/** @param {'rod' | 'loop'} rx */ export const keepReceiver = rx => keep('receiver', rx);
+/** @type {'rod' | 'loop'} */ export const initialReceiver = ['rod', 'loop'].includes(/** @type {any} */ (params.get('rx'))) ? /** @type {any} */ (params.get('rx')) : stored('receiver') === 'loop' ? 'loop' : 'rod';
 // How much the picture may cost (src/gfx/quality.js): ?quality=auto|high|medium|low.
-const QUALITIES = ['auto', 'high', 'medium', 'low'];
-export const keepQuality = q => keep('quality', q);
+/** @type {(string | null)[]} */ const QUALITIES = ['auto', 'high', 'medium', 'low'];
+/** @param {string} q */ export const keepQuality = q => keep('quality', q);
 export const initialQuality = [params.get('quality'), stored('quality')].find(q => QUALITIES.includes(q)) ?? 'auto';
 // Whether it has all the screen's pixels: ?resolution=full|reduced. Null as long as the player has chosen neither.
-export const RESOLUTIONS = ['full', 'reduced'];
-export const keepResolution = r => keep('resolution', r);
+/** @type {(string | null)[]} */ export const RESOLUTIONS = ['full', 'reduced'];
+/** @param {string} r */ export const keepResolution = r => keep('resolution', r);
 export const initialResolution = [params.get('resolution'), stored('resolution')].find(r => RESOLUTIONS.includes(r)) ?? null;
 
 // How long each stage of loading took: laps[i] = [what had just finished, milliseconds since the page opened].
-export const laps = [];
-export const lap = name => laps.push([name, Math.round(performance.now())]);
+/** @type {[string, number][]} */ export const laps = [];
+/** @param {string} name */ export const lap = name => laps.push([name, Math.round(performance.now())]);
 lap('page and libraries');
 export const TEST = params.has('test');          // ?test=1 starts in test mode (the settings switch it), and has shader errors read as they happen
 export const initialTest = !LESSON && (TEST || stored('test') === 'on');
 let testInUrl = TEST;
 // Switching test mode off takes it out of the page's address too, or a reload or the next course would start with it again.
+/** @param {boolean} on */
 export function keepTest(on) {
   keep('test', on ? 'on' : 'off');
   if (on || !testInUrl) return;
@@ -95,6 +100,7 @@ export function keepTest(on) {
 // course-setting rules: how far a fox must be from the start, from the other foxes and from the
 // finish beacon, in metres. The lesson is a small Classic: its distances are its own, far under the rules'.
 // `landmarks`: how many there are of a church, a lookout tower, bee houses and ruins (a guess; "Landmarks" in world.js).
+/** @type {Record<FormatName, Format>} */
 export const FORMATS = {
   // Sprint is always on 80 m (IARU part B, 14.1: "sprint (amateur radio band 3,5 MHz)", and no other).
   sprint: {
@@ -158,9 +164,9 @@ export const FORMATS = {
     cabins: 0, boulders: 5, junctions: 2, links: 0, spurs: 0, streams: 0, marshes: 0, fences: 0, hills: 0, gullies: 0, stands: 0, logStacks: 0, landmarks: 0,
   },
 };
-export const formatName = LESSON ? 'lesson' : MENU ? 'menu' : askedFormat;
-const bandOf = name => name === '2m' ? '2m' : '80m';
-export const bandFor = (format, band) => format === 'classic' ? band : '80m';       // only Classic is held on 2 m too (IARU part B, 14.1)
+/** @type {FormatName} */ export const formatName = LESSON ? 'lesson' : MENU ? 'menu' : askedFormat;
+/** @param {string | null | undefined} name @returns {Band} */ const bandOf = name => name === '2m' ? '2m' : '80m';
+/** @param {string} format @param {Band} band @returns {Band} */ export const bandFor = (format, band) => format === 'classic' ? band : '80m';       // only Classic is held on 2 m too (IARU part B, 14.1)
 const askedBand = bandFor(askedFormat, bandOf(runOnIt ? runOnIt.band : params.get('band')));
 export const bandName = LESSON || MENU ? '80m' : askedBand;        // the first lesson is about the null, so it stays on 80 m
 export const ASKED = { seed: askedSeed, format: askedFormat, band: askedBand, mode: askedMode };      // the menu starts from it
@@ -169,9 +175,9 @@ export const FORMAT = FORMATS[formatName];
 // The language stays in the address only if it came in it: a link to a course does not choose one for whoever gets it.
 const langInUrl = /^\w+$/.test(params.get('lang') ?? '') ? `&lang=${params.get('lang')}` : '';
 // The address of the menu with a course chosen; `play`: of that course's own page.
-export const query = (s, m, c, b, play = false) => `?seed=${s}&mode=${m}&course=${c}${bandFor(c, b) === '2m' ? '&band=2m' : ''}${play ? '&play=1' : ''}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}${langInUrl}`;
+/** @param {number} s @param {Mode} m @param {string} c @param {Band} b */ export const query = (s, m, c, b, play = false) => `?seed=${s}&mode=${m}&course=${c}${bandFor(c, b) === '2m' ? '&band=2m' : ''}${play ? '&play=1' : ''}${MUTED ? '&mute=1' : ''}${testInUrl ? '&test=1' : ''}${langInUrl}`;
 export const HOME = query(askedSeed, askedMode, askedFormat, askedBand);
-export const isHome = run => run?.seed === askedSeed && run.format === askedFormat;      // whether a saved run (run.js) is on that course
+/** @param {SavedRun | null} run */ export const isHome = run => run?.seed === askedSeed && run.format === askedFormat;      // whether a saved run (run.js) is on that course
 
 // The 2 m receiver's attenuator, all the way in and all the way out, in dB: how weak a wave it hears at the best is the second. With 45 the straight wave of a transmitter 1500 m off with nothing in the way
 // is 39 dB more than it takes to be clearly heard. A watt (IARU T2.8: 0.25 to 1 W) into a plain AM receiver makes that 36 to 44 dB, a quarter of one 6 dB less (docs/two-metres.md). It was 25, and half the transmitters could not be heard at the start.
@@ -264,7 +270,7 @@ export const GAIT_EFFORT = [0, 0.25, 0.42, 1.0];
 export const GAIT_STRIDE = [1, 0.9, 1.35, 1.8];                                 // metres per footstep: on the flat some 130, 165 and 180 steps a minute
 
 // The rules have call signs for five. The other three are a guess that goes on in the same way: MO and the Morse digit.
-export const FOX_CODES  = ['MOE', 'MOI', 'MOS', 'MOH', 'MO5', 'MO6', 'MO7', 'MO8'];
+/** @type {FoxCode[]} */ export const FOX_CODES  = ['MOE', 'MOI', 'MOS', 'MOH', 'MO5', 'MO6', 'MO7', 'MO8'];
 // The last three were looked for by the numbers: to eyes that miss a kind of colour, no two of the eight are harder to tell apart than the closest two of the first five.
 export const FOX_COLORS = ['#d62828', '#1d6fd6', '#168a40', '#a3169a', '#c77700', '#3214d2', '#645064', '#7d2800'];
 export const LAST_KEY = Math.max(5, CFG.foxCount);        // the number keys that give a bearing its fox: 1 to this
@@ -276,15 +282,19 @@ export const HALF = CFG.worldSize / 2;
 export { mulberry32 };
 export const rng = mulberry32(seed);
 
+/** @param {number} s */
 function makeNoise(s) {                       // smooth value noise, 0 … 1
   const own = Math.imul(s, 1274126177);
+  /** @param {number} ix @param {number} iz */
   const h = (ix, iz) => {
     let n = Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263) ^ own;
     n = Math.imul(n ^ (n >>> 13), 1274126177);
     n ^= n >>> 16;
     return (n >>> 0) / 4294967296;
   };
+  /** @param {number} t */
   const sm = t => t * t * (3 - 2 * t);
+  /** @param {number} x @param {number} z */
   const at = (x, z) => {
     const ix = Math.floor(x), iz = Math.floor(z), fx = sm(x - ix), fz = sm(z - iz);
     const a = h(ix, iz), b = h(ix + 1, iz), c = h(ix, iz + 1), d = h(ix + 1, iz + 1);
@@ -292,6 +302,7 @@ function makeNoise(s) {                       // smooth value noise, 0 … 1
   };
   const remembering = () => {
     const was = new Float64Array(6).fill(NaN);   // the cell asked for last: ix, iz, and what its four corners come to
+    /** @param {number} x @param {number} z */
     return (x, z) => {
       const ix = Math.floor(x), iz = Math.floor(z), fx = sm(x - ix), fz = sm(z - iz);
       if (was[0] !== ix || was[1] !== iz) {

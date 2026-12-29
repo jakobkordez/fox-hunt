@@ -1,3 +1,4 @@
+// @ts-check
 // The 80 m receiver, as built: a ferrite rod plus a short whip (the sense antenna).
 //  - Rod alone: figure-of-eight. Sharp nulls off both ends of the rod, broad maxima off its sides.
 //  - Sense held: the whip is added and the pattern becomes a cardioid, loud towards the side with
@@ -12,6 +13,7 @@
 // In Foxoring all foxes send at once, and are so weak that each is heard only from near (`fieldOf`): what
 // comes in is the sum of them, and with none in range there is only the hiss.
 
+/** @import { Place } from './types' */
 import { CFG, VHF } from './config.js';
 import { foxes, beacon } from './world.js';
 import { S, player, forward } from './state.js';
@@ -23,9 +25,10 @@ export const clock = () => S.audio ? S.audio.ctx.currentTime : 0;
 
 // Foxoring: how strong a fox is `d` metres away, as part of the level at 0 dB; and which one is strongest at a place, whichever way
 // you look there. `heard`: whether it can be, turned the right way and with that gain.
-const { near, range, heard } = CFG.weak ?? {};
-export const fieldOf = d => near / d / (1 + (d / range) ** 3);
-const away = f => Math.max(1, Math.hypot(f.x - player.x, f.z - player.z));
+const { near, range, heard } = CFG.weak ?? /** @type {any} */ ({});
+/** @param {number} d */ export const fieldOf = d => near / d / (1 + (d / range) ** 3);
+/** @param {Place} f */ const away = f => Math.max(1, Math.hypot(f.x - player.x, f.z - player.z));
+/** @param {Place} place @param {number} gainDb */
 export function strongestAt({ x, z }, gainDb) {
   const all = foxes.map(f => Math.max(1, Math.hypot(f.x - x, f.z - z))), least = Math.min(...all);
   return { index: all.indexOf(least), remaining: Infinity, heard: 10 ** (gainDb / 20) * fieldOf(least) >= heard };
@@ -39,7 +42,7 @@ export function activeFox() {
 }
 
 // `s` is the sine of the transmitter's bearing off the rod axis, positive on the red-arrow side.
-export const antennaPattern = s => S.sense
+/** @param {number} s */ export const antennaPattern = s => S.sense
   ? Math.hypot((1 + s) / 2, CFG.senseFloor)
   : Math.hypot(Math.abs(s), CFG.nullFloor);
 
@@ -49,7 +52,7 @@ export function rodAxis() {                        // world direction the rod po
 }
 
 // How well the receiver hears what comes in `a` radians to the right of where you look: for the compass.
-export const patternAt = a => VHF ? beamPattern(Math.cos(a)) : antennaPattern(Math.sin(a + S.rxAngle));
+/** @param {number} a */ export const patternAt = a => VHF ? beamPattern(Math.cos(a)) : antennaPattern(Math.sin(a + S.rxAngle));
 
 const tuned = () => S.channel === 'beacon' ? foxes.length : activeFox().index;
 function beamLevel() {
@@ -69,7 +72,7 @@ function weakLevels() {
   const sum = parts.reduce((a, b) => a + b), level = Math.tanh(sum);
   return { level, levels: parts.map(p => p / sum * level), noise: hissAt(G), distance: Math.min(...all) };
 }
-const hissAt = G => Math.min(0.2, 0.025 * G);
+/** @param {number} G */ const hissAt = G => Math.min(0.2, 0.025 * G);
 
 export function receiverLevel() {
   if (VHF) return beamLevel();

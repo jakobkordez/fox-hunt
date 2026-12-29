@@ -1,0 +1,9 @@
+{
+  // `npm run types`: checks the files that begin with `// @ts-check`, by the JSDoc in them and src/types.d.ts. It changes nothing, and the build does not need it.
+  "compilerOptions": {
+    "allowJs": true, "checkJs": false, "noEmit": true, "strict": true,
+    "target": "es2023", "module": "esnext", "moduleResolution": "bundler", "lib": ["esnext", "dom", "dom.iterable"],
+    "types": [], "skipLibCheck": false
+  },
+  "include": ["src"]
+}
