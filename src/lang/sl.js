@@ -208,6 +208,7 @@ const words = {
   'Laying the ground': 'Oblikovanje terena',
   'Hiding the foxes': 'Skrivanje lisic',
   'Letting in the light: ': 'Osvetljevanje gozda: ',
+  'Letting in the light…': 'Osvetljevanje gozda …',
   '{built} of {all}': '{built} od {all}',
 
   // ── a pause ──

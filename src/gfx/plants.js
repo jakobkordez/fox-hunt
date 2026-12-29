@@ -1346,7 +1346,7 @@ for (const { spec, shape, lod, list } of nearLists.values()) {
     for (const thin of thinning) thin(leaves);
     pictures.take();
   };
-  follow(retake); beforeDrawing.push(retake);
+  retake(); beforeDrawing.push(retake);            // not at the change itself: on the start screen the shaders may still be building, and drawing would wait for them
   for (const lod of [FOREST, THICKET, POLES]) {
     const cards = new THREE.MeshLambertMaterial({ map: pictures.map, alphaTest: 0.1 }), ofLod = kinds.filter(f => f.lod === lod);
     // The lower levels leave out far trees (`thin` in quality.js; see instances()): each is all there up to a distance that

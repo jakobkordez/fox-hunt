@@ -118,6 +118,13 @@ export function hideMenus() {
   document.activeElement?.blur();        // or the button just pressed goes on hearing the keyboard
 }
 
+// Start was pressed before the first picture: the loading screen again, until it is there (main.js).
+export function showLoading() {
+  openPane(null);
+  overlay.dataset.screen = 'loading';
+  document.activeElement?.blur();
+}
+
 const chip = i => `<span class="chip" style="--fox:${FOX_COLORS[i]}">${i + 1}</span>`;
 // `run`: { found, time, over, mode (what it counts as), was (the best before it, or null), better }
 export function showResult({ found, time, over, mode, was, better }) {

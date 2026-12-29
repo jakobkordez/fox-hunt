@@ -202,6 +202,10 @@
     --ink: #0b110c; --paper: #eef3e6; --quiet: rgba(238,243,230,.74); --line: rgba(238,243,230,.2); --signal: #ffd34d; --warn: #ff9a6b; --course: #e65bbd; }
   #overlay[data-screen=paused] { background: rgba(11,17,12,.6); }
   #overlay[data-screen=failed] { background: #101510; }                /* a lost picture is a white one */
+  #overlay:is([data-screen=menu], [data-screen=paused]) { transition: background-color .6s; }
+  #overlay.unlit { background: #101510; }                              /* the start screen came before the picture: the picture then shows through */
+  #lighting { position: absolute; z-index: -1; right: 1.6em; bottom: 1.3em; }        /* under a pane that reaches there */
+  #overlay:not(.unlit) #lighting { display: none; }
   #overlay[data-screen=touch] { font-size: 17px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }   /* read on a phone: not sized from the window */
   #overlay.hide { display: none; }
   body.menus #hud { z-index: 1; }                                      /* only its messages show then, over the menus, and of those not the ones about the race */
@@ -455,6 +459,7 @@
     <button id="quickestButton" aria-pressed="true" disabled title="At a steady run, for someone who knows where the foxes are"><i></i><span id="quickestSays" data-t>Quickest way: working it out…</span><span id="quickestSwitch" class="quiet"></span></button>
     <button id="bearingsButton" aria-pressed="true" hidden title="The lines you drew. How far off is the angle between a line and the fox whose number it has"><i></i><span id="bearingsSays"></span><span id="bearingsSwitch" class="quiet" data-t>Hide</span></button>
   </section>
+  <p id="lighting" class="quiet onEither" aria-hidden="true"></p>
   <main id="sheet">
     <header>
       <h1 id="title" tabindex="-1" data-t="early">Fox Hunt</h1>

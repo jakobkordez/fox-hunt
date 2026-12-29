@@ -15,7 +15,7 @@ import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './m
 import { $, showToast, dropToast, standToast, drawCompass, updateHud, toggleKeys } from './hud.js';
 import { asking, askInRace, askOnMenu, answerKey, dropQuestion } from './ask.js';
 import * as menu from './menu.js';
-import { showScreen, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, wantedQuery, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
+import { showScreen, showLoading, showResult, routeKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, wantedQuery, readBest, keepBest, setReceiver, setTest, setVolume } from './menu.js';
 import { pictureLost } from './fail.js';
 import { moveBody, rest, surfaceAt } from './body.js';
 import { holdBody, past, crossesForward, crossesBack } from './corridors.js';
@@ -136,6 +136,7 @@ addEventListener('keyup', e => keys.delete(e.code));
 // page that was never in front, as in automated checks, runs on.
 function leave() {
   keys.clear(); mouseSenseL = mouseSenseR = false;
+  dropStart();
   if (S.state === 'running') { pause(); S.left = true; }
 }
 addEventListener('blur', leave);
@@ -202,6 +203,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 // Esc as a key press. While the mouse is held it is the release above that counts, even in a browser that sends both.
 function escape() {
+  if (dropStart()) return;
   if (S.state !== 'running') {
     // In a pause it goes on with the run, as Enter does, but not if this press was the one that paused it. It does not count as a
     // click on the page: the browser would not start the sound for it, so a run taken up from an earlier page needs Resume, or Enter.
@@ -231,6 +233,19 @@ function setMode(m) {
 const restored = run.restore();   // before the first picture, which then shows where you were
 setMode(S.mode);
 
+// The start screen may be up before the first picture (whenBuilt(), below). Start then waits for it behind the loading screen, and the clock with it. Esc, or leaving the page, takes it back.
+let lit = false, starting = null;                  // whether the start screen has had its picture; the mode a race waits to start in
+function start() {
+  if (lit) { begin(chosenMode()); return; }
+  starting = chosenMode();
+  showLoading();
+}
+function dropStart() {
+  if (!starting) return false;
+  starting = null;
+  if (S.state !== 'lost') showScreen(S.state);
+  return true;
+}
 function begin(m, takeMouse = true) {
   if (S.state === 'lost') return;
   if (S.state === 'finished') { newCourse(); return; }
@@ -305,7 +320,7 @@ function openLesson(e) {
   if (racing() && !run.save()) endingRun('lesson', go, byKeyboard(e)); else go();
 }
 const onClick = (selector, fn) => { for (const b of document.querySelectorAll(selector)) b.addEventListener('click', fn); };
-onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) begin(chosenMode()); });     // the mouse and the sound may only be taken inside the click
+onClick('[data-start]', () => { if (S.state !== 'menu' || takeCourse()) start(); });     // the mouse and the sound may only be taken inside the click
 onClick('[data-new]', e => endingRun('course', newCourse, byKeyboard(e)));
 onClick('[data-lesson]', openLesson);
 onClick('[data-first-run]', () => { location.href = location.pathname + query((Math.random() * 1e9) >>> 0, 'arcade', 'classic', '80m'); });
@@ -448,16 +463,23 @@ function frame(now) {
 
 // The first frame waits until the shaders it needs are built, and the loading screen counts them: a frame sooner would hold up the whole
 // page. A race that is already on (only a script can start one here) does not wait, nor does anyone wait for ever.
-const waitedFrom = performance.now(), count = document.createElement('span');
+// Where that takes longer than `SOON` (in Firefox some 5 s) the start screen, or the pause screen, does not wait for the picture: it comes up on a plain ground, and counts in a corner.
+const SOON = 400, waitedFrom = performance.now(), count = document.createElement('span');
 count.setAttribute('aria-hidden', 'true');           // a screen reader would say every number
 arrange();
 const needed = firstShaders();
+let waiting = '';
 function whenBuilt() {
   countReady(needed);
-  const built = drawnOf(needed), says = tr('{built} of {all}', { built, all: needed.length });
-  if ((built < needed.length || stillPainting()) && S.state !== 'running' && performance.now() - waitedFrom < 30000) {
-    if (!count.isConnected) $('loadStage').replaceChildren(tr('Letting in the light: '), count);
-    if (count.textContent !== says) count.textContent = says;
+  const built = drawnOf(needed), says = tr('{built} of {all}', { built, all: needed.length }), waited = performance.now() - waitedFrom;
+  if ((built < needed.length || stillPainting()) && S.state !== 'running' && waited < 30000) {
+    if (!built) { if (!waiting) $('loadStage').textContent = $('lighting').textContent = waiting = tr('Letting in the light…'); }       // Firefox cannot say how many until all are built
+    else if (count.textContent !== says) {
+      if (!count.isConnected) $('loadStage').replaceChildren(tr('Letting in the light: '), count);
+      count.textContent = says;
+      $('lighting').textContent = tr('Letting in the light: ') + says;
+    }
+    if (waited > SOON && !starting && screen() === 'loading') { $('overlay').classList.add('unlit'); showScreen(S.state); lap('start screen, before the picture'); }
     drawReady(3);
     setTimeout(whenBuilt, 5);
     return;
@@ -465,15 +487,19 @@ function whenBuilt() {
   lap('shaders built');
   last = performance.now();
   requestAnimationFrame(frame);
-  setTimeout(ready, 1500);
+  setTimeout(() => { if (!starting || document.hidden) ready(); }, 1500);
 }
 // The loading screen goes when the graphics card is through with the first picture, not when it has been handed over.
 function whenDrawn() { if (cardDone()) { onScreen = true; lap('first frame: on the screen'); ready(); findSlopes(); } else setTimeout(whenDrawn, 5); }
 // On 2 m the hillsides that reflect each fox are looked for once the first picture is up, a little between one and the next. Whoever needs one sooner finds it at once.
 function findSlopes() { if (VHF) inSlices(prepare()).then(() => lap('2 m: reflecting slopes found')); }
 
-// The start screen, or the pause screen of a run taken up again, comes up with the first picture. A page nobody is looking at has no frames, so there it does not wait for one.
-function ready() { if (['menu', 'paused'].includes(S.state) && screen() === 'loading') showScreen(S.state); }
+// The start screen, or the pause screen of a run taken up again, comes up with the first picture, if it has not come before it. A page nobody is looking at has no frames, so there it does not wait for one.
+function ready() {
+  lit = true;
+  $('overlay').classList.remove('unlit');
+  if (starting) { const mode = starting; starting = null; begin(mode); } else if (['menu', 'paused'].includes(S.state) && screen() === 'loading') showScreen(S.state);
+}
 
 // Debug handle for the console and automated checks.
 window.ardf = { CFG, S, laps, world, player, keys, bearings, begin, update, render, renderStats, stage, life, plants, finish: FINISH, quality, get quickest() { return menu.quickest; }, get ahead() { return menu.ahead; }, run: { save: run.save, saved: run.saved, clear: run.clear }, receiverLevel, activeFox, paths: pathsHere, surfaceAt, drawCompass, drawMap };
