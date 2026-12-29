@@ -1,0 +1,40 @@
+# The program for Windows (desktop/): publishing a release on GitHub, with the tag v<version>, builds the installer and the portable exe and adds both to it.
+# Nothing else does, no push to main and no tag alone.
+name: Desktop
+
+on:
+  release:
+    types: [published]      # a draft builds nothing until it is published
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write        # to add files to the release
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - name: The tag has to be the version in package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then echo "::error::The tag is $GITHUB_REF_NAME, package.json says $version"; exit 1; fi
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm test
+      - run: npm run desktop:build
+      - run: gh release upload "$GITHUB_REF_NAME" desktop/out/Fox-Hunt-*.exe --clobber        # so that a failed run can be started again
+        env:
+          GH_TOKEN: ${{ github.token }}

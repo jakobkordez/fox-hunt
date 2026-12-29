@@ -24,7 +24,9 @@
     "stamina": "node test/stamina.js",
     "bearings": "node test/bearings.js",
     "streams": "node test/streams.js",
-    "kinds": "node test/kinds.js"
+    "kinds": "node test/kinds.js",
+    "desktop": "npm run build && cd desktop && npm install --no-audit --no-fund && npm start --",
+    "desktop:build": "npm run build && cd desktop && npm install --no-audit --no-fund && npm run build"
   },
   "dependencies": {
     "three": "^0.188.0"

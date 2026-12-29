@@ -2,16 +2,16 @@
 // the website (VITE_ANALYTICS_URL, VITE_ANALYTICS_ID). Neither is a secret: both end up in the page.
 // It draws nothing from `rng`, and nothing in the game may depend on it.
 
-import { MUTED, TEST } from './config.js';
+import { APP, MUTED, TEST } from './config.js';
 
 const URL = import.meta.env.VITE_ANALYTICS_URL, ID = import.meta.env.VITE_ANALYTICS_ID;
 const LOCAL = ['', 'localhost', '127.0.0.1', '[::1]'];                // '' is a page opened from a file
 
 // Called with the first picture on the screen, so that it holds nothing up, or by the screen for phones (fail.js), which has
-// no picture and names an event to go with the visit. A visit counts once. Automated checks and test mode are not visits.
+// no picture and names an event to go with the visit. A visit counts once. Automated checks, test mode and the program for Windows are not visits.
 let counted = false;
 export function countVisit(event) {
-  if (counted || !URL || !ID || !import.meta.env.PROD || MUTED || TEST || LOCAL.includes(location.hostname)) return;
+  if (counted || !URL || !ID || !import.meta.env.PROD || APP || MUTED || TEST || LOCAL.includes(location.hostname)) return;
   counted = true;
   const script = document.createElement('script');
   script.defer = true;

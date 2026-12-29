@@ -1,5 +1,6 @@
-// The screen that says the game cannot run, in place of a blank page. It needs nothing but the page itself and its words.
+// The screen that says the game cannot run, in place of a blank page. It needs nothing but the page itself, its words and where it is.
 
+import { APP } from './config.js';
 import { tr } from './i18n.js';
 
 const $ = id => document.getElementById(id);
@@ -30,7 +31,8 @@ export function explain(error) {
   if ($('overlay').dataset.screen === 'failed') return;       // the picture was lost first, and the page says so
   let webgl = null;
   try { webgl = document.createElement('canvas').getContext('webgl2'); } catch { /* none, then */ }
-  if (!webgl) showFailure(tr('No 3D graphics'), tr('Fox Hunt draws its forest with WebGL 2, and this browser could not start it. Use a current Chrome, Edge, Firefox or Safari, turn on hardware acceleration in its settings, close other pages with 3D graphics, then reload.'));
+  if (!webgl) showFailure(tr('No 3D graphics'), APP ? tr('Fox Hunt draws its forest with WebGL 2, which this computer could not start. Update the graphics driver, then open the game again.')
+    : tr('Fox Hunt draws its forest with WebGL 2, and this browser could not start it. Use a current Chrome, Edge, Firefox or Safari, turn on hardware acceleration in its settings, close other pages with 3D graphics, then reload.'));
   else {
     webgl.getExtension('WEBGL_lose_context')?.loseContext();
     showFailure(tr('The game did not start'), tr('Something went wrong while the forest was being built. Reload to try again.'), String(error?.message ?? error));

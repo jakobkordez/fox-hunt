@@ -195,6 +195,7 @@ const words = {
   'no': '0',
   'Test mode is on: this run will not count.': 'Testni način: ta tek ne bo štel.',
   'Turn off': 'Izklopi',
+  'Quit': 'Izhod',
 
   // ── before the start ──
   'Your map': 'Tvoja karta',
@@ -485,6 +486,8 @@ const words = {
   'No 3D graphics': 'Ni 3D-grafike',
   'Fox Hunt draws its forest with WebGL 2, and this browser could not start it. Use a current Chrome, Edge, Firefox or Safari, turn on hardware acceleration in its settings, close other pages with 3D graphics, then reload.':
     'Igra nariše gozd z WebGL 2, ta brskalnik pa ga ni mogel zagnati. Uporabi novejši Chrome, Edge, Firefox ali Safari, v nastavitvah vklopi strojno pospeševanje, zapri druge strani s 3D-grafiko in znova naloži stran.',
+  'Fox Hunt draws its forest with WebGL 2, which this computer could not start. Update the graphics driver, then open the game again.':
+    'Igra nariše gozd z WebGL 2, ta računalnik pa ga ni mogel zagnati. Posodobi grafični gonilnik in znova odpri igro.',
   'The game did not start': 'Igra se ni zagnala',
   'Something went wrong while the forest was being built. Reload to try again.': 'Med ustvarjanjem gozda je šlo nekaj narobe. Znova naloži stran in poskusi še enkrat.',
 

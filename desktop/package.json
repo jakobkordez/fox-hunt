@@ -1,0 +1,19 @@
+{
+  "name": "fox-hunt-desktop",
+  "private": true,
+  "license": "MIT",
+  "description": "Fox Hunt as a program for Windows",
+  "author": {
+    "name": "Jakob Kordež"
+  },
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --config electron-builder.config.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

@@ -2,7 +2,7 @@
 // after the finish, and the panes (how to play, keys, map symbols, settings). The markup and its style are in index.html;
 // #overlay[data-screen] says which screen is up. What the buttons do to the race is main.js's.
 
-import { CFG, FORMATS, FOX_CODES, FOX_COLORS, LAST_KEY, MUTED, LESSON, MENU, ASKED, RACES, isHome, seed, formatName, BANDS, bandName, bandFor, query, stored, keep, keepReceiver, keepPitch, keepBob, keepTest } from './config.js';
+import { CFG, FORMATS, FOX_CODES, FOX_COLORS, LAST_KEY, MUTED, LESSON, MENU, ASKED, RACES, APP, isHome, seed, formatName, BANDS, bandName, bandFor, query, stored, keep, keepReceiver, keepPitch, keepBob, keepTest } from './config.js';
 import * as world from './world.js';
 import { S, player, bearings } from './state.js';
 import { clock } from './receiver.js';
@@ -41,6 +41,7 @@ function choice(id, now, choose) {
 // ── the first lesson: the same screens, with other things on them (.inLesson, .notLesson). Until a race or the lesson
 // has been started, once, it is the menu's main button, before Start, with a line that says for whom ──
 document.body.classList.toggle('lesson', LESSON);
+document.body.classList.toggle('app', APP);
 const startButton = overlay.querySelector('.onMenu[data-start]'), lessonButton = overlay.querySelector('.onMenu[data-lesson]');
 let suggested = false;
 function suggestLesson() {

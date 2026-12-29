@@ -53,6 +53,7 @@ export const MENU_FOXES = [
 export const seed = LESSON ? LESSON_SEED : MENU ? MENU_SEED : askedSeed;
 export const initialMode = LESSON ? 'arcade' : askedMode;
 export const MUTED = params.has('mute');
+export const APP = location.protocol === 'app:';             // in the program for Windows (desktop/), not on the site
 const storedNumber = (name, min, max, otherwise) => { const v = parseFloat(stored(name)); return v >= min && v <= max ? v : otherwise; };
 // The 2 m receiver's second way to be heard, a tone that rises with the signal: off unless switched on once.
 export const keepPitch = on => keep('pitch', on ? 'on' : 'off');

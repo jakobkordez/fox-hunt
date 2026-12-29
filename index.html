@@ -166,6 +166,7 @@
   /* The first lesson: what to do now, top middle. With the big map up it goes to the left column, or
      where the map is wider than what lies between the columns (see below) across the strip over it. */
   body.lesson .notLesson, body:not(.lesson) .inLesson { display: none !important; }
+  body:not(.app) .onlyApp { display: none !important; }              /* the program for Windows (desktop/), which has a way out */
   #lesson { position: absolute; left: 50%; top: var(--edge); transform: translateX(-50%); width: min(38em, 100vw - 2 * var(--edge)); padding: .5em .9em .65em;
     background: rgba(11,17,12,.72); }
   #lesson p { margin: .1em 0 0; font-size: 1.12em; line-height: 1.4; }
@@ -272,14 +273,15 @@
   #sub { margin-top: .2em !important; font-size: 1.08em; }
   #sub:empty { display: none; }
   #ways, #menuNav { display: flex; align-items: flex-end; white-space: nowrap; }
-  #overlay :is(#menuNav button, #langs button, #about) { padding: .5em .8em .6em; border: 0; border-radius: 2px 2px 0 0; background: none; font: 600 1.06em/1.3 var(--din); text-decoration: none; }
-  #overlay :is(#menuNav button, #langs button, #about):hover { background: none; text-decoration: underline; text-decoration-thickness: 2px; }
+  #overlay :is(#menuNav button, #langs button, #about, #quit) { padding: .5em .8em .6em; border: 0; border-radius: 2px 2px 0 0; background: none; font: 600 1.06em/1.3 var(--din); text-decoration: none; }
+  #overlay :is(#menuNav button, #langs button, #about, #quit):hover { background: none; text-decoration: underline; text-decoration-thickness: 2px; }
   #overlay #menuNav button[aria-expanded=true] { background: var(--ground); color: var(--accent); text-shadow: none; }          /* the open one is a tab on the pane's upper edge */
   #about { display: block; }
   #langs { display: flex; margin-left: .5em; }
   #overlay #langs button { padding-inline: .35em; font-weight: 400; }
   #overlay #langs [aria-pressed=true] { font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; }
   #overlay:not([data-screen=menu], [data-screen=touch]) #langs { display: none; }
+  #overlay button#quit { position: absolute; top: 1.3em; right: var(--side); padding: .5em .35em .6em; }          /* in the corner, where it takes no room from the rest */
 
   /* small ones tucked under the upper edge of the band */
   #notes { grid-area: 3 / 1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: .4em .8em; padding: 0 var(--side); }
@@ -639,6 +641,7 @@
       </nav>
       <a id="about" class="onMenu notLesson" href="ardf/" data-t>What is ARDF?</a>
       <div id="langs" class="notLesson" role="group" aria-label="Language" data-languages="short"></div>
+      <button id="quit" class="onMenu onlyApp" data-quit data-t>Quit</button>
     </div>
   </header>
   <p id="lighting" class="onEither" aria-hidden="true"></p>

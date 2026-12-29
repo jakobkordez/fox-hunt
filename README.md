@@ -141,6 +141,22 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `npm run streams` | counts where the streams of 300 courses a format end, how much joining streams overlap, and names any whose water rises on its way down |
 | `npm run kinds` | counts the trees of each kind over 30 courses a format, against the shares they have in Slovenia's forests (some 15 seconds); `npm run kinds -- <seed> <format>` prints where the woods of one course lie |
 
+## As a program for Windows
+
+The same game can be packed as a program, with [Electron](https://www.electronjs.org): the built site in a window of its own, 64-bit Windows only. It needs no connection and counts no visits.
+There is no release to download yet, so for now you build it yourself, on Windows:
+
+| Command | What it does |
+|---|---|
+| `npm run desktop` | builds the game and starts it in its window, from source |
+| `npm run desktop:build` | makes two files in `desktop/out/`: `Fox-Hunt-Setup-<version>.exe` installs it for you alone, without asking for an administrator; `Fox-Hunt-Portable-<version>.exe` runs as it is, without installing, but takes some five seconds longer to start, as it unpacks itself each time |
+
+Both fetch Electron the first time (some 150 MB). Publishing a release on GitHub, with the tag `v<version>` (the version in `package.json`), has GitHub build the two files and add them to it, some minutes later (`.github/workflows/desktop.yml`). A push to `main` builds neither.
+
+- The files are not signed, so Windows warns the first time ("Windows protected your PC"): More info, then Run anyway.
+- F11 is full screen, Alt+F4 closes the program, and so does Quit in the menu. A run in progress is kept, and is there at the next start.
+- Best times, settings and the saved run are the program's own, in `%APPDATA%\Fox Hunt`: those of the site stay in the browser. Installed and portable share them, and removing the program leaves them there.
+
 ## Address parameters
 
 `?seed=…&course=…` fixes the course, so a link is enough to share one. Without a seed you get a new course.
@@ -233,7 +249,10 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/main.js` | input, race flow, frame loop |
 | `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be), and that made-up runs are analysed right; `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner; `npm run streams`: where the streams end; `npm run kinds`: how many trees there are of each kind; `npm run bearings`: how far bearings on 2 m lie |
 | `.oxlintrc.json` | the rules of `npm run lint` (Oxlint), with the reason beside each that needs one |
+| `desktop/main.js` | the program for Windows: its window, the scheme that serves `dist/` in it, and what a page there may do |
+| `desktop/electron-builder.config.js`, `desktop/package.json` | how the program is packed, and what for: Electron is installed here, not with the site |
 | `.github/workflows/ci.yml` | runs the linter, both checks and the build on GitHub |
+| `.github/workflows/desktop.yml` | builds the program when a release is published on GitHub, and adds it to that release |
 
 For automated checks, `?mute=1` silences the page and `window.ardf` exposes the game state and a
 deterministic `update(dt)` step.

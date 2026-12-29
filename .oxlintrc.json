@@ -42,6 +42,6 @@
       "rules": { "no-restricted-imports": ["error", { "patterns": [{ "group": ["./gfx/*", "./scene.js", "three"], "message": "src/world.js is data only: nothing of the picture belongs in it." }] }] }
     },
     { "files": ["src/gfx/soilWorker.js"], "env": { "browser": false, "worker": true } },
-    { "files": ["test/**/*.js", "vite.config.js"], "env": { "node": true } }
+    { "files": ["test/**/*.js", "vite.config.js", "desktop/*.js"], "env": { "node": true } }
   ]
 }

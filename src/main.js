@@ -338,6 +338,7 @@ const onClick = (selector, fn) => { for (const b of document.querySelectorAll(se
 onClick('[data-start]', start);     // the mouse and the sound may only be taken inside the click
 onClick('[data-new]', e => endingRun('course', newCourse, byKeyboard(e)));
 onClick('[data-leave]', backToMenu);
+onClick('[data-quit]', () => window.close());                      // shown in the program for Windows only, where a page may close its window
 onClick('[data-lesson]', openLesson);
 onClick('[data-first-run]', () => { location.href = location.pathname + query((Math.random() * 1e9) >>> 0, 'arcade', 'classic', '80m'); });
 onClick('[data-home]', () => { if (S.state === 'paused') track('lesson-left', { step: stepNumber() }); location.href = location.pathname + HOME; });
