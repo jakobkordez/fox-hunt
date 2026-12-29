@@ -5,11 +5,10 @@
   a few hollows and round tops with lines 2.5 m apart. On the game's own map they look like real knolls: nothing more need be done.
   Tried, and no help: re-entrants by one more winding noise, more `sway`, `spurs`, `knolls`, `hillFolds` or `crests`; `CFG.nicks` at 0.3 leaves 25 in Classic,
   but more spots steeper than 1.
-- **The shore of a pool that was let down far is angular.** Every stream and pool has room for its water now ("room for the water" in
-  `src/world.js`). Where the hollows of two pools overlap the upper one may lie up to some 20 cm lower than before, its bank is steep, and
-  the ground's net (1.25 m) cuts its water off along straight edges (seen before the hills were
-  reshaped; not looked at since: Sprint 47, at 11, -161, and Sprint 111, at -157, 29, were let down by 20 cm). Pools that keep a cell's width
-  between their hollows would not need it.
+- **The shore of a pool that its stream lets down is angular.** At the end of a stream the pool lies as low as the stream's banks ask for ("room for
+  the water" in `src/world.js`), by 15 cm or more at one in ten and 37 cm at most. Its bank is steep then, and the ground's net (1.25 m) cuts its water
+  off along some straight edges: Foxoring 120, at -494, 359, is the worst seen, Sprint 47, at 11, -161, a mild one. (Pools that crowded each other had
+  the same, and keep apart now.)
 - **Loading: what is left now that the last step is short.** The shaders are asked for before the ground is made and draw
   for the first time while it is made, so the last step waits for hardly any. What is left of a load is the game's own
   work, one thing after the other: about 1 s for the world (trails a quarter, stands a fifth), 0.3 s for the textures,
@@ -44,8 +43,7 @@ position, and a pause stopping the clock. What the fixes left open:
   `low`, the ground wires on other courses.
 - **Sprint.** A run saved before the change would go on 6 dB fainter (all runs and bests saved before the Classic map
   grew were dropped once, so this is past).
-- **Classic's larger map.** About one course in 140 has a tree branch too close to a boulder, and one in 300 a tree too
-  close to a trail, stream or corridor. Loading with cold shaders and the graphics card's time were not measured again;
+- **Classic's larger map.** Loading with cold shaders and the graphics card's time were not measured again;
   open views have 8 % more triangles at `high` and 13 % more at `low`.
 - **Not looked at by the review.** Sprint's expected winning time of 15 minutes (S4.3: a run that knows every place takes
   5.4 to 9.7); looks and sound, judged from the code.

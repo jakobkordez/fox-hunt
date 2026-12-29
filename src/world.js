@@ -1393,12 +1393,22 @@ const poolIndex = new PointIndex(10);
     if (!pts.pool && streams.some(s => s !== pts && s.some(p => dist(p, mouth) <= 4))) joinUp(pts);      // it runs into another stream there
     if (!pts.pool && !pts.into) leadOn(pts, rx, rz, turn);
   }
+  // Where the hollows of two pools ran into each other, or nearly, the upper one's bank fell away into the lower one, and its water was let down by up to 0.36 m
+  // ("room for the water" below): the ground's net then cuts its shore off along straight edges. So LAND metres stay between two hollows: a pool that
+  // comes nearer to an earlier one is made as much smaller, or left out where less than LEAST of its size would be left. Later ones still ask for all of it, as first laid.
+  const LAND = 1, LEAST = 0.7, laid = [...pools], half = (p, ux, uz) => Math.hypot(p.rx * (ux * p.cos + uz * p.sin), p.rz * (uz * p.cos - ux * p.sin)) * POOL.shore;       // how far its hollow reaches that way
   for (const m of marshes) for (let n = Math.round(m.r * 0.8), i = 0; i < n; i++) {
     const a = roll() * 6.283, d = Math.sqrt(roll()) * m.r * 1.1, x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
     const rx = 1.9 + roll() * 2.4, rz = 1.5 + roll() * 1.5, turn = roll() * 3.14, reach = rx * POOL.shore;
     if (!marshAt(x, z) || trailEdge(x, z) < reach + 1.5 || streamDist(x, z) < reach + 2.2 || inBlock(x, z, reach + 0.5)) continue;
-    if (pools.some(p => (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < (p.rx + rx) * (p.rx + rx) * 1.7)) continue;      // no two run into each other: their levels differ
-    add(x, z, rx, rz, turn);
+    if (laid.some(p => (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < (p.rx + rx) * (p.rx + rx) * 1.7)) continue;      // no two run into each other: their levels differ
+    const pool = add(x, z, rx, rz, turn);
+    if (!pool) continue;
+    laid.push(pool);
+    const size = pools.reduce((k, p) => { const d = dist(p, pool), ux = (p.x - x) / d, uz = (p.z - z) / d; return p === pool || d > 14 ? k : Math.min(k, (d - LAND - half(p, ux, uz)) / half(pool, ux, uz)); }, 1);
+    if (size === 1) continue;
+    pools.pop(); poolIndex.remove(x, z, pool);
+    if (size > LEAST) add(x, z, rx * size, rz * size, turn);
   }
 }
 // How far inside a pool (x, z) is: under 1 in the water, 0 at its middle; 9 where there is none.
@@ -1831,10 +1841,13 @@ for (const a of boulders) for (const b of boulders) if (a !== b && !gone.include
   const o = obstacles[boulders.indexOf(b)];
   o.x = b.x = to.x; o.z = b.z = to.z;
 }
-for (const b of gone) { const i = boulders.indexOf(b); boulders.splice(i, 1); obstacles.splice(i, 1); }      // the ones after it then take each other's shapes (src/gfx/props.js)
+const leaveOut = b => { const i = boulders.indexOf(b); boulders.splice(i, 1); obstacles.splice(i, 1); };      // the ones after it then take each other's shapes (src/gfx/props.js)
+gone.forEach(leaveOut);
 // A first tree cannot give way to a boulder, for all else hangs on it. So a boulder that the low branches of one would run
 // into is moved, to the nearest place that is clear of them and otherwise as good as above; or, where the trees are too close for that, to the clearest within 5 m.
+// One that was moved above in among the trees of the stands, and finds no place clear of those, is left out too.
 {
+  const stuck = [];
   boulders.forEach((b, i) => {
     const near = [];                               // the trees that could matter to it, here or up to 5 m from here
     byBoulders.each(b.x, b.z, 1, ({ data: t }) => { if (within(t.x, t.z, b, 12)) near.push({ x: t.x, z: t.z, stands: t.pole !== undefined, room: branchRoom(t, b.r) }); });
@@ -1849,10 +1862,20 @@ for (const b of gone) { const i = boulders.indexOf(b); boulders.splice(i, 1); ob
       const t = turn * Math.PI / 8, q = { x: b.x + Math.cos(t) * far, z: b.z + Math.sin(t) * far }, left = spare(q, 1.1);      // 1.1: room for you, as above
       if (left > -Infinity && left >= Math.min(0, most + 0.1) && roomFor(q, b)) { most = left; to = q; }
     }
-    if (to) { const o = obstacles[i]; o.x = b.x = to.x; o.z = b.z = to.z; }
+    if (to) { const o = obstacles[i]; o.x = b.x = to.x; o.z = b.z = to.z; } else if (most === -Infinity) stuck.push(b);
   });
+  stuck.forEach(leaveOut);
 }
 lap('world: boulders apart');
+// ───────────────────────── Trees by the streams ─────────────────────────
+// The first trees kept clear of the streams as they were laid. Where one was drawn out to a smoother line since, a tree may stand
+// on its bank: it is taken away, last of all, so that nothing else about a seed's world depends on it.
+{
+  let kept = 0;
+  for (const t of trees) if (streamDist(t.x, t.z) >= 1.8) trees[kept++] = t; else if (t.cls === 1) treeIndex.remove(t.x, t.z, (t.pole ? 0.15 : 0.24) * t.k + 0.3);
+  trees.length = kept;
+}
+lap('world: trees by the streams');
 // ───────────────────────── Fences at the pools ─────────────────────────
 // The fences were laid before there were pools. One that meets a pool's water ends a metre short of it
 // and goes on at the far shore. This comes last: all that was planted asked where the fences first ran.

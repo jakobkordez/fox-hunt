@@ -157,7 +157,7 @@ See README.md for the file map.
 - The foam's amount is the second number of the `water` attribute (`white` in `src/gfx/terrain.js`): steep places, below a step, below a drain.
 - A stream's line is put right only after everything that keeps away from streams has its place ("The streams' lines and ends"
   in `src/world.js`): steps are smoothed and ends cut back from trails. `streamDist` is then the new line and `laidDist` the
-  first one, which later planting must ask, or trees move. One without room for a pool in its marsh is led on to one (`leadOn()`);
+  first one, which later planting must ask, or trees move. A first tree that then stands within 1.8 m of the new line is taken away at the very end. One without room for a pool in its marsh is led on to one (`leadOn()`);
   where the marsh has no level place for it at all (a steep one, or one shut in by a trail and a fence: 2 of 600 Classic courses on the 1600 m map) it ends before the last trail it crosses, or runs on out of the marsh to level land.
 - A stream that comes to another is led into it by `joinUp()` (beside `leadOn()`): in a bend to a point clear of trails, then up to four points along the other's own line, where the drawn water fades out.
   It takes the way that shares most of them without turning more than some 40° from one point to the next; fewer are left where the two meet in the other's pool, often head-on (the pool's own water lies under both ends there), or where the other bends sharply. From `stream.joint` on its points are copies of
@@ -166,12 +166,13 @@ See README.md for the file map.
   ("streams end in water", "water runs down"); `npm run streams [-- <courses a format, 300>]` counts the ends over many courses and names the odd ones (some 2 minutes).
 - Along every stream, and round every pool, the ground is measured as drawn ("room for the water" in `src/world.js`), and where it is less than 8 cm (`BRIM`) above a stream's water, or 6 cm (`POOL_BRIM`) above a pool's, the water is let down: the bed that holds it up is cut deeper from there on,
   or the pool lies lower (`setLevels()` works a stream's heights out again). Beside a stream that is asked 2.1, 2.5 and 3 m from its middle, at each point and half-way to the next; round a pool in 48 directions, of the highest ground from the furthest line of its shore to a metre beyond: only that keeps water in,
-  and the rim itself may lie a little lower between the points of the ground's net. Two pools whose hollows meet are let down to one level at most, not further. Where a stream has nothing beside it but its own channel, the land without the channel tells first (`SAG`), for `groundAt` is dear: without that a world takes some 8 % longer to make.
+  and the rim itself may lie a little lower between the points of the ground's net. Two pools whose hollows meet are let down to one level at most, not further; hardly any do (`LAND` in "Marsh pools": a random pool keeps its hollow 1 m from
+  those before it, or is made smaller, or left out), for the ground's net cuts the shore of a pool let down far off along straight edges. Where a stream has nothing beside it but its own channel, the land without the channel tells first (`SAG`), for `groundAt` is dear: without that a world takes some 8 % longer to make.
   A channel gets deeper by it and never wider. `npm test` asks for 5 cm and 3 cm ("no water over its bank", `lowestBanks()` in `test/streams.js`; near the joins too "no water over its bank at a join", `banksAtJoins()`; only two of its courses have one). Between two channels just above a join `groundAt` has a ridge too thin to be drawn:
   `midstream()` keeps plants off it.
 - Boulders that overlap are moved apart after everything is planted ("Boulders apart" in `src/world.js`); `obstacles` holds the same boulders in the same order.
 - Low branches keep out of boulders by `branchRoom(tree, r)` (`src/world.js`): how far beyond a boulder's `r` a trunk has to stand. A tree of the stands that is nearer is not planted; for a first tree
-  the boulder is moved instead (end of "Boulders apart"), up to 5 m, or stays where there is no place. Its numbers were measured from the shapes in `src/gfx/plants.js`, and its kinds of ground follow `speciesOf`: change them with those.
+  the boulder is moved instead (end of "Boulders apart"), up to 5 m, or stays where there is no place; one that was moved in among trees of the stands and finds none is left out. Its numbers were measured from the shapes in `src/gfx/plants.js`, and its kinds of ground follow `speciesOf`: change them with those.
 - A building is moved off trails last (after the trees), counting a trail's whole width; a dead-end path that still runs into one is cut short.
 - The strip of stream water (`src/gfx/terrain.js`) is drawn narrower than the channel: its edge is measured
   against the ground as drawn (`drawnAt`, whose cells are 1.25 m wide), or the ground would cut it off in a
