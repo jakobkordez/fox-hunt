@@ -96,6 +96,27 @@ export interface State {
 /** What is under your feet (src/body.js). */
 export interface Surface { name: 'water' | 'gravel' | 'dirt' | 'marsh' | 'thicket' | 'fern' | 'grass' | 'forest'; speed: number; effort: number }
 
+// ── src/quickest.js ──
+/** A way: `order` has the foxes' indices, `ends` where in the line each stop is: the foxes (none where it is `direct`), the mouth of the finish corridor, the finish. */
+export interface QuickWay { order: number[]; direct: boolean; line: Pair[]; ends: number[]; length: number; time: number }
+
+// ── src/twoMetres.js ──
+/** One way a transmitter comes in by: from the direction (ux, uz), off what stands at x, z; `loss` in dB. */
+export interface Path extends Place { kind: 'direct' | 'reflection' | 'near'; ux: number; uz: number; loss: number; power: number }
+
+// ── src/analysis.js: times in seconds of the run, a fox by its index, -1 for none ──
+export interface Span { from: number; to: number }
+/** Where you were at `t`, `l` metres gone. */
+export interface Moment extends Place { t: number; l: number }
+/** `run`: come to from the point before, not over a gap in the route */
+export interface RoutePoint extends Moment { run: boolean }
+export interface Spell extends Place, Span {}
+export interface Turn extends Span { fox: number }
+export interface Stop extends Spell { time: number; parts: { fox: number; time: number }[] }
+/** `goal`: the fox it leads to, -1 for the finish */
+export interface Leg extends Span { goal: number; time: number; length: number; straight: number; standing: number; turns: number; heard: number }
+export interface Piece extends Turn { leg: number; lines: Moment[][] }
+
 // ── src/run.js ──
 export interface SavedRun {
   version: number; seed: number; mark: number; format: RaceName; band?: Band; mode: Mode; time: number; player: Player;

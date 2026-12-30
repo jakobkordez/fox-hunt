@@ -51,11 +51,11 @@ Thirteen mistakes were put into a copy, one a line: misspelt fields of `S`, `CFG
 
 - `npm run types` (TypeScript 7.1.2, half a second) checks, as strictly as it can, every file that begins with `// @ts-check`. `npm run build` and the checks on GitHub run it too.
 - The types of the data are in `src/types.d.ts`. The fields of the world's data were read off the real thing, on 14 courses of every format. `world.js` names those types on what it exports, but is not checked itself.
-- Checked so far: `random.js`, `config.js`, `state.js`, `corridors.js`, `vhfPath.js`, `body.js`, `receiver.js` and `run.js`. No fault was found in them.
-- Of the thirteen planted mistakes it now finds all thirteen, in a file that is checked. In one that is not, still none.
+- Checked so far: `random.js`, `config.js`, `state.js`, `corridors.js`, `vhfPath.js`, `body.js`, `receiver.js` and `run.js`, then `quickest.js`, `twoMetres.js` and `analysis.js`. No fault was found in them.
+- Of the thirteen planted mistakes it now finds all thirteen, in a file that is checked. In one that is not, still none. Of 21 more, planted in the last three files and at a call from another, it finds all 21.
 - Only comments were added to the source: the built game is the same to the last byte.
 
-Next: `quickest.js` (132 complaints), `twoMetres.js` and `analysis.js`, then `hud.js`, `menu.js` and `map.js`. Files that use Three.js need its types first (`@types/three`). Leave `textures.js` and `plants.js` (970 and 740 complaints) for last, or out.
+Next, best when one of them is changed anyway: `hud.js`, `menu.js` and `map.js`. Files that use Three.js need its types first (`@types/three`). Leave `textures.js` and `plants.js` (970 and 740 complaints) for last, or out.
 
 ## 2. The search for the quickest way
 
@@ -208,7 +208,7 @@ It is worth another look when Three.js's WebGPU renderer has caught up, or when 
 
 1. The three lines in `src/quickest.js`: done.
 2. `npm run types`, the small files and types for the world's data: done.
-3. The next files, as listed under 1.
+3. Types for `quickest.js`, `twoMetres.js` and `analysis.js`: done.
 4. The WebGPU trial: done, and against it.
 5. The worker, if the search is still in the way.
 
