@@ -1603,7 +1603,7 @@ const poolIndex = new PointIndex(10);
     if (!pts.pool && !pts.into) leadOn(pts, rx, rz, turn);
   }
   // Where the hollows of two pools ran into each other, or nearly, the upper one's bank fell away into the lower one, and its water was let down by up to 0.36 m
-  // ("room for the water" below): the ground's net then cuts its shore off along straight edges. So LAND metres stay between two hollows: a pool that
+  // ("room for the water" below): the ground's net then comes up through the water well inside its ellipse, and little of it is left to see. So LAND metres stay between two hollows: a pool that
   // comes nearer to an earlier one is made as much smaller, or left out where less than LEAST of its size would be left. Later ones still ask for all of it, as first laid.
   const LAND = 1, LEAST = 0.7, laid = [...pools], half = (p, ux, uz) => Math.hypot(p.rx * (ux * p.cos + uz * p.sin), p.rz * (uz * p.cos - ux * p.sin)) * POOL.shore;       // how far its hollow reaches that way
   for (const m of marshes) for (let n = Math.round(m.r * 0.8), i = 0; i < n; i++) {

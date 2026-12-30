@@ -263,6 +263,8 @@ for (const { kind, off, step, at, rises } of streamEnds(world, HALF)) {
 // The trails as drawn lie on the ground as drawn (see trails.js).
 const FLOATS = 0.08, lies = await trailsOffGround(world);
 if (lies) rule('no trail floats', Math.abs(lies.off) <= FLOATS, `a trail is ${Math.abs(lies.off).toFixed(2)} m ${lies.off < 0 ? 'under' : 'above'} the ground at ${place(lies)}`);
+// A pool's water has thinned out before the ground as drawn comes up through it, or that cuts it off along straight edges.
+if (lies) rule('no pool has a cut shore', lies.cut.shows <= 0.2, `the ground cuts off a pool where ${Math.round(100 * lies.cut.shows)} % of its water still shows, at ${place(lies.cut)}`);
 // Inside a bend the ground goes over from the height of one arm of the trail to that of the other as a bank, not as a step ("inside a bend" in src/world.js):
 // it is measured every 0.1 m across the trail and its banks, where the trail bends tightly, but not in a stream's channel, whose own banks are steeper.
 const CLIFF = 0.4, water = world.streams.flat();

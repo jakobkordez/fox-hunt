@@ -554,21 +554,42 @@ const trailsNear = await (async () => {
   };
 })();
 
-// Marsh pools: level water lying in the hollows the world has made for it. Each sheet reaches as
-// far as a pool's shore can be. The ground, whose finest cells are over a metre wide, would cut it
-// off along straight edges, so the water thins out to nothing over its last few centimetres of
-// depth, and what you see as the shore is that smooth line and not the cut.
+// Marsh pools: level water lying in the hollows the world has made for it. The water thins out to
+// nothing over its last few centimetres of depth, and what you see as the shore is that smooth line.
+// But the ground's finest cells are over a metre wide: where a bank is steep they cut the water off
+// further in, along straight edges. So in each direction it is measured how far out the ground as
+// drawn comes up through the water, and a smooth line inside all of that (`rim`) is the sheet's end:
+// over the last BRINK metres before it the water thins out too.
 if (pools.length) {
-  const pos = [], colr = [], uv = [], body = [], idx = [], c = new THREE.Color(), AROUND = 24;
-  const RINGS = [0.7, 0.9, 1.0, 1.08, 1.16, 1.23, POOL.shore];        // closest together where the shore can be
+  const pos = [], colr = [], uv = [], body = [], idx = [], c = new THREE.Color(), AROUND = 48, BRINK = 0.15;
+  const RINGS = [0.6, 0.78, 0.87, 0.93, 0.965, 1];        // as parts of the way to the rim: closest together where the shore is
+  // A smooth line round the pool that is nowhere over `list`: the mean of the least of it within `w` directions to either side.
+  const inside = (list, w) => {
+    const near = Array.from({ length: 2 * w + 1 }, (_, i) => i - w), least = list.map((_, s) => Math.min(...near.map(d => list[(s + d + AROUND) % AROUND])));
+    return least.map((_, s) => near.reduce((sum, d) => sum + (w + 1 - Math.abs(d)) * least[(s + d + AROUND) % AROUND], 0) / (w + 1) ** 2);
+  };
   for (const p of pools) {
     const fed = streams.some(pts => pts.pool === p);
     const base = pos.length / 3, y = p.level;
+    const ways = Array.from({ length: 2 * AROUND }, (_, s) => { const t = s / AROUND * Math.PI, ex = Math.cos(t) * p.rx, ez = Math.sin(t) * p.rz; return { x: ex * p.cos - ez * p.sin, z: ex * p.sin + ez * p.cos, long: Math.hypot(ex, ez) }; });
+    // how far out the water reaches in each direction, and half-way to the next (1: the pool's own ellipse)
+    const out = ways.map(({ x, z, long }) => {
+      const under = k => y - 0.01 - drawnAt(p.x + x * k, p.z + z * k), step = 0.25 / long;
+      let k = 0.4, now = under(k);
+      while (k < POOL.shore && now > 0) {
+        const next = Math.min(POOL.shore, k + step), then = under(next);
+        if (then <= 0) return k + (next - k) * now / (now - then);
+        k = next; now = then;
+      }
+      return k;
+    });
+    const reach = Array.from({ length: AROUND }, (_, s) => Math.min(out[2 * s], out[2 * s + 1], out[(2 * s + 2 * AROUND - 1) % (2 * AROUND)]));
+    const rough = inside(reach, 3), rest = inside(reach.map((k, s) => k - rough[s]), 2), rim = rough.map((k, s) => k + rest[s]);      // and once more in what is left between the two, or the water would shrink from its bank
     pos.push(p.x, y, p.z); colr.push(DEPTHS.r, DEPTHS.g, DEPTHS.b, 1); uv.push(p.x / 3, p.z / 3); body.push(1, 0, 0, 0);
-    for (const k of RINGS) for (let s = 0; s < AROUND; s++) {
-      const t = s / AROUND * 6.283, ex = Math.cos(t) * p.rx * k, ez = Math.sin(t) * p.rz * k, x = p.x + ex * p.cos - ez * p.sin, z = p.z + ex * p.sin + ez * p.cos;
-      const under = y - groundAt(x, z), mouth = fed && streamDist(x, z) < CHANNEL.flat + CHANNEL.bank ? Math.min(1, (POOL.shore - k) / (POOL.shore - MOUTH)) : 1,      // the sheet has no edge under the stream that runs in
-        wet = Math.max(0, Math.min(1, (under - 0.005) / 0.05)) * mouth, deep = Math.max(0, Math.min(1, under / 0.2));
+    for (const part of RINGS) for (let s = 0; s < AROUND; s++) {
+      const k = rim[s] * part, way = ways[2 * s], x = p.x + way.x * k, z = p.z + way.z * k;
+      const under = part < 1 ? y - groundAt(x, z) : 0, mouth = fed && streamDist(x, z) < CHANNEL.flat + CHANNEL.bank ? Math.min(1, (POOL.shore - k) / (POOL.shore - MOUTH)) : 1,      // the sheet has no edge under the stream that runs in
+        wet = Math.max(0, Math.min(1, (under - 0.005) / 0.05, (rim[s] - k) * way.long / BRINK)) * mouth, deep = Math.max(0, Math.min(1, under / 0.2));
       c.copy(BOTTOM).lerp(DEPTHS, deep);
       pos.push(x, y, z); colr.push(c.r, c.g, c.b, wet * wet * (3 - 2 * wet)); uv.push(x / 3, z / 3); body.push(deep, 0, 0, 0);
     }

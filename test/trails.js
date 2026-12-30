@@ -1,6 +1,6 @@
 // Does every trail lie on the ground? `npm test` asks this of the meshes themselves: src/gfx/terrain.js
 // is run as it stands, with stand-ins for the modules that need a browser (none of them has a say in
-// where a trail or the ground lies), and its trails are held against its ground.
+// where a trail or the ground lies), and its trails are held against its ground. So are the marsh pools: `shoreCut`.
 
 import * as nodeModule from 'node:module';
 
@@ -13,7 +13,7 @@ const STAND_INS = {
 const urlOf = name => 'data:text/javascript,' + encodeURIComponent(STAND_INS[name]);
 
 // How far the trails are off the ground, at the worst: { off (metres; more than 0 is above it), x, z }, with
-// `groundAsDrawn(x, z)`, the height of the ground's own triangles, for other rules to ask; or
+// `groundAsDrawn(x, z)`, the height of the ground's own triangles, for other rules to ask, and `cut`, where the ground cuts off a pool's water the hardest; or
 // null on a version of Node that cannot put in the stand-ins (before 22.15).
 export async function trailsOffGround({ GRID, EXT }) {
   if (!nodeModule.registerHooks) return null;
@@ -39,6 +39,7 @@ export async function trailsOffGround({ GRID, EXT }) {
     return NaN;
   };
 
+  const cut = shoreCut(scene, groundAsDrawn);
   let worst = { off: 0, x: 0, z: 0 };
   const [{ attributes: { position, color }, userData: { all } }] = has('trail'), p = position.array, N = 4;
   for (let i = 0; i < all.length; i += 3) {
@@ -48,8 +49,24 @@ export async function trailsOffGround({ GRID, EXT }) {
       const w = [a / N, b / N, (N - a - b) / N], [x, y, z] = [0, 1, 2].map(k => t.reduce((sum, v, n) => sum + p[v * 3 + k] * w[n], 0));
       const off = y - TRAIL_LIFT - groundAsDrawn(x, z);
       if (!(Math.abs(off) <= Math.abs(worst.off))) worst = { off, x, z };       // a NaN counts as the worst too
-      if (off !== off) return { ...worst, groundAsDrawn };
+      if (off !== off) return { ...worst, groundAsDrawn, cut };
     }
   }
-  return { ...worst, groundAsDrawn };
+  return { ...worst, groundAsDrawn, cut };
+}
+
+// A pool's water thins out before the ground as drawn comes up through it. Where it does not, the shore you see is the edge of the ground's
+// triangles, straight and angular: { shows (how much of the water is still there where the ground is above it, 0 to 1), x, z }, at the worst.
+function shoreCut(scene, groundAsDrawn) {
+  let worst = { shows: 0, x: 0, z: 0 };
+  const sheet = scene.children.find(mesh => mesh.geometry.attributes.water && mesh.renderOrder === 1)?.geometry;       // the streams' is drawn after it
+  if (!sheet) return worst;
+  const p = sheet.attributes.position.array, c = sheet.attributes.color.array, v = sheet.index.array;
+  for (let i = 0; i < v.length; i += 3) for (const w of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0.5, 0, 0.5], [0, 0.5, 0.5]]) {
+    const mean = (list, size, at) => w[0] * list[v[i] * size + at] + w[1] * list[v[i + 1] * size + at] + w[2] * list[v[i + 2] * size + at], shows = mean(c, 4, 3);
+    if (shows <= worst.shows) continue;
+    const x = mean(p, 3, 0), z = mean(p, 3, 2);
+    if (!(groundAsDrawn(x, z) < p[v[i] * 3 + 1])) worst = { shows, x, z };
+  }
+  return worst;
 }
