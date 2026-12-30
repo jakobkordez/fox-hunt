@@ -6,6 +6,7 @@ import * as plants from './gfx/plants.js';
 import { FINISH } from './gfx/finish.js';
 import { quality } from './gfx/quality.js';
 import { stillPainting } from './gfx/textures.js';
+import { stillRising } from './gfx/horizon.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock, pathsHere } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
@@ -487,7 +488,7 @@ let waiting = '';
 function whenBuilt() {
   countReady(needed);
   const built = drawnOf(needed), says = tr('{built} of {all}', { built, all: needed.length }), waited = performance.now() - waitedFrom;
-  if ((built < needed.length || stillPainting()) && S.state !== 'running' && waited < 30000) {
+  if ((built < needed.length || stillPainting() || stillRising()) && S.state !== 'running' && waited < 30000) {
     if (!built) { if (!waiting) $('loadStage').textContent = $('lighting').textContent = waiting = tr('Letting in the light…'); }       // Firefox cannot say how many until all are built
     else if (count.textContent !== says) {
       if (!count.isConnected) $('loadStage').replaceChildren(tr('Letting in the light: '), count);

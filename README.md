@@ -214,6 +214,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/gfx/shading.js` | canopy shade, crown lighting, smooth leaf edges, wind sway and the near/far tree change, added to materials with `dress()` |
 | `src/gfx/canopy.js` | the map of where the crowns keep the sun off |
 | `src/gfx/horizon.js` | hills and mountains on the horizon, drawn around the camera |
+| `src/gfx/farLand.js`, `src/gfx/farLandWorker.js` | the land on the horizon as numbers: worn down by water, lit by the sun, worked out beside the page |
 | `src/gfx/banks.js` | what grows at the water's edge: rushes, sedge, marsh marigolds, butterbur |
 | `src/gfx/ahead.js` | what is made before the ground, so that its shaders are built by the time they are needed |
 | `src/gfx/paint.js` | paints the textures in Firefox, after most shaders have been asked for |
