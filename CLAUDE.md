@@ -484,27 +484,33 @@ See README.md for the file map.
   `high` is the full picture. Lower levels have a smaller shadow square, thinner grass
   that reaches less far, and simple trees, undergrowth and ferns sooner; `low` has no glow, sun shafts
   or grading. The brush in a thicket is an obstacle and stays whole. No level changes the number of pixels.
-- That is `?resolution=full|reduced`, the row under it: `full` unless the player, or Auto as its last step, reduces it (say `&resolution=full` too when comparing). The canvas always has the screen's own pixels (`resize()` in `src/gfx/stage.js`; three.js's pixel ratio stays 1, so its sizes are device pixels), also where a CSS
-  pixel is no whole number of them. With `reduced` the world is drawn into the canvas's lower left corner, `drawn` pixels (`stage.js`): 0.67 of the screen's a side, 1.4 million at the most (`SIDE`, `MOST` in `src/gfx/quality.js`).
+- That is `?resolution=full|reduced|half`, the row under it: `full` unless the player, or Auto as its last steps, lowers it (say `&resolution=full` too when comparing). The canvas always has the screen's own pixels (`resize()` in `src/gfx/stage.js`; three.js's pixel ratio stays 1, so its sizes are device pixels), also where a CSS
+  pixel is no whole number of them. With `reduced` the world is drawn into the canvas's lower left corner, `drawn` pixels (`stage.js`): 0.67 of the screen's a side, 1.4 million at the most (`SIDE`, `MOST` in `src/gfx/quality.js`); with `half` 0.5 a side, and that limit smaller by as much, 0.78 million. `settings.reduced` is true for both, `settings.resolution` says which.
   `src/gfx/finish.js` copies the corner and enlarges it in the last draw (`LARGER`, in `developLarger`, or `enlarge` where there is no glow or grading). What asks how large the picture is, asks `drawn`, not the canvas or `getDrawingBufferSize()`. Do not draw the world into a render target instead: every shader would be built again for it.
 - To judge the enlarging, hold the clock, draw one view at `full` and at `reduced` at the same level, and compare: against plain bilinear stretching the error is 2 to 9 % less, and the edges have 0.78 of their full strength, not 0.57.
+- Whether edges are smoothed (`antialias` in `src/gfx/stage.js`) is fixed when the page loads: `quality.smooth` says so, and `?smooth=0|1` sets it for a test, without being remembered. Without it `SAMPLES` is 1: a leaf's pixel is there or not, shape and picture of a tree change over at once (the picture first), and what fades out by distance shrinks.
+  Another place for the cut than the half (0.6 to 0.75, for all or for bark alone) was further from the smoothed picture on 11 views. What is thinner than a pixel breaks up or goes: at half the pixels of 1920 x 1080 the wire of every fox, far poles, and from some 15 m a Foxoring stake; at 10 m that stake is whole, on 1366 x 768 too. Shader text for four samples must not change for any of this.
 - At `medium` and `low` the cut edges of leaves, grass and ferns are drawn soft where they are finer than a pixel (`calm` in `src/gfx/quality.js`, `uCalm` at the end of `dress()`; 0 at `high`, which draws as it would without it).
-  With `reduced` it is at least 0.75 at every level, `high` too. Cut sharp, thin blades come out as whole pixels or not at all, which is grain, the worse the bigger the pixels. The picture's alpha is then the share of a pixel's samples, in quarters,
+  With `reduced` and `half` it is at least 0.75 at every level, `high` too. Cut sharp, thin blades come out as whole pixels or not at all, which is grain, the worse the bigger the pixels. The picture's alpha is then the share of a pixel's samples, in quarters,
   and its colour is made lighter again by what black the smaller copies of a texture (mipmaps) have mixed in from between the leaves. Soft edges hide less of what is behind them, so they cost some 8 %.
   To judge grain, compare with the same level drawn with 16 times the pixels and averaged down, at 1920 x 1080, and look at what changes when `player.yaw` turns by 0.0006.
 - The lower levels also pay for the stands with fewer trees far off (`thin`: `mesh.count` of a far patch, whose copies are sorted for it;
   one that comes in does so in quarters over 8 m, `GROW`, in the shader of the far pictures) and fewer leaf cards on the near ones (`leaves`: the draw range of the shape, whose triangles
   `thinLeaves` in `src/gfx/plants.js` puts in order before anything is drawn with them). Trees block you, so all are drawn up to `full` metres: 46 at `low`, 60 at `medium`. Both are as low as they go: fewer far trees at `low` than a quarter leave
   holes in a wood seen across a meadow (for 2.5 % of a frame), fewer than 0.45 of the cards open the crowns, birches first (1 to 4 %).
-- `window.ardf.quality`: `level`, `mode`, `settings`, `set(mode)`, `resolution` (what is drawn now; setting it is the player's choice), `chosen` (that choice, or null),
+- `window.ardf.quality`: `level`, `mode`, `settings`, `set(mode)`, `resolution` (what is drawn now; setting it is the player's choice), `chosen` (that choice, or null), `smooth` and `smoothNext` (this page's edges, the next page's),
   and `feed(ms, hidden)`, which takes the
   time of one race frame: call it with made-up times to drive the automatic mode. That mode goes down
   a step after 3 s under 40 frames a second (plus 2 s it ignores at the start and after a change), and
   tries the next step up after 45 s of full speed, each step once only. The steps are the three levels, and below them `low` with the reduced
-  resolution, but only while `chosen` is null: a choice holds, in every mode, and only clearing `foxhunt:resolution` takes it back. If the last step is slow too, it
+  resolution (`low-reduced`) and with half the pixels a side (`low-half`), but only while `chosen` is null: a choice holds, in every mode, and only clearing `foxhunt:resolution` takes it back. If the last step is slow too, it
   goes to the highest one that was as fast (a 30 Hz cap, a slow processor) and takes that for full speed.
   Where it settled is `foxhunt:auto` (`medium`, `low-reduced`, or `high 33.3` with the ms a frame took), and the next
   page starts there: clear it after driving `feed`. `quality.set('auto')` starts again from `high`.
+- If `low-half` is too slow and no step above was as fast, `foxhunt:auto` becomes `low-plain`: this page goes on, the next one is `low-half` without smoothed edges. (A page that began at `low-half` times `low-reduced` first, or a 30 Hz cap would cost it the smoothing.) A plain page never changes its step and holds nothing.
+  After 45 s of full speed on it `low-half once` is remembered: the next page tries smoothing again, and if that is over 20 ms a frame, `low-plain once` is for good. `once` goes when a page has run at full speed at `low-reduced` or higher, and with any choice in the settings, which also brings smoothing back from the next page on.
+  `low-plain` counts only in mode auto with no resolution chosen. A `held` time beside `low-reduced` is not taken up at load: it may be from before there was a `low-half`.
+  `test/quality.js` (in `npm test`) plays made-up computers through page after page, each page a worker: a new rule belongs there, and what the settings say of it in `showPicture()` (`src/menu.js`).
 - A level or the resolution may change nothing that needs a new shader (`warmFinish()` asks for all the finishing passes at load), and `follow(fn)` is how a module hears of a
   change. For a material that dissolves with distance, `reach` in `dress()` shrinks the fade and the
   range `instances()` draws it in together.

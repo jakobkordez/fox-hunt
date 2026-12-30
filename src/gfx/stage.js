@@ -8,8 +8,8 @@ export const canvas = document.getElementById('view');
 // Out of sight until the first frame: to show the canvas, even an empty one, Firefox waits for the graphics card, and so for all shaders asked for by then: the page stood still for 0.7 s.
 canvas.style.visibility = 'hidden';
 // The picture keeps an alpha channel: the sky is drawn with none, which tells the sun shafts what
-// stands in front of it (see finish.js, which also makes the finished picture solid again).
-export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+// stands in front of it (see finish.js, which also makes the finished picture solid again). Whether edges are smoothed is quality.js's to say, and holds for as long as the page is there.
+export const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.smooth, alpha: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.enabled = true;
@@ -599,11 +599,11 @@ export function reportShaders() {
 }
 
 // The canvas has the screen's own pixels at every setting, one for one, so the browser never stretches it. So three.js counts in device
-// pixels here: its own pixel ratio stays 1. With the reduced resolution the world is drawn into the canvas's lower left corner,
+// pixels here: its own pixel ratio stays 1. With a lower resolution the world is drawn into the canvas's lower left corner,
 // `drawn` pixels wide and high, and finish.js enlarges that to the whole of it. Whoever asks how large the picture is, asks `drawn`.
 export const drawn = new THREE.Vector2(1, 1);
 function fitDrawn() {
-  const { width, height } = canvas, share = quality.settings.reduced ? shareOf(width, height) : 1;
+  const { width, height } = canvas, share = shareOf(width, height);
   drawn.set(Math.max(1, Math.round(width * share)), Math.max(1, Math.round(height * share)));
 }
 follow(fitDrawn);

@@ -18,7 +18,7 @@
 // Costs a copy of the picture, that draw, and seven to ten quarter-size draws a frame. At the lowest
 // quality level only the tired edges are done, by the draw that makes the picture solid, without a copy.
 //
-// With the reduced resolution the world stands in the canvas's lower left corner (`drawn` in stage.js), and the last draw
+// With a lower resolution the world stands in the canvas's lower left corner (`drawn` in stage.js), and the last draw
 // enlarges it to the whole canvas (`LARGER`), at every level.
 
 import * as THREE from 'three';
@@ -81,7 +81,7 @@ const blur = pass({ source, spread }, /* glsl */`
     c += (texture2D(source, vUv + spread * 3.231).rgb + texture2D(source, vUv - spread * 3.231).rgb) * 0.0703;
     gl_FragColor = vec4(c, 1.0);
   }`);
-// The picture enlarged, for the reduced resolution. The browser's own stretching lays a straight line from one pixel to the next, which blurs
+// The picture enlarged, for the lower resolutions. The browser's own stretching lays a straight line from one pixel to the next, which blurs
 // every edge. Here it is a smooth curve through the four nearest each way (Catmull-Rom's), without the four corners, which hardly count,
 // and then `SHARPEN` of what tells the point from the mean of these twelve pixels is added again. Both run over beside an edge, which would draw a light rim
 // round every trunk against the sky: so nothing gets lighter or darker than the nearest four pixels are.

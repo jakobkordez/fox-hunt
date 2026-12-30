@@ -73,10 +73,12 @@ export const initialBob = stored('bob') === 'on' || stored('bob') !== 'off' && !
 /** @type {(string | null)[]} */ const QUALITIES = ['auto', 'high', 'medium', 'low'];
 /** @param {string} q */ export const keepQuality = q => keep('quality', q);
 export const initialQuality = [params.get('quality'), stored('quality')].find(q => QUALITIES.includes(q)) ?? 'auto';
-// Whether it has all the screen's pixels: ?resolution=full|reduced. Null as long as the player has chosen neither.
-/** @type {(string | null)[]} */ export const RESOLUTIONS = ['full', 'reduced'];
+// How many of the screen's pixels it has: ?resolution=full|reduced|half. Null as long as the player has chosen none.
+/** @type {(string | null)[]} */ export const RESOLUTIONS = ['full', 'reduced', 'half'];
 /** @param {string} r */ export const keepResolution = r => keep('resolution', r);
 export const initialResolution = [params.get('resolution'), stored('resolution')].find(r => RESOLUTIONS.includes(r)) ?? null;
+// Whether edges are smoothed (antialiasing) on this page, for tests and comparisons: ?smooth=0|1. Not remembered; null leaves it to quality.js.
+export const askedSmooth = params.get('smooth') === '1' ? true : params.get('smooth') === '0' ? false : null;
 
 // How long each stage of loading took: laps[i] = [what had just finished, milliseconds since the page opened].
 /** @type {[string, number][]} */ export const laps = [];

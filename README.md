@@ -134,7 +134,7 @@ Then open http://127.0.0.1:5173. The open page does not reload when you edit a f
 | `npm run preview` | serves that build at http://127.0.0.1:4173, with the page about the sport at `/ardf/` |
 | `npm run lint` | looks for mistakes in the code without running it: names nobody defined or imported, imports that are not there or not used, and the like |
 | `npm run types` | checks the files that begin with `// @ts-check` against the types of the game's data: fields misspelt, arguments left out |
-| `npm test` | checks that a seed still gives the same course, that the course is sound, and that every text has its translation (no browser needed) |
+| `npm test` | checks that a seed still gives the same course, that the course is sound, that Auto picks the right graphics for made-up computers, and that every text has its translation (no browser needed) |
 | `npm run test:update` | takes the courses as they are now for the right ones, after a change that was meant |
 | `npm run race` | plays whole races in Chrome or Edge without a window, from the menu to the result and back (some 35 seconds; one of the two has to be installed) |
 | `npm run check:shaders` | checks that the wind and the clouds are the same in the code and in the shaders |
@@ -171,7 +171,8 @@ Both fetch Electron the first time (some 150 MB). Publishing a release on GitHub
 | `band` | `80m` (default), `2m` | the band; only Classic has 2 m, Sprint and Foxoring are on 80 m whatever this says |
 | `lang` | `en`, `sl` | the language, English or Slovenian; without it the one chosen in the settings, else the browser's |
 | `quality` | `auto` (default), `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly |
-| `resolution` | `full` (default), `reduced` | every pixel of the screen, or fewer, enlarged and sharpened; without it, and as long as none is chosen in the settings, Auto reduces it if Low is still slow |
+| `resolution` | `full` (default), `reduced`, `half` | every pixel of the screen, or two thirds or half as many each way, enlarged and sharpened; without it, and as long as none is chosen in the settings, Auto lowers it step by step if Low is still slow |
+| `smooth` | `1`, `0` | whether edges are smoothed (antialiasing), for tests, and not remembered; without it they are, but for a computer that was too slow for Auto even at half the resolution: from the next page on it goes without, until a level or a resolution is chosen in the settings |
 | `rx` | `rod` (default), `loop` | which receiver you carry on 80 m; they differ in looks only |
 | `play` | `play=1` | the course itself, up to the start; without it the address opens the menu with that course chosen |
 | `mute` | `mute=1` | no sound, for automated checks |
@@ -205,7 +206,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/world.js` | terrain, course setting, everything on the map (data only) |
 | `src/scene.js` | places the camera, with the view bob, and draws a frame |
 | `src/gfx/stage.js` | renderer, sky, clouds and their shade on the land, sun and shadows, haze and valley mist |
-| `src/gfx/quality.js` | the graphics levels (high, medium, low), the resolution, and the automatic mode that picks them by how fast the game runs |
+| `src/gfx/quality.js` | the graphics levels (high, medium, low), the resolution, whether edges are smoothed, and the automatic mode that picks them by how fast the game runs |
 | `src/gfx/textures.js` | every texture, painted at load time (no image files) |
 | `src/gfx/soil.js`, `src/gfx/soilWorker.js` | the two paintings that take longest, the forest's soil and the trails' surface, painted beside the page |
 | `src/gfx/landMaterials.js` | the materials of the ground, the trails and the water, asked for before the course is set |
@@ -253,7 +254,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/lesson.js` | the first lesson: one fox, found step by step |
 | `src/analytics.js` | counts visits and a few events with Umami, if built with its two settings |
 | `src/main.js` | input, race flow, frame loop |
-| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be), and that made-up runs are analysed right; `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner; `npm run streams`: where the streams end; `npm run kinds`: how many trees there are of each kind; `npm run bearings`: how far bearings on 2 m lie |
+| `test/` | `npm test`: checks that a seed still gives the same course (`snapshots.json` holds what it should be), that made-up runs are analysed right, and that Auto ends at the right graphics level for made-up computers (`quality.js`); `npm run check:shaders`: the wind and the clouds in JS and in GLSL agree; `npm run stamina`: what the hills cost a runner; `npm run streams`: where the streams end; `npm run kinds`: how many trees there are of each kind; `npm run bearings`: how far bearings on 2 m lie |
 | `jsconfig.json` | the settings of `npm run types` |
 | `.oxlintrc.json` | the rules of `npm run lint` (Oxlint), with the reason beside each that needs one |
 | `desktop/main.js` | the program for Windows: its window, the scheme that serves `dist/` in it, and what a page there may do |
