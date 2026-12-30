@@ -7,7 +7,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 const PIXELS = { full: 1, reduced: 0.7, half: 0.53 }, UNSMOOTHED = 0.74;
 // `picture`: ms the graphics card takes at high, medium and low. `cap`: no frame is shorter (the screen, or a browser that saves the battery). `rest`: what the processor takes.
 const frame = ({ picture = [5, 4, 3], cap = 16.7, rest = 0 }, { level, resolution, smooth }) =>
-  Math.max(cap, rest, picture[['high', 'medium', 'low'].indexOf(level)] * PIXELS[resolution] * (smooth ? 1 : UNSMOOTHED));
+  Math.max(cap, rest, picture[['high', 'medium', 'low'].indexOf(level === 'ultra' ? 'high' : level)] * PIXELS[resolution] * (smooth ? 1 : UNSMOOTHED));
 
 // One page: `does` is a list of [computer, seconds of a race on it], { set } (the level chosen in the settings) and { resolution } (chosen there).
 async function page({ storage, search, does }) {
@@ -71,6 +71,8 @@ export async function checkQuality() {
     // ── the player's choice ──
     ...['full', 'reduced', 'half'].map(r => { const at = r === 'full' ? 'low' : `low-${r}`; return story(`${r} chosen`, { 'foxhunt:resolution': r }, [[[weak, 300]], at, `low ${(60 * PIXELS[r]).toFixed(1)}`]); }),
     story('high chosen', { 'foxhunt:quality': 'high' }, [[[weak, 300]], 'high', null]),
+    story('ultra chosen: it stays, however slow', { 'foxhunt:quality': 'ultra' }, [[[weak, 300]], 'ultra', null]),
+    story('auto chosen after ultra begins at high', { 'foxhunt:quality': 'ultra' }, [[{ set: 'auto' }, [fast, 300]], 'high', 'high']),
     story('high chosen, on a plain page', auto('low-plain'), [[{ set: 'high' }, [weak, 60]], 'high', 'high', false], [[], 'high', 'high']),
     story('auto chosen anew, on a plain page', auto('low-plain once'), [[{ set: 'auto' }], 'high', 'high', false], [[], 'high', 'high']),
     story('auto chosen anew, and too slow again without smoothing', auto('low-plain once'), [[{ set: 'auto' }, [{ picture: [300, 200, 100] }, 60]], 'low-half', 'low-plain', false], [[], 'low-half', 'low-plain', false]),
@@ -81,7 +83,7 @@ export async function checkQuality() {
     story('old: held at low-reduced, then the last step', auto('low-reduced 29.4'), [[[slowest, 60]], 'low-half', 'low-half']),
     story('old: high 33.3', auto('high 33.3'), [[[capped, 100]], 'high', 'high 33.3']),
     story('old: medium', auto('medium'), [[[middling, 20]], 'medium', 'medium']),
-    ...['', 'nonsense', 'constructor', 'low-', ' once', 'plain'].map(v => story(`nonsense: "${v}"`, auto(v), [[], 'high', v])),
+    ...['', 'nonsense', 'constructor', 'low-', ' once', 'plain', 'ultra'].map(v => story(`nonsense: "${v}"`, auto(v), [[], 'high', v])),
     story('nonsense after a step', auto('medium x once y'), [[], 'medium', 'medium x once y']),
     story('nonsense after plain', auto('low-plain 40.0 x'), [[[fast, 60]], 'low-half', 'low-half once', false]),
     // ── the address ──

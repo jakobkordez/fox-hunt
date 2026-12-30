@@ -69,8 +69,8 @@ export const initialBob = stored('bob') === 'on' || stored('bob') !== 'off' && !
 // Which receiver you carry, which is a look only: ?rx=rod|loop.
 /** @param {'rod' | 'loop'} rx */ export const keepReceiver = rx => keep('receiver', rx);
 /** @type {'rod' | 'loop'} */ export const initialReceiver = ['rod', 'loop'].includes(/** @type {any} */ (params.get('rx'))) ? /** @type {any} */ (params.get('rx')) : stored('receiver') === 'loop' ? 'loop' : 'rod';
-// How much the picture may cost (src/gfx/quality.js): ?quality=auto|high|medium|low.
-/** @type {(string | null)[]} */ const QUALITIES = ['auto', 'high', 'medium', 'low'];
+// How much the picture may cost (src/gfx/quality.js): ?quality=auto|ultra|high|medium|low.
+/** @type {(string | null)[]} */ const QUALITIES = ['auto', 'ultra', 'high', 'medium', 'low'];
 /** @param {string} q */ export const keepQuality = q => keep('quality', q);
 export const initialQuality = [params.get('quality'), stored('quality')].find(q => QUALITIES.includes(q)) ?? 'auto';
 // How many of the screen's pixels it has: ?resolution=full|reduced|half. Null as long as the player has chosen none.

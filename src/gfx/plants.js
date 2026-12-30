@@ -1789,19 +1789,21 @@ function* plantSquare(cx, cz) {
 // A square is wanted from the moment any of it could show. It is started EARLY metres before that, and
 // planted a little in every frame; only one that is wanted and not ready (you have just been put here,
 // or run very fast) is finished at once, two of them a frame at most. Says whether it did anything.
-const EARLY = 5, WANTED = REACH + SQUARE * 0.75, underway = new Map();
+// Where the level has it reach farther than REACH, the squares beyond are planted in the same way, the nearest first and somewhat faster (FASTER: ms a frame), but never
+// at once: out there few tufts of a square show, and those are small.
+const EARLY = 5, WANTED = REACH + SQUARE * 0.75, FASTER = 1, underway = new Map();
 const finished = (key, work) => {
   underway.delete(key);
   for (const mesh of work.value) scene.add(mesh);
   squares.set(key, work.value);
 };
 export function updateGrass(x, z) {
-  const { grass } = quality.settings;
-  const cx0 = Math.floor(x / SQUARE), cz0 = Math.floor(z / SQUARE), n = Math.ceil(REACH / SQUARE) + 1;
+  const { grass } = quality.settings, beyond = REACH * Math.max(0, grass.reach - 1);      // metres, beyond REACH
+  const cx0 = Math.floor(x / SQUARE), cz0 = Math.floor(z / SQUARE), n = Math.ceil((REACH + beyond) / SQUARE) + 1;
   let planted = 0, next = null, nearest = Infinity;
   for (let dz = -n; dz <= n && planted < 2; dz++) for (let dx = -n; dx <= n && planted < 2; dx++) {
     const cx = cx0 + dx, cz = cz0 + dz, key = cx + ',' + cz, far = Math.hypot((cx + 0.5) * SQUARE - x, (cz + 0.5) * SQUARE - z);
-    if (far > WANTED + EARLY || squares.has(key)) continue;
+    if (far > WANTED + beyond + EARLY || squares.has(key)) continue;
     if (far > WANTED) { if (far < nearest) { nearest = far; next = [key, cx, cz]; } continue; }
     const work = underway.get(key) ?? plantSquare(cx, cz);
     let step;
@@ -1812,7 +1814,9 @@ export function updateGrass(x, z) {
   if (!planted && next) {
     const [key, cx, cz] = next;
     if (!underway.has(key)) underway.set(key, plantSquare(cx, cz));
-    const step = underway.get(key).next();
+    const work = underway.get(key), since = performance.now();
+    let step;
+    do step = work.next(); while (!step.done && beyond && performance.now() - since < FASTER);
     if (step.done) finished(key, step);
   }
   for (const [key, meshes] of squares) {
@@ -1826,15 +1830,15 @@ export function updateGrass(x, z) {
         mesh.castShadow = shadowShows(mesh.boundingSphere);
       }
     }
-    if (far < REACH + SQUARE * 2.5) continue;
+    if (far < REACH + beyond + SQUARE * 2.5) continue;
     for (const mesh of meshes) { scene.remove(mesh); mesh.dispose(); }
     squares.delete(key);
   }
   for (const key of underway.keys()) {                // started, and then you turned away
     const [cx, cz] = key.split(',').map(Number);
-    if (Math.hypot((cx + 0.5) * SQUARE - x, (cz + 0.5) * SQUARE - z) > REACH + SQUARE * 2.5) underway.delete(key);
+    if (Math.hypot((cx + 0.5) * SQUARE - x, (cz + 0.5) * SQUARE - z) > REACH + beyond + SQUARE * 2.5) underway.delete(key);
   }
-  return planted > 0 || !!next;
+  return planted > 0 || nearest < WANTED + EARLY;
 }
 
 // The grass is only planted once the game is running: ask for its shaders now.

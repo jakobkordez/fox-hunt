@@ -389,19 +389,21 @@ for (const b of all('[data-close]')) b.addEventListener('click', closePane);
 
 // ───────────────────────── Settings ─────────────────────────
 // Each takes effect at once and is remembered. The keys that change the same things come here too.
-const LEVELS = { high: tr('High'), medium: tr('Medium'), low: tr('Low') };
+const LEVELS = { ultra: tr('Ultra'), high: tr('High'), medium: tr('Medium'), low: tr('Low') };
 const showQuality = choice('setQuality', () => quality.mode, mode => quality.set(mode));
 const showResolution = choice('setResolution', () => quality.resolution, r => { quality.resolution = r; });
 function showPicture() {
-  const { reduced, resolution } = quality.settings;
+  const { reduced, resolution, pixels } = quality.settings;
   showQuality(); showResolution();
-  $('qualityNow').textContent = quality.mode === 'auto' ? tr('Now at {level}. Goes down if the game runs slowly, up if it can.', { level: LEVELS[quality.level] }) : tr('Stays at this level, however slowly the game runs.');
+  $('qualityNow').textContent = quality.mode === 'auto' ? tr('Now at {level}. Goes down if the game runs slowly, up if it can.', { level: LEVELS[quality.level] })
+    : quality.mode === 'ultra' ? tr('For a strong graphics card. Stays at this level, however slowly the game runs.') : tr('Stays at this level, however slowly the game runs.');
   const left = quality.mode === 'auto' && !quality.chosen;       // to the automatic mode
   const plain = left && !quality.smooth && !quality.smoothNext;       // by the automatic mode's doing, which goes on
   $('resolutionNow').textContent = plain ? tr('Lowered by Auto: the game was slow even at Low, so edges are not smoothed either. Choose a resolution, and they will be from the next course on.')
     : (reduced ? (left ? tr('Lowered by Auto: the game was slow even at Low. Choose Full to keep it sharp.')
       : resolution === 'half' ? tr('A quarter of the pixels or fewer: the fastest, but the least sharp.') : tr('Fewer pixels: faster, but less sharp.'))
-    : left ? tr('All the pixels your screen has. If the game is slow even at Low, Auto reduces them.') : tr('All the pixels your screen has.'))
+    : left ? tr('All the pixels your screen has. If the game is slow even at Low, Auto reduces them.')
+    : pixels > 1 && quality.smooth ? tr('All the pixels your screen has. Ultra draws up to twice as many, for smoother edges.') : tr('All the pixels your screen has.'))
       + (quality.smooth ? '' : ' ' + tr('Edges are not smoothed yet: they will be from the next course on.'));
 }
 follow(showPicture);

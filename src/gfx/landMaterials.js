@@ -19,12 +19,15 @@ export const groundMaterial = new THREE.MeshLambertMaterial({ vertexColors: true
 // metres on). On a slope the picture is laid along the slope and not from above, which would draw it out downhill; and
 // where that is steep the earth shows through, and what fell on it lies in pockets.
 export const NEAR = 4;
+// Between which distances the ground gets lighter, to stand in for the grass that ends there. Farther out where the grass reaches farther than at `high`, or tufts would stand dark on pale ground.
+const uPales = { value: new THREE.Vector2() };
+follow(({ grass }) => uPales.value.set(14, 50).multiplyScalar(Math.max(1, grass.reach)));
 groundMaterial.onBeforeCompile = shader => {
-  shader.uniforms.uSoil = { value: forestSoil };
+  Object.assign(shader.uniforms, { uSoil: { value: forestSoil }, uPales });
   shader.vertexShader = 'attribute vec4 soil;\nvarying vec4 vSoil;\nvarying vec3 vFacing;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSoil = soil; vFacing = normal;');
-  shader.fragmentShader = 'uniform sampler2D uSoil;\nvarying vec4 vSoil;\nvarying vec3 vFacing;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - 0.8 * vSoil.x);')).replace('#include <map_fragment>', /* glsl */`
+  shader.fragmentShader = 'uniform sampler2D uSoil;\nuniform vec2 uPales;\nvarying vec4 vSoil;\nvarying vec3 vFacing;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - 0.8 * vSoil.x);')).replace('#include <map_fragment>', /* glsl */`
     vec3 plainGround = diffuseColor.rgb, wideTurf = texture2D(map, vMapUv * 0.31 + 0.47).rgb;    diffuseColor.rgb *= 0.34 + texture2D(map, vMapUv).rgb * 0.92 + wideTurf * 0.26;
-    diffuseColor.rgb *= 0.86 + 0.2 * smoothstep(14.0, 50.0, distance(vCanopyPos.xz, cameraPosition.xz));   // far off it stands in for the grass, whose tips are lighter
+    diffuseColor.rgb *= 0.86 + 0.2 * smoothstep(uPales.x, uPales.y, distance(vCanopyPos.xz, cameraPosition.xz));   // far off it stands in for the grass, whose tips are lighter
     vec2 soilUv = vCanopyPos.xz * 0.5, soilX = dFdx(soilUv), soilY = dFdy(soilUv);
     float soilFar = length(vViewPosition), bySoil = vSoil.x * (1.0 - smoothstep(9.0, 26.0, soilFar)), heightX = dFdx(vCanopyPos.y), heightY = dFdy(vCanopyPos.y);
     if (bySoil > 0.0) {
@@ -62,10 +65,11 @@ groundMaterial.onBeforeCompile = shader => {
 // Beyond the grass and the small things planted round you, the bare ground would show as it is painted for close
 // to: a brown floor under trees like pins, a lawn. So it turns into its colour from far off, `afar`: green undergrowth
 // in the woods, from 47 m on; the shade between the blades on open land, just as the grass there thins out (`uThins`:
-// the tufts of plants.js go between 13 and 50 m, and nearer at the lower quality levels). `afar.a` is how much of it is
+// the tufts of plants.js go between 13 and 50 m, and nearer at the lower quality levels; where they go farther out, at `ultra`, it still begins
+// as near and ends half-way to their new end, or the last tufts would stand dark on pale ground). `afar.a` is how much of it is
 // woods. Those are mottled by brush and shade, meadows flecked by tufts.
 const GRASS_THINS = [20, 48], uThins = { value: new THREE.Vector2() };
-follow(({ grass }) => uThins.value.set(...GRASS_THINS).multiplyScalar(grass.reach));
+follow(({ grass: { reach } }) => uThins.value.set(GRASS_THINS[0] * Math.min(1, reach), GRASS_THINS[1] * (reach > 1 ? (1 + reach) / 2 : reach)));
 function landAfar(shader) {
   shader.uniforms.uThins = uThins;
   shader.vertexShader = 'uniform vec2 uThins;\nattribute vec4 afar;\nvarying vec2 vAfar;\n' + shader.vertexShader.replace('#include <project_vertex>', /* glsl */`

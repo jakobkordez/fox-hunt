@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { TEST } from '../config.js';
-import { follow, quality, shareOf } from './quality.js';
+import { follow, quality, shareOf, timesOf } from './quality.js';
 
 export const canvas = document.getElementById('view');
 // Out of sight until the first frame: to show the canvas, even an empty one, Firefox waits for the graphics card, and so for all shaders asked for by then: the page stood still for 0.7 s.
@@ -19,6 +19,8 @@ renderer.debug.checkShaderErrors = TEST;
 // How many samples a pixel the antialiasing takes: what this machine gives. Asked here, while the graphics card has nothing
 // to do: the page waits for the answer until all that was handed to the card before is done.
 export const SAMPLES = Math.max(1, renderer.getContext().getParameter(renderer.getContext().SAMPLES) | 0);
+
+const LONGEST = Math.min(renderer.capabilities.maxTextureSize, renderer.getContext().getParameter(renderer.getContext().MAX_RENDERBUFFER_SIZE));       // pixels: the longest side a picture may have here
 
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1500);
@@ -598,8 +600,8 @@ export function reportShaders() {
     console.error('shader did not build:', name || cacheKey.slice(0, 80), gl.getProgramInfoLog(program), '(load with ?test=1 for the whole log)');
 }
 
-// The canvas has the screen's own pixels at every setting, one for one, so the browser never stretches it. So three.js counts in device
-// pixels here: its own pixel ratio stays 1. With a lower resolution the world is drawn into the canvas's lower left corner,
+// The canvas has the screen's own pixels, one for one, so the browser never stretches it; only `ultra` gives it more (`pixels` in quality.js), and the browser
+// scales it down. So three.js counts in the canvas's pixels here: its own pixel ratio stays 1. With a lower resolution the world is drawn into the canvas's lower left corner,
 // `drawn` pixels wide and high, and finish.js enlarges that to the whole of it. Whoever asks how large the picture is, asks `drawn`.
 export const drawn = new THREE.Vector2(1, 1);
 function fitDrawn() {
@@ -607,9 +609,13 @@ function fitDrawn() {
   drawn.set(Math.max(1, Math.round(width * share)), Math.max(1, Math.round(height * share)));
 }
 follow(fitDrawn);
+let unfit = false;                                 // whether the canvas may need another size: it gets it with the next frame, for a new size empties it, and while the shaders are still building the page would wait
+follow(() => { unfit = true; });
 export function resize() {
+  unfit = false;
   // Its size on the page, which with a pixel ratio of 1.25 or 1.5 may lie between two whole CSS pixels: innerWidth is only the whole ones.
-  const box = canvas.getBoundingClientRect(), width = Math.max(1, Math.round((box.width || innerWidth) * devicePixelRatio)), height = Math.max(1, Math.round((box.height || innerHeight) * devicePixelRatio));
+  const box = canvas.getBoundingClientRect(), wide = Math.max(1, Math.round((box.width || innerWidth) * devicePixelRatio)), high = Math.max(1, Math.round((box.height || innerHeight) * devicePixelRatio));
+  const { pixels, reduced } = quality.settings, times = reduced ? 1 : timesOf(wide, high, pixels, LONGEST), width = Math.round(wide * times), height = Math.round(high * times);
   if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false);       // the same size again would still be a new picture, and the page would wait for the graphics card
   fitDrawn();
   camera.aspect = width / height;
@@ -622,6 +628,7 @@ export const beforeDrawing = [];                 // called for every frame once 
 export function drawFrame(seconds) {
   if (!reflected) reflectSky();
   if (canvas.style.visibility) canvas.style.visibility = '';
+  if (unfit) resize();
   clock.value = seconds;
   for (const far of aroundCamera) far.position.copy(camera.position);
   aimSun(camera.position);

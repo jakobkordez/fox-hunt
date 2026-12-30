@@ -1,10 +1,11 @@
-// How much the picture may cost. Three levels of detail, the resolution, and an automatic mode that finds
+// How much the picture may cost. Four levels of detail, the resolution, and an automatic mode that finds
 // what a machine can keep up with while you run. Looks only: what you run into, where things are, the map,
 // the instruments and the sound are the same whatever is set here.
 //
-// The levels change the detail and never the number of pixels. That is the resolution's: `full` is every pixel
-// of the screen; `reduced` and `half` draw fewer, and finish.js enlarges the picture. The player chooses it, and as long as
-// the player has not, the automatic mode may lower it, as its last steps below the lowest level.
+// The levels change the detail and not the number of pixels, but for `ultra`, which draws more than the screen has. Fewer are the
+// resolution's: `full` is every pixel of the screen; `reduced` and `half` draw fewer, and finish.js enlarges the picture. The player chooses it, and
+// as long as the player has not, the automatic mode may lower it, as its last steps below the lowest level.
+// `ultra` is for strong graphics cards and chosen by hand only: the automatic mode knows nothing of it.
 //
 // All of that changes while the game runs, without building a shader or planting a tree: a level
 // only moves the distances at which things thin out or change to their simple versions, the size of
@@ -17,7 +18,7 @@ import { initialQuality, keepQuality, askedSmooth, initialResolution, keepResolu
 
 // shadow    metres from you to the edge of the square that has real shadows, and the shadow map's width in texels
 // grass     how far it grows (1: 50 m), the share of its tufts drawn, and how much wider each one is to make up for the rest.
-//           The brush of a thicket is not grass: it is an obstacle, and always all there
+//           The brush of a thicket is not grass: it is an obstacle, and always all there. At a reach of 2 the last of it stands 100 m off, which on open land costs some 20 % of a frame at `ultra`; 1.5 costs half of that
 // reach     how far away things are drawn in full, as a share of what `high` does: the trees of open forest and of
 //           thickets (from there on they are pictures), what fills the forest at eye level, and ferns.
 //           A whole patch of trees changes at once, by the distance to its middle: under 0.58
@@ -35,16 +36,19 @@ import { initialQuality, keepQuality, askedSmooth, initialResolution, keepResolu
 // motes     the share of the specks that light up in the sunbeams of a wood
 // glow      the glow round bright things and the sun shafts
 // grade     the grading; without it (and the glow) the picture is not copied at all
+// pixels    how many pixels are drawn for each one of the screen, at the full resolution: the canvas is larger than it is on the page, and the browser scales it down
 // mirror    the mirror image in the water, [clouds, steps, wider]: whether the clouds are in it (1 or 0); at how many places the mirrored line of
 //           sight is held against the land, and how many times as far off each is as the one before (all of them should reach some 80 m or more, from 2.5)
 const ALL = [Infinity, Infinity, 1];               // none left out
+const HIGH = { shadow: [85, 2048], grass: { reach: 1, share: 1, wide: 1 }, reach: { forest: 1, thicket: 1, pole: 1, under: 1, fern: 1 }, thin: { trees: ALL, poles: ALL }, leaves: 1, alike: 'high', calm: 0, splash: 1, motes: 1, glow: true, grade: true, pixels: 1, mirror: [1, 9, 1.62] };
 const LEVELS = {
-  high:   { shadow: [85, 2048], grass: { reach: 1, share: 1, wide: 1 }, reach: { forest: 1, thicket: 1, pole: 1, under: 1, fern: 1 }, thin: { trees: ALL, poles: ALL }, leaves: 1, alike: 'high', calm: 0, splash: 1, motes: 1, glow: true, grade: true, mirror: [1, 9, 1.62] },
-  medium: { shadow: [54, 1280], grass: { reach: 0.76, share: 0.6, wide: 1.2 }, reach: { forest: 0.61, thicket: 0.59, pole: 0.5, under: 0.65, fern: 0.8 }, thin: { trees: [80, 180, 0.6], poles: [60, 110, 0] }, leaves: 0.5, alike: 'medium', calm: 0.75, splash: 1, motes: 0.6, glow: true, grade: true, mirror: [1, 9, 1.62] },
-  low:    { shadow: [28, 656], grass: { reach: 0.52, share: 0.4, wide: 1.4 }, reach: { forest: 0.58, thicket: 0.59, pole: 0.5, under: 0.4, fern: 0.55 }, thin: { trees: [48, 100, 0.25], poles: [46, 70, 0] }, leaves: 0.45, alike: 'low', calm: 0.75, splash: 0.5, motes: 0, glow: false, grade: false, mirror: [0, 5, 2.4] },
+  ultra:  { ...HIGH, shadow: [110, 4096], grass: { reach: 2, share: 1, wide: 1 }, pixels: 2 },
+  high:   HIGH,
+  medium: { shadow: [54, 1280], grass: { reach: 0.76, share: 0.6, wide: 1.2 }, reach: { forest: 0.61, thicket: 0.59, pole: 0.5, under: 0.65, fern: 0.8 }, thin: { trees: [80, 180, 0.6], poles: [60, 110, 0] }, leaves: 0.5, alike: 'medium', calm: 0.75, splash: 1, motes: 0.6, glow: true, grade: true, pixels: 1, mirror: [1, 9, 1.62] },
+  low:    { shadow: [28, 656], grass: { reach: 0.52, share: 0.4, wide: 1.4 }, reach: { forest: 0.58, thicket: 0.59, pole: 0.5, under: 0.4, fern: 0.55 }, thin: { trees: [48, 100, 0.25], poles: [46, 70, 0] }, leaves: 0.45, alike: 'low', calm: 0.75, splash: 0.5, motes: 0, glow: false, grade: false, pixels: 1, mirror: [0, 5, 2.4] },
 };
 const NAMES = Object.keys(LEVELS);               // from the dearest to the cheapest
-export const SHARES = NAMES.map(name => LEVELS[name].grass.share);
+export const SHARES = [...new Set(NAMES.map(name => LEVELS[name].grass.share))];
 
 // The lower resolutions. A smaller share is faster, and the picture softer: at 0.67 a side less than half the pixels are left, at 0.5 a quarter.
 const SIDE = { full: 1, reduced: 0.67, half: 0.5 };          // at most this share of the screen's device pixels a side, so that there is something to gain on a small screen too
@@ -55,13 +59,18 @@ export function shareOf(width, height) {          // of the pixels a side, for a
   return settings.reduced ? Math.min(side, Math.sqrt(MOST * (side / SIDE.reduced) ** 2 / (width * height))) : 1;
 }
 
-// What the automatic mode can go to, from the dearest to the cheapest: the levels, and below them the lowest one with fewer and
+// More pixels than the screen has. Never more in all than a 4K screen has of its own (8.3 million, some 270 MB with four samples each): there `ultra` draws
+// what `high` does, whose pixels are fine enough, and what lies between gets less than twice as many. `longest`: the longest side the graphics card can draw.
+const MOST_DRAWN = 3840 * 2160;
+export const timesOf = (width, height, pixels, longest) => Math.max(1, Math.min(Math.sqrt(Math.min(pixels, MOST_DRAWN / (width * height))), longest / Math.max(width, height)));     // times the screen's pixels a side
+
+// What the automatic mode can go to, from the dearest to the cheapest: the levels but `ultra`, and below them the lowest one with fewer and
 // fewer pixels. Those only while the player has chosen no resolution: a choice holds, whatever the mode.
 // `PLAIN` is the lowest level at half the pixels and without smoothed edges. It is no step to go to, for smoothing is settled when a page loads: what is
 // remembered at the end of `HALF` is that the next page shall have it, and such a page has nothing else (see feed()).
-const FEWER = { 'low-reduced': 'reduced', 'low-half': 'half' }, HALF = 'low-half', PLAIN = 'low-plain';
+const FEWER = { 'low-reduced': 'reduced', 'low-half': 'half' }, HALF = 'low-half', PLAIN = 'low-plain', BY_ITSELF = NAMES.filter(name => name !== 'ultra');
 let mode = initialQuality, chosen = initialResolution;       // chosen: full | reduced | half | null
-const steps = () => chosen ? NAMES : [...NAMES, ...Object.keys(FEWER)];
+const steps = () => chosen ? BY_ITSELF : [...BY_ITSELF, ...Object.keys(FEWER)];
 const levelOf = step => LEVELS[step] ? step : 'low';
 // What it had settled on when the game was last played: a step, and after it the time of `held` and the word `once` (both below), if there is any.
 const [lastStep, ...lastWords] = (stored('auto') ?? '').split(' '), lastHeld = parseFloat(lastWords[0]);
@@ -155,7 +164,7 @@ function feed(ms, hidden = document.hidden) {
 }
 
 export const quality = {
-  get level() { return levelOf(step); },         // high | medium | low: what is drawn now
+  get level() { return levelOf(step); },         // ultra | high | medium | low: what is drawn now
   get mode() { return mode; },                   // auto, or the level it is held at
   get settings() { return settings; },
   get resolution() { return settings.resolution; },        // full | reduced | half: what is drawn now

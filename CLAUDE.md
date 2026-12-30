@@ -479,12 +479,15 @@ See README.md for the file map.
   `src/gfx/textures.js`, laid out by `SKIN`. Both use one shader, which also works out the receiver's shadow on
   itself from plain shapes (`shades` in `rod` and `loop`: change them with the body). It is drawn in front of
   everything by its depth, so nothing in the world can cut into it, or cover it.
-- `?quality=auto|high|medium|low` sets how much the picture may cost (`src/gfx/quality.js`; the row
+- `?quality=auto|ultra|high|medium|low` sets how much the picture may cost (`src/gfx/quality.js`; the row
   "Graphics" in the settings, and the choice is remembered, so say `&quality=high` when comparing views).
   `high` is the full picture. Lower levels have a smaller shadow square, thinner grass
   that reaches less far, and simple trees, undergrowth and ferns sooner; `low` has no glow, sun shafts
-  or grading. The brush in a thicket is an obstacle and stays whole. No level changes the number of pixels.
-- That is `?resolution=full|reduced|half`, the row under it: `full` unless the player, or Auto as its last steps, lowers it (say `&resolution=full` too when comparing). The canvas always has the screen's own pixels (`resize()` in `src/gfx/stage.js`; three.js's pixel ratio stays 1, so its sizes are device pixels), also where a CSS
+  or grading. The brush in a thicket is an obstacle and stays whole. Only `ultra` changes the number of pixels.
+- `ultra` is `high` with shadows out to 110 m from a map of 4096, grass out to 100 m, and twice the pixels: the canvas is then larger than on the page (`pixels` and `timesOf()` in `src/gfx/quality.js`: at most as many as a 4K screen has, so on one it has no more than `high`) and the browser scales it down.
+  Grass beyond 50 m (`grass.reach` over 1) is planted by `updateGrass()` a millisecond a frame and never at once: `render()` some 400 times after a jump before judging it. The ground goes with it: `uThins` and `uPales` in `src/gfx/landMaterials.js`.
+  It is chosen by hand only: the automatic mode goes by `BY_ITSELF`, which leaves it out. What it shows on the screen is a screenshot, not `readPixels`.
+- That is `?resolution=full|reduced|half`, the row under it: `full` unless the player, or Auto as its last steps, lowers it (say `&resolution=full` too when comparing). The canvas has the screen's own pixels, but for `ultra` at the full resolution (`resize()`, which a change of level calls with the next frame, in `src/gfx/stage.js`; three.js's pixel ratio stays 1, so its sizes are the canvas's pixels), also where a CSS
   pixel is no whole number of them. With `reduced` the world is drawn into the canvas's lower left corner, `drawn` pixels (`stage.js`): 0.67 of the screen's a side, 1.4 million at the most (`SIDE`, `MOST` in `src/gfx/quality.js`); with `half` 0.5 a side, and that limit smaller by as much, 0.78 million. `settings.reduced` is true for both, `settings.resolution` says which.
   `src/gfx/finish.js` copies the corner and enlarges it in the last draw (`LARGER`, in `developLarger`, or `enlarge` where there is no glow or grading). What asks how large the picture is, asks `drawn`, not the canvas or `getDrawingBufferSize()`. Do not draw the world into a render target instead: every shader would be built again for it.
 - To judge the enlarging, hold the clock, draw one view at `full` and at `reduced` at the same level, and compare: against plain bilinear stretching the error is 2 to 9 % less, and the edges have 0.78 of their full strength, not 0.57.
@@ -502,7 +505,7 @@ See README.md for the file map.
   and `feed(ms, hidden)`, which takes the
   time of one race frame: call it with made-up times to drive the automatic mode. That mode goes down
   a step after 3 s under 40 frames a second (plus 2 s it ignores at the start and after a change), and
-  tries the next step up after 45 s of full speed, each step once only. The steps are the three levels, and below them `low` with the reduced
+  tries the next step up after 45 s of full speed, each step once only. The steps are the three levels from `high` down, and below them `low` with the reduced
   resolution (`low-reduced`) and with half the pixels a side (`low-half`), but only while `chosen` is null: a choice holds, in every mode, and only clearing `foxhunt:resolution` takes it back. If the last step is slow too, it
   goes to the highest one that was as fast (a 30 Hz cap, a slow processor) and takes that for full speed.
   Where it settled is `foxhunt:auto` (`medium`, `low-reduced`, or `high 33.3` with the ms a frame took), and the next

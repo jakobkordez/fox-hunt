@@ -170,7 +170,7 @@ Both fetch Electron the first time (some 150 MB). Publishing a release on GitHub
 | `mode` | `arcade` (default), `sim` | the mode: Assisted or Realistic |
 | `band` | `80m` (default), `2m` | the band; only Classic has 2 m, Sprint and Foxoring are on 80 m whatever this says |
 | `lang` | `en`, `sl` | the language, English or Slovenian; without it the one chosen in the settings, else the browser's |
-| `quality` | `auto` (default), `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly |
+| `quality` | `auto` (default), `ultra`, `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly, and never goes up to Ultra |
 | `resolution` | `full` (default), `reduced`, `half` | every pixel of the screen, or two thirds or half as many each way, enlarged and sharpened; without it, and as long as none is chosen in the settings, Auto lowers it step by step if Low is still slow |
 | `smooth` | `1`, `0` | whether edges are smoothed (antialiasing), for tests, and not remembered; without it they are, but for a computer that was too slow for Auto even at half the resolution: from the next page on it goes without, until a level or a resolution is chosen in the settings |
 | `rx` | `rod` (default), `loop` | which receiver you carry on 80 m; they differ in looks only |
@@ -206,7 +206,7 @@ script) and `VITE_ANALYTICS_ID` (the website's id) in the environment of `npm ru
 | `src/world.js` | terrain, course setting, everything on the map (data only) |
 | `src/scene.js` | places the camera, with the view bob, and draws a frame |
 | `src/gfx/stage.js` | renderer, sky, clouds and their shade on the land, sun and shadows, haze and valley mist |
-| `src/gfx/quality.js` | the graphics levels (high, medium, low), the resolution, whether edges are smoothed, and the automatic mode that picks them by how fast the game runs |
+| `src/gfx/quality.js` | the graphics levels (ultra, high, medium, low), the resolution, whether edges are smoothed, and the automatic mode that picks them by how fast the game runs |
 | `src/gfx/textures.js` | every texture, painted at load time (no image files) |
 | `src/gfx/soil.js`, `src/gfx/soilWorker.js` | the two paintings that take longest, the forest's soil and the trails' surface, painted beside the page |
 | `src/gfx/landMaterials.js` | the materials of the ground, the trails and the water, asked for before the course is set |
