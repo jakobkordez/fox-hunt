@@ -4,6 +4,7 @@
 //   CHROME=<path>: another browser than the first of `BROWSERS` that is there
 // A race: Start on the menu, the clock, every fox, a pause and a reload in the middle, the finish corridor on foot, the result with its map, the analysis, and the menu again.
 // Buttons are pressed by real clicks where they stand, so one that is covered or off the screen fails. Any error on the page fails it too.
+// The mouse is never held: a browser without a window may still take the computer's own cursor, away from whoever works at it. So the page's request for it is refused, as a browser may do.
 // Foxes are not run to: the player is set down beside each. What it costs to run is for `npm run stamina`.
 
 import { spawn } from 'node:child_process';
@@ -70,6 +71,7 @@ async function openPage(browser) {
   });
   await Promise.all(['Page.enable', 'Runtime.enable', 'Log.enable'].map(m => send(m)));
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('foxhunt:quality', 'low'); localStorage.setItem('foxhunt:resolution', 'reduced'); } catch {}
+    Element.prototype.requestPointerLock = () => Promise.reject(new DOMException('refused in the test', 'NotAllowedError'));
     ${soft ? `for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) WebGL2RenderingContext.prototype[name] = () => {};` : ''}` });
   const ask = async text => {
     const { result, exceptionDetails: bad } = await send('Runtime.evaluate', { expression: text, awaitPromise: true, returnByValue: true });
@@ -123,7 +125,6 @@ async function race(browser, home, { seed, course, mode, band, lang, foxes, titl
     await until('half a second of the race to pass', 'ardf.S.audio.ctx.currentTime - ardf.S.raceStart > 0.5');
     const all = await ask('ardf.world.foxes.length'), want = foxes ?? all, half = want >> 1;
     same('foxes found', await find(0, half), half);
-    if (await ask('!!document.pointerLockElement')) { await ask('document.exitPointerLock()'); await until('the mouse to be free', '!document.pointerLockElement'); }
     if (await ask(`ardf.S.state === 'running'`)) await key('Escape');
     await screen('paused');
     await page.send('Page.reload');
