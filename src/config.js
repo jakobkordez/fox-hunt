@@ -279,6 +279,7 @@ export const LAST_KEY = Math.max(5, CFG.foxCount);        // the number keys tha
 export const COURSE_COLOR = '#c0168f', PENCIL = '#2b2b2b';
 export const MORSE = { M: '--', O: '---', E: '.', I: '..', S: '...', H: '....', 5: '.....', 6: '-....', 7: '--...', 8: '---..' };
 export const HALF = CFG.worldSize / 2, EXT = HALF + (FORMAT.margin ?? 250);      // metres from the middle to the edge of the map, and to that of the ground
+export const BEYOND = EXT + 500;                 // and to the edge of the land drawn round it (terrain.js)
 
 // ── seeded randomness: the same seed always gives the same course ──
 export { mulberry32 };

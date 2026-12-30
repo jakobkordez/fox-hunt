@@ -1003,13 +1003,14 @@ const standFor = kind => (t, d, tint) => {
   if (kind === 'pole' && own(t, 13) < 0.035) tint.setRGB(1.15, 0.84, 0.62);                  // here and there one has died, its needles or leaves still on it, brown
   return true;
 };
-// Trees are detailed inside `near` and simple from there out to FAR, in patches of `size` metres.
+// Trees are detailed inside `near` and simple from there out to FAR, in patches of `size` metres. There they end, but each at a distance of its own, up to EDGE[0] metres on, and over
+// EDGE[1] metres: a whole patch at once would be seen to appear, for a wood on a crest stands out against the mist at any distance.
 // Thicket growth is far too dense to draw in detail at any distance, so it turns simple sooner.
 // Between the two, across `fade` (a distance and a band round it), one dissolves into the other,
 // a whole patch at a time.
 // `mostly`: how big a tree there is, its shape being 1 (and a species' `tall` on top of it); `fine`: how many pixels of its picture go to a metre of the shape.
-const FAR = 460, FOREST = { size: PATCH, mostly: 1.13, fine: 16, fade: [138, 30], reach: 'forest', thin: ['trees', it => it.t.pole === false ? 0.7 + 0.3 * own(it.t, 8) : 0.7 * own(it.t, 8)] }, THICKET = { size: 80, mostly: 0.55, fine: 12, fade: [115, 30], reach: 'thicket' };
-const POLES = { size: POLE_PATCH, mostly: 0.8, fine: 22, fade: [64, 20], reach: 'pole', far: 300, thin: ['poles', it => own(it.t, 8)] };        // thin, and many: pictures from much nearer by, and none in the far haze, where the tall trees make the wood
+const FAR = 470, EDGE = [80, 40], FOREST = { size: PATCH, mostly: 1.13, fine: 16, fade: [138, 30], reach: 'forest', thin: ['trees', it => it.t.pole === false ? 0.7 + 0.3 * own(it.t, 8) : 0.7 * own(it.t, 8)] }, THICKET = { size: 80, mostly: 0.55, fine: 12, fade: [115, 30], reach: 'thicket' };
+const POLES = { size: POLE_PATCH, mostly: 0.8, fine: 22, fade: [64, 20], reach: 'pole', far: 280, thin: ['poles', it => own(it.t, 8)] };        // thin, and many: pictures from much nearer by, and none in the far haze, where the tall trees make the wood
 // `thin` is the order in which the far ones are left out at the lower levels (see instances()): of the tall trees, those of the stands first.
 // What makes a picture as bright as its shape and of the same colour, seen against the sun, across it and with it behind you. A picture is lit as
 // one smooth front, where the shape is a thousand leaves that lie every way, half of them in each other's shade. So each has five numbers:
@@ -1355,7 +1356,7 @@ for (const { kind, spec, shape, lod, list } of nearLists.values()) {
     const cards = new THREE.MeshLambertMaterial({ map: pictures.map, alphaTest: 0.1 }), ofLod = kinds.filter(f => f.lod === lod);
     // The lower levels leave out far trees (`thin` in quality.js; see instances()): each is all there up to a distance that
     // goes by its `turn`, and gone GROW metres on. The distance is to the box round its patch, as for the count of what is drawn.
-    const uThin = { value: new THREE.Vector3() };
+    const uThin = { value: new THREE.Vector3() }, last = lod.far ?? FAR, uLast = { value: last };
     follow(({ thin }) => { const [full, end, least] = thin[lod.thin?.[0]] ?? [Infinity]; if (full < Infinity) uThin.value.set(full, end, least); else uThin.value.set(1e6, 1e6, 0); });
     // For every kind, by its number: where its pictures are in the texture (uPicture: the corner and the size of the first), and in two rows of uLike the five
     // numbers it has at this level, with how far its pictures reach: its colours and what its leaves let through; how far it faces you, metres to a side, metres up, from how many sides.
@@ -1370,8 +1371,8 @@ for (const { kind, spec, shape, lod, list } of nearLists.values()) {
     };
     follow(({ alike }) => lod.alike(alike));
     cards.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, { uThin, uPicture, uLike, uWide, uShaded });
-      shader.vertexShader = `${FACING}\n${shader.vertexShader}`
+      Object.assign(shader.uniforms, { uThin, uLast, uPicture, uLike, uWide, uShaded });
+      shader.vertexShader = `uniform float uLast;\n${FACING}\n${shader.vertexShader}`
         .replace('#include <uv_vertex>', FACE)
         .replace('#include <beginnormal_vertex>', ROUND)
         .replace('#include <color_vertex>', '#include <color_vertex>\n  vColor.rgb *= like.rgb;')
@@ -1379,6 +1380,8 @@ for (const { kind, spec, shape, lod, list } of nearLists.values()) {
           #include <begin_vertex>
           float upTo = turn < uThin.z ? 1.0e6 : uThin.x + (uThin.y - uThin.x) * (1.0 - turn) / (1.0 - uThin.z);
           float there = clamp((upTo - length(max(max(box.xy - cameraPosition.xz, cameraPosition.xz - box.zw), 0.0))) / ${GROW.toFixed(1)} + 1.0, 0.0, 1.0);
+          float ends = uLast + ${EDGE[0].toFixed(1)} * fract(sin(dot(dressRoot.xz, vec2(39.3468, 11.1351))) * 43758.5453);
+          there = min(there, clamp((ends - distance(dressRoot.xz, cameraPosition.xz)) / ${EDGE[1].toFixed(1)} + 1.0, 0.0, 1.0));
           vFadeD *= floor(there * ${SAMPLES}.0 + 0.5) / ${SAMPLES}.0;              // in the same steps as the change from shape to picture, in dress()
           float up = mix(${LOW.toFixed(1)}, frame.z, position.y);
           vec2 at = across * aside + leaning(up, dressRoot.xz, gustAt(dressRoot.xz), instanceMatrix);
@@ -1398,7 +1401,7 @@ for (const { kind, spec, shape, lod, list } of nearLists.values()) {
     card.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (top + LOW) / 2, 0), Math.hypot(half, (top - LOW) / 2));
     const stand = ({ t, spec }, d, tint) => spec.stand(t, d, tint);
     instances(card, lod.simple, list, stand,
-      { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, order: lod === POLES ? ORDER.farPoles : ORDER.farTrees, each: ownPicture(card, lod) });   // always there: it hides itself where the detailed one shows
+      { near: lod.from, far: last + EDGE[0] + EDGE[1] + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, order: lod === POLES ? ORDER.farPoles : ORDER.farTrees, each: ownPicture(card, lod) });   // always there: it hides itself where the detailed one shows
   }
 }
 

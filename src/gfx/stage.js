@@ -1,7 +1,7 @@
 // The stage everything is drawn on: renderer, camera, sky, sun with shadows, haze and mist.
 
 import * as THREE from 'three';
-import { TEST } from '../config.js';
+import { TEST, HALF, BEYOND } from '../config.js';
 import { follow, quality, shareOf, timesOf } from './quality.js';
 
 export const canvas = document.getElementById('view');
@@ -23,7 +23,8 @@ export const SAMPLES = Math.max(1, renderer.getContext().getParameter(renderer.g
 const LONGEST = Math.min(renderer.capabilities.maxTextureSize, renderer.getContext().getParameter(renderer.getContext().MAX_RENDERBUFFER_SIZE));       // pixels: the longest side a picture may have here
 
 export const scene = new THREE.Scene();
-export const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1500);
+// It sees as far as from one corner of the course to the opposite one of the land beyond. What lies past its end is cut off by depth, not by distance, so far hills would come and go as you turn.
+export const camera = new THREE.PerspectiveCamera(70, 1, 0.1, (HALF + BEYOND) * Math.SQRT2);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 

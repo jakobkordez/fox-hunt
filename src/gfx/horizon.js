@@ -53,11 +53,11 @@ export const stillRising = () => !starts;
 }
 
 // Only the sectors in view are drawn: a sixth to two fifths of the circle. `half` is how far the picture reaches to either side of the middle of the view, at any height the hills
-// can have (0.3 up, 0.22 down); looking steeply up or down it may be all round.
+// can have (0.3 up or down); looking steeply up or down it may be all round.
 mesh.onBeforeRender = (_renderer, _scene, camera) => {
   if (!starts) return;
   const e = camera.matrixWorld.elements, down = e[9], level = Math.hypot(e[8], e[10]), wide = camera.aspect * Math.tan(camera.fov * Math.PI / 360) || 9;
-  const more = wide * (down > 0 ? 0.3 * down : -0.22 * down) / Math.hypot(1, wide * level), half = more < 1 ? Math.atan(wide * level) + Math.asin(more) : 4;
+  const more = wide * 0.3 * Math.abs(down) / Math.hypot(1, wide * level), half = more < 1 ? Math.atan(wide * level) + Math.asin(more) : 4;
   const mid = Math.atan2(-e[10], -e[8]), size = 2 * Math.PI / SECTORS;
   let from = Math.floor((mid - half) / size), to = Math.floor((mid + half) / size) + 1;
   if (to - from >= SECTORS) { from = 0; to = SECTORS; }

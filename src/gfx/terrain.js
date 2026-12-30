@@ -1,7 +1,7 @@
 // The ground itself, and what lies flat on it: trails, streams and marsh pools.
 
 import * as THREE from 'three';
-import { rng, noise, FORMAT, MENU, MENU_FOXES, VHF } from '../config.js';
+import { rng, noise, FORMAT, MENU, MENU_FOXES, VHF, BEYOND } from '../config.js';
 import { trees, GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernNoise, litterAt, trails, streams, streamDist, pools, poolAt, POOL, CHANNEL, foxes, beacon } from '../world.js';
 import { scene, camera, ORDER, warmFor, drawReady } from './stage.js';
 import { MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
@@ -224,7 +224,7 @@ lap('terrain: ground');
 // `beyond` says how the ground's shader draws it: 0 to 1 over the first stretch, and on to 2 where it
 // has sunk into the mist, in some places sooner than in others, in hollows before hilltops. ──
 {
-  const STEP = 25, RING = 500, L = EXT + RING, n = Math.round(2 * L / STEP), n1 = n + 1;
+  const STEP = 25, L = BEYOND, n = Math.round(2 * L / STEP), n1 = n + 1;
   const pos = [], colr = [], uv = [], beyond = [], afar = [], idx = [], at = new Int32Array(n1 * n1).fill(-1), middle = (heightRange.min + heightRange.max) / 2;
   const tint = [new THREE.Color(0x5b7030), new THREE.Color(0x27391d), new THREE.Color(0x24351b)], c = new THREE.Color();
   const inner = EXT - STEP;                        // the ring starts one step inside the fine ground, tucked under it
