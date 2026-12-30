@@ -11,7 +11,8 @@ import { EXT, groundAt, vegClass, marshAt, trailEdge, streamDist, inBlock, eachT
 import { S, player, keys, forward } from '../state.js';
 import { surfaceAt } from '../body.js';
 import { scene, drawn, clock, SUN_DIR, cloudUniforms } from './stage.js';
-import { dress, gustAt, WIND, canopyMap } from './shading.js';
+import { dress, gustAt, WIND } from './shading.js';
+import { canopyMap } from './canopy.js';
 import { quality, follow } from './quality.js';
 import { speciesOf } from './plants.js';
 

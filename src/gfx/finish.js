@@ -24,7 +24,7 @@
 import * as THREE from 'three';
 import { canvas, renderer, camera, drawn, askLater, SUN_DIR } from './stage.js';
 import { quality } from './quality.js';
-import { nooks, setNooks } from './contact.js';
+import { nooks, setNooks } from './nooks.js';
 import { S, tiredness } from '../state.js';
 
 const SCALE = 0.25, TAPS = 14, REACH = 0.62, STRENGTH = 0.26;

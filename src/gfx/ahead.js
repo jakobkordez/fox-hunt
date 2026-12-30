@@ -2,6 +2,7 @@
 // quarter of a second or more, and the ground takes the page as long again. What is only made after it holds up the first picture.
 // None of these modules draws from the world's `rng`, so they may run in any order, and before the ground, which does.
 
+import './canopy.js';
 import './props.js';
 import './rocks.js';
 import './horizon.js';

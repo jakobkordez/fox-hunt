@@ -13,43 +13,16 @@ import * as THREE from 'three';
 import { HALF, lap } from '../config.js';
 import { heightRange, GH, trees, blocks, cabins, stands, logStacks, boulders, fencePosts, ferns, crossings } from '../world.js';
 import { renderer, camera, beforeDrawing, setLand } from './stage.js';
+import { SPAN, TEXELS, nookMap, uNookAt } from './nooks.js';
 
 setLand(heightRange, GH);                        // here, for this is the first module that knows both the stage and the land
 
-// The one knob for all of it: 1 is as made, 0 none, 0.5 half as strong. `ardf.finish.nooks` is the same number, to be turned while the
-// game runs. The crowns have it in their colours and their far pictures: `onNooks` is called to paint those again.
-export const nooks = { value: 1 }, onNooks = [];
-export function setNooks(v) { nooks.value = v; for (const fn of onNooks) fn(); }
-// What the deepest nook loses at 1: of the sky's light, and of the sun's. The sun's share grows with how closed in a point is, so the wide, faint
-// spots have next to none of it: it is seen in the open, where the sky's light is a small part of the whole, close to what stands there.
-const DEPTH = 0.88, SUN_DEPTH = 0.6;
-// GLSL: dims the light three.js has worked out by how closed in a point is (`closed`; under 0 for a place more open than a wood's floor is on the whole).
-export const DIM = /* glsl */`
-        {
-          float skyOpen = max(0.08, 1.0 - uNooks * ${DEPTH.toFixed(2)} * closed);
-          reflectedLight.indirectDiffuse *= skyOpen; reflectedLight.indirectSpecular *= skyOpen;
-          reflectedLight.directDiffuse *= max(0.2, 1.0 - uNooks * ${SUN_DEPTH.toFixed(2)} * smoothstep(0.15, 0.95, closed));
-        }`;
 // How far a nook reaches from what stands there, next to what is given for each kind below (1: as given). Round it lies a second one, wider
 // and faint: so many times as far, and so much of the first one's depth.
 const REACH = 1, WIDE = 3, FAINT = 0.6;
 
-const SPAN = 120, TEXELS = 1024, CELL = 60;       // the map's width in metres and in texels; what stands on the land is kept in squares of CELL metres
-const MOVE = 8, SNAP = 16 * SPAN / TEXELS;        // it is painted again after so many metres; it moves in whole texels, also of its smaller copies
-const map = new THREE.WebGLRenderTarget(TEXELS, TEXELS, { format: THREE.RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-const uNookMap = { value: map.texture }, uNookAt = { value: new THREE.Vector2(Infinity) };        // the middle of what it shows
-export const nookUniforms = { uNookMap, uNookAt, uNooks: nooks };
-// For the shaders: how closed in the ground is at a place of the world, next to what a wood's floor is on the whole (by how much of the sky the crowns
-// close off, `cover`): darker at the trunks, a little lighter between them. So
-// nothing is left of it towards the edge of the map, no ring shows where that ends, and far land is as it was.
-const WOOD = 0.28;                                // measured: the mean of the map in a wood
-export const NOOKS = /* glsl */`
-  uniform sampler2D uNookMap;
-  uniform vec2 uNookAt;
-  float nookAt( vec2 p, float cover ) {
-    vec2 at = ( p - uNookAt ) * ${(1 / SPAN).toFixed(8)};
-    return ( 1.0 - texture2D( uNookMap, at + 0.5 ).r - ${WOOD.toFixed(2)} * cover ) * ( 1.0 - smoothstep( 0.3, 0.42, length( at ) ) );
-  }`;
+const CELL = 60;                                  // what stands on the land is kept in squares of CELL metres
+const MOVE = 8, SNAP = 16 * SPAN / TEXELS;        // the map is painted again after so many metres; it moves in whole texels, also of its smaller copies
 
 // What stands on the land. `how(item, put)` calls put(x, z, how closed in the ground is at its side (0 to 1), how far that reaches, its radius) or, for a
 // box, put(…, 0, half its width, half its depth, its turn). It is called when you come near, so it may draw no random numbers.
@@ -112,7 +85,7 @@ function paintMap() {
   const alpha = renderer.getClearAlpha();
   renderer.getClearColor(before);
   renderer.setClearColor(white, 1);
-  renderer.setRenderTarget(map);
+  renderer.setRenderTarget(nookMap);
   renderer.render(spots, flat);
   renderer.setRenderTarget(null);
   renderer.setClearColor(before, alpha);
@@ -141,7 +114,7 @@ standing(crossings.flatMap(c => [c.a, c.b]).filter(at => at), (at, put) => put(a
 }
 
 // Its shader is asked for now.
-renderer.setRenderTarget(map);
+renderer.setRenderTarget(nookMap);
 renderer.compile(new THREE.Scene().add(new THREE.Mesh(corners, paint)), flat);
 renderer.setRenderTarget(null);
 lap('nook map');

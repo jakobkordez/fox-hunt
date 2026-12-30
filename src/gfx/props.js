@@ -9,7 +9,7 @@ import { scene, place } from './stage.js';
 import { later, rockMap, rockNormal, logMap, logNormal, roofMap, plankMap, logEndMap, oldEndMap, masonryMap, plasterMap, firewoodMap, hayMap, hiveFronts, rubbleMap, tapeMap, treeAtlas, atlasTile, flagMap } from './textures.js';
 import { instances } from './instancing.js';
 import { dress, UNDERSIDE } from './shading.js';
-import { nooks, DIM } from './contact.js';
+import { nooks, DIM } from './nooks.js';
 import { behindBrush } from './brush.js';
 import { FORMAT, FORMATS, MENU, MENU_FOXES, VHF, mulberry32, lap } from '../config.js';
 import { tr } from '../i18n.js';

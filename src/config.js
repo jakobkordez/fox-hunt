@@ -276,7 +276,7 @@ export const FOX_COLORS = ['#d62828', '#1d6fd6', '#168a40', '#a3169a', '#c77700'
 export const LAST_KEY = Math.max(5, CFG.foxCount);        // the number keys that give a bearing its fox: 1 to this
 export const COURSE_COLOR = '#c0168f', PENCIL = '#2b2b2b';
 export const MORSE = { M: '--', O: '---', E: '.', I: '..', S: '...', H: '....', 5: '.....', 6: '-....', 7: '--...', 8: '---..' };
-export const HALF = CFG.worldSize / 2;
+export const HALF = CFG.worldSize / 2, EXT = HALF + (FORMAT.margin ?? 250);      // metres from the middle to the edge of the map, and to that of the ground
 
 // ── seeded randomness: the same seed always gives the same course ──
 export { mulberry32 };

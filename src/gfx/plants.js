@@ -9,7 +9,8 @@ import { own, stanceOf, CONIFERS, GROWTH, PATCH, POLE_PATCH, SUNK } from '../woo
 import { scene, ORDER, SAMPLES, clock, renderer, camera, drawn, beforeDrawing, warmUp, warmShadows, canAsk, shadowShows, pictureMaterial, cutAfar, SUN_DIR, ATLAS_ROWS, BARK_TILES, tileAt } from './stage.js';
 import { treeAtlas, atlasTile, BOUGH_FOOT, BOUGH_CUT, SPRAYS, SPRAY_CARDS, DEAD_TWIG, BOUGHS, KITE, GABLE, CLUMP, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
-import { standing, nooks, onNooks } from './contact.js';
+import { standing } from './contact.js';
+import { nooks, onNooks } from './nooks.js';
 import { dress, leafLight, TILE_THROUGH, fadingShadow, MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
 import { follow, quality, SHARES } from './quality.js';
 import { BRUSH_FADE, BARE, toFox, clumpHeight, brushHeight } from './brush.js';

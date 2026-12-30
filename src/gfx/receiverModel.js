@@ -19,7 +19,7 @@ import { EXT, groundAt, poolAt, waterAt } from '../world.js';
 import { S, player, tiredness } from '../state.js';
 import { strideNow } from '../body.js';
 import { camera, ORDER, place } from './stage.js';
-import { canopyMap } from './shading.js';
+import { canopyMap } from './canopy.js';
 import { receiverSkin, SKIN, skinAt } from './textures.js';
 
 const holder = new THREE.Group(), turn = new THREE.Group();

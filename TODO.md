@@ -2,8 +2,6 @@
 
 Open tasks only, a line or two each. What was done, measured or tried belongs in the commit, or in `CLAUDE.md` if the next one needs it.
 
-- **Loading in Firefox.** Make the materials of `src/gfx/terrain.js` before the world, so that their shaders are asked for sooner (guess: up to 1 s on Classic).
-  The streams' and the pools' water could share one shader (0.15 s).
 - **Loading everywhere.** Making the world in a worker while the textures are painted would save some 0.3 s, but the rest reads `src/world.js` as live data.
 - **Loading, not measured.** A slow computer; Classic's larger map with cold shaders; whether a Sprint race hitches when a new kind of thing first comes into view.
 - **Pools with angular shores.** Where a stream lets its pool down far, the ground's net cuts the water off along straight edges: Foxoring 120 at -494, 359 (worst), Sprint 47 at 11, -161.

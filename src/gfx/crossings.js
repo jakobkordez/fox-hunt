@@ -359,6 +359,7 @@ for (const [name, material] of [['rock', built], ['concrete', concrete], ['dark'
   g.setIndex(new THREE.BufferAttribute(all.slice(), 1));
   g.computeBoundingSphere();
   const mesh = new THREE.Mesh(g, material), casts = name === 'rock' || name === 'concrete';
+  if (name === 'earth') mesh.renderOrder = ground.renderOrder;
   mesh.castShadow = casts; mesh.receiveShadow = name !== 'dark';
   scene.add(mesh);
   meshes.push({ mesh, all, ends: ends[name], casts });

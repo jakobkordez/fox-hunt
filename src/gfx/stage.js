@@ -5,6 +5,8 @@ import { TEST } from '../config.js';
 import { follow, quality, shareOf } from './quality.js';
 
 export const canvas = document.getElementById('view');
+// Out of sight until the first frame: to show the canvas, even an empty one, Firefox waits for the graphics card, and so for all shaders asked for by then: the page stood still for 0.7 s.
+canvas.style.visibility = 'hidden';
 // The picture keeps an alpha channel: the sky is drawn with none, which tells the sun shafts what
 // stands in front of it (see finish.js, which also makes the finished picture solid again).
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -24,10 +26,10 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 
 // The order in which solid things are drawn (`renderOrder`). What is hidden costs next to nothing if what hides it is there first, so it
-// goes from near to far: the receiver, the trees, the far trees, all the rest (0), and last the sky and the hills on the horizon,
+// goes from near to far: the receiver, the trees, the far trees, all the rest (0), the ground, most of which lies under grass and litter, and last the sky and the hills on the horizon,
 // which a wood hides nearly all of; those lie at the very end of what the camera sees (FARTHEST), behind all land. The picture is
 // the same in any order. Within one of these, three.js goes by material and then draws the nearest patch first.
-export const ORDER = { receiver: -5, poles: -4, trees: -3, farPoles: -2, farTrees: -1, sky: 10, hills: 11 };
+export const ORDER = { receiver: -5, poles: -4, trees: -3, farPoles: -2, farTrees: -1, ground: 1, sky: 10, hills: 11 };
 export const FARTHEST = 'gl_Position.z = gl_Position.w;';           // for the end of a vertex shader
 
 export const clock = { value: 0 };               // seconds, shared by every animated shader
@@ -338,8 +340,8 @@ scene.add(sky);
 export const aroundCamera = [sky];           // things so far away that they move with you
 
 // Glossy things (water, the receiver's metal) reflect the sky: a picture of it, blurred step by step for the rougher ones.
-// It takes three shaders, one of them slow to build, and nobody needs it before the first warmUp(). So its shaders are asked
-// for here, and it is made there: the driver builds them while the textures are painted, and nothing waits.
+// It takes three shaders, one of them slow to build, and nobody needs it before something is drawn. So its shaders are asked for here, and it is made with
+// the first thing drawn: the driver has built them by then. (Made sooner, it held up the page in Firefox until every shader asked for by then was built.)
 const pmrem = new THREE.PMREMGenerator(renderer), skyRoom = new THREE.Scene().add(new THREE.Mesh(sky.geometry, skyMat));
 {
   const target = new THREE.WebGLCubeRenderTarget(16, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace });
@@ -353,12 +355,16 @@ const pmrem = new THREE.PMREMGenerator(renderer), skyRoom = new THREE.Scene().ad
     draws.render = (to, level, material) => { if (!seen.has(material)) { seen.add(material); ask(new THREE.Scene().add(new THREE.Mesh(new THREE.BoxGeometry(), material))); } };
     pmrem._setSize(256);
     pmrem._getSourceTarget(true);
-    pmrem._applyPMREM(pmrem._allocateTarget());
+    const unmade = pmrem._allocateTarget();
+    pmrem._applyPMREM(unmade);
+    scene.environment = unmade.texture;            // a stand-in until reflectSky() has the real one: of the same kind and size, which is all of it that goes into a shader
     draws.render = render;
   } else console.warn('sky reflection: three.js has changed, its shaders are not asked for ahead');
   target.dispose();
 }
+let reflected = false;
 function reflectSky() {
+  reflected = true;
   scene.environment = pmrem.fromScene(skyRoom, 0, 1, 2000).texture;
   scene.environmentIntensity = 0.7;
   pmrem.dispose();
@@ -422,7 +428,7 @@ const programFor = new Map();                      // the shader of each kind: a
 const isKind = o => (o.isMesh || o.isPoints) && o.material && !Array.isArray(o.material);
 export function warmUp(more = [], wait = !canAsk) {
   drawReady();
-  if (!scene.environment) reflectSky();         // before the first is asked for: whether there is a reflection goes into the shaders
+  if (!scene.environment) reflectSky();         // before the first is asked for: whether there is a reflection goes into the shaders. (Only if there is no stand-in for it.)
   const examples = [];
   const seeFor = list => o => {
     if (!isKind(o)) return;
@@ -441,11 +447,20 @@ function build(examples) {
 }
 // The same for a kind of thing that takes long to make: ask as soon as its material is there, with a triangle that has the same
 // `attributes` in the same order ({ name: [numbers a corner, as bytes from 0 to 1] }), so that warmUp() takes the real one for one it has met.
-export function warmFor(material, attributes) {
+export function warmFor(material, attributes) { warmUp([triangleFor(material, attributes)], !canAsk && !!material.userData.rare); }
+function triangleFor(material, attributes) {
   const g = new THREE.BufferGeometry();
   for (const [name, [size, bytes]] of Object.entries(attributes)) g.setAttribute(name, new THREE.BufferAttribute(new (bytes ? Uint8Array : Float32Array)(3 * size), size, bytes === 'share'));
   g.attributes.position.array.set([0, 0, 0, 1, 0, 0, 0, 1, 0]);
-  warmUp([new THREE.Mesh(g, material)], !canAsk && !!material.userData.rare);
+  return new THREE.Mesh(g, material);
+}
+// The same before the course is set (landMaterials.js). It holds nothing back (`rare`) and draws nothing.
+export function warmEarly(material, attributes) {
+  if (!scene.environment) return;                // no stand-in for the sky's reflection: then the shader is asked for with the thing itself
+  const example = triangleFor(material, attributes);
+  asked.add(kindOf(example));
+  build([example]);
+  kinds.push(example);
 }
 
 // The shadows are drawn with shaders of their own, which Three.js makes the first time a thing
@@ -562,6 +577,7 @@ export function drawnOf(programs) {
 }
 const DRAWN = 1;                                   // a layer of their own (layer 0 is the game's)
 function drawInCorner(some) {
+  if (!reflected) reflectSky();
   const were = some.map(o => [o, o.parent, o.visible, o.frustumCulled]), view = renderer.getViewport(new THREE.Vector4());
   const lights = scene.children.filter(o => o.isLight);
   for (const o of lights) o.layers.enable(DRAWN);
@@ -604,6 +620,8 @@ resize();                                          // now, while the card has no
 export const beforeDrawing = [];                 // called for every frame once the camera is in its place: for pictures that go with where you are
 // Call after the camera has been placed for the frame.
 export function drawFrame(seconds) {
+  if (!reflected) reflectSky();
+  if (canvas.style.visibility) canvas.style.visibility = '';
   clock.value = seconds;
   for (const far of aroundCamera) far.position.copy(camera.position);
   aimSun(camera.position);

@@ -2,7 +2,7 @@
 // Generation runs once, top to bottom, drawing from the seeded rng, so a seed fixes the course.
 
 /** @import { Place, Round, Hill, Gully, Cabin, Stream, TrailType, Trail, Corridor, Tape, Lines, Block, Outbuilding, HuntingStand, LogStack, Fox, Circle, Tree, Fern, Reed, Pool, Crossing } from './types' */
-import { CFG, HALF, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, steadyNoise, lap, seed, mulberry32 } from './config.js';
+import { CFG, HALF, EXT, FORMAT, FOX_CODES, FOX_COLORS, rng, noise, steadyNoise, lap, seed, mulberry32 } from './config.js';
 import { crosses, stakeBeside, mouthAt } from './corridors.js';
 import { heardFrom } from './vhfPath.js';
 import { woodsOf, stanceOf, GROWTH, LOW_UP, SUNK } from './woods.js';
@@ -210,7 +210,8 @@ const fallAt = (x, z, r) => {
 
 // The ground mesh is a 5 m grid. groundAt() returns the exact height of that mesh, so the runner,
 // trails and objects sit on it without floating or sinking.
-export const GRID = 5, EXT = HALF + (FORMAT.margin ?? 250), GN = Math.round(2 * EXT / GRID), GN1 = GN + 1;
+export { EXT };
+export const GRID = 5, GN = Math.round(2 * EXT / GRID), GN1 = GN + 1;
 export const GH = new Float32Array(GN1 * GN1);
 let hMin = Infinity, hMax = -Infinity;
 // The long loops of this file each stand in a function of their own: as part of the file's own run, which is
