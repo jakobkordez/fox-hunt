@@ -941,10 +941,10 @@ function takePictures(kinds) {
 const MOST = 40;
 const FACING = /* glsl */`
   attribute vec4 box;
-  attribute vec2 lets;
+  attribute vec3 lets;
   attribute float turn;
-  uniform vec3 uThin, uShaded;
-  uniform vec4 uPicture[${MOST}], uLike[${2 * MOST}], uWide[${2 * MOST}];
+  uniform vec3 uThin;
+  uniform vec4 uShaded, uPicture[${MOST}], uLike[${2 * MOST}], uWide[${2 * MOST}];
   varying vec2 vNext;
   // Where the point u (0 to 1) of the picture from side n lies in the row of all of a shape's. Over half a turn on, it is the same one the other way round.
   float inRow(float n, float u, float sides) { n = mod(n, 2.0 * sides); return n < sides ? n + u : n - sides + 1.0 - u; }`;
@@ -1090,8 +1090,23 @@ POLES.like = {
   },
 };
 // The shade of its neighbours comes on top (sunOn(), below): how much sun they leave a tree of the kind on the whole, 0 to 1, and how much it counts that a tree has more or less than that,
-// for the light on it and for what comes through its leaves.
-FOREST.shaded = [0.65, 0.6, 0.5]; THICKET.shaded = [0.79, 0.55, 0.4]; POLES.shaded = [0.53, 0.6, 1.1];
+// for the light on it and for what comes through its leaves. Then what is different beyond the shadows' square (at `high` they fade out from 155 m on towards the sun, where a third of the forest's
+// trees change over): there a shape does not even shade itself. The last two say how much brighter it is, and how much more its leaves let through than the fourth number above says.
+FOREST.shaded = {
+  high: [0.74, 0.71, 0, 1.07, 0.58],
+  medium: [0.81, 0.65, 0, 1.13, 0.46],
+  low: [1.05, 0.65, 0.1, 1.04, 0.11],
+};
+THICKET.shaded = {
+  high: [0.82, 0.76, 0.13, 1.01, 0.39],
+  medium: [0.83, 0.69, 0.04, 1.05, 0.22],
+  low: [1.06, 0.66, 0.04, 1.03, 0.04],
+};
+POLES.shaded = {
+  high: [0.36, 0.75, 0.4, 1.45, 0],
+  medium: [0.37, 0.64, 0.31, 1.3, 0],
+  low: [0.4, 0.83, -0.09, 1.05, 0.84],
+};
 const UNMEASURED = [1, 1, 1, 0.6, 0.05];         // for a shape that is not among them yet
 for (const lod of [FOREST, THICKET, POLES]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
@@ -1229,9 +1244,10 @@ for (const { kind, spec, shape, lod, list } of nearLists.values()) {
   }));
   // What its neighbours leave of the sun for each tree, 0 to 1. A picture takes no shadows, but the shape it stands for has them: so a picture in the shade of others has
   // to be darker than one that stands free, or each tree would dim or brighten as it changes over. It is worked out once a tree.
-  // A crown is a pile of discs, LAYER metres thick, as wide and as full of leaves as the shape is there; a ray goes from the middle of each to the sun, through the discs
-  // of the tall trees in its way (DENSE: how much of the light a layer of leaves takes). Poles throw little shade, and only near you: they are left out.
-  const LAYER = 1.5, DENSE = 0.2, CELL = 10, LONG = 28, WIDE = 6, flat = Math.hypot(SUN_DIR.x, SUN_DIR.z), sunX = SUN_DIR.x / flat, sunZ = SUN_DIR.z / flat, climb = SUN_DIR.y / flat;
+  // A crown is a pile of discs, LAYER metres thick, as wide and as full of leaves as the shape is there; rays go to the sun from the middle of each and from both sides of it (PLACES, as shares
+  // of its radius), through the discs of the tall trees in their way (DENSE: how much of the light a layer of leaves takes). Poles throw little shade, and only near you: they are left out.
+  // There are two such numbers. As you come towards the sun, a tree changes over while many of those behind it are still pictures, which throw no shade: the second counts only what is a shape by then.
+  const LAYER = 1.5, DENSE = 0.3, CELL = 10, LONG = 45, WIDE = 7, PLACES = [-0.6, 0, 0.6], flat = Math.hypot(SUN_DIR.x, SUN_DIR.z), sunX = SUN_DIR.x / flat, sunZ = SUN_DIR.z / flat, climb = SUN_DIR.y / flat;
   const discs = new Map(shapes.map(geo => {
     const p = geo.attributes.position, uv = geo.attributes.uv, index = geo.index.array, area = new Float64Array(8), out = new Float64Array(8);
     for (let i = 0; i < index.length; i += 3) {
@@ -1246,31 +1262,37 @@ for (const { kind, spec, shape, lod, list } of nearLists.values()) {
   }));
   const tall = new Map(), place = new THREE.Object3D(), cast = new THREE.Color();       // the tall trees, by squares of CELL metres
   for (const { spec, shape, lod, list } of kinds) if (lod !== POLES) for (const t of list) {
-    const key = Math.floor(t.x / CELL) * 65536 + Math.floor(t.z / CELL), it = { t, spec, crown: discs.get(spec.built[shape]), y: NaN, wide: 1, high: 1 }, cell = tall.get(key);
+    const key = Math.floor(t.x / CELL) * 65536 + Math.floor(t.z / CELL), it = { t, spec, lod, crown: discs.get(spec.built[shape]), y: NaN, wide: 1, high: 1 }, cell = tall.get(key);
     if (cell) cell.push(it); else tall.set(key, [it]);
   }
   const measured = it => { it.spec.stand(it.t, place, cast); it.y = place.position.y; it.wide = (place.scale.x + place.scale.z) / 2; it.high = place.scale.y; return it; };
-  const inWay = [], me = { t: null, spec: null, y: 0, wide: 1, high: 1 };
-  const sunOn = ({ t, spec, shape }) => {
+  const inWay = [], me = { t: null, spec: null, y: 0, wide: 1, high: 1 }, midOf = (v, { size }) => (Math.floor(v / size) + 0.5) * size;
+  const sunOn = ({ t, spec, shape }, lod, out, at) => {
     me.t = t; me.spec = spec; measured(me); inWay.length = 0;
-    const { share } = discs.get(spec.built[shape]);
+    const { share, r: own } = discs.get(spec.built[shape]), eyeX = midOf(t.x, lod) - sunX * (lod.from + 5), eyeZ = midOf(t.z, lod) - sunZ * (lod.from + 5);      // where you are when it changes over, facing the sun
     for (let i = Math.floor((t.x - WIDE) / CELL), to = Math.floor((t.x + sunX * LONG + WIDE) / CELL); i <= to; i++) for (let k = Math.floor((t.z - WIDE) / CELL), end = Math.floor((t.z + sunZ * LONG + WIDE) / CELL); k <= end; k++) {
       const cell = tall.get(i * 65536 + k);
       if (cell) for (const o of cell) {
-        const dx = o.t.x - t.x, dz = o.t.z - t.z, off = dx * sunX + dz * sunZ, aside = Math.abs(dz * sunX - dx * sunZ);
-        if (off > 0.5 && off < LONG && aside < WIDE) { if (o.y !== o.y) measured(o); inWay.push(o, me.y + off * climb - o.y, aside / o.wide); }
+        const dx = o.t.x - t.x, dz = o.t.z - t.z, off = dx * sunX + dz * sunZ, aside = dz * sunX - dx * sunZ;
+        if (!(off > 0.5 && off < LONG && Math.abs(aside) < WIDE)) continue;
+        if (o.y !== o.y) measured(o);
+        const gone = (Math.hypot(midOf(o.t.x, o.lod) - eyeX, midOf(o.t.z, o.lod) - eyeZ) - o.lod.from) / (o.lod.to - o.lod.from);
+        inWay.push(o, me.y + off * climb - o.y, aside, 1 - Math.max(0, Math.min(1, gone)));
       }
     }
-    let sum = 0;
-    for (let n = 0; n < 8; n++) if (share[n]) {
-      let taken = 0;
-      for (let j = 0; j < inWay.length; j += 3) {
-        const { crown: { r, takes }, high } = inWay[j], at = Math.floor((inWay[j + 1] + (n + 0.5) * LAYER * me.high) / (LAYER * high));
-        if (at >= 0 && at < 8 && inWay[j + 2] < r[at]) taken += takes[at] * Math.sqrt(1 - (inWay[j + 2] / r[at]) ** 2);
+    let all = 0, toward = 0;
+    for (let n = 0; n < 8; n++) if (share[n]) for (const place of PLACES) {
+      const up = (n + 0.5) * LAYER * me.high, side = place * own[n] * me.wide;
+      let taken = 0, takenToward = 0;
+      for (let j = 0; j < inWay.length; j += 4) {
+        const { crown: { r, takes }, high, wide } = inWay[j], layer = Math.floor((inWay[j + 1] + up) / (LAYER * high)), off = Math.abs(inWay[j + 2] - side) / wide;
+        if (!(layer >= 0 && layer < 8 && off < r[layer])) continue;
+        const by = takes[layer] * Math.sqrt(1 - (off / r[layer]) ** 2);
+        taken += by; takenToward += by * inWay[j + 3];
       }
-      sum += share[n] * Math.exp(-taken);
+      all += share[n] * Math.exp(-taken); toward += share[n] * Math.exp(-takenToward);
     }
-    return sum;
+    out[at] = all / PLACES.length; out[at + 1] = toward / PLACES.length;
   };
   // Only where the shapes' shadows reach is it asked for: a patch of pictures gets it when you come within SHADED metres, for a millisecond or so a frame. Until then its trees have as much sun as the usual.
   const SHADED = 215, waiting = new Set();
@@ -1283,18 +1305,20 @@ for (const { kind, spec, shape, lod, list } of nearLists.values()) {
     const since = performance.now();
     for (const p of waiting) {
       if (Math.hypot(Math.max(p.x0 - x, x - p.x1, 0), Math.max(p.z0 - z, z - p.z1, 0)) > SHADED) continue;
-      if (performance.now() - since > 1) { more = true; return; }
-      p.list.forEach((it, n) => p.lets.setY(n, sunOn(it)));
+      for (; p.done < p.list.length; p.done++) {
+        if (performance.now() - since > 1) { more = true; return; }
+        sunOn(p.list[p.done], p.lod, p.lets.array, 3 * p.done + 1);
+      }
       p.lets.needsUpdate = true; waiting.delete(p);
     }
   };
-  const ownPicture = (card, [usual]) => (mesh, list, { order, x0, x1, z0, z1 }) => {
+  const ownPicture = (card, lod) => (mesh, list, { order, x0, x1, z0, z1 }) => {
     const g = new THREE.BufferGeometry();
     for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, card.attributes[name]);      // `normal` is not read (ROUND), but without one three.js lights a card as the flat board it is
     g.setIndex(card.index);
-    const lets = new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(it => [it.own, usual])), 2);
+    const lets = new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(it => [it.own, lod.shaded.high[0], lod.shaded.high[0]])), 3);
     g.setAttribute('lets', lets);
-    waiting.add({ list, lets, x0, x1, z0, z1 }); mesh.onBeforeRender = shadeNear;
+    waiting.add({ list, lod, lets, done: 0, x0, x1, z0, z1 }); mesh.onBeforeRender = shadeNear;
     g.setAttribute('turn', new THREE.InstancedBufferAttribute(new Float32Array(order ?? list.length), 1));
     g.setAttribute('box', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(() => [x0, z0, x1, z1])), 4));
     g.boundingSphere = card.boundingSphere;
@@ -1321,11 +1345,15 @@ for (const { kind, spec, shape, lod, list } of nearLists.values()) {
     follow(({ thin }) => { const [full, end, least] = thin[lod.thin?.[0]] ?? [Infinity]; if (full < Infinity) uThin.value.set(full, end, least); else uThin.value.set(1e6, 1e6, 0); });
     // For every kind, by its number: where its pictures are in the texture (uPicture: the corner and the size of the first), and in two rows of uLike the five
     // numbers it has at this level, with how far its pictures reach: its colours and what its leaves let through; how far it faces you, metres to a side, metres up, from how many sides.
-    // uWide: how wide its card is at each row, two rows a picture (widths()).
+    // uWide: how wide its card is at each row, two rows a picture (widths()); the last number of the two is what its leaves let through beyond the shadows' square.
     const uWide = { value: [...Array(MOST)].flatMap((_, i) => { const w = pictures.frames[i]?.wide ?? []; return [0, 4].map(n => new THREE.Vector4(...[0, 1, 2, 3].map(k => w[n + k] ?? 0))); }) };
-    const uPicture = { value: [...Array(MOST)].map((_, i) => new THREE.Vector4(...pictures.frames[i]?.at ?? [])) }, uShaded = { value: new THREE.Vector3(...lod.shaded) };
+    const uPicture = { value: [...Array(MOST)].map((_, i) => new THREE.Vector4(...pictures.frames[i]?.at ?? [])) }, uShaded = { value: new THREE.Vector4() };
     const uLike = { value: [...Array(MOST)].flatMap((_, i) => { const { half, top, sides } = pictures.frames[i] ?? {}; return [new THREE.Vector4(1, 1, 1, 0), new THREE.Vector4(0, half, top, sides)]; }) };
-    lod.alike = level => { for (const f of ofLod) { const n = 2 * kinds.indexOf(f), [red, green, blue, through, faces] = f.like[level]; uLike.value[n].set(red, green, blue, through * letsThrough.get(f.geo)); uLike.value[n + 1].x = faces; } };
+    lod.alike = level => {
+      const [usual, light, shine, bare, more] = lod.shaded[level];
+      uShaded.value.set(usual, light, shine, bare);
+      for (const f of ofLod) { const n = 2 * kinds.indexOf(f), [red, green, blue, through, faces] = f.like[level], lets = letsThrough.get(f.geo); uLike.value[n].set(red, green, blue, through * lets); uLike.value[n + 1].x = faces; uWide.value[n + 1].w = (through + more) * lets; }
+    };
     follow(({ alike }) => lod.alike(alike));
     cards.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, { uThin, uPicture, uLike, uWide, uShaded });
@@ -1356,7 +1384,7 @@ for (const { kind, spec, shape, lod, list } of nearLists.values()) {
     card.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (top + LOW) / 2, 0), Math.hypot(half, (top - LOW) / 2));
     const stand = ({ t, spec }, d, tint) => spec.stand(t, d, tint);
     instances(card, lod.simple, list, stand,
-      { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, order: lod === POLES ? ORDER.farPoles : ORDER.farTrees, each: ownPicture(card, lod.shaded) });   // always there: it hides itself where the detailed one shows
+      { near: lod.from, far: (lod.far ?? FAR) + lod.size * 0.75, exact: true, size: lod.size, at: it => it.t, receive: false, thin: lod.thin, order: lod === POLES ? ORDER.farPoles : ORDER.farTrees, each: ownPicture(card, lod) });   // always there: it hides itself where the detailed one shows
   }
 }
 

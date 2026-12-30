@@ -184,11 +184,12 @@ export function dress(material, o = {}) {
         vThrough = uLeafLight * uThrough * RECIPROCAL_PI * against * against;
         ${o.volume === 'card' ? /* glsl */`
         // A picture takes no shadows. Where the shapes have them, a crown keeps the sun off most of its own leaves and lets less through, and those that its
-        // neighbours leave less of the sun than the usual (lets.y and uShaded, from plants.js) are darker, the others brighter.
+        // neighbours leave less of the sun than the usual (lets.y, or lets.z seen against the sun, and uShaded, from plants.js) are darker, the others brighter.
+        // Beyond the shadows' square a shape has not even its own shade: there it is the brighter for it (uShaded.w), and lets through as much as uWide has for it.
         vec3 fromMiddle = vCanopyPos - uShadowCentre;
-        float shadows = 1.0 - smoothstep(0.8, 0.98, max(abs(dot(fromMiddle, uShadowRight)), abs(dot(fromMiddle, uShadowUp))) / uShadowHalf), sunnier = (lets.y - uShaded.x) * shadows;
-        vSunny = 1.0 + sunnier * uShaded.y;
-        vThrough *= uLike[2 * int(lets.x)].w * mix(1.0, 0.45, shadows) * (1.0 + sunnier * uShaded.z);` : o.part === true ? /* glsl */`
+        float shadows = 1.0 - smoothstep(0.8, 0.98, max(abs(dot(fromMiddle, uShadowRight)), abs(dot(fromMiddle, uShadowUp))) / uShadowHalf), sunnier = (mix(lets.y, lets.z, smoothstep(0.3, 0.8, against)) - uShaded.x) * shadows;
+        vSunny = mix(uShaded.w, 1.0, shadows) + sunnier * uShaded.y;
+        vThrough *= mix(uWide[2 * int(lets.x) + 1].w, 0.45 * uLike[2 * int(lets.x)].w, shadows) + sunnier * uShaded.z;` : o.part === true ? /* glsl */`
         vec2 leafTile = floor(vMapUv * ${IN_ATLAS});      // rows count from the bottom
         vThrough *= (${[...Array(ATLAS_ROWS - 1)].map((_, row) => `leafTile.y > ${ATLAS_ROWS - 2 - row}.5 ? ${tileRow(row)} : `).join('')}${tileRow(ATLAS_ROWS - 1)})[int(leafTile.x)];` : ''}
         vThrough *= mix(${DEEP_SHARE.toFixed(2)}, 1.0, ${o.volume || o.part ? 'smoothstep(-0.7, 0.5, dot(normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz), SUN_AT))' : 'smoothstep(0.0, 0.3, vCanopyH)'});` : ''}`);
