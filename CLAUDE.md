@@ -14,7 +14,7 @@ See README.md for the file map.
 - `window.ardf` exposes `CFG`, `S` (live state), `world`, `player`, `keys`, `bearings`, `begin(mode)`,
   `update(dt)`, `render()`, `renderStats()` (triangles and draw calls of the last frame), `stage`
   (scene, camera, renderer, sun, clouds), `plants` (`treeCount`, `speciesOf(tree)`, `shapeOf(tree)`),
-  `finish` (`glow`, `grade`, `tired`, `nooks`: 0 and `render()` shows the view without it), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`,
+  `finish` (`glow`, `grade`, `tired`, `nooks`, `wet`: 0 and `render()` shows the view without it), `receiverLevel()`, `activeFox()`, `surfaceAt(x, z)`,
   `run` (`save()`, `saved()`, `clear()`).
 - `window.ardf.drawMap()` draws the map if anything on it has changed (`render()` does not call it).
   Anything new drawn over its base must also be listed in `mapShows()` in `src/map.js`, or it will not
@@ -312,6 +312,11 @@ See README.md for the file map.
   From 47 m on the ground takes a second colour, `afar` (woods by their undergrowth, meadows as dark as their grass),
   and the land outside the map (`beyond`) is mottled like crowns and sinks into the colour under the horizon
   (`landAfar`, `landBeyond`): judge a change to the ground's colours from both near and far.
+- Wet earth shines (`WET`, `WET_SHINE` in `src/gfx/landMaterials.js`; `ardf.finish.wet` is the knob, which a change of level sets anew), at `high` and `ultra` only (`wet` in `src/gfx/quality.js`; the owner's choice): the trails and the ground of a marsh and the last of a stream's bank under trees, with the sky (no clouds, dark where a wood stands before it) and the sun, which goes by the shadows and the clouds' shade.
+  It is added to the Lambert shaders of the ground and the trails, so there is no program more. What is marsh the ground's mesh says in `beyond`: `MARSH` (200) on the course's own ground, which the vertex shader turns into less than 0. The earth over a drain has none.
+  It must not pass for water, where feet get wet: its bumps on the ground are the forest soil's picture, larger and blurred. The turf's normal map gave even ripples, like a pool; the same picture unblurred gave cracks; a hard edge to the patches gave concrete.
+  It is seldom seen: 1 % of the trails' length is wet (55 m in Sprint, 200 m in Classic; none on 12 of 40 Sprint courses, 336359053 among them), and 1 % of the land is marsh. To see it take Classic 336359053: a path at -443, -424, a road at 311, -333, a marsh at -495, 166.
+  With the land alone in view at 3840 x 2160 it costs 0.3 ms where all of it is wet and under 0.1 ms on a dry wood's floor (Radeon RX 6700 XT; a quarter of that at 1080p). In Firefox each of the two shaders takes some 45 ms longer to build.
 - Far meadows have a grain of their own where you see them face-on, across a valley (`faceOn` in `landAfar`); seen along the ground they keep the old, coarser tufts.
 - `window.ardf.life` (`src/gfx/life.js`) moves the leaves, butterflies and birds on without waiting:
   `life.step(seconds)`, then `render()`; `life.counts` says what is alive, `life.meshes` hides a kind.

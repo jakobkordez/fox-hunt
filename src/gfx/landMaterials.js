@@ -6,10 +6,39 @@
 
 import * as THREE from 'three';
 import { EXT, FORMAT, lap } from '../config.js';
-import { SKY_GLSL, skyUniforms, warmEarly } from './stage.js';
+import { SKY_GLSL, skyUniforms, SUN_DIR, warmEarly } from './stage.js';
 import { dress, GUST, uCanopy } from './shading.js';
 import { follow } from './quality.js';
 import { groundNormal, turfDetail, forestSoil, waterNormal, trailSurface, trailBumps, foamMap, pebbleMap } from './textures.js';
+
+// ── wet earth ──
+// A film of water on mud: the trails and the ground of a marsh, and the last of a stream's bank. It throws back the sky, the more the lower you look along it, and the sun where that
+// shines on it. It is no mirror and must not pass for one, for in a pool you get your feet wet and here you do not: it lies in patches, bent by every bump under it, has no clouds in it and never
+// throws back more than `most`. Nothing is worked out where the land is dry. The levels below `high` go without (`wet` in quality.js). (`ardf.finish.wet` is the knob: 1 as made, 0 the view without it.)
+const WET = { most: 0.4, power: 3.2, sun: 2, tight: 90, trees: 18, gone: [24, 46] };      // `power`: how soon it throws back more at a low angle; `sun`: how bright the sun is in it, and how tight; `trees`: metres to where it asks for a wood that hides the sky; `gone`: from where to where it fades out, for afar the bumps are lost and it would lie there like a lake
+export const wetShine = { value: 1 };
+follow(({ wet }) => { wetShine.value = wet; });
+const rgb = c => `vec3(${c.toArray().map(v => v.toFixed(4)).join(', ')})`;
+// n: how the wet ground lies, with its bumps. film: how much of it there is. cover: how much of the sky the trees close off here. sunlight: what the shadows and the clouds leave of the sun
+const WET_SHINE = /* glsl */`
+  uniform float uWetShine;
+  vec3 shineOf(vec3 n, float film, float cover, vec3 sunlight) {
+    const vec3 SUN = vec3(${SUN_DIR.toArray().map(v => v.toFixed(5)).join(', ')});
+    vec3 to = cameraPosition - vCanopyPos, view = normalize(to), back = reflect(-view, n);
+    film *= 1.0 - smoothstep(${WET.gone.map(v => v.toFixed(1)).join(', ')}, length(to));
+    back.y = abs(back.y);
+    float throws = min(${WET.most.toFixed(2)}, 0.02 + 0.98 * pow(1.0 - saturate(dot(view, n)), ${WET.power.toFixed(1)}));
+    // the sky there, or the wood that stands before it
+    float wood = max(cover, coverAt(vCanopyPos.xz + back.xz * ${WET.trees.toFixed(1)}) * smoothstep(0.75, 0.4, back.y));
+    vec3 sky = mix(hazeTowards(back), ${rgb(skyUniforms.zenith.value)}, pow(back.y, 0.4));
+    sky = mix(mix(sky, vec3(dot(sky, vec3(0.3, 0.5, 0.2))), 0.65), vec3(0.045, 0.06, 0.03), 0.85 * wood);
+    // the sun: where its shadows do not reach, trees towards it stand in for them
+    vec3 rel = vCanopyPos - uShadowCentre;
+    float beyond = smoothstep(0.75, 0.95, max(abs(dot(rel, uShadowRight)), abs(dot(rel, uShadowUp))) / uShadowHalf);
+    float shaded = beyond * smoothstep(0.1, 0.5, max(cover, coverAt(vCanopyPos.xz + SUN.xz * 14.0)));
+    float glint = pow(saturate(dot(n, normalize(view + SUN))), ${WET.tight.toFixed(1)}) * ${WET.sun.toFixed(2)};
+    return film * (sky * throws + min(sunlight * (glint * throws * (1.0 - shaded)), 1.2));
+  }`;
 
 // ── the ground ──
 // The ground cover is fibrous close to (thatch, needles), and drifts between lush and dry far off.
@@ -23,9 +52,11 @@ export const NEAR = 4;
 const uPales = { value: new THREE.Vector2() };
 follow(({ grass }) => uPales.value.set(14, 50).multiplyScalar(Math.max(1, grass.reach)));
 groundMaterial.onBeforeCompile = shader => {
-  Object.assign(shader.uniforms, { uSoil: { value: forestSoil }, uPales });
+  Object.assign(shader.uniforms, { uSoil: { value: forestSoil }, uPales, uWetShine: wetShine });
   shader.vertexShader = 'attribute vec4 soil;\nvarying vec4 vSoil;\nvarying vec3 vFacing;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSoil = soil; vFacing = normal;');
   shader.fragmentShader = 'uniform sampler2D uSoil;\nuniform vec2 uPales;\nvarying vec4 vSoil;\nvarying vec3 vFacing;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - 0.8 * vSoil.x);')).replace('#include <map_fragment>', /* glsl */`
+    vec2 wetTilt = vec2(0.0);
+    float film = 0.0, marshy = max(-vBeyond, 0.0);      // film: how much of it shines with wet (see WET); marshy: how much of it is marsh
     vec3 plainGround = diffuseColor.rgb, wideTurf = texture2D(map, vMapUv * 0.31 + 0.47).rgb;    diffuseColor.rgb *= 0.34 + texture2D(map, vMapUv).rgb * 0.92 + wideTurf * 0.26;
     diffuseColor.rgb *= 0.86 + 0.2 * smoothstep(uPales.x, uPales.y, distance(vCanopyPos.xz, cameraPosition.xz));   // far off it stands in for the grass, whose tips are lighter
     vec2 soilUv = vCanopyPos.xz * 0.5, soilX = dFdx(soilUv), soilY = dFdy(soilUv);
@@ -57,6 +88,24 @@ groundMaterial.onBeforeCompile = shader => {
       float shore = (1.0 - vSoil.z) * ${NEAR.toFixed(1)} + (drift - 0.5) * 0.5;      // metres to the middle of a stream, whose water ends about 1.2 from it: the last of the bank is wet earth
       soilColour = mix(plainGround * (0.2 + 1.3 * piece.x), soilColour, smoothstep(0.8, 1.3, shore)) * (0.65 + 0.35 * smoothstep(1.2, 1.75, shore));
       diffuseColor.rgb = mix(diffuseColor.rgb, soilColour, bySoil);
+      // The film: all along the water's edge, in a marsh in soft patches, and thin over what sticks out of it. Its bumps are the lights and darks of the same picture,
+      // larger and blurred (the 0.012), which makes them clods and hollows a hand wide: two places beside this one say how it falls away.
+      film = 1.0 - smoothstep(1.35, 2.05, shore);
+      if (marshy * uWetShine > 0.0) film = max(film, marshy * smoothstep(0.3, 0.75, drift * 0.5 + 0.5 * dressNoise(vCanopyPos.xz * 2.3 + 5.0)));
+      film *= uWetShine;
+      if (film > 0.0) {
+        film *= (1.0 - 0.75 * smoothstep(0.3, 0.6, piece.x)) * bySoil;
+        vec4 pick = vec4(1.0 - leafy, 0.0, leafy, 0.0);
+        vec2 clod = TURN * soilUv * 0.43, clodX = soilX * 0.43 + vec2(0.012, 0.0), clodY = soilY * 0.43 + vec2(0.0, 0.012);
+        wetTilt = dot(textureGrad(uSoil, clod, clodX, clodY), pick) - vec2(dot(textureGrad(uSoil, clod + vec2(0.01, 0.0), clodX, clodY), pick), dot(textureGrad(uSoil, clod + vec2(0.0, 0.01), clodX, clodY), pick));
+      }
+    }`)
+    .replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + WET_SHINE)
+    .replace('#include <aomap_fragment>', /* glsl */`
+    #include <aomap_fragment>
+    if (film > 0.0) {
+      vec3 lies = normalize(vFacing) + vec3(wetTilt.x, 0.0, wetTilt.y) * 3.0;
+      totalEmissiveRadiance += shineOf(normalize(lies), film, cover, directLight.color) * vSoil.w;
     }`);
   if (!shader.fragmentShader.includes('0.8 * vSoil.x')) console.warn('ground: the shader has changed, the forest soil will look embossed');
   landAfar(shader);
@@ -100,8 +149,10 @@ function landAfar(shader) {
 // by its crowns, and a little clearer than the haze alone would have it, or nothing of that would show. Then
 // (`beyond` 1 to 2) it sinks into the mist: the very colour that lies below the horizon behind it, so that it
 // has no edge. The haze is put on the finished colour, the sky's before that: hence the conversion here.
+// On the course's own ground the same number says how much of it is marsh (`MARSH`: all of it), which here is less than 0.
+export const MARSH = 200;
 function landBeyond(shader) {
-  shader.vertexShader = 'attribute float beyond;\nvarying float vBeyond;\n' + shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n  vBeyond = beyond;');
+  shader.vertexShader = 'attribute float beyond;\nvarying float vBeyond;\n' + shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>\n  vBeyond = beyond > 2.5 ? -beyond / ${MARSH}.0 : beyond;`);
   shader.fragmentShader = 'varying float vBeyond;\n' + shader.fragmentShader.replace('#include <fog_fragment>', /* glsl */`
     vec3 clearLand = gl_FragColor.rgb;
     #include <fog_fragment>
@@ -122,6 +173,7 @@ export const trailMaterial = new THREE.MeshLambertMaterial({
   vertexColors: true, transparent: true, depthWrite: false, side: THREE.FrontSide, map: trailSurface, normalMap: trailBumps, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,      // only ever seen from above
 });
 trailMaterial.onBeforeCompile = shader => {
+  shader.uniforms.uWetShine = wetShine;
   const pass = 'varying vec4 vTrail;\nvarying vec3 vLand;\n';
   shader.vertexShader = 'attribute vec4 trail;\nattribute vec3 land;\n' + pass + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTrail = trail; vLand = land;');
   shader.fragmentShader = pass + shader.fragmentShader
@@ -181,6 +233,7 @@ trailMaterial.onBeforeCompile = shader => {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.125, 0.085) * (0.6 + 0.8 * near.g), root * 0.75);
 
       diffuseColor.rgb *= 1.0 - 0.45 * wet;
+      float film = wet * uWetShine * smoothstep(0.38, 0.62, mottle * 0.45 + drift * 0.55 + 0.16 * track + 0.1 * middle * isPath) * (1.0 - 0.8 * lies) * (1.0 - 0.8 * strip) * (1.0 - 0.4 * isSmall);      // it stands where the trail is pressed in
       diffuseColor.a *= on * vColor.a * (1.0 - 0.22 * isSmall);`)
     .replace('#include <color_fragment>', '')
     .replace('#include <normal_fragment_maps>', /* glsl */`
@@ -199,7 +252,11 @@ trailMaterial.onBeforeCompile = shader => {
         vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
         float det = dot(sx, r1);
         normal = normalize(abs(det) * normal - sign(det) * (dot(shape, dFdx(vTrail.xz)) * r1 + dot(shape, dFdy(vTrail.xz)) * r2));
-      }`);
+      }`)
+    .replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + WET_SHINE)
+    .replace('#include <aomap_fragment>', /* glsl */`
+      #include <aomap_fragment>
+      if (film > 0.0) totalEmissiveRadiance += shineOf(normalize((vec4(mix(nonPerturbedNormal, normal, 0.8), 0.0) * viewMatrix).xyz), film, cover, directLight.color);`);
   if (!shader.fragmentShader.includes('vec2 shape') || !shader.fragmentShader.includes('isRoad')) console.warn('trails: the shader has changed, they will look flat');
 };
 dress(trailMaterial, { canopy: 'full', key: 'trail' });

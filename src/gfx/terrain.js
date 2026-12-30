@@ -5,7 +5,7 @@ import { rng, noise, FORMAT, MENU, MENU_FOXES, VHF } from '../config.js';
 import { trees, GRID, EXT, GN, GN1, heightRange, heightAt, baseAt, groundAt, benchCells, vegClass, marshAt, fernNoise, litterAt, trails, streams, streamDist, pools, poolAt, POOL, CHANNEL, foxes, beacon } from '../world.js';
 import { scene, camera, ORDER, warmFor, drawReady } from './stage.js';
 import { MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
-import { groundMaterial, trailMaterial, streamMaterial, waterMaterial, NEAR, uSkyline, flow } from './landMaterials.js';
+import { groundMaterial, trailMaterial, streamMaterial, waterMaterial, NEAR, MARSH, uSkyline, flow } from './landMaterials.js';
 import { breathe } from '../breathe.js';
 import { brushHeight } from './brush.js';
 
@@ -58,7 +58,7 @@ let drawnAt = null;                              // the height of the ground as 
     tiltZ = s === s && n === n ? (s - n) / (2 * STEP) : s === s ? (s - here) / STEP : n === n ? (here - n) / STEP : 0;
   };
   // Room for every corner of the grid and, at the most, a full set for each finer cell.
-  const room = GN1 * GN1 + splits * (FINE + 1) * (FINE + 1), pos = new Float32Array(room * 3), nrm = new Float32Array(room * 3), colr = new Float32Array(room * 3), uv = new Float32Array(room * 2), bed = new Uint8Array(room * 4), wooded = new Float32Array(room);      // bed: `soil`, in 255ths (the fourth is how open to the sky it is, by its own shape and that of the brush on it; 1 where a mesh has no `soil`)
+  const room = GN1 * GN1 + splits * (FINE + 1) * (FINE + 1), pos = new Float32Array(room * 3), nrm = new Float32Array(room * 3), colr = new Float32Array(room * 3), uv = new Float32Array(room * 2), bed = new Uint8Array(room * 4), wooded = new Float32Array(room), marshy = new Uint8Array(room);      // bed: `soil`, in 255ths (the fourth is how open to the sky it is, by its own shape and that of the brush on it; 1 where a mesh has no `soil`)
   let count = 0;
   // One vertex: its height, which way it faces, and its colour. `light` is its own lightness.
   // `here` is how far the ground has been moved at this point (null where nothing has touched it).
@@ -102,6 +102,7 @@ let drawnAt = null;                              // the height of the ground as 
     pos[o] = x; pos[o + 1] = y; pos[o + 2] = z; nrm[o] = -sx / l; nrm[o + 1] = 1 / l; nrm[o + 2] = -sz / l;
     colr[o] = c.r; colr[o + 1] = c.g; colr[o + 2] = c.b; uv[n * 2] = x / TILE; uv[n * 2 + 1] = z / TILE;
     wooded[n] = cls === 0 ? 0 : wetland ? 0.4 : 1;
+    if (wetland) marshy[n] = MARSH;
     return n;
   }
   const grain = new Float32Array(GN1 * GN1);       // each grid corner's own lightness, so the ground is not one flat colour
@@ -184,7 +185,7 @@ let drawnAt = null;                              // the height of the ground as 
     for (let k = 0; k < 4; k++) afar[v * 4 + k] = (afar[i + k] * (1 - u) + afar[i + 4 + k] * u) * (1 - w) + (afar[j + k] * (1 - u) + afar[j + 4 + k] * u) * w;
   }
   const shared = {
-    afar: new THREE.BufferAttribute(afar, 4), beyond: new THREE.BufferAttribute(new Uint8Array(count), 1),      // none of it is the land beyond
+    afar: new THREE.BufferAttribute(afar, 4), beyond: new THREE.BufferAttribute(marshy.slice(0, count), 1),      // none of it is the land beyond: here it says what is marsh
     position: new THREE.BufferAttribute(pos.slice(0, count * 3), 3), normal: new THREE.BufferAttribute(nrm.slice(0, count * 3), 3),
     color: new THREE.BufferAttribute(colr.slice(0, count * 3), 3), soil: new THREE.BufferAttribute(bed.slice(0, count * 4), 4, true), uv: new THREE.BufferAttribute(uv.slice(0, count * 2), 2),
   };

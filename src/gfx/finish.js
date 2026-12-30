@@ -25,13 +25,14 @@ import * as THREE from 'three';
 import { canvas, renderer, camera, drawn, askLater, SUN_DIR } from './stage.js';
 import { quality } from './quality.js';
 import { nooks, setNooks } from './nooks.js';
+import { wetShine } from './landMaterials.js';
 import { S, tiredness } from '../state.js';
 
 const SCALE = 0.25, TAPS = 14, REACH = 0.62, STRENGTH = 0.26;
 // With no stamina left: how much darker the corners are, how much of that comes and goes with the breath, either way, and how much of the colour is gone.
 const EDGES = 0.55, PULSE = 0.3, PALE = 0.4;
 // How much glow, how much grading and how much of what tiredness does, from 0 (none). They can be changed while the game runs.
-export const FINISH = { glow: 0.6, grade: 1, tired: 1, get nooks() { return nooks.value; }, set nooks(v) { setNooks(v); } };      // `nooks`: see contact.js
+export const FINISH = { glow: 0.6, grade: 1, tired: 1, get nooks() { return nooks.value; }, set nooks(v) { setNooks(v); }, get wet() { return wetShine.value; }, set wet(v) { wetShine.value = v; } };      // `nooks`: see contact.js; `wet`: the shine of wet earth, landMaterials.js
 
 const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)));
 quad.frustumCulled = false;
