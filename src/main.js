@@ -521,6 +521,7 @@ function whenLit() {
   if (lit) return;
   lit = true;
   lap('all shaders built');
+  plants.carve();
   if (starting) { const mode = starting; starting = null; begin(mode); }
 }
 

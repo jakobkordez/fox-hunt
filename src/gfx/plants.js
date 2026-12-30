@@ -7,12 +7,13 @@ import { HALF, MENU, MENU_VIEW, MENU_FOXES, seed, mulberry32, noise } from '../c
 import { groundAt, vegClass, marshAt, fernNoise, speciesOf, shapeOf, trailEdge, streamDist, midstream, trees, eachTreeNear, foxes, ferns, reeds, inBlock, poolAt } from '../world.js';
 import { own, stanceOf, CONIFERS, GROWTH, PATCH, POLE_PATCH, SUNK } from '../woods.js';
 import { scene, ORDER, SAMPLES, clock, renderer, camera, drawn, beforeDrawing, warmUp, warmShadows, canAsk, shadowShows, pictureMaterial, cutAfar, SUN_DIR, ATLAS_ROWS, BARK_TILES, tileAt } from './stage.js';
-import { treeAtlas, atlasTile, BOUGH_FOOT, BOUGH_CUT, SPRAYS, SPRAY_CARDS, DEAD_TWIG, BOUGHS, KITE, GABLE, CLUMP, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
+import { treeAtlas, barkRelief, carveBark, atlasTile, BOUGH_FOOT, BOUGH_CUT, SPRAYS, SPRAY_CARDS, DEAD_TWIG, BOUGHS, KITE, GABLE, CLUMP, grassTuft, meadowPlants, MEADOW_TILES, MEADOW_GRID, sedgeTuft, herbTop, brushTuft, BRUSH_TILES, fernFrond } from './textures.js';
 import { instances, GROW } from './instancing.js';
 import { standing } from './contact.js';
 import { nooks, onNooks } from './nooks.js';
-import { dress, leafLight, TILE_THROUGH, fadingShadow, MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
+import { dress, leafLight, relief, TILE_THROUGH, fadingShadow, MEADOW, meadowAt, meadowTint, tawnyAt } from './shading.js';
 import { follow, quality, SHARES } from './quality.js';
+import { breathe } from '../breathe.js';
 import { BRUSH_FADE, BARE, toFox, clumpHeight, brushHeight } from './brush.js';
 
 let rnd = mulberry32(4711);                      // shapes only; nothing here affects the course
@@ -1110,7 +1111,20 @@ POLES.shaded = {
 const UNMEASURED = [1, 1, 1, 0.6, 0.05];         // for a shape that is not among them yet
 for (const lod of [FOREST, THICKET, POLES]) { lod.from = lod.fade[0] - lod.fade[1] / 2; lod.to = lod.fade[0] + lod.fade[1] / 2; }
 const leafy = () => new THREE.MeshLambertMaterial({ map: treeAtlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
-const growing = { volume: true, sway: true, canopy: 'low', leaves: true, part: true, through: 1 };
+// The relief of the bark is made when main.js says that the first picture is up (`carve`), and only at a level that shows it: until then there is none.
+let mayCarve = false, carving = false, carved = false;
+async function showRelief({ bark: [strength, from, to] }) {
+  relief.value.set(carved ? strength : 0, from, to, 1.3);
+  if (!mayCarve || carving || !strength) return;
+  carving = true;
+  while (carveBark()) await breathe();
+  carved = true;
+  lap('bark carved');
+  showRelief(quality.settings);
+}
+follow(showRelief);
+export function carve() { mayCarve = true; showRelief(quality.settings); }
+const growing = { volume: true, sway: true, canopy: 'low', leaves: true, part: true, through: 1, relief: barkRelief };
 const foliage = dress(leafy(), { ...growing, fadeOut: [1e6, 1], patch: 1 });      // for the few with no simple version: drawn as they are until they are gone. (It never fades, but so it has the shader of the others)
 for (const lod of [FOREST, THICKET, POLES]) {
   lod.detailed = dress(leafy(), { ...growing, fadeOut: lod.fade, patch: lod.size, reach: lod.reach });
@@ -1210,7 +1224,7 @@ function nestle(geo) {
 }
 const nearLists = new Map(), farLists = new Map();
 export const treeCount = {};
-export { leafLight };                            // to be turned while the game runs: ardf.plants.leafLight.value
+export { leafLight, relief };                    // to be turned while the game runs: ardf.plants.leafLight.value
 const kinds = new Map([FOREST, THICKET, POLES].map(lod => [lod, new Map()]));      // where the lists of a kind and shape are, without putting its name together for every tree
 for (const t of trees) {
   const [kind, shape] = shapeOf(t), lod = t.pole ? POLES : t.cls === 2 ? THICKET : FOREST, shapes = kinds.get(lod);

@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { mulberry32 } from '../config.js';
-import { renderer, canAsk, ATLAS_ROWS } from './stage.js';
+import { renderer, canAsk, ATLAS_ROWS, BARK_TILES } from './stage.js';
 import { paintSoil, paintTrails } from './soil.js';
 import SoilWorker from './soilWorker.js?worker&inline';
 
@@ -242,6 +242,19 @@ const COLS = 4, ROWS = ATLAS_ROWS, T = 512, MARGIN = 0.025;               // a g
 const strokeColour = (h, s, l) => `hsl(${h}, ${s}%, ${l}%)`;
 const treeCanvas = document.createElement('canvas');
 treeCanvas.width = COLS * T; treeCanvas.height = ROWS * T;
+// The relief of the bark: a layer for each kind, in the order of BARK_TILES (stage.js), made below from the very numbers and strokes the bark is painted with, so that ridges and clefts lie where you see them.
+// It has only how far the surface leans, along the tile (red) and up it (green), 128 for not at all: two bytes a point, 2.8 MB in all with the smaller copies. Across, a layer is once round the trunk, without the
+// tile's margin, so it goes on over the seam; up, it is the whole tile. The trees' shader reads it, on bark near by only (`relief` in shading.js).
+// It takes some 50 ms to make, so that is put off until the first picture is up, a layer at a time: `carveBark()` makes the next one and says whether there are more (plants.js).
+export const barkRelief = new THREE.DataArrayTexture(new Uint8Array(T * T * BARK_TILES.length * 2), T, T, BARK_TILES.length);
+Object.assign(barkRelief, { format: THREE.RGFormat, wrapS: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, unpackAlignment: 1, anisotropy: Math.min(4, maxAniso) });
+barkRelief.userData = { margin: MARGIN };
+const carvings = [];
+export function carveBark() {
+  carvings.shift()?.();
+  if (!carvings.length) barkRelief.needsUpdate = true;
+  return carvings.length > 0;
+}
 later(() => {
   const ctx = treeCanvas.getContext('2d');
   // Paint one tile with its own corner as the origin; nothing can spill into its neighbours. Each
@@ -430,6 +443,7 @@ later(() => {
   });
   // [1] beech: small pointed leaves, a fresh green
   tile(1, mulberry32(1101), () => sprays({ leaf: [14, 8.6], outline: pointed, hue: [71, 89], dull: 31, wood: '#5a5040', dark: [21, 31], light: [31, 45], full: 0.55, every: 9 }));
+  let dashes;
   // [2] [3] [10] bark. Each trunk's own colour tints it. The pattern goes round and meets where the
   // trunk closes, and every kind is as light, on the whole, as the others.
   {
@@ -443,14 +457,38 @@ later(() => {
       }
       ctx.putImageData(img, (n % COLS) * T, Math.floor(n / COLS) * T);
     };
+    // The same for its relief: `height(i)` is how far the bark stands out at a point, in points of the tile. A trunk's tiles are turned over one after the other, and what leans up in one leans down in the next: so nothing leans up or down where
+    // they join, or a line would go round the trunk there.
+    const carve = (n, of) => carvings.push(() => {
+      const height = of(), high = new Float32Array(T * T), start = BARK_TILES.indexOf(n) * T * T * 2, { data } = barkRelief.image;
+      for (let i = 0; i < high.length; i++) high[i] = height(i);
+      for (let y = 0, o = start; y < T; y++) {       // a texture's rows count from below, a canvas's from above
+        const row = (T - 1 - y) * T, up = ((T - 2 - y + T) % T) * T, down = ((T - y) % T) * T, off = Math.max(0, Math.min(1, (Math.min(y + 0.5, T - y - 0.5) - MARGIN * T) / 36)), level = off * off * (3 - 2 * off);
+        for (let x = 0; x < T; x++, o += 2) {
+          const dx = (high[row + (x + 1) % T] - high[row + (x + T - 1) % T]) / 2, dy = (high[up + x] - high[down + x]) / 2 * level, l = Math.sqrt(dx * dx + dy * dy + 1);
+          data[o] = 128.5 - dx / l * 127; data[o + 1] = 128.5 - dy / l * 127;
+        }
+      }
+    });
+    // What is painted by strokes is painted once more for that, small and on its own, on middle grey: what is darker lies deeper.
+    const strokes = (draw, height) => {
+      const c = document.createElement('canvas'); c.width = c.height = T;
+      const to = c.getContext('2d', { willReadFrequently: true });
+      to.fillStyle = '#808080'; to.fillRect(0, 0, T, T); draw(to);
+      const { data } = to.getImageData(0, 0, T, T), at = Int32Array.from({ length: T }, (_, x) => Math.floor((MARGIN + (1 - 2 * MARGIN) * (x + 0.5) / T) * T));
+      return i => height(data[(i - i % T + at[i % T]) * 4] / 128 - 1, i);
+    };
     const crack = (v, wide) => Math.max(0, 1 - Math.abs(v - 0.5) / wide);           // dark lines that wander up the trunk and join: where the noise crosses its middle
     // furrowed: deep cracks between rounded ridges, each lit from one side
     bark(2, (i, j) => LIGHT + 0.045 + (grain[i] - 0.5) * 0.55 + (flow[i] - flow[j]) * 2.4 - crack(flow[i], 0.05) * 0.34 - crack(flakes[i], 0.018) * 0.16);
+    const ridge = (v, wide) => Math.abs(v - 0.5) > wide * 2.6 ? 1 : 1 - Math.exp(-(((v - 0.5) / wide) ** 2));       // the ground between such cracks: rounded, and deep where the crack is
+    carve(2, () => i => ridge(flow[i], 0.055) * 9 + ridge(flakes[i], 0.03) * 3 + (grain[i] - 0.5) * 5);
     // plates: thin flakes lying over each other in steps, with a dark edge under each, and cracks between the plates
     bark(10, (i, j) => {
       const step = flakes[i] * 8, level = Math.floor(step), lip = Math.max(0, 1 - (step - level) / 0.3);
       return LIGHT + 0.045 + ((level * 3) % 5 - 2) * 0.035 + (grain[i] - 0.5) * 0.4 + (flakes[i] - flakes[j]) * 0.8 - lip * 0.2 - crack(flow[i], 0.028) * 0.3;
     });
+    carve(10, () => i => { const step = flakes[i] * 8, level = Math.floor(step); return (level + Math.min(1, (step - level) / 0.3)) * 4 + ridge(flow[i], 0.035) * 6 + (grain[i] - 0.5) * 3.5; });
     // a net: low pale ridges that part and meet again, with narrow, pointed furrows between them
     const net = new Float32Array(T * T);             // how deep in a furrow: 0 on the ridges, which follow two sets of slanting lines
     for (let y = 0, k = 0; y < T; y++) for (let x = 0; x < T; x++, k++) {
@@ -458,9 +496,11 @@ later(() => {
       const d = Math.max(0, Math.min(1, (Math.min(Math.abs(a - Math.round(a)), Math.abs(b - Math.round(b))) * 2 - 0.25) / 0.65)); net[k] = d * d * (3 - 2 * d);
     }
     bark(15, (i, j) => LIGHT + 0.06 + (grain[i] - 0.5) * 0.45 + (net[j] - net[i]) * 0.5 - net[i] * 0.24);
+    carve(15, () => i => (1 - net[i]) * 9 + (grain[i] - 0.5) * 5);
+    let folds;                                       // low waves that lie across the trunk: smooth bark has nothing else
     // smooth: a fine skin with faint creases across it, pale blotches of lichen, and the eyes left by lost branches
     bark(3, i => LIGHT + (grain[i] - 0.5) * 0.3 + (flakes[i] - 0.5) * 0.35);
-    tile(3, mulberry32(1103), () => {
+    const creases = ctx => {
       const round = T * (1 - 2 * MARGIN), thrice = draw => { for (const dx of [-round, 0, round]) { ctx.save(); ctx.translate(dx, 0); draw(); ctx.restore(); } };
       for (let i = 0; i < 26; i++) {
         const x = own() * T, y = own() * T, r = 10 + own() * 26, spots = [...Array(16)].map(() => [x + (own() - 0.5) * r * 2.4, y + (own() - 0.5) * r * 3, r * (0.08 + own() * 0.24)]);
@@ -477,11 +517,17 @@ later(() => {
           ctx.strokeStyle = 'rgba(38, 35, 30, 0.3)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x - w * 2.1, y + w * 1.1); ctx.quadraticCurveTo(x, y - w * 1.6, x + w * 2.1, y + w * 1.1); ctx.stroke();
         });
       }
-    });
+    };
+    tile(3, mulberry32(1103), () => creases(ctx));
+    // (The lichen, which is paler, is flat: raised, its blotches looked like scales.)
+    carve(3, () => { own = mulberry32(1103); folds = fbmTile(T, 63, [2, 6, 14], 1, 6); return strokes(creases, (k, i) => Math.min(k, 0) * 10 + (folds[i] - 0.5) * 34 + (flakes[i] - 0.5) * 9 + (grain[i] - 0.5) * 1.5); });
+    // birch: a smooth skin in thin sheets that part in lines across it, and the dashes and scars painted below, which lie deeper
+    dashes = marks => carve(4, () => strokes(to => marks.forEach(mark => mark(to)), (k, i) => k * 7 + (folds[i] - 0.5) * 46 + (flakes[i] - 0.5) * 3));
   }
   // [4] birch bark: white, with thin dark dashes across it and black scars where branches fell
   skip(94630);
   tile(4, common, () => {
+    const marks = [], both = mark => { mark(ctx); marks.push(mark); };
     ctx.fillStyle = '#e9e6dc'; ctx.fillRect(0, 0, T, T);
     for (let i = 0; i < 70; i++) {
       ctx.fillStyle = `rgba(${150 + own() * 40}, ${138 + own() * 40}, ${122 + own() * 40}, 0.16)`;
@@ -489,14 +535,14 @@ later(() => {
     }
     for (let i = 0; i < 170; i++) {
       const w = 8 + own() * 46;
-      ctx.fillStyle = `rgba(42, 38, 34, ${0.5 + own() * 0.4})`;
-      ctx.fillRect(12 + own() * (T - 24 - w), own() * T, w, 1.5 + own() * 2.5);
+      const colour = `rgba(42, 38, 34, ${0.5 + own() * 0.4})`, x = 12 + own() * (T - 24 - w), y = own() * T, h = 1.5 + own() * 2.5;
+      both(to => { to.fillStyle = colour; to.fillRect(x, y, w, h); });
     }
-    ctx.fillStyle = '#27231f';
     for (let i = 0; i < 7; i++) {
       const x = 70 + own() * (T - 140), y = 40 + own() * (T - 80), w = 20 + own() * 30;
-      ctx.beginPath(); ctx.moveTo(x - w, y + w * 0.5); ctx.quadraticCurveTo(x, y - w * 0.9, x + w, y + w * 0.5); ctx.quadraticCurveTo(x, y + w * 0.1, x - w, y + w * 0.5); ctx.fill();
+      both(to => { to.fillStyle = '#27231f'; to.beginPath(); to.moveTo(x - w, y + w * 0.5); to.quadraticCurveTo(x, y - w * 0.9, x + w, y + w * 0.5); to.quadraticCurveTo(x, y + w * 0.1, x - w, y + w * 0.5); to.fill(); });
     }
+    dashes(marks);
   });
   // [5] a weeping bough. The twigs hang in bundles with sky between them: from far away a bundle is
   // still there and so is the gap, where strands spread evenly would melt into one pale sheet.

@@ -22,6 +22,7 @@ const tileRow = row => `vec4(${TILE_THROUGH.slice(row * 4, row * 4 + 4).map(v =>
 export const uCanopy = { value: null };           // how much of the sky the trees close off, over the whole ground: canopy.js paints it once they stand
 const uCalm = { value: 0 };
 follow(q => { uCalm.value = q.calm; });
+export const relief = { value: new THREE.Vector4() };     // strength, from, to (`bark` in quality.js), and how much of it shows out of the sun: plants.js sets it once there is one
 const shared = {
   uCalm, uCanopy, uCanopyScale: { value: 1 / (2 * EXT) }, uWind: clock,
   uShadowCentre: { value: shadowBox.centre }, uShadowRight: { value: shadowBox.right }, uShadowUp: { value: shadowBox.up }, uShadowHalf: shadowBox.half, uShadeLight: shadeLight, uLeafLight: leafLight, ...nookUniforms,
@@ -131,6 +132,7 @@ export function dress(material, o = {}) {
     if (fade) shader.uniforms.uFade = uFade;       // where it begins, and how wide it is
     if (o.patch) shader.uniforms.uPatch = uPatch;
     if (o.through) shader.uniforms.uThrough = uThrough;
+    if (o.relief) Object.assign(shader.uniforms, { uBark: { value: o.relief }, uRelief: relief });
     shader.vertexShader = /* glsl */`
       uniform float uWind;
       ${fade ? 'uniform vec2 uFade;' : ''}
@@ -266,6 +268,32 @@ export function dress(material, o = {}) {
         #endif`)
       .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment
         .replace('saturate( dot( geometryNormal, directLight.direction ) )', 'saturate( dot( geometryNormal, directLight.direction ) * 0.62 + 0.38 )'));
+    // Bark that stands out and lies in, near by. The texture says how far the surface leans, along the tile and up it, and which ways those are is worked out from the pixels beside this one, as three.js does it for a
+    // normal map without tangents: so it holds on a wrung or fluted trunk too, and where the tile is turned over. Leaves have no more of it than the question whether they are bark.
+    // Most trunks stand in the shade of the wood, where light comes from all round and a slope would hardly show: there it goes by the side the sun is on, where the sky is brighter. And the dark clefts of the painting get darker, for little light finds its way in.
+    const margin = o.relief?.userData.margin, wider = (1 / (1 - 2 * margin)).toFixed(5);
+    if (o.relief) fs = 'uniform mediump sampler2DArray uBark;\nuniform vec4 uRelief;\n' + fs.replace('#include <normal_fragment_maps>', /* glsl */`
+      vec3 alongQ = dFdx(vViewPosition), downQ = dFdy(vViewPosition);
+      float leans = 0.0;
+      if (isBark && uRelief.x > 0.0) {
+        float rough = uRelief.x * (1.0 - smoothstep(uRelief.y, uRelief.z, length(vViewPosition)));
+        if (rough > 0.0) {
+          const vec2 WIDE = vec2(4.0 * ${wider}, ${ATLAS_ROWS}.0);
+          vec2 lean = textureGrad(uBark, vec3((vMapUv * ${IN_ATLAS} - floor(vTile.xy + 0.5) - vec2(${margin}, 0.0)) * vec2(${wider}, 1.0), floor(vTile.z - 0.5)), alongX * WIDE, alongY * WIDE).xy * 2.0 - 1.00392;
+          vec3 acrossY = cross(normal, downQ), acrossX = cross(alongQ, normal);       // vViewPosition points towards the eye: both are turned round, and so is their product with the ways of the texture below
+          vec3 way = acrossY * alongX.x + acrossX * alongY.x, up = acrossY * alongX.y + acrossX * alongY.y;
+          float size = max(dot(way, way), dot(up, up));
+          if (size > 0.0) {
+            vec3 was = normal;
+            normal = normalize(normal * sqrt(max(0.05, 1.0 - dot(lean, lean))) + (way * lean.x + up * lean.y) * (rough * inversesqrt(size)));
+            leans = dot(normal - was, directionalLights[0].direction) * uRelief.w;
+          }
+          float smoothly = abs(vTile.z - 2.5) < 1.0 ? 0.3 : 1.0;          // beech and birch have no clefts
+          diffuseColor.rgb *= 1.0 + rough * smoothly * clamp(dot(sampledDiffuseColor.rgb, vec3(0.5)) - 0.52, -0.38, 0.25);
+        }
+      }`).replace('#include <lights_fragment_end>', /* glsl */`
+      #include <lights_fragment_end>
+      reflectedLight.indirectDiffuse *= max(0.3, 1.0 + leans);`);
     // It is the sun's light as three.js has just left it, with the clouds' shade and the shadows in it, so nothing glows in the shade.
     if (o.through) fs = `varying float vThrough${o.volume === 'card' ? ', vSunny' : ''};\n` + fs.replace('#include <lights_fragment_begin>', /* glsl */`
       #include <lights_fragment_begin>
@@ -314,7 +342,7 @@ export function dress(material, o = {}) {
     shader.fragmentShader = fs;
   };
   // Materials that differ only in what is a uniform share one shader. `key` stays, for what `before` puts in the text.
-  const text = JSON.stringify({ ...o, reach: undefined, patch: !!o.patch, fadeOut: !!o.fadeOut, fadeIn: !!o.fadeIn, through: !!o.through }) + (before ? before.toString() : '');
+  const text = JSON.stringify({ ...o, reach: undefined, patch: !!o.patch, fadeOut: !!o.fadeOut, fadeIn: !!o.fadeIn, through: !!o.through, relief: !!o.relief }) + (before ? before.toString() : '');
   material.customProgramCacheKey = () => text;
   return material;
 }

@@ -40,13 +40,14 @@ import { initialQuality, keepQuality, askedSmooth, initialResolution, keepResolu
 // mirror    the mirror image in the water, [clouds, steps, wider]: whether the clouds are in it (1 or 0); at how many places the mirrored line of
 //           sight is held against the land, and how many times as far off each is as the one before (all of them should reach some 80 m or more, from 2.5)
 // wet       the shine of wet earth (landMaterials.js): 1, or 0 for none
+// bark      the relief of the bark on trunks near by, [strength, from, to]: whole up to `from` metres from you, gone at `to`, long before a tree turns into its picture, which has none. At a strength of 0 it costs next to nothing, and is not even made
 const ALL = [Infinity, Infinity, 1];               // none left out
-const HIGH = { shadow: [85, 2048], grass: { reach: 1, share: 1, wide: 1 }, reach: { forest: 1, thicket: 1, pole: 1, under: 1, fern: 1 }, thin: { trees: ALL, poles: ALL }, leaves: 1, alike: 'high', calm: 0, splash: 1, motes: 1, glow: true, grade: true, pixels: 1, mirror: [1, 9, 1.62], wet: 1 };
+const HIGH = { shadow: [85, 2048], grass: { reach: 1, share: 1, wide: 1 }, reach: { forest: 1, thicket: 1, pole: 1, under: 1, fern: 1 }, thin: { trees: ALL, poles: ALL }, leaves: 1, alike: 'high', calm: 0, splash: 1, motes: 1, glow: true, grade: true, pixels: 1, mirror: [1, 9, 1.62], wet: 1, bark: [1, 6, 18] };
 const LEVELS = {
   ultra:  { ...HIGH, shadow: [110, 4096], grass: { reach: 2, share: 1, wide: 1 }, pixels: 2 },
   high:   HIGH,
-  medium: { shadow: [54, 1280], grass: { reach: 0.76, share: 0.6, wide: 1.2 }, reach: { forest: 0.61, thicket: 0.59, pole: 0.5, under: 0.65, fern: 0.8 }, thin: { trees: [80, 180, 0.6], poles: [60, 110, 0] }, leaves: 0.5, alike: 'medium', calm: 0.75, splash: 1, motes: 0.6, glow: true, grade: true, pixels: 1, mirror: [1, 9, 1.62], wet: 0 },
-  low:    { shadow: [28, 656], grass: { reach: 0.52, share: 0.4, wide: 1.4 }, reach: { forest: 0.58, thicket: 0.59, pole: 0.5, under: 0.4, fern: 0.55 }, thin: { trees: [48, 100, 0.25], poles: [46, 70, 0] }, leaves: 0.45, alike: 'low', calm: 0.75, splash: 0.5, motes: 0, glow: false, grade: false, pixels: 1, mirror: [0, 5, 2.4], wet: 0 },
+  medium: { shadow: [54, 1280], grass: { reach: 0.76, share: 0.6, wide: 1.2 }, reach: { forest: 0.61, thicket: 0.59, pole: 0.5, under: 0.65, fern: 0.8 }, thin: { trees: [80, 180, 0.6], poles: [60, 110, 0] }, leaves: 0.5, alike: 'medium', calm: 0.75, splash: 1, motes: 0.6, glow: true, grade: true, pixels: 1, mirror: [1, 9, 1.62], wet: 0, bark: [0, 1, 2] },
+  low:    { shadow: [28, 656], grass: { reach: 0.52, share: 0.4, wide: 1.4 }, reach: { forest: 0.58, thicket: 0.59, pole: 0.5, under: 0.4, fern: 0.55 }, thin: { trees: [48, 100, 0.25], poles: [46, 70, 0] }, leaves: 0.45, alike: 'low', calm: 0.75, splash: 0.5, motes: 0, glow: false, grade: false, pixels: 1, mirror: [0, 5, 2.4], wet: 0, bark: [0, 1, 2] },
 };
 const NAMES = Object.keys(LEVELS);               // from the dearest to the cheapest
 export const SHARES = [...new Set(NAMES.map(name => LEVELS[name].grass.share))];
