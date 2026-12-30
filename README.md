@@ -23,7 +23,7 @@ Foxes 1 and 2 need a second bearing, and fox 3 has none yet.*
 
 *The land seen from a hillside of a Classic course.*
 
-![A marsh pool among tall grass, rushes and cottongrass at the edge of a wood, with the sun, the sky and the trees mirrored in it](docs/pool.jpg)
+![A marsh pool among tall grass, rushes and cottongrass at the edge of a wood of spruces and pines, against the sun, with the sky and the trees mirrored in it](docs/pool.jpg)
 
 *Streams often end in a marsh, in a pool like this one.*
 
