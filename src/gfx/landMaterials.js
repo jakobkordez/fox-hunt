@@ -147,10 +147,11 @@ function landAfar(shader) {
 }
 // The land beyond the course (`beyond`, see there; 0 on the course's own ground), and the farthest of the course, is woods seen from far off: mottled
 // by its crowns, and a little clearer than the haze alone would have it, or nothing of that would show. Then
-// (`beyond` 1 to 2) it sinks into the mist: the very colour that lies below the horizon behind it, so that it
+// (`beyond` 1 to 2) it sinks into the mist, as thick as at the foot of the hills on the horizon behind it (`SINKS`), so that it
 // has no edge. The haze is put on the finished colour, the sky's before that: hence the conversion here.
 // On the course's own ground the same number says how much of it is marsh (`MARSH`: all of it), which here is less than 0.
 export const MARSH = 200;
+const SINKS = 0.35;                              // how much more haze there is on the last of the ground: with that of its distance it is then as thick as at the foot of the horizon's hills (`FOOT` in farLand.js)
 function landBeyond(shader) {
   shader.vertexShader = 'attribute float beyond;\nvarying float vBeyond;\n' + shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>\n  vBeyond = beyond > 2.5 ? -beyond / ${MARSH}.0 : beyond;`);
   shader.fragmentShader = 'varying float vBeyond;\n' + shader.fragmentShader.replace('#include <fog_fragment>', /* glsl */`
@@ -161,7 +162,7 @@ function landBeyond(shader) {
       float crowns = dressNoise(vCanopyPos.xz * 0.11) * 0.6 + dressNoise(vCanopyPos.xz * 0.027 + 9.0) * 0.4;
       clearLand *= mix(1.0, 0.25 + 1.5 * smoothstep(0.15, 0.85, crowns), vAfar.y);
       gl_FragColor.rgb = mix(gl_FragColor.rgb, clearLand, 0.3 * clearer);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(toneMapping(hazeTowards(fogDir)), 1.0)).rgb, clamp(vBeyond - 1.0, 0.0, 1.0));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(toneMapping(hazeTowards(fogDir)), 1.0)).rgb, ${SINKS.toFixed(2)} * clamp(vBeyond - 1.0, 0.0, 1.0));
     }`);
 }
 dress(groundMaterial, { canopy: 'full', patchy: true, closed: '1.0 - vSoil.w', key: 'ground' });

@@ -5,6 +5,7 @@ import { mulberry32 } from '../random.js';
 const TAU = 2 * Math.PI, COLS = 2048;            // directions, all round: 2.4 pixels each in the middle of a picture 1080 pixels high
 export const DIRECTIONS = COLS, SECTORS = 32;    // SECTORS: pieces of the circle, so that only those in view need be drawn
 const along = (r, rows) => { const v = r / rows; return 0.78 * v + 0.22 * v * v * v; };      // how deep in its range each row lies: closer together in front, for what lies behind the crest is hardly seen
+const THIN = 0.55, FOOT = 0.72;                  // how thick the mist on the low ridges and hills may get (1: nothing is seen through it), and at the foot of the first of them, where the real ground ends (`SINKS` in landMaterials.js: as thick there, or the join shows as white patches)
 const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v, ease = v => (v = clamp(v)) * v * (3 - 2 * v);
 
 /** How a range is made and what it looks like; all lengths in metres.
@@ -184,19 +185,20 @@ export function makeFarLand({ seed, sun, haze }) {
           red += (0.1 - red) * grass; green += (0.13 - green) * grass; blue += (0.06 - blue) * grass;
           red += (0.035 - red) * wood; green += (0.058 - green) * wood; blue += (0.036 - blue) * wood;
           red += (0.58 - red) * snow; green += (0.6 - green) * snow; blue += (0.64 - blue) * snow;
-          veil = 0.44 + 0.1 * back + 0.25 * Math.exp(-Math.max(above, 0) / 300);
+          veil = 0.28 + 0.1 * back + 0.15 * Math.exp(-Math.max(above, 0) / 300);
         } else {                                 // woods, some of them broadleaved, and meadows where it is not steep
           const meadow = ease((noise(x * d / 420 + 60, z * d / 420 + 60) - 0.18 * w - 0.6 - 0.5 * (slope - 0.2)) / 0.08), leaf = ease((noise(x * d / 260 + 160, z * d / 260 + 9) - 0.35) / 0.3), crown = 1 + 0.55 * w;
           red = (0.035 + 0.035 * leaf) * crown; green = (0.055 + 0.05 * leaf) * crown; blue = (0.028 + 0.012 * leaf) * crown;
           red += (0.15 - red) * meadow; green += (0.18 - green) * meadow; blue += (0.065 - blue) * meadow;
-          if (kind === 'mid') veil = 0.35 + 0.1 * back + 0.4 * Math.exp(-Math.max(above, 0) / 120);
+          if (kind === 'mid') veil = 0.21 + 0.1 * back + 0.22 * Math.exp(-Math.max(above, 0) / 120);
           else if (kind === 'foot') veil = 1 - 0.4 * ease((calm[i] - 16) / 34);
           else {                                 // how high the mist lies this way, and how softly it ends
             const lies = ease(0.5 + 2.2 * (noise(x * 4.5 + 23, z * 4.5 + 23) - 0.5)), over = (calm[i] - eye + 34 - 34 * lies - 12 * noise(x * 17 + 40, z * 17 + 40)) / (18 + 26 * lies);
             veil = r < 3 || over < 0 ? 1 : 0.26 + 0.1 * back + 0.64 * Math.exp(-over);
           }
         }
-        if (!r) veil = nth < 2 ? 1 : 0.8;        // at its foot the nearest is all haze, as is the last of the real ground (`beyond` in terrain.js)
+        if (nth < 2) veil = nth ? veil * THIN : Math.max(veil * THIN, FOOT * ease(1 - r / 6));
+        if (!r) veil = nth ? 0.8 : FOOT;
 
         const p = corners * 3, q = corners * 4, clear = 1 - veil, t = c * 3;
         position[p] = x; position[p + 1] = tan[i]; position[p + 2] = z;

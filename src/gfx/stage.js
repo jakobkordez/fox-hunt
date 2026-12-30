@@ -38,9 +38,10 @@ export const FARTHEST = 'gl_Position.z = gl_Position.w;';           // for the e
 export const clock = { value: 0 };               // seconds, shared by every animated shader
 export const place = (mesh, x, y, z) => { mesh.position.set(x, y, z); return mesh; };
 
-// ── light: an early-morning sun, 26° up in the south-east: long shadows, warm light, cool shade.
+// ── light: the sun of a midsummer morning, 26° up and a little north of east (82°), as it stands in Slovenia (46° north) on 21 June at about eight
+// by the clock: long shadows, warm light, cool shade.
 // Sky light comes from above and a little bounces back off the ground. ──
-export const SUN_DIR = new THREE.Vector3(0.543, 0.438, 0.717).normalize();   // from the ground towards the sun
+export const SUN_DIR = new THREE.Vector3(0.891, 0.438, -0.119).normalize();   // from the ground towards the sun
 const ZENITH = new THREE.Color(0x3a6fb5), SUN_COLOR = new THREE.Color(0xffdfb4);
 // Outdoors the sun is several times stronger than the sky, which is what makes shade read as shade.
 scene.add(new THREE.HemisphereLight(0xb4cdf6, 0x5c553c, 0.85));
@@ -50,17 +51,17 @@ scene.add(sun, sun.target);
 // open it is a tenth of that. Turn this for lighter or darker shade. See the end of dress() in shading.js.
 export const shadeLight = { value: 1.2 };
 
-// ── haze and mist. Haze thickens with distance and takes its colour from where you look: warm and
-// bright towards the sun, cool and blue away from it. It never swallows the land whole: however
+// ── haze and mist. Haze thickens with distance and takes its colour from where you look: pale and
+// bright towards the sun, without orange (the owner's wish), cool and blue away from it. It never swallows the land whole: however
 // far away, the land keeps a little of its own colour, so far country reads as country and not as
 // a bank of fog (the horizon ranges are painted to match). Mist is extra haze that lies in the low
 // ground and thins out with height, so hollows are soft and white while the hilltops stand clear. ──
 export const HAZE = new THREE.Color(0xbfd0d6);   // the middle of the range: across the sun
 export const HAZE_MAX = 0.86;
-const HAZE_COOL = new THREE.Color(0xa9c2d8), HAZE_WARM = new THREE.Color(0xf6dfbd), MIST_WHITE = new THREE.Color(0xe9eef0);
+const HAZE_COOL = new THREE.Color(0xa9c2d8), HAZE_WARM = new THREE.Color(0xe2e5e6), MIST_WHITE = new THREE.Color(0xe9eef0);
 const SUN_BEARING = new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize();
-const MIST = { fall: 1 / 8, thick: 0.0052 };
-const HAZE_DENSITY = 0.0041;                     // about a fifth of a tree's colour is left at 300 m
+const MIST = { fall: 1 / 8, thick: 0.0017 };
+const HAZE_DENSITY = 0.0025;                     // over half of a tree's colour is left at 300 m
 // The haze colour towards (x, z), which need not be a unit vector. The shaders do the same sum.
 export function hazeTowards(x, z, out = new THREE.Color()) {
   const s = 0.5 + 0.5 * (x * SUN_BEARING.x + z * SUN_BEARING.y) / Math.max(Math.hypot(x, z), 1e-4);
@@ -298,9 +299,9 @@ export const SKY_GLSL = /* glsl */`
       if (d.y < 0.0) return vec4(haze, 1.0);
       // overhead the sky is deep blue, paler on the sun's side; the haze colour holds only near the horizon
       vec3 col = mix(haze, mix(zenith, vec3(0.36, 0.56, 0.86), s * s), pow(up, 0.4));
-      // the sun: its disc, the glare round it, and a warm glow that reaches down into the haze
+      // the sun: its disc, the glare round it, and a faint glow that reaches down into the haze
       col += sunColor * (pow(s, 1100.0) * 8.0 * disc + pow(s, 70.0) * 0.3 + pow(s, 9.0) * 0.1);
-      col += vec3(1.0, 0.7, 0.4) * pow(s, 3.0) * 0.1 * (1.0 - up) * (1.0 - up);
+      col += vec3(1.0, 0.92, 0.8) * pow(s, 3.0) * 0.05 * (1.0 - up) * (1.0 - up);
       // clouds: noise on a flat layer overhead, thinning into the haze towards the horizon
       float c = cloudy * smoothstep(0.02, 0.22, d.y);
       if (c > 0.0) {

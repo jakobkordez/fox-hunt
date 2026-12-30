@@ -137,8 +137,8 @@ See README.md for the file map.
   finished at once, two squares a frame), so call `render()` about 40 times after moving
   the player before judging a screenshot. Hide `#hud` for a clear view (the map, compass,
   crosshair and toast are inside it).
-- Shadows fall to the north-west (the sun is low in the south-east); look that way to check them.
-  Facing the sun is `player.yaw = 3.79`: that is where the sun shafts and the warm haze show.
+- The sun is that of a midsummer morning in Slovenia: 21 June, about eight by the clock, 26° up and at 82°, a little north of east (`SUN_DIR` in `src/gfx/stage.js`). A bearing and a height that do not go together on one day of summer are wrong.
+  Shadows fall to the west; look that way to check them. Facing the sun is `player.yaw = 4.84`: that is where the sun shafts and the bright haze show.
 - Solid things are drawn from near to far (`ORDER` in `src/gfx/stage.js`, as `renderOrder`): receiver, near trees, far trees, the rest, then sky and
   hills, whose shaders put them at the far end of the depth (`FARTHEST`). The picture does not depend on it, the cost does: give a new
   kind of thing its place there. The ground has a place of its own, after all that stands on it (`ORDER.ground`): among equals three.js goes by the material's number, and the ground's is made early. Drawn before the grass and the undergrowth it costs 2 to 6 % of a frame, 14 % at a pool. Making `sky` and `hills` the first again costs some 5 % of a frame in a wood.
@@ -366,13 +366,14 @@ See README.md for the file map.
   A better estimate of the neighbours' shade is not worth making: with rays through the real leaves of the neighbours the forest's trees come out less than one level better.
 - A uniform that all materials share goes through `THREE.UniformsUtils.clone`, which `stage.js` wraps:
   three.js would otherwise give each material a copy of its own.
+- The haze is thin and has no orange towards the sun: the owner found both "a bit much" (`HAZE_WARM`, `HAZE_DENSITY`, `MIST` in `src/gfx/stage.js`; `THIN` and `veil` in `src/gfx/farLand.js`). Where the real ground ends it must be as hazy as the foot of the horizon's hills (`SINKS` in `src/gfx/landMaterials.js`, `FOOT` in `farLand.js`), or white patches like lakes stand there.
 - Haze and mist replace three.js's fog shader chunks for every material (`src/gfx/stage.js`), and
   the canvas keeps an alpha channel that `src/gfx/finish.js` reads and then fills in.
 - The horizon is real land, seen from its middle: `src/gfx/farLand.js` has four ranges (`RANGES`: low ridges in the mist, two of wooded hills, the Alps), wears each down by running water (`wear()`: that makes ridges that branch), lights every corner by the game's sun and mixes the haze into its colour.
   It is numbers only and may import nothing of the page, for `farLandWorker.js` runs it in a worker (0.1 to 0.4 s; on the page where there is no worker). `src/gfx/horizon.js` makes one mesh of it, an empty triangle until it has come (lap `horizon: made`), and the first picture waits for it (`stillRising()`, in `whenBuilt()`).
   It is lit only then: a change to `SUN_DIR` or the haze's colours shows by itself at the next load, one made in a running page does not. Only the clouds' shade is live, on the two nearest ranges (the colour's fourth number: how much of it is sunlight).
   What nearer land hides is left out (`RIM`), and of the 250 000 triangles only the sectors in view are drawn, 40 000 to 100 000 (`onBeforeRender`: right for anything up to 17° above the horizon and 12° below it). Faces are down to a pixel wide: without `centroid` on the colour bright dots show on them.
-  Height is `high`, how much stands between the massifs `low`, how pale a range is `veil`. The crests come from `rough` and the cap after `raise()` (more: sharper, soon needles). Look at it in Classic 336359053 from (-530, 470), `yaw` 4.7 (towards the sun), and from (22, 375), `yaw` 1.57 (the sunlit side: it is at 0.65, behind trees in both places).
+  Height is `high`, how much stands between the massifs `low`, how pale a range is `veil`. The crests come from `rough` and the cap after `raise()` (more: sharper, soon needles). Look at it in Classic 336359053 from (-530, 470), `yaw` 4.7 (towards the sun), and from (22, 375), `yaw` 1.57 (the sunlit side).
 - Low stamina shows in both modes, and only from `CFG.lowStamina` (0.35) down: all of it follows `tiredness()` (`src/state.js`, 0 to 1, from `S.stamina` alone, so nothing jumps where `S.exhausted` ends; it rises fast at first, 0.67 at a stamina of 0.2). The picture gets darker edges that swell and ease with `S.breathPhase`,
   and paler colours (`EDGES`, `PULSE`, `PALE` in `src/gfx/finish.js`, in the last draw; `TIRED` is the GLSL); at `low` only the edges, which `seal` takes off the picture by its blending, without a copy; the receiver heaves further (`HEAVE` in `src/gfx/receiverModel.js`); the bar is amber, and red while exhausted.
   It has to be seen past the HUD: a first version, with 0.33, 0.18 and 0.2 and dark in the corners alone, where the plates lie, was barely noticeable to the owner. So the dark takes in the sides too. No blur, no movement of the camera, no red picture.

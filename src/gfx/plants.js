@@ -1285,7 +1285,7 @@ for (const { kind, spec, shape, lod, list } of nearLists.values()) {
   const sunOn = ({ t, spec, shape }, lod, out, at) => {
     me.t = t; me.spec = spec; measured(me); inWay.length = 0;
     const { share, r: own } = discs.get(spec.built[shape]), eyeX = midOf(t.x, lod) - sunX * (lod.from + 5), eyeZ = midOf(t.z, lod) - sunZ * (lod.from + 5);      // where you are when it changes over, facing the sun
-    for (let i = Math.floor((t.x - WIDE) / CELL), to = Math.floor((t.x + sunX * LONG + WIDE) / CELL); i <= to; i++) for (let k = Math.floor((t.z - WIDE) / CELL), end = Math.floor((t.z + sunZ * LONG + WIDE) / CELL); k <= end; k++) {
+    for (let i = Math.floor((t.x + Math.min(0, sunX * LONG) - WIDE) / CELL), to = Math.floor((t.x + Math.max(0, sunX * LONG) + WIDE) / CELL); i <= to; i++) for (let k = Math.floor((t.z + Math.min(0, sunZ * LONG) - WIDE) / CELL), end = Math.floor((t.z + Math.max(0, sunZ * LONG) + WIDE) / CELL); k <= end; k++) {
       const cell = tall.get(i * 65536 + k);
       if (cell) for (const o of cell) {
         const dx = o.t.x - t.x, dz = o.t.z - t.z, off = dx * sunX + dz * sunZ, aside = dz * sunX - dx * sunZ;
