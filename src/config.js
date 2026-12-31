@@ -73,8 +73,8 @@ export const initialBob = stored('bob') === 'on' || stored('bob') !== 'off' && !
 /** @type {(string | null)[]} */ const QUALITIES = ['auto', 'ultra', 'high', 'medium', 'low'];
 /** @param {string} q */ export const keepQuality = q => keep('quality', q);
 export const initialQuality = [params.get('quality'), stored('quality')].find(q => QUALITIES.includes(q)) ?? 'auto';
-// How many of the screen's pixels it has: ?resolution=full|reduced|half. Null as long as the player has chosen none.
-/** @type {(string | null)[]} */ export const RESOLUTIONS = ['full', 'reduced', 'half'];
+// How many of the screen's pixels it has: ?resolution=increased|full|reduced|half. Null as long as the player has chosen none.
+/** @type {(string | null)[]} */ export const RESOLUTIONS = ['increased', 'full', 'reduced', 'half'];
 /** @param {string} r */ export const keepResolution = r => keep('resolution', r);
 export const initialResolution = [params.get('resolution'), stored('resolution')].find(r => RESOLUTIONS.includes(r)) ?? null;
 // Whether edges are smoothed (antialiasing) on this page, for tests and comparisons: ?smooth=0|1. Not remembered; null leaves it to quality.js.

@@ -3,17 +3,19 @@
 
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
-// How much of a frame at `low` and `full` is left with fewer pixels and without smoothing: about what was measured. What counts below is only that each is less than the one before.
-const PIXELS = { full: 1, reduced: 0.7, half: 0.53 }, UNSMOOTHED = 0.74;
+// How much of a frame at `low` and `full` is left with fewer pixels and without smoothing: about what was measured. (`increased` is a guess.) What counts below is only that each is less than the one before.
+const PIXELS = { increased: 1.8, full: 1, reduced: 0.7, half: 0.53 }, UNSMOOTHED = 0.74;
 // `picture`: ms the graphics card takes at high, medium and low. `cap`: no frame is shorter (the screen, or a browser that saves the battery). `rest`: what the processor takes.
 const frame = ({ picture = [5, 4, 3], cap = 16.7, rest = 0 }, { level, resolution, smooth }) =>
   Math.max(cap, rest, picture[['high', 'medium', 'low'].indexOf(level === 'ultra' ? 'high' : level)] * PIXELS[resolution] * (smooth ? 1 : UNSMOOTHED));
+
+const SCREENS = [[800, 600], [1920, 1080], [3840, 2160]];
 
 // One page: `does` is a list of [computer, seconds of a race on it], { set } (the level chosen in the settings) and { resolution } (chosen there).
 async function page({ storage, search, does }) {
   globalThis.location = { search };
   globalThis.localStorage = { getItem: k => storage[k] ?? null, setItem(k, v) { storage[k] = String(v); }, removeItem(k) { delete storage[k]; } };
-  const { quality, shareOf } = await import('../src/gfx/quality.js'), been = [];
+  const { quality, shareOf, timesOf } = await import('../src/gfx/quality.js'), been = [];
   const now = () => { const at = quality.level + (quality.resolution === 'full' ? '' : '-' + quality.resolution); if (been.at(-1) !== at) been.push(at); };
   now();
   for (const it of does) {
@@ -22,7 +24,7 @@ async function page({ storage, search, does }) {
     else for (let left = it[1] * 1000, n = 0; left > 0; n++) { const ms = frame(it[0], quality) * (n % 30 ? 1 + 0.01 * (n % 3 - 1) : 1.6); quality.feed(ms, false); left -= ms; now(); }       // a little uneven, with a hitch now and then
     now();
   }
-  return { storage, at: been.at(-1), been, smooth: quality.smooth, next: quality.smoothNext, chosen: quality.chosen, calm: quality.settings.calm, shares: [[800, 600], [1920, 1080], [3840, 2160]].map(size => shareOf(...size)) };
+  return { storage, at: been.at(-1), been, smooth: quality.smooth, next: quality.smoothNext, chosen: quality.chosen, calm: quality.settings.calm, shares: SCREENS.map(size => shareOf(...size)), times: SCREENS.map(size => timesOf(...size, quality.settings.pixels, 16384)) };
 }
 const open = (storage, does = [], search = '') => new Promise((done, fail) => {
   const worker = new Worker(new URL(import.meta.url), { workerData: { storage: { ...storage }, search, does } });
@@ -69,14 +71,14 @@ export async function checkQuality() {
     story('tried once, and fast', auto('low-half once'), [[[fast, 110]], 'low', 'low'], [[[fast, 110]], 'high', 'high']),
     story('slow for a moment only', {}, [[[weak, 60], [fast, 60]], 'low-reduced', 'low-reduced']),
     // ── the player's choice ──
-    ...['full', 'reduced', 'half'].map(r => { const at = r === 'full' ? 'low' : `low-${r}`; return story(`${r} chosen`, { 'foxhunt:resolution': r }, [[[weak, 300]], at, `low ${(60 * PIXELS[r]).toFixed(1)}`]); }),
+    ...['increased', 'full', 'reduced', 'half'].map(r => { const at = r === 'full' ? 'low' : `low-${r}`; return story(`${r} chosen`, { 'foxhunt:resolution': r }, [[[weak, 300]], at, `low ${(60 * PIXELS[r]).toFixed(1)}`]); }),
     story('high chosen', { 'foxhunt:quality': 'high' }, [[[weak, 300]], 'high', null]),
     story('ultra chosen: it stays, however slow', { 'foxhunt:quality': 'ultra' }, [[[weak, 300]], 'ultra', null]),
     story('auto chosen after ultra begins at high', { 'foxhunt:quality': 'ultra' }, [[{ set: 'auto' }, [fast, 300]], 'high', 'high']),
     story('high chosen, on a plain page', auto('low-plain'), [[{ set: 'high' }, [weak, 60]], 'high', 'high', false], [[], 'high', 'high']),
     story('auto chosen anew, on a plain page', auto('low-plain once'), [[{ set: 'auto' }], 'high', 'high', false], [[], 'high', 'high']),
     story('auto chosen anew, and too slow again without smoothing', auto('low-plain once'), [[{ set: 'auto' }, [{ picture: [300, 200, 100] }, 60]], 'low-half', 'low-plain', false], [[], 'low-half', 'low-plain', false]),
-    ...['full', 'reduced', 'half'].map(r => { const at = r === 'full' ? 'low' : `low-${r}`; return story(`${r} chosen on a plain page`, auto('low-plain'), [[{ resolution: r }], at, 'low', false], [[], at, 'low']); }),
+    ...['increased', 'full', 'reduced', 'half'].map(r => { const at = r === 'full' ? 'low' : `low-${r}`; return story(`${r} chosen on a plain page`, auto('low-plain'), [[{ resolution: r }], at, 'low', false], [[], at, 'low']); }),
     story('a choice and what was remembered before it', { ...auto('low-plain'), 'foxhunt:resolution': 'full' }, [[], 'low', 'low-plain']),
     // ── what an older game has remembered, and nonsense ──
     story('old: low-reduced', auto('low-reduced'), [[[slower, 40]], 'low-reduced', 'low-reduced']),
@@ -99,8 +101,12 @@ export async function checkQuality() {
   is('the way down', (await open({}, [[weak, 300]])).been, ['high', 'medium', 'low', 'low-reduced', 'low-half']);
   is('the way of a page too slow at the last step from its start', (await open(auto('low-half'), [[weak, 300]])).been, ['low-half', 'low-reduced', 'low-half']);
   // How many pixels are left: at `half` the same share of those of `reduced` on every screen.
-  const [full, reduced, half] = await Promise.all(['full', 'reduced', 'half'].map(r => open({ 'foxhunt:resolution': r })));
+  const [increased, full, reduced, half] = await Promise.all(['increased', 'full', 'reduced', 'half'].map(r => open({ 'foxhunt:resolution': r })));
   is('the share at full', full.shares, [1, 1, 1]);
+  is('the share at increased', increased.shares, [1, 1, 1]);
+  is('times the pixels a side at increased', increased.times, [Math.SQRT2, Math.SQRT2, 1]);
+  is('times the pixels a side at full, reduced and half', [full, reduced, half].map(p => p.times), Array(3).fill([1, 1, 1]));
+  is('ultra has the pixels of the screen', (await open({ 'foxhunt:quality': 'ultra' })).times, [1, 1, 1]);
   is('the share at reduced', reduced.shares, [0.67, 0.67, Math.sqrt(1.4e6 / (3840 * 2160))]);
   is('the share at half', half.shares.map((s, i) => +(s / reduced.shares[i]).toFixed(6)), Array(3).fill(+(0.5 / 0.67).toFixed(6)));
   is('soft edges at half', [full.calm, half.calm], [0, 0.75]);

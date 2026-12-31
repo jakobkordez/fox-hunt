@@ -171,7 +171,7 @@ Both fetch Electron the first time (some 150 MB). Publishing a release on GitHub
 | `band` | `80m` (default), `2m` | the band; only Classic has 2 m, Sprint and Foxoring are on 80 m whatever this says |
 | `lang` | `en`, `sl` | the language, English or Slovenian; without it the one chosen in the settings, else the browser's |
 | `quality` | `auto` (default), `ultra`, `high`, `medium`, `low` | how detailed the picture is; Auto steps down if the game runs slowly, and never goes up to Ultra |
-| `resolution` | `full` (default), `reduced`, `half` | every pixel of the screen, or two thirds or half as many each way, enlarged and sharpened; without it, and as long as none is chosen in the settings, Auto lowers it step by step if Low is still slow |
+| `resolution` | `increased`, `full` (default), `reduced`, `half` | up to twice as many pixels as the screen has, scaled down for smoother edges (never more than a 4K screen has); every pixel of the screen; or two thirds or half as many each way, enlarged and sharpened; without it, and as long as none is chosen in the settings, Auto lowers it step by step if Low is still slow |
 | `smooth` | `1`, `0` | whether edges are smoothed (antialiasing), for tests, and not remembered; without it they are, but for a computer that was too slow for Auto even at half the resolution: from the next page on it goes without, until a level or a resolution is chosen in the settings |
 | `rx` | `rod` (default), `loop` | which receiver you carry on 80 m; they differ in looks only |
 | `play` | `play=1` | the course itself, up to the start; without it the address opens the menu with that course chosen |

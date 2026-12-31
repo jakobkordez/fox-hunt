@@ -602,7 +602,7 @@ export function reportShaders() {
     console.error('shader did not build:', name || cacheKey.slice(0, 80), gl.getProgramInfoLog(program), '(load with ?test=1 for the whole log)');
 }
 
-// The canvas has the screen's own pixels, one for one, so the browser never stretches it; only `ultra` gives it more (`pixels` in quality.js), and the browser
+// The canvas has the screen's own pixels, one for one, so the browser never stretches it; only the resolution `increased` gives it more (`pixels` in quality.js), and the browser
 // scales it down. So three.js counts in the canvas's pixels here: its own pixel ratio stays 1. With a lower resolution the world is drawn into the canvas's lower left corner,
 // `drawn` pixels wide and high, and finish.js enlarges that to the whole of it. Whoever asks how large the picture is, asks `drawn`.
 export const drawn = new THREE.Vector2(1, 1);

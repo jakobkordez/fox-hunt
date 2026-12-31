@@ -393,7 +393,7 @@ const LEVELS = { ultra: tr('Ultra'), high: tr('High'), medium: tr('Medium'), low
 const showQuality = choice('setQuality', () => quality.mode, mode => quality.set(mode));
 const showResolution = choice('setResolution', () => quality.resolution, r => { quality.resolution = r; });
 function showPicture() {
-  const { reduced, resolution, pixels } = quality.settings;
+  const { reduced, resolution } = quality.settings;
   showQuality(); showResolution();
   $('qualityNow').textContent = quality.mode === 'auto' ? tr('Now at {level}. Goes down if the game runs slowly, up if it can.', { level: LEVELS[quality.level] })
     : quality.mode === 'ultra' ? tr('For a strong graphics card. Stays at this level, however slowly the game runs.') : tr('Stays at this level, however slowly the game runs.');
@@ -403,7 +403,7 @@ function showPicture() {
     : (reduced ? (left ? tr('Lowered by Auto: the game was slow even at Low. Choose Full to keep it sharp.')
       : resolution === 'half' ? tr('A quarter of the pixels or fewer: the fastest, but the least sharp.') : tr('Fewer pixels: faster, but less sharp.'))
     : left ? tr('All the pixels your screen has. If the game is slow even at Low, Auto reduces them.')
-    : pixels > 1 && quality.smooth ? tr('All the pixels your screen has. Ultra draws up to twice as many, for smoother edges.') : tr('All the pixels your screen has.'))
+    : resolution === 'increased' ? tr('Up to twice as many pixels as your screen has, for smoother edges. For a strong graphics card; on a 4K screen it is the same as Full.') : tr('All the pixels your screen has.'))
       + (quality.smooth ? '' : ' ' + tr('Edges are not smoothed yet: they will be from the next course on.'));
 }
 follow(showPicture);
