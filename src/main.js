@@ -10,7 +10,7 @@ import { stillRising } from './gfx/horizon.js';
 import { S, player, keys, bearings } from './state.js';
 import { activeFox, receiverLevel, clock, pathsHere } from './receiver.js';
 import { initAudio, beep, updateSound } from './audio.js';
-import { canvas, resize, render, renderStats, reportShaders, arrange, moveEyes, firstShaders, countReady, cardDone, drawReady, drawnOf, buildRest, stage, life } from './scene.js';
+import { canvas, resize, render, renderStats, reportShaders, arrange, moveEyes, firstShaders, countReady, cardDone, drawReady, drawnOf, buildRest, grassToCome, holdClock, stage, life } from './scene.js';
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './map.js';
 import { $, showToast, dropToast, standToast, toastIsUp, drawCompass, updateHud, countFrame, toggleKeys } from './hud.js';
@@ -462,11 +462,26 @@ function update(dt) {
 addEventListener('resize', resize); resize();
 
 let last = performance.now(), frameCount = 0, onScreen = false;                // onScreen: the first picture is
+// In a pause nothing in the picture moves, so it is drawn only until it is finished (what is laid, built or shaded a little a frame has its place after `FINISHES` frames, but
+// for the grass, which says so itself), and again when something that shows in it has changed: a setting, or the size of the window. The canvas keeps what was drawn last.
+const FINISHES = 60;
+let toDraw = FINISHES, shows = [];
+function standsStill() {
+  const now = [lit, S.rx, S.bob, S.test, quality.settings, canvas.width, canvas.height];       // the settings are a new object at every change
+  if (now.some((x, i) => x !== shows[i])) { shows = now; toDraw = FINISHES; }
+  if (!lit || grassToCome()) return false;
+  if (!toDraw) return true;
+  toDraw--;
+  return false;
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const gap = now - last, dt = Math.min(0.05, gap / 1000); last = now;
   if (S.state === 'running') { quality.feed(gap); countFrame(gap); update(dt); } else if (S.state === 'finished') rest(dt);
   if (frameCount && !onScreen && S.state !== 'running') return;       // the card is still at the first picture: another one now would only hold up the page
+  const paused = S.state === 'paused';
+  holdClock(paused);
+  if (!paused) toDraw = FINISHES; else if (onScreen && standsStill()) return;
   const drawn = frameCount ? 0 : performance.now();
   if (onScreen) drawReady(1);
   render();

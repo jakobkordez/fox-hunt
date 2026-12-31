@@ -1814,6 +1814,8 @@ const finished = (key, work) => {
   for (const mesh of work.value) scene.add(mesh);
   squares.set(key, work.value);
 };
+let toCome = true;
+export const grassToCome = () => toCome;         // whether any is still to be planted for where you are: the picture is not finished before
 export function updateGrass(x, z) {
   const { grass } = quality.settings, beyond = REACH * Math.max(0, grass.reach - 1);      // metres, beyond REACH
   const cx0 = Math.floor(x / SQUARE), cz0 = Math.floor(z / SQUARE), n = Math.ceil((REACH + beyond) / SQUARE) + 1;
@@ -1855,6 +1857,7 @@ export function updateGrass(x, z) {
     const [cx, cz] = key.split(',').map(Number);
     if (Math.hypot((cx + 0.5) * SQUARE - x, (cz + 0.5) * SQUARE - z) > REACH + beyond + SQUARE * 2.5) underway.delete(key);
   }
+  toCome = planted > 0 || next !== null;
   return planted > 0 || nearest < WANTED + EARLY;
 }
 

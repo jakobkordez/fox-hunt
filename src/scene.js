@@ -6,7 +6,7 @@ import { S, player } from './state.js';
 import { strideNow } from './body.js';
 import { canvas, camera, renderer, scene, sun, shadeLight, clouds, resize, drawFrame, warmUp, warmShadows, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf, buildRest, look } from './gfx/stage.js';
 import { animateTerrain, wireGround } from './gfx/terrain.js';
-import { updateGrass } from './gfx/plants.js';
+import { updateGrass, grassToCome } from './gfx/plants.js';
 import { updateFloor } from './gfx/floor.js';
 import { layGroundWires, updateMarks } from './gfx/props.js';
 import './gfx/horizon.js';
@@ -26,7 +26,7 @@ warmUp();
 warmShadows();
 lap(`scene: ${renderer.info.programs.length} shaders asked for`);
 
-export { canvas, resize, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf, buildRest };
+export { canvas, resize, reportShaders, firstShaders, countReady, cardDone, drawReady, drawnOf, buildRest, grassToCome };
 
 // ── the view bob: your eyes go down as a foot lands and up between, with the receiver and the footsteps. Up and down only: a turn, a
 // tilt or a step aside would move what is far away, and a direction is judged by that. It is the same on all ground: the lurch in brush
@@ -43,8 +43,18 @@ export function moveEyes(dt) {
   if (!goes && Math.abs(bob) < 1e-5) bob = 0;              // standing, it is EYES to the last digit
 }
 
+// The picture's own clock, in seconds: that of the page, less the time it was held. While it is held (in a pause) wind, clouds, water and all that flies stand still, however
+// often the picture is drawn, and afterwards they go on from there, without a jump.
+let heldAt = null, late = 0;
+const secondsNow = () => (heldAt ?? performance.now() / 1000) - late;
+export function holdClock(on) {
+  if (on === (heldAt !== null)) return;
+  const now = performance.now() / 1000;
+  if (on) heldAt = now; else { late += now - heldAt; heldAt = null; }
+}
+
 // Everything into its place for where you are and look.
-export function arrange(seconds = performance.now() / 1000) {
+export function arrange(seconds = secondsNow()) {
   camera.position.set(player.x, groundAt(player.x, player.z) + EYES, player.z);
   updateMarks(camera.position);                    // before the bob, or a flag just hidden by brush would come and go with the steps
   if (S.bob) camera.position.y += bob;
@@ -58,7 +68,7 @@ export function arrange(seconds = performance.now() / 1000) {
   poseReceiver();
 }
 export function render() {
-  const seconds = performance.now() / 1000;
+  const seconds = secondsNow();
   arrange(seconds);
   drawFrame(seconds);
   cost = { triangles: renderer.info.render.triangles, calls: renderer.info.render.calls };

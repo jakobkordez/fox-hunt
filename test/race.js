@@ -131,8 +131,17 @@ async function race(browser, home, { seed, course, mode, band, lang, foxes, titl
     await until('the page to load again', `!!window.ardf && ardf.S.audio === null`);
     await screen('paused');
     same('foxes found after the reload', await ask('ardf.S.punches.length'), half);
+    // In a pause the picture is drawn until it is finished, and after that only when something in it has changed.
+    const still = `(async () => { const { info } = ardf.stage.renderer, was = info.render.frame; await new Promise(r => setTimeout(r, 300)); return info.render.frame === was; })()`;
+    await until('the drawing to stop in the pause', still);
+    const drawn = await ask('ardf.stage.renderer.info.render.frame');
+    await ask('ardf.S.bob = !ardf.S.bob');
+    await until('the picture to be drawn again after a change', `ardf.stage.renderer.info.render.frame > ${drawn}`);
+    await until('the drawing to stop again', still);
     await click('[data-start]');
     await until('the race to go on', `ardf.S.state === 'running'`);
+    const before = await ask('ardf.stage.renderer.info.render.frame');
+    await until('the race to be drawn', `ardf.stage.renderer.info.render.frame > ${before}`);
     same('foxes found', await find(half, want), want);
 
     // Down the finish corridor on foot: in at its mouth, and over the line

@@ -417,6 +417,9 @@ See README.md for the file map.
   `ardf.S.state` is `paused` and `ardf.S.left` is true (false for a pause by Esc), and the race clock
   stands still. `ardf.begin(ardf.S.mode)` goes on. So does Esc on the pause screen, with no pane open and once the sound has been started
   on this page: Esc is no click to a browser, so it may not start the sound, and the mouse is not asked for (`begin(mode, false)`).
+- In a pause the picture stands still and is not drawn: `standsStill()` in `src/main.js` lets `frame()` draw until all shaders are built and the grass is planted (`grassToCome()`), 60 frames more (`FINISHES`), and again only when something in its list `shows` has changed
+  (the receiver, the bob, test mode, the level or resolution, the size of the canvas). Whatever new can change the picture in a pause belongs in that list, or it will not show before Resume. The picture's clock is held as long (`holdClock()` in `src/scene.js`): wind, clouds and water go on from where they stood.
+  By hand `ardf.render()` draws in a pause as ever, but `performance.now` moves nothing there. To see whether it draws: `ardf.stage.renderer.info.render.frame`.
 - What a run counts as (`S.assisted`, `S.tested`) is marked only while `S.state` is `running`, or on Resume. T in a
   pause or on the menu presses the other mode button, and does nothing where those are not shown. In a running run the first T
   from Simulation to Arcade asks, as R does (below); not where the run counts so already. Test mode has no key (the owner wanted none): it is switched in the settings only, so never while a race runs.
