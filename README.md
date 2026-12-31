@@ -176,7 +176,7 @@ Both fetch Electron the first time (some 150 MB). Publishing a release on GitHub
 | `rx` | `rod` (default), `loop` | which receiver you carry on 80 m; they differ in looks only |
 | `play` | `play=1` | the course itself, up to the start; without it the address opens the menu with that course chosen |
 | `mute` | `mute=1` | no sound, for automated checks |
-| `test` | `test=1` | test mode, for developing: endless stamina, a very fast sprint, every fox on the map, and the quickest way from where you are through those still to find, and on 2 m the ways by which the fox on air reaches you; the run does not count |
+| `test` | `test=1` | test mode, for developing: endless stamina, a very fast sprint, the frame rate under the clock, every fox on the map, and the quickest way from where you are through those still to find, and on 2 m the ways by which the fox on air reaches you; the run does not count |
 
 Graphics, resolution, receiver and test mode are also in the settings, which are remembered. The address wins over them.
 The view bob (the view goes up and down a little with your steps) is only in the settings; it is off at first where the system asks for reduced motion.

@@ -13,7 +13,7 @@ import { initAudio, beep, updateSound } from './audio.js';
 import { canvas, resize, render, renderStats, reportShaders, arrange, moveEyes, firstShaders, countReady, cardDone, drawReady, drawnOf, buildRest, stage, life } from './scene.js';
 import { moveReceiver } from './gfx/receiverModel.js';
 import { mapEl, mapToWorld, lineAt, mapIsLarge, setMapLarge, drawMap } from './map.js';
-import { $, showToast, dropToast, standToast, toastIsUp, drawCompass, updateHud, toggleKeys } from './hud.js';
+import { $, showToast, dropToast, standToast, toastIsUp, drawCompass, updateHud, countFrame, toggleKeys } from './hud.js';
 import { asking, askInRace, askOnMenu, answerKey, dropQuestion } from './ask.js';
 import * as menu from './menu.js';
 import { showScreen, showLoading, showResult, HOME_SCREEN, mapKey, hideMenus, chosenMode, chooseMode, closePane, takeCourse, wantedQuery, rememberChoice, setNumber, readBest, keepBest, setReceiver, setVolume } from './menu.js';
@@ -465,7 +465,7 @@ let last = performance.now(), frameCount = 0, onScreen = false;                /
 function frame(now) {
   requestAnimationFrame(frame);
   const gap = now - last, dt = Math.min(0.05, gap / 1000); last = now;
-  if (S.state === 'running') { quality.feed(gap); update(dt); } else if (S.state === 'finished') rest(dt);
+  if (S.state === 'running') { quality.feed(gap); countFrame(gap); update(dt); } else if (S.state === 'finished') rest(dt);
   if (frameCount && !onScreen && S.state !== 'running') return;       // the card is still at the first picture: another one now would only hold up the page
   const drawn = frameCount ? 0 : performance.now();
   if (onScreen) drawReady(1);

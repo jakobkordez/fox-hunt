@@ -450,7 +450,7 @@ See README.md for the file map.
   picture. To see them: make `getContext` return null before the modules run; throw in a module;
   `ardf.stage.renderer.forceContextLoss()`. A lost picture is not taken back, only reloaded.
 - Pointer lock does not engage under automation; mouse-look cannot be tested that way.
-- Test mode (`?test=1`, or the settings; no key): endless stamina, a 14 m/s sprint, and every fox and the quickest way
+- Test mode (`?test=1`, or the settings; no key): endless stamina, a 14 m/s sprint, the frames a second in the tag under the clock (`countFrame()` in `src/hud.js`, fed by `frame()`: none while a script steps `update()` itself), and every fox and the quickest way
   (from where you are through the foxes still to find) shown on the map; such a run is not saved as a best. It is remembered, so switch it off when done
   (that also takes `test=1` out of the address).
 - The band is `bandName` (`80m`, `2m`) and `VHF` in `src/config.js`: `band=2m` in the address, fixed for a page, as the format is. A run saved on

@@ -482,8 +482,9 @@ const words = {
   'Key list': 'Seznam tipk',
   'On the screen during a race. H shows or hides it at any time.': 'Med tekom je na zaslonu. Tipka H ga kadarkoli pokaže ali skrije.',
   'Test mode': 'Testni način',
-  'For developing the game: endless stamina, a very fast sprint, every fox and the quickest way on the map<span class="only2">, and the ways by which the fox on air reaches you</span>. A run with it does not count.':
-    'Za razvoj igre: neomejena energija, zelo hiter šprint, na karti pa vse lisice in najhitrejša pot<span class="only2"> ter poti, po katerih te doseže signal lisice, ki oddaja</span>. Tek v tem načinu ne šteje.',
+  'Test mode · {n} fps': 'Testni način · {n} fps',
+  'For developing the game: endless stamina, a very fast sprint, the frame rate under the clock, every fox and the quickest way on the map<span class="only2">, and the ways by which the fox on air reaches you</span>. A run with it does not count.':
+    'Za razvoj igre: neomejena energija, zelo hiter šprint, pod uro število sličic na sekundo, na karti pa vse lisice in najhitrejša pot<span class="only2"> ter poti, po katerih te doseže signal lisice, ki oddaja</span>. Tek v tem načinu ne šteje.',
 
   // ── when the game cannot run ──
   'Reload': 'Znova naloži',

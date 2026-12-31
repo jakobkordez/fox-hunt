@@ -124,12 +124,20 @@ if (VHF) $('gainName').textContent = tr('Att.');
 // On 2 m the knob is an attenuator: it only takes away, and reads 0 dB where the receiver hears all it can.
 const gainText = () => VHF ? `${S.gainDb < CFG.gainMax ? '−' : ''}${CFG.gainMax - S.gainDb} dB` : `${S.gainDb > 0 ? '+' : ''}${S.gainDb} dB`;
 
+// Test mode's frames a second, over half a second at a time. Give it every frame of the race: how many ms since the one before.
+let frames = 0, span = 0, rate = 0;                  // rate: 0 until there is one
+export function countFrame(ms) {
+  if (!S.test || ms > 1000) { frames = span = rate = 0; return; }       // so long a gap is a page that was not being drawn
+  frames++; span += ms;
+  if (span >= 500) { rate = Math.round(frames * 1000 / span); frames = span = 0; }
+}
+
 export function updateHud(rx) {
   const time = Math.max(0, clock() - S.raceStart), deg = Math.round(degrees(-player.yaw)) % 360;      // the race starts a moment after the button is pressed
   text('time', fmt(time));
   if (!LESSON) tellLimit(time);
   style('testTag', 'display', S.test || S.tested ? 'block' : 'none');
-  text('testTag', S.test ? tr('Test mode') : tr('Test run · does not count'));
+  text('testTag', S.test ? rate ? tr('Test mode · {n} fps', { n: rate }) : tr('Test mode') : tr('Test run · does not count'));
   showKeys(keysUp);
   text('heading', `${String(deg).padStart(3, '0')}° ${CARDINALS[Math.round(deg / 45) % 8]}`);
   text('gain', gainText());
