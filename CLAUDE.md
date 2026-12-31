@@ -593,7 +593,7 @@ See README.md for the file map.
   address parameter, the lesson's too. A new parameter that shows a page of its own words would need another. `public/` is copied to the site's root: `robots.txt`, `sitemap.xml`, icons (all drawn from `favicon.svg`), `site.webmanifest`, and `ardf/index.html`,
   the page "What is ARDF?": static, no code of the game, with Umami's tag written out (address and id as in `.env.production`; it counts on `ardf.jkob.cc` only). A new public page goes into `sitemap.xml` with a canonical of its own, and a changed one gets a new `lastmod`.
   What it says the game simplifies must stay true. The dev server serves it at `/ardf/` too (`publicPages` in `vite.config.js`: a folder of `public/` with an `index.html`; without it the link only loaded the game again). The menu's link to it is `#about`; the phone's screen and `<noscript>` have one too.
-  Who made the game, and the link to its source on GitHub, stand in `#credit` at the foot of the menu's band (one line: up to 1100 px wide the link is the icon alone, which leaves 8 px at 800x600) and at the foot of both of these pages.
+  Who made the game, and the link to its source on GitHub, stand in `#credit` at the foot of the menu's band (just the name and the call sign, by the owner's wish; one line at 800x600) and at the foot of both of these pages.
 - A phone or a tablet without a mouse gets a screen of its own (`#overlay[data-screen=touch]`, `askForComputer()` in `src/fail.js`) before
   any part of the game runs. `onlyTouch()` in `src/boot.js` decides, by the pointers and the size of the screen. To see it: `resize_window`
   preset `mobile` in the Browser pane, then reload. "Open it anyway" (`#openAnyway`) gets past it, and holds for the tab
