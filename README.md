@@ -268,4 +268,4 @@ deterministic `update(dt)` step.
 
 ## Licence
 
-[MIT](LICENSE).
+Made by [Jakob Kordež](https://github.com/jakobkordez), S52KJ. [MIT](LICENSE).

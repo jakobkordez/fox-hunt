@@ -158,6 +158,9 @@ const words = {
 
   // ── the menu ──
   'What is ARDF?': 'Kaj je ARG?',
+  'Made by Jakob Kordež, S52KJ': 'Izdelava: Jakob Kordež, S52KJ',
+  'Source code on GitHub': 'Izvorna koda na GitHubu',
+  'GitHub': 'GitHub',
   'Language': 'Jezik',
   'Course number': 'Številka proge',
   'Random': 'Naključna',
