@@ -17,11 +17,12 @@ function pitches() {
 
 // What each fox sends, and last the beacon, and how fast (words a minute): its call sign and MO. On course 599, the best report there is, a contest is on.
 // The second fox has a hand key there (`fist`) and is slower, so in Sprint, where a turn is 12 s, its call names it once and not twice: then there is room for two calls.
+// Where a fox has long tones (Classic) it begins its minute with VVV there, the sign for a test, and ends it with QRT, "I stop sending" (`edges`).
 function messages() {
   const codes = FOX_CODES.slice(0, CFG.foxCount), HAND = 1, SPEEDS = [32, 20, 28, 36, 50, 30, 34, 26];
   if (seed !== 599) return [...codes, 'MO'].map(text => ({ text, wpm: CFG.wpm, fist: false }));
   const short = CFG.slotSeconds > 0 && CFG.slotSeconds < 20;
-  return [...codes.map((code, i) => ({ text: i === HAND && short ? `CQ ${code} TEST` : `CQ ${code} ${code} TEST`, wpm: SPEEDS[i], fist: i === HAND })), { text: 'R 5NN TU', wpm: 28, fist: false }];
+  return [...codes.map((code, i) => ({ text: i === HAND && short ? `CQ ${code} TEST` : `CQ ${code} ${code} TEST`, wpm: SPEEDS[i], fist: i === HAND, edges: ['VVV', 'QRT'] })), { text: 'R 5NN TU', wpm: 28, fist: false }];
 }
 // An unsteady hand: how much longer or shorter than it should be each thing comes out, from `least` to `most` times. Dots and dashes stay apart.
 const FIST = { '.': [0.75, 1.3], '-': [0.85, 1.35], gap: [0.65, 1.4], space: [0.6, 1.7] }, FIST_CALLS = 4;      // calls before it comes round again
@@ -60,22 +61,33 @@ export function initAudio(ran = 0) {
     return t;
   };
   // A loop of the message, one every `seconds`. By hand no two are alike, but each takes as long as an even one would.
-  const keyed = ({ text, wpm, fist }, seconds, hz) => {
-    const calls = fist ? FIST_CALLS : 1, unit = unitOf(wpm), buf = ctx.createBuffer(1, Math.round(calls * seconds * sr), sr), data = buf.getChannelData(0);
+  const keyed = ({ text, wpm, fist }, seconds, hz, calls = fist ? FIST_CALLS : 1, lead = LEAD) => {
+    const unit = unitOf(wpm), buf = ctx.createBuffer(1, Math.round(calls * seconds * sr), sr), data = buf.getChannelData(0);
     for (let n = 0; n < calls; n++) {
       const hand = () => fist ? unsteady(n) : even, slower = fist ? key(text, 1, 0, hand(), () => {}) / (wordUnits(text) - 4) : 1;
-      key(text, unit / slower, n * seconds + LEAD, hand(), (t, len) => writeTone(data, t, len, hz));
+      key(text, unit / slower, n * seconds + lead, hand(), (t, len) => writeTone(data, t, len, hz));
     }
     return buf;
   };
   const sent = messages(), beacon = sent[CFG.foxCount];
+  // What a fox's minute begins and ends with, where it does: the two long tones, or the two words in their place. The first word has the
+  // LEAD before it, or the gate, which takes a moment to open, would swallow its first dot; both have a letter's gap after them, for an unsteady hand may end late.
+  const edges = sent.slice(0, CFG.foxCount).map((what, i) => (CFG.longTone ?? []).slice(0, 2).map((len, end) => {
+    if (what.edges) {
+      const word = { ...what, text: what.edges[end] }, lead = end ? 0 : LEAD;
+      return keyed(word, lead + sending(word) + 3 * unitOf(word.wpm), hz[i], 1, lead);
+    }
+    const buf = ctx.createBuffer(1, Math.round(len * sr), sr);
+    writeTone(buf.getChannelData(0), 0, len, hz[i]);
+    return buf;
+  }));
   // Each fox repeats its call sign for the whole of its slot. Its loop is stretched a little so
   // that a whole number of repeats fills the slot: every slot then starts on a clean call sign,
   // and the receiver only has to open the right fox's gate at the right time.
-  const every = sent.slice(0, CFG.foxCount).map(what => {      // seconds from one call to the next
+  const every = sent.slice(0, CFG.foxCount).map((what, i) => {      // seconds from one call to the next
     const own = wordUnits(what.text) * unitOf(what.wpm), natural = own + LEAD;
-    if (CFG.longTone) {            // whole calls between the two long tones, with the same pause before, between and after them
-      const call = sending(what), room = CFG.slotSeconds - CFG.longTone[0] - CFG.longTone[1] - (CFG.longTone[2] ?? 0);
+    if (CFG.longTone) {            // whole calls between the two edges, with the same pause before, between and after them
+      const call = sending(what), room = CFG.slotSeconds - edges[i][0].duration - edges[i][1].duration - (CFG.longTone[2] ?? 0);
       return (room + call) / Math.floor((room + call) / natural);
     }
     if (!CFG.slotSeconds) return natural;      // foxoring: call after call
@@ -84,11 +96,6 @@ export function initAudio(ran = 0) {
     return CFG.slotSeconds / Math.max(1, Math.floor(CFG.slotSeconds / own + 1e-6));
   });
   const foxBufs = every.map((seconds, i) => keyed(sent[i], seconds, hz[i]));
-  const longBufs = foxBufs.map((_, i) => (CFG.longTone ?? []).slice(0, 2).map(len => {
-    const buf = ctx.createBuffer(1, Math.round(len * sr), sr);
-    writeTone(buf.getChannelData(0), 0, len, hz[i]);
-    return buf;
-  }));
   // Finish beacon: "MO" continuously on its own frequency.
   const beaconBuf = keyed(beacon, wordUnits(beacon.text) * unitOf(beacon.wpm) + LEAD, hz[CFG.foxCount]);
   const noiseBuf = ctx.createBuffer(1, sr * 4, sr);
@@ -113,7 +120,7 @@ export function initAudio(ran = 0) {
   for (const [buffer, dest, offset] of [...calls, [beaconBuf, beaconGain, into(beaconBuf)], [noiseBuf, hissBp, 0], [noiseBuf, windLp, 0.9]]) {
     const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true; src.connect(dest); src.start(t0, offset);
   }
-  const keyer = CFG.longTone ? slotKeyer(ctx, t0, ran, foxGains, foxBufs.map((calls, i) => ({ long: longBufs[i], calls, first: every[i] - sending(sent[i]) - LEAD, tail: LEAD })), S.onlyFox) : null;
+  const keyer = CFG.longTone ? slotKeyer(ctx, t0, ran, foxGains, foxBufs.map((calls, i) => ({ long: edges[i], calls, first: every[i] - sending(sent[i]) - LEAD, tail: LEAD })), S.onlyFox) : null;
   keyer?.keyAhead();
   // The pitch tone of 2 m: a plain tone that goes up with the strength of the carrier, whatever its keying.
   let pitch = null;
@@ -123,7 +130,7 @@ export function initAudio(ran = 0) {
 
 // The keying of a format with long tones. A slot is a long tone, the fox's loop of calls and a long tone, each started and
 // stopped by the audio clock at times worked out from the start of the run, so nothing adds up and a pause holds it all.
-// Of each fox: `long`, its two long tones; `calls`, its loop; `first`, the seconds from the opening tone to the loop's start;
+// Of each fox: `long`, its two long tones (or words in their place); `calls`, its loop; `first`, the seconds from the opening tone to the loop's start;
 // and `tail`, the seconds before the closing tone at which the loop stops.
 // `keyAhead` sees to it that the coming slot is laid out a whole slot ahead: called often, it acts once a slot.
 // `only` (the first lesson): the one fox that sends for now, call after call without a long tone, until `takeTurns` is called.
